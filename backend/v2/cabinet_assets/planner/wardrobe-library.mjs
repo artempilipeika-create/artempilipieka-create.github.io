@@ -21,7 +21,7 @@ export function checkedCabinet(spec,options={}){
 
 function roleOf(item,key,spec){
  if(['back','back-right','mezz-back'].includes(key))return 'back';
- if(item.blank_axis==='front'||surroundFace(key))return 'front';
+ if(item.blank_axis==='front'||surroundFace(key,spec))return 'front';
  if(/^drawer-\d+-\d+-(bottom|rear)$/.test(key)&&item.blank_thickness_mm===16)return 'metal';
  if(spec.thickness!==18&&/^drawer-\d+-\d+-/.test(key))return 'drawer';
  return 'body';

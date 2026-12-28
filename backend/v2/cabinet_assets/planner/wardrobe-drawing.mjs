@@ -11,7 +11,7 @@ import {mm,mmText,nicheSlot} from './wardrobe-niches.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {seamNails} from './wardrobe-back.mjs';
 import {backRows} from './carcass-joints.mjs';
-import {footPlan,feetCatalogue} from './wardrobe-feet.mjs';
+import {footPlan,feetCatalogue,footKeys,customFeetAllowed} from './wardrobe-feet.mjs';
 import {surroundDrawing} from './wardrobe-surround-drawing.mjs';
 import {surroundPart} from './wardrobe-surround.mjs';
 import {footHeight,deferredFootLift,plinthPanel,plinthBoards,plinthReturns,floorSide,plinthExtension} from './plinth-options.mjs';
@@ -30,7 +30,7 @@ const label=(x,y,s)=>'<text x="'+num(x)+'" y="'+num(y)+'" text-anchor="middle" f
 const line=(x,y,a,b,style='')=>'<path d="M'+num(x)+' '+num(y)+' L'+num(a)+' '+num(b)+'" fill="none" stroke="'+edge+'" '+style+'/>';
 const rect=(x,y,w,h,color,stroke=edge)=>'<rect x="'+num(x)+'" y="'+num(y)+'" width="'+num(w)+'" height="'+num(h)+'" fill="'+color+'" stroke="'+stroke+'" stroke-width=".9"/>';
 const circle=(x,y,r,fill,stroke=accent)=>'<circle cx="'+num(x)+'" cy="'+num(y)+'" r="'+num(r)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1"/>';
-const sheet=(view,body,box='0 0 400 324')=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box+'" role="'+(['sections','fronts','machining','lighting'].includes(view)?'group':'img')+'" aria-label="'+drawingTitles[view]+'" data-view="'+view+'">'+body+'</svg>';
+const sheet=(view,body,box='0 0 400 324')=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box+'" role="'+(['sections','fronts','machining','lighting','feet'].includes(view)?'group':'img')+'" aria-label="'+drawingTitles[view]+'" data-view="'+view+'">'+body+'</svg>';
 
 function openCabinet(built,pick=null){
  const s=built.spec,H=built.envelope.height-built.envelope.minY,D=built.envelope.depth,W=built.width;
@@ -396,9 +396,9 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    ends+=grip('top',mid+Math.min(18,W*k/4),top+1,true,s.height,'Высота корпуса · крыша');
    if(s.bottomFit!=='none')ends+=grip('bottom',mid,low+4,true,s.height,'Высота корпуса · дно');
  }
- return view==='sections'?'<g data-cabinet-art="">'+drawing+dimensions+handles+ends+'</g>'+selectedOutline:drawing;
+ return view==='sections'?'<g data-cabinet-art="">'+drawing+'<g data-measurements="">'+dimensions+'</g>'+handles+ends+'</g>'+selectedOutline:drawing;
 }
-function underside(s,envelope){
+function underside(s,envelope,selection){
  const k=Math.min(318/envelope.width,222/s.depth),L=200-(s.width/2+envelope.centerX)*k,T=162-s.depth*k/2;
  const X=x=>200+(x-envelope.centerX)*k,Y=z=>162+z*k;
  let d=rect(L,T,s.width*k,s.depth*k,wood),t=s.thickness*k;
@@ -406,10 +406,14 @@ function underside(s,envelope){
  for(const board of plinthBoards(s))d+=rect(X(board.x-board.width/2),Y(board.z-s.thickness/2),board.width*k,t,'#c2d2c8');
  for(const panel of plinthReturns(s))d+=rect(X(panel.x-panel.width/2),Y(panel.z-panel.depth/2),panel.width*k,panel.depth*k,'#bb8251');
  const fitting=feetCatalogue.find(f=>f.article===s.feet?.article);
- for(const f of footPlan(s)){
+ const editable=selection?.editFeet&&customFeetAllowed(s),keys=editable?footKeys(s):[];
+ const selected=keys.includes(selection?.footKey)?selection.footKey:keys[0];
+ for(const [i,f] of footPlan(s).entries()){
    const x=X(f.x),y=Y(f.z),r=Math.max(4,(fitting?.radius??12)*k);
+   if(editable)d+='<g data-move-foot="'+keys[i]+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="Опора '+(i+1)+'" aria-pressed="'+(keys[i]===selected)+'" cursor="grab"><title>Опора '+(i+1)+'. Перетащите или выберите для ввода координат.</title>';
    if(fitting?.hull&&!f.centre)d+=polygon(fitting.hull.map(v=>{const [a,b]=turn(v,f.yaw);return [X(f.x+a),Y(f.z+b)];}),'#bdd8cd');
    d+=circle(x,y,r,'#d3e6dc')+circle(x,y,Math.max(2,r*.42),accent);
+   if(editable)d+='<circle cx="'+num(x)+'" cy="'+num(y)+'" r="'+num(Math.max(8,r+1))+'" fill="transparent" stroke="'+(keys[i]===selected?'#aa4b18':'transparent')+'" stroke-width="2"/></g>';
  }
  return d+label(200,T-12,'Задний край')+label(200,T+s.depth*k+22,'Передний край');
 }
@@ -463,7 +467,7 @@ function rear(built){
 export function wardrobeDrawing(built,view='body',section=0,front=built.spec.front,selectedShelf=null,selection=null){
  if(view==='surround'||view==='upper-fronts')return surroundDrawing(built,view);
  const s=built.spec,feet=footPlan(s),shelves=(s.sectionShelves??Array(s.sections).fill(s.shelves)).reduce((a,b)=>a+b,0);
- const art=view==='machining'||view==='lighting'?openCabinet(built,selection??{}):view==='body'?openCabinet(built):view==='back'?rear(built):view==='feet'?underside(s,built.envelope):elevationView(built,view,section,front,selectedShelf,selection);
+ const art=view==='machining'||view==='lighting'?openCabinet(built,selection??{}):view==='body'?openCabinet(built):view==='back'?rear(built):view==='feet'?underside(s,built.envelope,selection):elevationView(built,view,section,front,selectedShelf,selection);
  const notes={lighting:'Нажмите на полку или боковину, чтобы выбрать подсветку.',machining:'Нажмите на деталь шкафа или выберите её в списке.',body:s.sections+' секц. · полок '+shelves+' · плита '+s.thickness+' мм',sections:'Вид спереди · чистая ширина выделенной секции',
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
    plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · верхний зазор 3 мм':'Цоколь для этого исполнения отсутствует',

@@ -46,6 +46,11 @@
 #planner-assistant-dialog .wardrobe-figure [data-multi-shelf] rect:last-child{fill:#35a684;fill-opacity:.38;stroke:#07563e;stroke-width:1.6;vector-effect:non-scaling-stroke}
 #planner-assistant-dialog .mf-niche-popup{position:fixed;inset:auto;margin:0;padding:7px;max-height:calc(100dvh - 16px);min-width:min(235px,88vw);border:1px solid #d5dad6;background:white;color:#182f2c;border-radius:10px;box-shadow:0 6px 26px #162b2333;overflow:auto}
 #planner-assistant-dialog .mf-niche-popup:popover-open{display:grid;gap:2px}
+#planner-assistant-dialog .mf-niche-popup[data-quick]:popover-open{grid-template-columns:repeat(2,minmax(0,1fr));width:min(330px,90vw);gap:4px;padding:8px}
+#planner-assistant-dialog .mf-niche-popup[data-quick]>strong{grid-column:1/-1}
+#planner-assistant-dialog .mf-niche-popup[data-quick]>button{white-space:normal;margin:0;padding:7px 8px;min-height:32px;font-size:13px;border-radius:6px;line-height:1.2}
+#planner-assistant-dialog .mf-niche-popup[data-quick]>button:last-child{grid-column:1/-1;text-align:center;background:#f1f5f2}
+
 .mf-history-dialog{width:min(510px,94vw);max-height:88dvh;box-sizing:border-box;border:1px solid #bac8c0;border-radius:14px;padding:20px;color:#23483f;background:#fbfcf8}
 .mf-history-dialog::backdrop{background:#15292155}
 .mf-history-dialog h2{margin:0;font-size:22px}
@@ -793,3 +798,76 @@ dialog .mf-fav-row button.mf-fav-star,dialog button.mf-fav-star,#mf-production .
 dialog .mf-fav-row button.mf-fav-star[aria-pressed=true],dialog button.mf-fav-star[aria-pressed=true],#mf-production .mf-fav-row button.mf-fav-star[aria-pressed=true]{background:#fff7de;color:#98630c;border-color:#deb660}
 
 #planner-assistant-dialog [data-body-edge]{touch-action:none}
+
+/* The existing form stays mounted during full-screen editing. */
+#planner-assistant-dialog .mf-form-resizer,
+#planner-assistant-dialog:not([data-edit-expanded]) .cabinet-modes .mf-fields-toggle {display:none}
+#planner-assistant-dialog[data-zoom][data-edit-expanded] .assistant-grid{
+ display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,var(--mf-fields-size,418px));gap:0;align-items:start;
+}
+#planner-assistant-dialog[data-zoom][data-edit-expanded] .assistant-visuals{
+ display:grid;order:-2;min-width:0;max-height:calc(100dvh - 42px);overflow:auto;align-content:start;
+}
+#planner-assistant-dialog[data-edit-expanded] .mf-form-resizer{
+ display:grid;place-items:center;order:-1;cursor:col-resize;height:calc(100dvh - 52px);touch-action:none;
+}
+#planner-assistant-dialog .mf-form-resizer::after{content:"";width:4px;height:80px;border-radius:4px;background:#a0b7af}
+#planner-assistant-dialog .mf-form-resizer:is(:focus,:hover)::after{background:#14634d}
+#planner-assistant-dialog[data-zoom][data-edit-expanded] .assistant-fields{
+ display:block;min-width:0;max-height:calc(100dvh - 44px);overflow:auto;overscroll-behavior:contain;
+ border-left:1px solid #d5e0da;padding:2px 10px 24px;scrollbar-gutter:stable;box-sizing:border-box;
+}
+#planner-assistant-dialog[data-zoom][data-edit-expanded][data-fields-hidden] .assistant-grid{grid-template-columns:minmax(0,1fr)}
+#planner-assistant-dialog[data-zoom][data-edit-expanded][data-fields-hidden] :is(.assistant-fields,.mf-form-resizer){display:none}
+#planner-assistant-dialog[data-edit-expanded] .assistant-fields :is(input,select,textarea,img){max-width:100%;box-sizing:border-box}
+#planner-assistant-dialog[data-edit-expanded] .assistant-fields .case-presets{flex-wrap:wrap}
+#planner-assistant-dialog[data-edit-expanded][data-zoom] [data-showroom][data-preview-mode=both]{display:grid}
+#planner-assistant-dialog[data-edit-expanded][data-zoom] [data-showroom][data-preview-mode=both] .assistant-drawing{
+ grid-template-rows:auto var(--mf-size) auto;height:auto;min-width:0
+}
+#planner-assistant-dialog[data-zoom][data-edit-expanded]>.mf-niche-popup:popover-open{display:grid}
+#planner-assistant-dialog[data-zoom][data-edit-expanded]>dialog[open]{display:block}
+#planner-assistant-dialog[data-zoom][data-edit-expanded]>.mf-shelf-marquee{display:block}
+@media(max-width:800px){
+ #planner-assistant-dialog[data-zoom][data-edit-expanded] .assistant-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ #planner-assistant-dialog[data-zoom][data-edit-expanded] .mf-form-resizer{display:none}
+ #planner-assistant-dialog[data-zoom][data-edit-expanded]:not([data-fields-hidden]) .assistant-fields{max-height:39dvh;border-left:0;border-top:1px solid #d5e0da}
+ #planner-assistant-dialog[data-zoom][data-edit-expanded]:not([data-fields-hidden]) .assistant-visuals{max-height:51dvh;--mf-size:clamp(145px,32dvh,370px)}
+ #planner-assistant-dialog.assistant-wizard[open][data-zoom][data-edit-expanded]:not([data-fields-hidden]) [data-showroom] .assistant-drawing{height:40dvh}
+}
+dialog.mf-controls-dialog[open]{
+ display:grid;gap:14px;border:1px solid #c1cfc7;background:#fff;color:#183d31;
+ width:min(440px,92vw);box-sizing:border-box;border-radius:16px;padding:22px;max-height:88dvh;overflow:auto
+}
+dialog.mf-controls-dialog[open] h2{margin:0;font-size:20px}
+dialog.mf-controls-dialog[open] label{display:flex;gap:9px;align-items:center;font-size:14px;margin:0}
+dialog.mf-controls-dialog[open] label select{width:auto;margin-left:auto}
+dialog.mf-controls-dialog[open] label input[type=checkbox]{width:17px;height:17px;flex-shrink:0;accent-color:#21644c}
+dialog.mf-controls-dialog small{font-size:13px;font-weight:400;color:#4c655b;line-height:1.45}
+dialog.mf-controls-dialog small:empty{display:none}
+dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
+#planner-assistant-dialog .mf-inspection:popover-open{
+ position:fixed;inset:auto;margin:0;display:grid;gap:12px;width:min(352px,94vw);max-height:88dvh;
+ box-sizing:border-box;padding:16px;border:1px solid #acbfb3;border-radius:14px;overflow:auto;
+ background:#fff;color:#203e31;font-size:14px;box-shadow:0 10px 35px rgb(22 47 30/.18);
+}
+#planner-assistant-dialog .mf-inspection>div:first-child,#planner-assistant-dialog .mf-inspection label{
+ display:flex;align-items:center;gap:7px;justify-content:space-between;font-size:13px;font-weight:450;
+}
+#planner-assistant-dialog .mf-inspection label :is(select,input){margin:0;min-width:0;width:63%;max-width:210px}
+#planner-assistant-dialog .mf-inspection label :is(select,input[type=number]){padding:7px 8px;border:1px solid #becbc1;border-radius:8px;font-size:13px}
+#planner-assistant-dialog .mf-inspection .mf-cut-controls:not([hidden]){display:grid;gap:8px;background:#eff5f1;border-radius:8px;padding:10px}
+#planner-assistant-dialog .mf-inspection .mf-inspection-layers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#planner-assistant-dialog .mf-inspection label:has(input[type=checkbox]){justify-content:flex-start}
+#planner-assistant-dialog .mf-inspection label input[type=checkbox]{width:16px;height:16px;flex-shrink:0;accent-color:#21644c}
+#planner-assistant-dialog .mf-inspection input[type=range]{accent-color:#21644c;max-width:100%;padding:0}
+#planner-assistant-dialog .mf-inspection small{font-weight:400;color:#486256;line-height:1.4}
+#planner-assistant-dialog [data-no-measures] :is([data-measurements],[data-drawer-dimension],[data-rod-dimension],.assistant-drawing>p,.coupe-info){display:none}
+#planner-assistant-dialog [data-move-foot]{touch-action:none}
+#planner-assistant-dialog [data-move-foot]:focus-visible{outline:2px solid #aa4b18}
+#planner-assistant-dialog [data-foot-editor]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#planner-assistant-dialog [data-foot-editor] label:has(input[type=checkbox]){display:flex;align-items:center;gap:6px;justify-content:flex-start}
+#planner-assistant-dialog [data-foot-editor] input[type=checkbox]{width:16px;height:16px;flex-shrink:0}
+#planner-assistant-dialog [data-foot-editor] input[readonly]{background:#f0f3f1;color:#56625c}
+#planner-assistant-dialog [data-foot-message]:empty{display:none}
+#planner-assistant-dialog [data-foot-message]{color:#894116}

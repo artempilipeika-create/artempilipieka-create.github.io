@@ -198,11 +198,33 @@ export class ProjectSafety {
   async loadVersions(){
     const id=this.engine.meta?.project_id;if(!id)return;
     const data=await this.bridge.request('/3d-projects/'+id+'/versions');if(id!==this.engine.meta?.project_id)return;
-    revisionChoices(this,data.items,id);
-    this.versionStatus.textContent=data.items.length?'':'Пока нет именованных версий. Сохраните первый вариант.';this.versionList.replaceChildren();
-    for(const v of data.items){
+    const token=this.versionsToken=Symbol(),timeline=data.timeline,production=timeline?.production;
+    const all=[...data.items],automatic=timeline?.items??[],pin=production?.checkpoint;
+    const valid=()=>token===this.versionsToken&&id===this.engine.meta?.project_id&&this.versionsDialog.open;
+    if(pin)all.push({...pin,label:'В цехе · № '+production.number});
+    const include=rows=>all.push(...rows.filter(r=>r.version_id!==pin?.version_id));
+    include(automatic);
+    revisionChoices(this,all,id);
+    this.versionStatus.textContent=data.items.length||automatic.length?'':'Пока нет именованных версий. Сохраните первый вариант.';this.versionList.replaceChildren();
+    if(production){
+      const notice=el('div',null,'mf-version-row'),content=el('div');
+      const changed=this.engine.meta.version>production.version;
+      content.append(el('strong','В цех передана версия '+production.version+' · № '+production.number),
+       el('small',changed?'Сейчас открыта версия '+this.engine.meta.version+'. Отправленный заказ сохранён отдельно.':'Отправленный заказ сохранится при дальнейших изменениях.'));
+      notice.append(content);
+      if(changed&&pin)notice.append(button('Сравнить с отправленной',()=>revisionChoices(this,all,id,pin.version_id)));
+      this.versionList.append(notice);
+    }
+    const append=(v,list)=>{
       const row=el('article',null,'mf-version-row'),info=el('div');info.append(el('strong',v.label),el('small',date(v.created_at)+' · ревизия '+v.project_version));
+      if(v.kind==='automatic'){
+        if(v.actor)info.append(el('small',v.actor));
+        if(v.project_version<this.engine.meta.version)info.append(button('Сравнить с текущей',()=>{
+          revisionChoices(this,all,id,v.version_id);this.comparison.scrollIntoView({block:'nearest'});
+        }));
+      }
       const restore=button('Восстановить',async()=>{
+        if(!valid())return;
         if(!confirm('Восстановить «'+v.label+'»? Текущее состояние сначала сохранится отдельной резервной версией.'))return;
         restore.disabled=true;
         try{await this.flush(true);this.engine.operation={kind:'restore',before:fingerprint(this.snapshot()),path:'/3d-projects/'+id+'/versions/'+v.version_id+'/restore',body:{version:this.engine.meta.version,request_id:crypto.randomUUID()}};this.engine.write();await this.finishOperation();await this.loadVersions();}
@@ -222,8 +244,32 @@ export class ProjectSafety {
         });
         info.append(sheet);
       }
-      this.versionList.append(row);
+      list.append(row);
+    };
+    if(automatic.length){
+      const drawer=el('details'),list=el('div',null,'mf-version-list');
+      drawer.append(el('summary','История сохранений · с версии '+automatic[0].project_version+' к более ранним'),
+       el('p','Записаны изменения, сохранённые на сервере с момента включения истории. Версии можно сравнивать и восстанавливать.','mf-project-hint'),list);
+      this.versionList.append(drawer);
+      let before=automatic.at(-1).project_version;
+      for(const row of automatic)append(row,list);
+      if(timeline.more){
+        const more=button('Более ранние версии',async()=>{
+          more.disabled=true;
+          try{
+            const page=await this.bridge.request('/3d-projects/'+id+'/timeline?before='+before);
+            if(!valid())return;
+            include(page.items);revisionChoices(this,all,id);
+            for(const row of page.items)append(row,list);
+            before=page.items.at(-1)?.project_version;
+            if(!page.more||!before)more.remove();
+          }catch(error){if(valid())this.versionStatus.textContent=message(error);}
+          finally{more.disabled=false;}
+        });
+        drawer.append(more);
+      }
     }
+    for(const row of data.items)append(row,this.versionList);
   }
   async createVersion(){
     const label=this.labelInput.value.trim();if(!label)return;

@@ -311,7 +311,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  const groupName=cabinetName?.trim()||names.get(prefix)||nextCabinetName(adapter.items,spec.desk?'Письменный стол':spec.dresser?'Комод':'Шкаф');
  const built=buildCarcass(spec,{idPrefix:prefix,name:groupName,
   bodyMaterialId:bodyId,
-  frontMaterialId:frontMaterialId??selectedMaterials.front??current?.items.find(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1)))?.body_variant_id,
+  frontMaterialId:frontMaterialId??selectedMaterials.front??current?.items.find(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1),current.metadata.spec))?.body_variant_id,
   drawerMaterialId:drawerMaterialId??(spec.thickness===18?bodyMaterialId??selectedMaterials.body:selectedMaterials.drawer)??current?.items.find(i=>drawerMember(i.item_id,'\\d+-side-left'))?.body_variant_id,
   metalMaterialId:metalMaterialId??selectedMaterials.metal,
   backMaterialId:backMaterialId??selectedMaterials.back??current?.items.find(i=>(i.item_id===prefix+':back'||i.item_id.startsWith(prefix+':back-grid-'))&&i.blank_thickness_mm===(spec.backThickness||3))?.body_variant_id??(spec.backThickness?null:CARCASS_BACK_MATERIAL_ID)});
@@ -400,6 +400,14 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
       (original?.blank_edge_thickness_mm!==old.blank_edge_thickness_mm||JSON.stringify(spec.edging?.groups)===JSON.stringify(current.metadata.spec.edging?.groups)))
     item.blank_edge_thickness_mm=old.blank_edge_thickness_mm;
   }
+  if(old&&generated.item_id.startsWith(prefix+':trim-')){
+   const key=generated.item_id.slice(prefix.length+1);
+   const edge=a=>key.startsWith('trim-lower-')?a?.lower?.edge:key==='trim-cap-strip-top'?a?.cap?.stripSettings?.edge:
+    key.startsWith('trim-cap-')?a?.cap?.edge:null;
+   if(edge(current.metadata.spec.surround)!==edge(spec.surround)){
+    item.blank_edge_code=generated.blank_edge_code;delete item.blank_edge_overrides;
+   }
+  }
   if(!old&&current){
    const firstSegment=generated.item_id.replace(/(:trim-(?:left|right))-\d+-(face|return|end)$/,'$1-$2');
    const donor=firstSegment!==generated.item_id&&current.items.find(it=>it.item_id===firstSegment);
@@ -416,7 +424,10 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   else if(generated.blank_axis==='front'){item.blank_edge_code=generated.blank_edge_code;item.blank_edge_thickness_mm=old?.blank_axis==='front'&&old.blank_edge_code==='1111'&&old.blank_edge_thickness_mm===2?2:generated.blank_edge_thickness_mm;if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.desk&&generated.item_id===prefix+':top'){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.deskHutch&&generated.item_id===prefix+':hutch:back'){if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
-  else if(surroundFace(generated.item_id.slice(prefix.length+1))){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
+  else if(current&&generated.item_id.startsWith(prefix+':trim-')&&
+    surroundFace(generated.item_id.slice(prefix.length+1),current.metadata.spec)!==surroundFace(generated.item_id.slice(prefix.length+1),spec))
+    item.body_variant_id=generated.body_variant_id;
+  else if(surroundFace(generated.item_id.slice(prefix.length+1),spec)){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(generated.item_id.startsWith(prefix+':back-section-')||generated.item_id.startsWith(prefix+':back-grid-')){
    const thin=generated.blank_thickness_mm<10;
    const changed=thin?backMaterialId:bodyMaterialId;

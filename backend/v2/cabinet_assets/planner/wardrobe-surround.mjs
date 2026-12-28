@@ -14,8 +14,16 @@ import {CARGO_FRONT_GAP} from './tall-cargo.mjs';
 export {trimSides};
 export const upperPush=()=>({article:'70787',mount:'auto',support:'auto',heightMm:1050});
 export const surroundPart=key=>key.startsWith('trim-')||key.startsWith('mezz-');
-export const surroundFace=key=>/^trim-(?:left|right)-(?:\d+-)?(?:face|end)$|^trim-cap-(?:face|base)$|^trim-cap-(?:strip|decor)-|^mezz-door-/.test(key);
-export const hasSurround=s=>Boolean(s?.left||s?.right||s?.upper||s?.cap);
+export function surroundFace(key,spec){
+ if(key==='trim-cap-strip-top'&&spec?.surround?.cap?.stripSettings)return spec.surround.cap.stripSettings.finish==='front';
+ const side=/^trim-(left|right)-(?:\d+-)?(face|return|end)$/.exec(key);
+ if(side){
+  const t=spec?.surround?.[side[1]];
+  return side[2]==='return'?t?.returnFinish==='front':t?.faceFinish!=='body';
+ }
+ return /^trim-cap-(?:face|base)$|^trim-cap-(?:strip|decor)-|^trim-lower-decor$|^mezz-door-/.test(key);
+}
+export const hasSurround=s=>Boolean(s?.left||s?.right||s?.upper||s?.cap||s?.lower);
 const sideNames={left:'Левая',right:'Правая'};
 const ranges=(v,min,max,label)=>{if(!Number.isInteger(v)||v<min||v>max)throw Error(label+' · от '+min+' до '+max+' мм.');};
 export function mezzanineGeometry(s){
@@ -167,6 +175,9 @@ function ceilingJoint(s,facades,upperTop,legacyTrimPosts,projection){
 
 export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback=legacyTrimPosts}={}){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
+ for(const t of [a.left,a.right,a.lower,a.cap,a.cap?.stripSettings]){
+  if(t?.fixing?.count!=null)ranges(t.fixing.count,1,100,'Количество креплений на планку');
+ }
  const mezzanine=mezzanineGeometry(s);
  const upperDepth=a.upper?.frame?frameDepth+2:20;
  const corner=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3;
@@ -225,11 +236,11 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
  }
  for(const side of trimSides){
   const t=a[side];if(!t)continue;
-  const end=t.kind==='end',span=trimWidth(t),depth=end?t.depth:18+(t.returnDepth??82);
+  const end=t.kind==='end',lap=t.lap==='return',span=trimWidth(t),depth=end?t.depth:(lap?0:18)+(t.returnDepth??82);
   if(!end&&t.kind!=='filler')throw Error('Выберите исполнение боковой фальшпланки.');
   if(end){ranges(depth,40,1200,'Глубина торцевой стойки');ranges(t.projection,0,300,'Выступ от боковины');}
-  else ranges(span,40,1200,'Ширина лица фальшпланки');
-  if(!end){ranges(depth,58,1200,'Глубина Г-образной планки');ranges(t.faceOffset??0,-300,300,'Смещение лица планки');}
+  else ranges(span,lap?58:40,1200,lap?'Ширина планки с возвратом':'Ширина лица фальшпланки');
+  if(!end){ranges(t.returnDepth??82,40,1182,'Глубина возврата');ranges(t.faceOffset??0,-300,300,'Смещение лица планки');}
   const sign=side==='left'?-1:1,x=sign*(s.width+span)/2,front=end?s.depth/2+t.projection:sidePlane+(t.faceOffset??0);
   const belowCap=Boolean(a.cap&&x-span/2<capX+capLength/2&&x+span/2>capX-capLength/2&&front>capPlane-100&&front-depth<capPlane);
   const bottom=sideBottom(s,side,t,facades),mode=t.heightMode??'body';
@@ -245,21 +256,39 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
     throw Error('Зазор у потолочной закладной '+(side==='left'?'слева':'справа')+'. Проверьте высоту и выступ боковой детали или выберите автоматическую длину закладной.');
   }
   const pieces=trimPieces(bottom,top,t.split,a.upper?bodyTop:null),h=top-bottom;
-  sides[side]={end,span,depth,bottom,h,x,front,sign,pieces};
+  sides[side]={end,span,depth,bottom,h,x,front,sign,pieces,...(lap?{lap:true}:{})};
   minY=Math.min(minY,bottom);
   minX=Math.min(minX,x-span/2);maxX=Math.max(maxX,x+span/2);
   minZ=Math.min(minZ,front-depth);maxZ=Math.max(maxZ,front);height=Math.max(height,bottom+h);
+ }
+ let lowerStrip;
+ if(a.lower){
+  if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161)throw Error('Нижняя фальшпланка относится к распашному шкафу.');
+  const b=a.lower,left=b.gapLeft??0,right=b.gapRight??0,gap=b.gap??0,projection=b.projection??0;
+  ranges(b.height,40,1200,'Высота нижней планки');
+  ranges(left,0,2400,'Отступ слева');ranges(right,0,2400,'Отступ справа');
+  ranges(gap,0,1200,'Зазор под дном');ranges(projection,0,300,'Выступ нижней планки');
+  const width=s.width-left-right,y=footHeight(s)-gap-b.height;
+  ranges(width,100,2400,'Длина нижней планки');
+  if(y+(s.elevation??0)<0)throw Error('Под дном недостаточно места для нижней планки. Уменьшите её высоту и зазор или измените отметку установки.');
+  // Keep the entire plate in front of the carcass. This leaves both the
+  // existing plinth returns and the original supports intact.
+  const front=Math.max(sidePlane,s.depth/2+18)+projection;
+  lowerStrip={width,x:(left-right)/2,y,front,height:b.height};
+  minY=Math.min(minY,y);maxZ=Math.max(maxZ,front);
  }
  if(a.cap){
   const c=a.cap;
   ranges(c.height,c.shape?18:40,1200,'Высота закладной');ranges(capLength,100,3000,'Длина закладной');
   if(c.shape){
    const roof=a.upper?mezzanine.depth:s.depth,depth=c.depth??18;
-   if(s.kitchenModel||!['body','over'].includes(c.fit)||c.length!=null||!['flat','double','angle','vertical'].includes(c.shape))
+   if(s.kitchenModel||!['body','over'].includes(c.fit)||c.length!=null||!['flat','double','angle','vertical','strip'].includes(c.shape))
     throw Error('Проверьте тип закладной и способ примыкания к боковым планкам.');
    const flat={flat:18,double:36}[c.shape];
    if(flat?c.height!==Math.max(flat,c.stripHeight??0):c.height<40)throw Error('Проверьте высоту закладной и верхней фальшпланки.');
-   if(c.shape!=='vertical')ranges(c.depth,c.shape==='angle'?58:40,1200,'Глубина закладной');
+   if(c.shape==='strip'&&(c.stripHeight!=null||c.stripInset!=null||c.seam!=null||c.gapLeft||c.gapRight))
+    throw Error('Для верхней фальшпланки выберите стык на схеме.');
+   if(!['vertical','strip'].includes(c.shape))ranges(c.depth,c.shape==='angle'?58:40,1200,'Глубина закладной');
    else if(c.depth!=null)throw Error('Глубина вертикальной планки равна толщине плиты.');
    ranges(c.gapLeft??0,0,2400,'Отступ слева');ranges(c.gapRight??0,0,2400,'Отступ справа');
    ranges(c.inset??0,0,roof-depth,'Отступ от переднего края');
@@ -276,7 +305,7 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
   // the user is drawing a cabinet before choosing its doors.
   minZ=Math.min(minZ,capPlane-(c.shape?c.depth??18:100));maxZ=Math.max(maxZ,closedPlane,capPlane,c.stripHeight?flushPlane-(c.stripInset??0):capPlane);
  }
- return {sides,bodyTop,upperTop,extensions,steps,ceilingNotes,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
+ return {sides,...(lowerStrip?{lowerStrip}:{}),bodyTop,upperTop,extensions,steps,ceilingNotes,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
 }
 
 export function surroundParts(s,g,prefix,options={}){
@@ -287,7 +316,7 @@ export function surroundParts(s,g,prefix,options={}){
   const item=blankItem({item_id:prefix+':'+key,name:name+' · '+label+(framed?' · витрина Z1':''),axis,length,partWidth:partWidth+(step?.projection??0),thickness:framed?frameDepth:18,x,z,
    ...(step?{blank_ceiling_step:step}:{}),
    ...(framed?{blank_front_frame:'Z1'}:{}),
-   elevation:s.elevation+y,edges:framed?'0000':edges,blank_edge_thickness_mm:1,body_variant_id:framed?null:(surroundFace(key)?options.frontMaterialId:options.bodyMaterialId)??null,...custom});
+   elevation:s.elevation+y,edges:framed?'0000':edges,blank_edge_thickness_mm:1,body_variant_id:framed?null:(surroundFace(key,s)?options.frontMaterialId:options.bodyMaterialId)??null,...custom});
   const error=validateBlank(item,null,s.backMount);if(error)throw Error(label+' · '+error);
   parts.push({key,label,item});
  };
@@ -297,8 +326,9 @@ export function surroundParts(s,g,prefix,options={}){
    const label=sideNames[side]+(t.end?' торцевая стойка':' фальшпланка')+(t.pieces.length>1?' · часть '+(i+1):'');
    if(t.end)board(key+'end',label,'side',height,t.depth,t.x,bottom,t.front-t.depth/2,'1111');
    else{
-    board(key+'face',label+' · глухой фасад','back',t.span,height,t.x,bottom,t.front-9,'1111');
-    board(key+'return',label+' · боковая проставка','side',height,t.depth-18,t.sign*(s.width/2+9),bottom,t.front-18-(t.depth-18)/2,'0111');
+    const bite=t.lap?18:0,depth=t.depth-18+bite;
+    board(key+'face',label+' · глухой фасад','back',t.span-bite,height,t.x+t.sign*bite/2,bottom,t.front-9,'1111');
+    board(key+'return',label+' · боковая проставка','side',height,depth,t.sign*(s.width/2+9),bottom,t.front-18+bite-depth/2,'0111');
    }
   });
  }
@@ -357,7 +387,16 @@ export function surroundParts(s,g,prefix,options={}){
    board(key,'Антресоль · '+label,'front',u.height-3,width,x,y+1.5,front-door/2,'1111');
   }
  }
- if(a.cap?.shape){
+ if(g.lowerStrip){
+  const b=g.lowerStrip;
+  board('trim-lower-'+(a.lower.finish==='body'?'board':'decor'),'Фальшпланка нижняя','back',b.width,b.height,b.x,b.y,b.front-9,
+   a.lower.edge==='none'?'0000':a.lower.edge==='front'?'1000':'1111');
+ }
+ if(a.cap?.shape==='strip'){
+  const c=a.cap;
+  board('trim-cap-'+(c.finish==='front'?'decor':'board')+'-0-strip','Фальшпланка верхняя','back',g.capLength,c.height,g.capX,g.upperTop,g.capPlane-9,
+   c.edge==='none'?'0000':c.edge==='front'?'1000':'1111');
+ }else if(a.cap?.shape){
   // Ordinary boards, not the signed three-panel ceiling assembly. Never
   // substitute the old BAZIS fragment or its drilling for these profiles.
   const c=a.cap,y=g.upperTop,w=g.capLength,z=g.capPlane;
@@ -378,7 +417,9 @@ export function surroundParts(s,g,prefix,options={}){
   }
   if(c.stripHeight){
    const full=w+(c.gapLeft??0)+(c.gapRight??0),x=g.capX-((c.gapLeft??0)-(c.gapRight??0))/2;
-   board('trim-cap-strip-top','Фальшпланка верхняя','back',full,c.stripHeight,x,y,z+(c.inset??0)-(c.stripInset??0)-9,'1111');
+   const stripEdge=c.stripSettings?.edge;
+   board('trim-cap-strip-top','Фальшпланка верхняя','back',full,c.stripHeight,x,y,z+(c.inset??0)-(c.stripInset??0)-9,
+    stripEdge==='none'?'0000':stripEdge==='front'?'1000':'1111');
   }
  }else if(a.cap){
   const z=g.capPlane,w=g.capLength,y=g.upperTop,h=a.cap.height;

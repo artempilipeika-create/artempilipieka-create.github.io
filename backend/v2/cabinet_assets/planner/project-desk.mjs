@@ -144,13 +144,13 @@ export function projectDesk(ui,menu){
  return compare;
 }
 
-export function revisionChoices(ui,versions,id){
+export function revisionChoices(ui,versions,id,compareId){
  const panel=ui.comparison;
  panel.replaceChildren();
  if(!versions.length)return;
  const items=[['','Текущая версия'],...versions.map(v=>[v.version_id,v.label+' · v'+v.project_version])];
  const a=select('Первая версия',items),b=select('Вторая версия',items);
- a.value=versions[0].version_id;
+ a.value=compareId||versions[0].version_id;
  const result=node('div'),run=button('Сравнить',async()=>{
    if(id!==ui.engine.meta?.project_id||!run.isConnected)return;
    run.disabled=true;a.disabled=true;b.disabled=true;
@@ -206,4 +206,5 @@ export function revisionChoices(ui,versions,id){
  const controls=node('div',null,'mf-desk-tools');
  a.onchange=b.onchange=()=>result.replaceChildren();
  controls.append(a,b,run);panel.append(controls,result);
+ if(compareId)run.click();
 }

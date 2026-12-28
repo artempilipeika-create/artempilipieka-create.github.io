@@ -140,7 +140,14 @@ WALL_DRYERS=json.loads((ASSETS/'wall-dryers.json').read_text(encoding='utf-8'))
 DECOR_FEET={row['article']:row for row in json.loads((ASSETS/'decor-feet.json').read_text()) if not row.get('issue')}
 DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
 
+FootKey = Annotated[str, Field(pattern=r'^(?:[lrm][fr]|c|extra(?:[1-9]|[12]\d|3[0-2]))$')]
+
+class FootPosition(StrictModel):
+    x: float | None = Field(default=None, ge=0, le=2400, multiple_of=.5, strict=True, exclude_if=lambda v:v is None)
+    z: float | None = Field(default=None, ge=0, le=1200, multiple_of=.5, strict=True, exclude_if=lambda v:v is None)
+
 class WardrobeFeet(StrictModel):
+    positions: dict[FootKey, FootPosition] | None = Field(default=None, min_length=1, max_length=38, exclude_if=lambda v:v is None)
     toeReturns: Literal['left','right','both'] | None = Field(default=None, exclude_if=lambda v:v is None)
     toeJoint: Literal['sides'] | None = Field(default=None, exclude_if=lambda v:v is None)
     toeMode: Literal['sections','none','whole'] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -163,6 +170,15 @@ class WardrobeFeet(StrictModel):
             raise ValueError('Сначала добавьте боковой цоколь.')
         if self.heightMm is not None and self.article not in PLINTH_FEET:
             raise ValueError('Своя высота доступна для опор под цоколь.')
+        if self.positions:
+            if self.layout!='width' or self.heightMm is not None:
+                raise ValueError('Для координат опор выберите расстановку по ширине.')
+            for key,point in self.positions.items():
+                if (point.x is None and point.z is None or
+                        key.startswith('extra') and (self.article not in PLINTH_FEET or point.x is None or point.z is None) or
+                        self.article=='118779' and point.x is not None or
+                        (key=='c' or key.startswith('m')) and (self.article in DECOR_FEET)!=(key=='c')):
+                    raise ValueError('Проверьте координаты и тип опоры.')
         if (self.plinthMaterial or self.toeMode) and self.article not in PLINTH_FEET:
             raise ValueError('Материал цоколя доступен для накладных опор.')
         if self.floorGap is not None and (self.floorGap>self.height or self.article in DECOR_FEET):
@@ -179,6 +195,87 @@ def inner_foot_pairs(width, sections, layout):
     if layout == 'width':
         return int(width > 800)
     return sections - 1 or int(width > 900)
+
+
+def manual_foot_boxes(s):
+    """Mounting rectangles in local cabinet coordinates, including the rear trim."""
+    from math import atan2, cos, degrees, floor, radians, sin
+    feet=s.feet
+    if s.kitchenModel or s.desk or s.dresser or s.coupeMS161:
+        raise ValueError('Индивидуальные отступы опор доступны для распашного шкафа.')
+    w,d=s.width,s.depth
+    trim=s.backMount.board_trim if s.backMount else 0
+    margin=0 if s.bottomFit=='overlay' else s.thickness
+    plinth=PLINTH_FEET.get(feet.article)
+    decor=DECOR_FEET.get(feet.article)
+    clip=plinth and feet.toeMode!='none'
+    keys=['lf','lr','rf','rr']
+    if w>800:
+        keys.extend(['c'] if decor else ['mf','mr'])
+    keys.extend(k for k in feet.positions if k.startswith('extra'))
+    boxes={}
+    origins={}
+    for key in keys:
+        p=feet.positions.get(key)
+        corner=key in ('lf','lr','rf','rr')
+        right=corner and key.startswith('r')
+        front=key in ('lf','mf','rf')
+        rear=key in ('lr','mr','rr')
+        sx,sz=(1 if right else -1),(-1 if rear else 1)
+        dx=p.x if p else None
+        dz=p.z if p else None
+        x=0
+        z=d/2-feet.front if front else -d/2+trim+feet.rear if rear else trim/2
+        edge=0
+        host='bottom'
+        if decor and corner:
+            # Match the native catalogue's installed yaw before measuring its outside edges.
+            heading=floor(degrees(atan2(decor['toe'][1],decor['toe'][0]))/45+.5)*45
+            diagonal=decor['name'] in ('DELI','FLASH','HELLY','MIRAGE','OLYMPIA','STATE','STELLAR','TRIADA')
+            yaw=radians((degrees(atan2(sz,sx)) if diagonal else sz*90)-heading)
+            a,b=cos(yaw),sin(yaw)
+            xs,zs=zip(*((u*a-v*b,u*b+v*a) for u,v in decor['hull']))
+            x0,x1,z0,z1=min(xs),max(xs),min(zs),max(zs)
+            x=sx*(w/2-(margin+5 if dx is None else dx))-(x1 if right else x0)
+            z=(z if dz is None else sz*(d/2-dz))-(z0 if rear else z1)
+            edge=10
+        else:
+            radius=plinth['radius'] if plinth else DECOR_CENTRES[str(decor['height'])].get('radius',40) if decor else 10
+            x0,x1=-radius,radius
+            dz_limit=max(30,radius) if plinth else radius
+            z0,z1=-dz_limit,dz_limit
+            if corner:
+                default=margin+radius if plinth else s.thickness/2
+                x=sx*(w/2-default)
+                if not plinth and s.bottomFit!='overlay':
+                    host='right' if right else 'left'
+                if feet.toeReturns in ('both','right' if right else 'left') and dx is not None and dx!=default:
+                    raise ValueError('Опора закреплена на боковом цоколе.')
+            if dx is not None:
+                x=sx*(w/2-dx)
+            if dz is not None:
+                z=sz*(d/2-dz)
+        if any((table or {}).get(host) for table in (s.cutouts,s.machining,s.partFits)):
+            raise ValueError('Для ручной установки опоры нужна целая панель.')
+        l,r,b,f=x+x0,x+x1,z+z0,z+z1
+        limit=w/2-margin if plinth or decor else w/2+10
+        if (l< -limit-.001 or r>limit+.001 or b< -d/2+trim+edge-.001 or f>d/2-edge+.001 or
+                plinth and d/2-z<(feet.front if clip else 30+s.thickness) or clip and front and d/2-z!=feet.front):
+            raise ValueError('Опора заходит на цоколь или выходит за край панели.')
+        if (corner and (l<0 if right else r>0) or front and b<trim/2 or rear and f>trim/2):
+            raise ValueError('Проверьте положение передних и задних опор.')
+        if any(l<r1-.001 and r>l1+.001 and b<f1-.001 and f>b1+.001 for l1,r1,b1,f1 in boxes.values()):
+            raise ValueError('Монтажные площадки опор пересекаются.')
+        boxes[key]=(l,r,b,f)
+        origins[key]=(x,z)
+    for key in ('c','mf','mr'):
+        if key not in origins:
+            continue
+        x,z=origins[key]
+        if (x<=max(origins['lf'][0],origins['lr'][0]) or x>=min(origins['rf'][0],origins['rr'][0]) or
+                key=='c' and (z>=min(origins['lf'][1],origins['rf'][1]) or z<=max(origins['lr'][1],origins['rr'][1]))):
+            raise ValueError('Центральная опора должна находиться между крайними опорами.')
+    return boxes
 
 
 MODUS_PULLS = json.loads((ASSETS/'modus-pulls.json').read_text('utf8'))
@@ -1070,8 +1167,34 @@ class PanelOpening(StrictModel):
 
 PanelOpenings = Annotated[list[PanelOpening], Field(min_length=1, max_length=16)]
 PanelCutKey=Annotated[str,Field(pattern=r'^[a-z][a-z0-9-]{0,64}$')]
+class TrimFastener(StrictModel):
+    kind: Literal['confirmat','bracket','dowel','cam_dowel','screw','manual']
+    count: int | None = Field(default=None,ge=1,le=100,strict=True,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def check_count(self):
+        if self.kind=='manual' and self.count is not None:
+            raise ValueError('Укажите вид крепежа для количества.')
+        return self
+
+
+class LowerTrim(StrictModel):
+    height: int = Field(ge=40,le=1200,strict=True)
+    gap: int | None = Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
+    gapLeft: int | None = Field(default=None,ge=0,le=2400,strict=True,exclude_if=lambda v:v is None)
+    gapRight: int | None = Field(default=None,ge=0,le=2400,strict=True,exclude_if=lambda v:v is None)
+    projection: int | None = Field(default=None,ge=0,le=300,strict=True,exclude_if=lambda v:v is None)
+    finish: Literal['body'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    edge: Literal['none','front'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    fixing: TrimFastener | None = Field(default=None,exclude_if=lambda v:v is None)
+
+
 class SurroundSide(StrictModel):
     kind: Literal['filler','end']
+    lap: Literal['return'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    faceFinish: Literal['body'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    returnFinish: Literal['front'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    fixing: TrimFastener | None = Field(default=None,exclude_if=lambda v:v is None)
     faceOffset: int | None = Field(default=None, ge=-300, le=300, strict=True, exclude_if=lambda v:v is None)
     returnDepth: int | None = Field(default=None, ge=40, le=1182, strict=True, exclude_if=lambda v:v is None)
     width: int | None = Field(default=None, ge=40, le=1200, strict=True, exclude_if=lambda v:v is None)
@@ -1087,6 +1210,10 @@ class SurroundSide(StrictModel):
     def fit(self):
         if self.kind=='end' and (self.faceOffset is not None or self.returnDepth is not None):
             raise ValueError('Глубина возврата и отступ лица относятся к Г-образной планке.')
+        if self.kind=='end' and (self.lap or self.faceFinish or self.returnFinish or self.fixing):
+            raise ValueError('Выбор соединения и крепежа относится к Г-образной планке.')
+        if self.lap and (not self.width or self.width<58):
+            raise ValueError('Для лицевой планки встык к возврату оставьте не менее 58 мм.')
         if self.kind=='end' and (self.depth is None or self.projection is None or self.width is not None):
             raise ValueError('Задайте глубину и выступ торцевой стойки от боковины.')
         if self.kind=='filler' and (self.width is None or self.depth is not None or self.projection is not None):
@@ -1153,9 +1280,16 @@ class UprightSheet(StrictModel):
     rotation: bool = Field(strict=True)
 
 
+class StripSettings(StrictModel):
+    finish: Literal['front'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    edge: Literal['none','front'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    fixing: TrimFastener | None = Field(default=None,exclude_if=lambda v:v is None)
+
+
 class SurroundCap(StrictModel):
     height: int = Field(ge=18, le=1200, strict=True)
-    shape: Literal['flat','double','vertical','angle'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    shape: Literal['flat','double','vertical','angle','strip'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    fixing: TrimFastener | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int | None = Field(default=None, ge=40, le=1200, strict=True, exclude_if=lambda v:v is None)
     inset: int | None = Field(default=None, ge=0, le=1200, strict=True, exclude_if=lambda v:v is None)
     gapLeft: int | None = Field(default=None, ge=0, le=2400, strict=True, exclude_if=lambda v:v is None)
@@ -1163,6 +1297,7 @@ class SurroundCap(StrictModel):
     finish: Literal['front'] | None = Field(default=None, exclude_if=lambda v:v is None)
     edge: Literal['none','front'] | None = Field(default=None, exclude_if=lambda v:v is None)
     stripHeight: int | None = Field(default=None, ge=40, le=1200, strict=True, exclude_if=lambda v:v is None)
+    stripSettings: StripSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     stripInset: int | None = Field(default=None, ge=0, le=1200, strict=True, exclude_if=lambda v:v is None)
     seam: int | None = Field(default=None, ge=100, le=2900, strict=True, exclude_if=lambda v:v is None)
     length: int | None = Field(default=None, ge=100, le=3000, strict=True, exclude_if=lambda v:v is None)
@@ -1171,14 +1306,19 @@ class SurroundCap(StrictModel):
 
     @model_validator(mode='after')
     def ceiling_parts(self):
+        if self.stripSettings is not None and not self.stripHeight:
+            raise ValueError('Укажите высоту верхней планки для её настроек.')
         if not self.shape:
             if self.height < 40 or any(v is not None for v in (self.depth,self.inset,self.gapLeft,self.gapRight,
-                    self.finish,self.edge,self.stripHeight,self.stripInset,self.seam)):
+                    self.finish,self.edge,self.stripHeight,self.stripInset,self.seam,self.fixing)):
                 raise ValueError('Проверьте параметры потолочной закладной.')
             return self
         if self.fit not in ('body','over') or self.length is not None or self.sheets:
             raise ValueError('Проверьте примыкание планок.')
-        if self.shape=='vertical' and self.depth is not None or self.shape!='vertical' and not self.depth:
+        if self.shape=='strip' and (self.stripHeight is not None or self.stripInset is not None or self.seam is not None
+                                    or self.gapLeft or self.gapRight):
+            raise ValueError('Верхняя фальшпланка идёт между боковыми планками или поверх них.')
+        if self.shape in ('vertical','strip') and self.depth is not None or self.shape not in ('vertical','strip') and not self.depth:
             raise ValueError('Проверьте глубину закладной.')
         if self.shape=='angle' and self.depth < 58:
             raise ValueError('Оставьте не менее 40 мм на горизонтальную планку.')
@@ -1194,6 +1334,7 @@ class SurroundCap(StrictModel):
         return self
 
 class WardrobeSurround(StrictModel):
+    lower: LowerTrim | None = Field(default=None, exclude_if=lambda v:v is None)
     left: SurroundSide | None = Field(default=None, exclude_if=lambda v:v is None)
     right: SurroundSide | None = Field(default=None, exclude_if=lambda v:v is None)
     upper: SurroundUpper | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -2751,6 +2892,14 @@ class CarcassDesign(CarcassSpec):
         if self.surround:
             a=self.surround
             kitchen_upper=self.kitchenModel and self.kitchenModel.startswith('wall-') and not (a.left or a.right)
+            if a.lower:
+                lower=a.lower
+                if self.kitchenModel or self.desk or self.dresser or self.coupeMS161:
+                    raise ValueError('Нижняя фальшпланка относится к распашному шкафу.')
+                if lower.height+(lower.gap or 0)>self.body_floor:
+                    raise ValueError('Нижняя фальшпланка выходит за уровень пола.')
+                if self.width-(lower.gapLeft or 0)-(lower.gapRight or 0)<100:
+                    raise ValueError('Длина нижней фальшпланки должна быть не менее 100 мм.')
             if a.cap and a.cap.shape:
                 cap=a.cap
                 span=self.width+(sum(18 if t.kind=='end' else t.width for t in (a.left,a.right) if t) if cap.fit=='over' else 0)
@@ -3116,6 +3265,8 @@ class CarcassDesign(CarcassSpec):
                     raise ValueError('Проверьте отступы, дно и примыкания цоколя.')
             elif self.feet.article=='118779' and (self.bottomFit or inner_foot_pairs(self.width,self.sections,self.feet.layout)) and self.thickness<=16:
                 raise ValueError('Дно должно быть толще 16 мм для выбранной муфты.')
+            if self.feet.positions:
+                manual_foot_boxes(self)
         divider_cam_depth=216 if self.kitchenModel else 176
         if self.joints:
             if self.thickness not in (16,18,25) or self.kitchenModel and self.thickness!=18 and not (self.thickness==16 and self.kitchenModel in ('base-swing','base-sink','wall-swing','tall-storage','tall-open')) or not self.kitchenModel and self.recipe not in ('shelves','divided'):

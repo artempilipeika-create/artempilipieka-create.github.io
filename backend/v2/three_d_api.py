@@ -858,7 +858,13 @@ class FurnitureItem(StrictModel):
             raise ValueError('Фасад витрины должен соответствовать рамке и петлям в анкете.')
         cap_part=bool(group and group.spec.surround and group.spec.surround.cap and (
             key in ('trim-cap-face','trim-cap-base','trim-cap-upright') or group.spec.surround.cap.shape and
-            re.fullmatch(r'trim-cap-(?:strip-top|(?:decor|board)-[01]-(?:vertical|flat|upper))',key)))
+            re.fullmatch(r'trim-cap-(?:strip-top|(?:decor|board)-[01]-(?:vertical|flat|upper|strip))',key)))
+        if group and group.spec.surround and group.spec.surround.lower and key in ('trim-lower-board','trim-lower-decor'):
+            cap_part=True
+            lower=group.spec.surround.lower
+            if (self.blank_axis!='back' or self.blank_thickness_mm!=18 or self.height!=lower.height
+                    or self.width!=group.spec.width-(lower.gapLeft or 0)-(lower.gapRight or 0)):
+                raise ValueError('Размеры нижней фальшпланки не совпадают с анкетой шкафа.')
         if profile:
             if any(abs(v*20-round(v*20))>1e-6 for v in (self.x,self.z)):
                 raise ValueError('Координаты рамки Modus задаются с шагом 0,05 мм.')
@@ -1863,15 +1869,27 @@ def router(settings):
             row=conn.execute('''UPDATE mf_3d_projects SET name=%s,module_type=%s,scene=%s,version=version+1,updated_at=now()
                 WHERE project_id=%s RETURNING *''',
                 (body.name,'chest',Jsonb(normalized_project_scene(body.scene.model_dump(mode='json'))),project_id)).fetchone()
-            record_event(conn,settings,actor=user['user_id'],action='3d.project.updated',object_type='3d_project',object_id=project_id,reason=edit_note(prior['scene'],row['scene'],prior['name']!=row['name']),version=row['version'])
+            from .project_timeline import track
+            from .project_desk import PREFIX
+            note=edit_note(prior['scene'],row['scene'],prior['name']!=row['name'])
+            track(conn,user['user_id'],prior,row,note.removeprefix(PREFIX))
+            record_event(conn,settings,actor=user['user_id'],action='3d.project.updated',object_type='3d_project',object_id=project_id,reason=note,version=row['version'])
             return save_receipt(conn,user,body,digest,projection(row))
+
+    @api.get('/3d-projects/{project_id}/timeline')
+    def timeline(project_id:UUID,request:Request,before:int=2147483647):
+        from .project_timeline import page
+        with transaction(settings) as conn:
+            user=identity(conn,request);own(conn,user,project_id)
+            return page(conn,project_id,before)
 
     @api.get('/3d-projects/{project_id}/versions')
     def list_versions(project_id:UUID,request:Request):
         with transaction(settings) as conn:
             user=identity(conn,request);own(conn,user,project_id)
             rows=conn.execute('SELECT version_id,label,kind,project_version,name,created_at FROM mf_3d_project_versions WHERE project_id=%s ORDER BY created_at DESC,version_id', (project_id,)).fetchall()
-            return {'items':rows}
+            from .project_timeline import page
+            return {'items':rows,'timeline':page(conn,project_id,2147483647)}
 
     @api.post('/3d-projects/{project_id}/versions',status_code=201)
     def create_version(project_id:UUID,body:Checkpoint,request:Request):
@@ -1894,6 +1912,9 @@ def router(settings):
             digest,replayed=request_receipt(conn,user,body,'restore:'+str(project_id)+':'+str(version_id))
             row=own(conn,user,project_id,True)
             target=conn.execute('SELECT * FROM mf_3d_project_versions WHERE project_id=%s AND version_id=%s',(project_id,version_id)).fetchone()
+            if not target:
+                from .project_timeline import saved
+                target=saved(conn,project_id,version_id)
             if not target:error(404,'PROJECT_3D_VERSION_NOT_FOUND')
             if replayed:return {**replayed,'scene':normalized_project_scene(target['scene'])}
             if row['version']!=body.version:error(409,'PROJECT_3D_VERSION_CONFLICT')
@@ -1902,7 +1923,10 @@ def router(settings):
                 (uuid4(),project_id,'Перед восстановлением · '+target['label'][:90],row['version'],row['name'],Jsonb(row['scene'])))
             restored=conn.execute('''UPDATE mf_3d_projects SET name=%s,scene=%s,version=version+1,updated_at=now()
                 WHERE project_id=%s RETURNING *''',(target['name'],Jsonb(normalized_project_scene(target['scene'])),project_id)).fetchone()
-            record_event(conn,settings,actor=user['user_id'],action='3d.project.version.restored',object_type='3d_project',object_id=project_id,reason='User restored named version; previous state checkpointed',version=restored['version'])
+            from .project_timeline import track
+            source=target.get('project_version',target.get('version'))
+            track(conn,user['user_id'],row,restored,'Восстановлена версия '+str(source))
+            record_event(conn,settings,actor=user['user_id'],action='3d.project.version.restored',object_type='3d_project',object_id=project_id,reason='User restored version; previous state checkpointed',version=restored['version'])
             return save_receipt(conn,user,body,digest,projection(restored))
 
     @api.post('/3d-projects/{project_id}/duplicate',status_code=201)
@@ -2059,6 +2083,9 @@ def router(settings):
                     error(422,'Выберите сборочные чертежи по шагам.')
                 saved=conn.execute('''SELECT project_version AS version,name,scene FROM mf_3d_project_versions
                                       WHERE project_id=%s AND version_id=%s''',(project_id,checkpoint)).fetchone()
+                if not saved:
+                    from .project_timeline import saved as historical
+                    saved=historical(conn,project_id,checkpoint)
                 if not saved:
                     error(404,'PROJECT_VERSION_NOT_FOUND')
                 row={**saved,'scene':normalized_project_scene(saved['scene'])}

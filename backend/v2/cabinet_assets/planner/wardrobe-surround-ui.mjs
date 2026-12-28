@@ -38,6 +38,100 @@ function toggle(ui,box,label,checked,change){
 function select(ui,box,label,options,value,change){
  ui.select(box,label,options,value,next=>{change(next);ui.changed(true);});
 }
+const mountingNames=[['cam_dowel','Эксцентрик + шкант 8×35'],['confirmat','Конфирмат 7×50'],['bracket','Уголок'],['screw','Шуруп'],['dowel','Шкант 8×35']];
+function fastenerControls(ui,box,t,label,native=false){
+ const options=native?[['native','По фрагменту · эксцентрик + шкант']]:[];
+ options.push(...mountingNames,['manual','Уточнить при сборке']);
+ select(ui,box,'Крепёж '+label,options,t.fixing?.kind??(native?'native':'manual'),kind=>{
+  if(kind==='native'||!native&&kind==='manual')delete t.fixing;
+  else t.fixing={kind};
+ });
+ if(t.fixing&&t.fixing.kind!=='manual'){
+  const pairs=t.fixing.kind==='cam_dowel';
+  const count=number(ui,box,(pairs?'Количество пар ':'Количество креплений ')+label,t.fixing,'count',1,100);
+  count.placeholder='Уточнить';count.value=t.fixing.count??'';
+  count.oninput=()=>{
+   if(count.value==='')delete t.fixing.count;else t.fixing.count=count.valueAsNumber;
+   ui.changed();
+  };
+ }
+ if(t.fixing||t.lap)box.append(el('small','Количество на всю планку, в том числе при делении. Без автоматической присадки. Проверьте крепление перед изготовлением.'+
+  (label==='боковой планки'?' Индивидуальное соединение требует согласования в БАЗИС.':'')));
+}
+function stripFinish(ui,box,t,place,front){
+ select(ui,box,'Материал '+place+' планки',[['body','Как у корпуса'],['front','Как у фасадов']],t.finish??(front?'front':'body'),v=>{
+  if(v===(front?'front':'body'))delete t.finish;else t.finish=v;
+ });
+ select(ui,box,'Кромка '+place+' планки',[['all','По периметру'],['front','По одной длинной стороне'],['none','Без кромки']],t.edge??'all',v=>{
+  if(v==='all')delete t.edge;else t.edge=v;
+ });
+ fastenerControls(ui,box,t,place+' планки');
+}
+export function chooseUpperJoint(a,fit){
+ const c=a?.cap;
+ if(!c||!['body','over'].includes(fit))return;
+ delete c.length;delete c.sheets;c.fit=fit;
+ for(const side of trimSides){
+  const t=a[side];
+  if(t&&t.heightMode!=='custom'&&(fit==='body'||a.upper&&t.heightMode==='body'))t.heightMode='assembly';
+ }
+}
+function ceilingGap(ui,box){
+ const f=ui.fields,ceiling=ui.app?.adapter?.room?.height;
+ if(!Number.isFinite(ceiling)||!Number.isFinite(f.overallHeight))return;
+ const input=number(ui,box,'Зазор до потолка, мм',{gap:ceiling-f.overallHeight},'gap',0,ceiling-200);
+ input.dataset.ceilingGap='';
+ input.oninput=()=>{
+  if(!input.validity.valid||!Number.isInteger(input.valueAsNumber))return;
+  f.overallHeight=ceiling-input.valueAsNumber;
+  const overall=ui.form.querySelector('[aria-label="Общая высота шкафа от пола, мм"]');
+  if(overall)overall.value=f.overallHeight;
+  ui.changed();
+ };
+ box.append(el('small','Потолок помещения '+ceiling+' мм. При изменении зазора пересчитываются общая высота шкафа и высота корпуса.'));
+}
+function independentStrips(ui,a){
+ const fields=ui.fields,box=section(ui.form,'Верхняя и нижняя фальшпланки');
+ if(!a.cap||a.cap.shape==='strip'){
+  toggle(ui,box,'Верхняя фальшпланка',Boolean(a.cap),on=>{
+   if(on)a.cap={shape:'strip',height:80,fit:'body',finish:'front',inset:0};
+   else delete a.cap;
+  });
+  if(a.cap){
+   const c=a.cap;
+   number(ui,box,'Высота верхней фальшпланки, мм',c,'height',40,1200);
+   number(ui,box,'Отступ верхней фальшпланки, мм',c,'inset',0,1200);
+   select(ui,box,'Примыкание верхней планки',[['body','Между боковыми'],['over','Поверх боковых']],c.fit,v=>chooseUpperJoint(a,v));
+   stripFinish(ui,box,c,'верхней',false);
+   ceilingGap(ui,box);
+   box.append(el('small','Прямая планка 18 мм входит в общую высоту. Стык можно выбрать на схеме.'));
+  }
+ }else box.append(el('small',a.cap.shape?'Верхнюю планку настройте ниже вместе с закладной.':'Лицевая планка входит в штатную закладную.'));
+ toggle(ui,box,'Нижняя фальшпланка',Boolean(a.lower),on=>{
+  if(!on){delete a.lower;return;}
+  const free=(fields.elevation??0)+footHeight(fields);
+  a.lower={height:free>=40?Math.min(100,Math.floor(free)):80,gap:0,gapLeft:0,gapRight:0,projection:0};
+ });
+ const b=a.lower;
+ if(!b)return;
+ number(ui,box,'Высота нижней фальшпланки, мм',b,'height',40,1200);
+ for(const [key,title,max] of [['gap','Зазор до дна, мм',1200],['gapLeft','Отступ нижней планки слева, мм',2400],
+   ['gapRight','Отступ нижней планки справа, мм',2400],['projection','Выступ нижней планки вперёд, мм',300]]){
+  const input=number(ui,box,title,b,key,0,max);input.value=b[key]??0;
+ }
+ if(!fields.feet){
+  const elevation=number(ui,box,'Отметка низа корпуса от пола, мм',fields,'elevation',0,4800);
+  elevation.value=fields.elevation??0;
+ }
+ const reserve=el('button','Оставить под дном место под планку');reserve.type='button';
+ reserve.onclick=()=>{
+  const needed=b.height+(b.gap??0)-footHeight(fields);
+  if(Number.isInteger(needed)&&needed>(fields.elevation??0)&&needed<=4800){fields.elevation=needed;ui.changed(true);}
+ };
+ if(!fields.feet)box.append(reserve);
+ box.append(el('small','Отдельная деталь 18 мм спереди под дном. Существующий цоколь и его продление сохраняются. Для поднятого корпуса предусмотрите крепление или опоры.'));
+ stripFinish(ui,box,b,'нижней',true);
+}
 const mm=value=>Number(value.toFixed(3)).toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:3});
 export function heightControl(ui){
  const width=el('p');width.className='wardrobe-height-result';width.dataset.bodyWidth='';width.setAttribute('aria-live','polite');ui.form.append(width);
@@ -46,6 +140,8 @@ export function heightControl(ui){
 }
 export function updateHeights(ui,built){
  const f=ui.fields,h=lowerBodyHeight(f),body=ui.form.querySelector('[data-body-height]');
+ const gap=ui.form.querySelector('[data-ceiling-gap]');
+ if(gap&&gap!==document.activeElement&&Number.isFinite(f.overallHeight))gap.value=ui.app.adapter.room.height-f.overallHeight;
  const joint=f.surround?.cap&&ui.form.querySelector('[data-ceiling-result]');
  if(joint){
   const g=built?.envelope,notes=g?.ceilingNotes??[];
@@ -103,12 +199,25 @@ export function surroundControls(ui){
   });
   if(!t)continue;
   if(t.kind==='filler'){
-   number(ui,box,'Ширина лица, мм',t,'width',40,1200);
+   number(ui,box,t.lap?'Ширина с возвратом, мм':'Ширина лица, мм',t,'width',t.lap?58:40,1200);
    const offset=number(ui,box,'Смещение от фасада, мм',t,'faceOffset',-300,300);
    offset.value=t.faceOffset??0;
    const depth=number(ui,box,'Глубина возврата, мм',t,'returnDepth',40,1182);
    depth.value=t.returnDepth??82;
    box.append(el('small','0 — вровень с фасадом. Плюс выдвигает планку вперёд. Ширину можно тянуть за край на чертеже.'));
+   if(!fields.kitchenModel){
+    select(ui,box,'Соединение планки',[['face','Лицо перекрывает возврат'],['return','Лицо встык к возврату']],t.lap??'face',v=>{
+     if(v==='face')delete t.lap;else t.lap=v;
+    });
+    if(t.lap)box.append(el('small','Возврат занимает 18 мм общей ширины. Лицевая деталь примыкает к нему сбоку.'));
+    select(ui,box,'Материал лица',[['front','Как у фасадов'],['body','Как у корпуса']],t.faceFinish??'front',v=>{
+     if(v==='body')t.faceFinish=v;else delete t.faceFinish;
+    });
+    select(ui,box,'Материал возврата',[['body','Как у корпуса'],['front','Как у фасадов']],t.returnFinish??'body',v=>{
+     if(v==='front')t.returnFinish=v;else delete t.returnFinish;
+    });
+    fastenerControls(ui,box,t,'боковой планки',!t.lap);
+   }
   }
   else{
    number(ui,box,'Глубина торцевой стойки, мм',t,'depth',40,1200);
@@ -130,6 +239,7 @@ export function surroundControls(ui){
   select(ui,box,'Стык планки',[['auto','Авто · цельная до 2780 мм'],['joint','По стыку с антресолью',!a.upper],['equal','На равные части']],t.split,v=>{t.split=v;});
   const result=el('p');result.dataset.trimResult=side;box.append(result);
  }
+ if(!fields.kitchenModel&&!fields.coupeMS161)independentStrips(ui,a);
  const upper=section(ui.form,'Антресоль сверху');
  toggle(ui,upper,'Добавить отдельный модуль антресоли',Boolean(a.upper),on=>{
   if(on)a.upper={height:540,divider:false,leaves:2,side:'left',opening:fields.width/2-3>600?'lift':'swing',push:upperPush()};else{delete a.upper;for(const side of trimSides)if(a[side]?.split==='joint')a[side].split='auto';}
@@ -182,9 +292,21 @@ export function surroundControls(ui){
   }
   cap.append(el('small','В 3D нажмите на боковину, чтобы изменить её видимость. Видимая стойка получает скрытый крепёж. Для подъёма до потолка выберите автоматическую длину закладной.'));
  }
- toggle(ui,cap,'Добавить потолочную закладную',Boolean(a.cap),on=>{if(on)a.cap={height:80};else delete a.cap;});
+ toggle(ui,cap,'Добавить потолочную закладную',Boolean(a.cap&&a.cap.shape!=='strip'),on=>{
+  if(on){
+   const strip=a.cap;
+   a.cap=strip?.shape==='strip'?{shape:'flat',fit:strip.fit,height:strip.height,depth:100,inset:(strip.inset??0)+18,
+    gapLeft:0,gapRight:0,stripHeight:strip.height,stripInset:strip.inset??0,
+    stripSettings:Object.fromEntries(Object.entries(strip).filter(([k])=>['finish','edge','fixing'].includes(k)))}:{height:80};
+  }else if(a.cap?.stripHeight){
+   const c=a.cap;
+   a.cap={...(c.stripSettings??{finish:'front'}),shape:'strip',fit:c.fit,height:c.stripHeight,inset:c.stripInset??0};
+  }else delete a.cap;
+ });
+ if(a.cap?.shape==='strip')return;
  if(a.cap&&!fields.kitchenModel){
   const c=a.cap;
+  ceilingGap(ui,cap);
   select(ui,cap,'Конструкция закладной',[['native','Штатная · три детали'],['flat','Горизонтальная 18 мм'],
    ['vertical','Вертикальная'],['angle','Г-образная'],['double','Сдвоенная 18 + 18 мм']],c.shape??'native',shape=>{
    if(shape==='native'){a.cap=ui.originalCap??{height:80};return;}
@@ -201,7 +323,8 @@ export function surroundControls(ui){
    const flat={flat:18,double:36}[c.shape];
    if(!flat)number(ui,cap,'Высота закладной, мм',c,'height',40,1200);
    if(c.shape!=='vertical')number(ui,cap,'Глубина закладной, мм',c,'depth',c.shape==='angle'?58:40,1200);
-   select(ui,cap,'Длина закладной',[['body','По корпусу'],['over','Поверх боковых планок']],c.fit,v=>{c.fit=v;});
+   select(ui,cap,'Длина закладной',[['body','По корпусу'],['over','Поверх боковых планок']],c.fit,v=>chooseUpperJoint(a,v));
+   fastenerControls(ui,cap,c,'закладной');
    for(const [key,title] of [['gapLeft','Отступ слева, мм'],['gapRight','Отступ справа, мм'],['inset','Отступ от переднего края, мм']])
     number(ui,cap,title,c,key,0,key==='inset'?1200:2400);
    select(ui,cap,'Материал закладной',[['body','Как у корпуса'],['front','Как у фасадов']],c.finish??'body',v=>{
@@ -216,15 +339,16 @@ export function surroundControls(ui){
    if(c.seam!=null)number(ui,cap,'Стык от левого края закладной, мм',c,'seam',100,2900);
    toggle(ui,cap,'Верхняя фальшпланка',c.stripHeight!=null,on=>{
     if(on){
-     c.stripHeight=flat?80:c.height;c.stripInset=0;
+     c.stripHeight=flat?80:c.height;c.stripInset=0;c.stripSettings={finish:'front'};
      if(c.inset<18)c.inset=18;
      if(flat)c.height=c.stripHeight;
-    }else{delete c.stripHeight;delete c.stripInset;if(flat)c.height=flat;}
+    }else{delete c.stripHeight;delete c.stripInset;delete c.stripSettings;if(flat)c.height=flat;}
    });
    if(c.stripHeight!=null){
     const height=number(ui,cap,'Высота верхней фальшпланки, мм',c,'stripHeight',40,1200);
     if(flat)height.oninput=()=>{c.height=c.stripHeight=height.valueAsNumber;ui.changed();};
     number(ui,cap,'Отступ верхней фальшпланки, мм',c,'stripInset',0,1200);
+    if(c.stripSettings)stripFinish(ui,cap,c.stripSettings,'верхней',false);
    }
    cap.append(el('small','Отступы в глубину считаются от плоскости закрытых фасадов. Закладная и верхняя фальшпланка входят в общую высоту. Отдельные детали из плиты 18 мм. Крепление и присадку уточните при сборке.'));
    return;
@@ -234,7 +358,7 @@ export function surroundControls(ui){
   number(ui,cap,'Высота закладной, мм',a.cap,'height',40,1200);
   select(ui,cap,'Длина закладной',[['auto','Авто · видимые стойки до потолка'],['body','Между планками · по ширине корпуса'],['over','Поверх боковых планок'],['custom','Своя длина по центру']],a.cap.fit==='visible'?'auto':a.cap.fit??(a.cap.length==null?'auto':'custom'),v=>{
    if(v==='custom')a.cap.length=ui.previewBuilt?.envelope.capLength??fields.width;else delete a.cap.length;
-   if(v==='over'||v==='body')a.cap.fit=v;else delete a.cap.fit;
+   if(v==='over'||v==='body')chooseUpperJoint(a,v);else delete a.cap.fit;
   });
   if(a.cap.length!=null)number(ui,cap,'Длина по центру шкафа, мм',a.cap,'length',100,3000);
   const result=el('p');result.className='wardrobe-height-result';result.dataset.ceilingResult='';result.setAttribute('role','status');
@@ -426,6 +550,15 @@ function wireSurroundDrag(ui){
  const root=ui.drawing;
  if(!root||root.dataset.surroundDrag)return;
  root.dataset.surroundDrag='1';
+ const choose=e=>{
+  const control=e.target.closest?.('[data-trim-joint]');
+  if(!control||ui.busy||e.type==='keydown'&&!['Enter',' '].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();
+  chooseUpperJoint(ui.fields.surround,control.dataset.trimJoint);
+  ui.changed(true);
+ };
+ root.addEventListener('click',choose,true);
+ root.addEventListener('keydown',choose,true);
  root.addEventListener('pointerdown',event=>{
   const edge=event.target.closest?.('[data-surround-edge]');
   if(!edge||event.button!==0||ui.busy)return;
@@ -441,7 +574,7 @@ function wireSurroundDrag(ui){
   const move=e=>{
    if(e.pointerId!==id)return;
    const delta=((up?e.clientY:e.clientX)-point)*(key==='right'?-1:1)/scale;
-   t[prop]=Math.min(up?1500:1200,Math.max(up?150:40,Math.round(before+delta)));
+   t[prop]=Math.min(up?1500:1200,Math.max(up?150:t.lap?58:40,Math.round(before+delta)));
    if(up&&t.heightLock==='body')f.overallHeight=total+t.height-before;
    ui.changed();
   };

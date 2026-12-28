@@ -2,15 +2,15 @@ import {capturePresentation} from './presentation-capture.mjs';
 import {estimateMoney} from './pricing-currency.mjs';
 import {stages} from './project-comparison.mjs';
 
-const slots=['A','B'];
-const slotName=slot=>slot==='A'?'А':'Б';
+const slots=['A','B','C'];
+const slotName=slot=>({A:'А',B:'Б',C:'В'})[slot];
 const categories={
   size:'Размеры',appliance:'Техника и монтаж',collision:'Коллизии',article:'Артикулы',
   edging:'Кромка',manual:'Ручная обработка',price:'Цена',other:'Другое',
 };
 const errors={
   SALES_WORKSPACE_CHANGED:'Карточка обновилась в другой вкладке. Откройте её заново.',
-  SALES_VARIANT_LAYOUT_CHANGED:'Планировка отличается от второй комплектации. Для новой планировки очистите сохранённые комплектации или восстановите нужную.',
+  SALES_VARIANT_LAYOUT_CHANGED:'Планировка отличается от сохранённых комплектаций. Восстановите нужную или сохраните новую планировку в копии проекта.',
   SALES_VARIANT_NOT_FOUND:'Эта комплектация уже удалена. Откройте карточку заново.',
   SALES_MODULE_NOT_FOUND:'Указанный модуль не найден в проекте. Выберите модуль или весь проект.',
   SALES_TECHNOLOGIST_UNAVAILABLE:'Этот технолог больше недоступен. Выберите другого в карточке.',
@@ -422,15 +422,17 @@ export class ProjectSalesUI{
   }
 
   renderVariants(comparison){
-    const summary=section('Две комплектации проекта');
-    summary.append(node('p','Измените фасады, столешницу или направляющие в конструкторе и сохраните текущее состояние как А или Б.','mf-sales-hint'));
+    const summary=section('Три комплектации проекта');
+    summary.append(node('p','Можно подготовить варианты «Эконом», «Стандарт» и «Премиум». Выберите материалы и фурнитуру в конструкторе, сохраняя общую планировку.','mf-sales-hint'));
     const cards=node('div',null,'mf-sales-grid');
     for(const slot of slots){
       const variant=this.data.variants?.[slot];
       const label=slotName(slot);
       const card=node('article',null,'mf-sales-box');
       const actions=node('div',null,'mf-sales-actions');
-      actions.append(button(variant?'Обновить '+label+' из конструктора':'Сохранить как '+label,()=>this.saveVariant(slot)));
+      const tier=select([['','Без названия'],...['Эконом','Стандарт','Премиум'].map(t=>[t,t])],variant?.tier??'');
+      tier.setAttribute('aria-label','Название для клиента · '+label);
+      actions.append(tier,button(variant?'Обновить '+label+' из конструктора':'Сохранить как '+label,()=>this.saveVariant(slot,tier.value)));
       if(variant)actions.append(button('Открыть '+label+' в конструкторе',()=>this.restoreVariant(slot)));
       card.append(node('h4','Комплектация '+label),
         node('p',variant?'Версия '+variant.project_version+' · '+dateLabel(variant.saved_at):'Ещё не сохранена.'),actions);
@@ -477,21 +479,24 @@ export class ProjectSalesUI{
         result.push(detail);
       }
     }
-    if(totals.some(value=>!value))return [...result,node('p','Для сравнения сохраните обе комплектации.')];
-    result.push(node('p','Итоговая разница Б к А · '+money(comparison.total_delta,{signed:true}),'mf-sales-strong'));
-    const rows=comparison.modules||[];
-    if(rows.length)result.push(table(['Модуль','Изменения','А','Б','Разница'],rows.map(row=>[
+    if(totals.filter(Boolean).length<2)return [...result,node('p','Для сравнения сохраните минимум две комплектации.')];
+    for(const pair of comparison.pairs??[{...comparison,left:'A',right:'B'}]){
+     const left=slotName(pair.left),right=slotName(pair.right);
+     result.push(node('p','Итоговая разница '+right+' к '+left+' · '+money(pair.total_delta,{signed:true}),'mf-sales-strong'));
+     const rows=pair.modules||[];
+     if(rows.length)result.push(table(['Модуль','Изменения',left,right,'Разница'],rows.map(row=>[
       [row.mark,row.name].filter(Boolean).join(' · '),
       (row.changes||[]).map(change=>typeof change==='string'?change:change.label||change.field).filter(Boolean).join(', ')||'—',
       (row.missing_a?'Предварительно · ':'')+money(row.a),
       (row.missing_b?'Предварительно · ':'')+money(row.b),
       money(row.delta,{signed:true}),
     ])));
-    else result.push(node('p','Разницы по модулям нет.'));
+     else result.push(node('p','Разницы по модулям нет.'));
+    }
     return result;
   }
 
-  saveVariant(slot){
+  saveVariant(slot,tier){
     this.run(async generation=>{
       await this.app.safety.flush(true);
       if(!this.valid(generation))return;
@@ -499,7 +504,7 @@ export class ProjectSalesUI{
       if(!meta)throw Error('Сохраните текущий проект.');
       const views=captureViews(this.app.scene);
       const revision=this.data.revision;
-      const row=await this.request('/variants/'+slot,'PUT',{revision,project_version:meta.version,...(views.length?{views}:{})});
+      const row=await this.request('/variants/'+slot,'PUT',{revision,project_version:meta.version,tier,...(views.length?{views}:{})});
       if(this.valid(generation)){
         if(this.cardRevision===revision)this.cardRevision=row.revision;
         await this.fetchTab(generation);
@@ -540,7 +545,7 @@ export class ProjectSalesUI{
 
   renderQuotes(quotes){
     const issue=section('Выпустить КП');
-    const options=slots.filter(slot=>this.data.variants?.[slot]).map(slot=>[slot,'Комплектация '+slotName(slot)]);
+    const options=slots.filter(slot=>this.data.variants?.[slot]).map(slot=>[slot,['Комплектация '+slotName(slot),this.data.variants[slot].tier].filter(Boolean).join(' · ')]);
     this.issueDraft??={variant:options[0]?.[0],final:false,installation_terms:'',renderFile:null};
     if(options.length){
       const form=node('form');

@@ -17,11 +17,11 @@ function panelMaterials(built,ui){
   return built.items.map(part=>{
     if(part.blank_front_frame||part.blank_shelf&&!part.blank_shelf.startsWith('board/'))return null;
     const key=part.item_id.split(':').at(-1);
-    const face=part.blank_axis==='front'||surroundFace(key);
+    const face=part.blank_axis==='front'||surroundFace(key,built.spec);
     const role=face?'front':key==='back'||key==='mezz-back'?'back':key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';
     const chosen=part.body_variant_id||ui?.materials?.[role]?.variant_id;
     const old=previous.get(key);
-    const preserve=old&&!ui.materialChanged?.[role]&&!(drawerBottom(part.item_id)&&part.blank_thickness_mm===3);
+    const preserve=old&&!ui.materialChanged?.[role]&&surroundFace(key,built.spec)===surroundFace(key,current?.metadata.spec)&&!(drawerBottom(part.item_id)&&part.blank_thickness_mm===3);
     const assigned=preserve?retainedBlankMaterial({...part,body_variant_id:chosen},old,lookup):chosen;
     return assigned||(key==='plinth'?DEFAULT_MATERIALS.plinthMaterialId:face?DEFAULT_MATERIALS.front_variant_id:DEFAULT_MATERIALS.body_variant_id);
   });

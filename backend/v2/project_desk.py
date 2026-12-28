@@ -139,6 +139,9 @@ def register(api, settings, own, project_materials):
                 snapshot = conn.execute("""SELECT project_version AS version,label,name,scene FROM mf_3d_project_versions
                      WHERE project_id=%s AND version_id=%s""", (project_id, version_id)).fetchone()
                 if not snapshot:
+                    from .project_timeline import saved
+                    snapshot = saved(conn, project_id, version_id)
+                if not snapshot:
                     error(404, 'PROJECT_3D_VERSION_NOT_FOUND')
                 scene = normalized_project_scene(snapshot['scene'])
             else:

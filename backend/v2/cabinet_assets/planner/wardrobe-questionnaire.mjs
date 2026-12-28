@@ -224,6 +224,7 @@ export function wardrobeSpec(f){
  if(f.back&&f.backThickness)spec.backThickness=f.backThickness;
  for(const key of ['topFit','bottomFit'])if(f[key]==='overlay')spec[key]='overlay';
  if(f.feet)spec.feet={layout:'width',article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
+ if(f.feet?.positions)spec.feet.positions=structuredClone(f.feet.positions);
  if(spec.front&&f.feet?.floorGap!=null&&!f.desk&&!f.dresser&&!f.coupeMS161)spec.feet.floorGap=f.feet.floorGap;
  if(f.feet?.toeMode&&!f.desk&&!f.coupeMS161)spec.feet.toeMode=f.feet.toeMode;
  if(f.feet?.toeReturns&&spec.feet.toeMode!=='none'&&!f.desk&&!f.coupeMS161&&!f.dresser){

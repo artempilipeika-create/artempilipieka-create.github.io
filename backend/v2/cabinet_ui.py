@@ -78,7 +78,7 @@ def router(*,track_usage=False,planner_build=None):
         'wardrobe-partition.mjs','wardrobe-partition-ui.mjs','wardrobe-commands.mjs','panel-line-editor.mjs',
         'part-register.mjs','part-register-ui.mjs',
         'part-grain.mjs','part-grain-ui.mjs',
-        'history-ui.mjs','wardrobe-custom-panel.mjs',
+        'history-ui.mjs','wardrobe-custom-panel.mjs','cabinet-workspace.mjs','cabinet-inspection.mjs',
         'exchange.mjs',
         'sloped-panels.mjs',
         'favourites.mjs',

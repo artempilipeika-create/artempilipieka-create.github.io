@@ -1,3 +1,4 @@
+import {localOptions} from './cabinet-workspace.mjs';
 const commandLabels={
  shelf:'Добавить полку',split:'Перегородка',drawer:'Шуфляда',
  rod:'Выбор штанги',front:'Фасады',lighting:'Подсветка',fitting:'Фурнитура',custom:'Собственная деталь'
@@ -96,38 +97,49 @@ export function wireNicheCommands(ui,commands){
  const enabled=()=>!ui.busy&&!ui.isDesk&&!ui.isDresser&&!ui.isCoupe&&ui.step===2&&ui.view==='sections'&&!ui.pending;
  ui.dialog.addEventListener('keydown',e=>{
    if(!enabled()||ui.interior!=='cell'||e.target.closest('input,textarea,select,[contenteditable=true],.mf-niche-popup,.drawing-editor')||
-     ui.dialog.querySelector('dialog[open],.partition-choice,.mf-niche-popup,.mf-measure'))return;
+     ui.dialog.querySelector('dialog[open],.partition-choice,.mf-niche-popup:not([data-quick]),.mf-measure'))return;
    const name=nicheCommand(e,activeNumbers(ui));
    if(name){e.preventDefault();e.stopPropagation();commands.run(name);}
  });
- ui.drawing.addEventListener('contextmenu',e=>{
-   if(!enabled()||e.shiftKey||typeof HTMLElement.prototype.showPopover!=='function')return;
+ const open=(e,quick)=>{
+   if(e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||ui.suppressDiagramClick||typeof HTMLElement.prototype.showPopover!=='function')return;
+   if(quick&&(!localOptions().menus||!e.detail||e.button!==0||e.defaultPrevented))return;
    const hit=e.target.closest('[data-shelf-index],.niche-target,[data-post-end],.divider-handle,[data-opening][data-niche]');
    if(!hit||hit.dataset.section==null||hit.dataset.rodId||hit.dataset.fittingId)return;
    const d=hit.dataset,post=d.postEnd!=null||d.dragMm==='width',shelf=d.shelfIndex!=null;
    const cell={section:Number(d.section),level:Number(d.niche??d.shelfIndex),column:Number(d.column??0),opening:Number(d.opening??0)};
    if(!Number.isInteger(cell.level))return;
+   if(!enabled()&&!quick&&!ui.isDesk&&!ui.isDresser&&!ui.isCoupe&&!ui.pending&&!ui.busy&&ui.step<=1){
+     commands.select(cell,shelf,post);
+   }
+   if(!enabled())return;
+   if(quick&&e.detail>=2){
+     commands.run(post?(d.splitSection!=null||d.postEnd!=null?'editSplit':'editWidth'):'editHeight');return;
+   }
+   if(quick&&!post&&!shelf&&ui.interior!=='cell')return;
+   const fields=ui.fields;
    e.preventDefault();e.stopPropagation();
    ui.dialog.querySelector('.mf-niche-popup:popover-open')?.hidePopover();
    const menu=el('div');menu.popover='manual';menu.className='mf-niche-popup';
+   if(quick)menu.dataset.quick='';
    menu.setAttribute('role','group');
    menu.setAttribute('aria-label','Действия на чертеже');
    const title=(post?'Перегородка':shelf?'Полка '+(Number(d.shelfIndex)+1):'Ниша '+(cell.level+1))+' · секция '+(cell.section+1);
    menu.append(el('strong',title));
    const add=(text,fn)=>menu.append(action(text,()=>{
      menu.hidePopover();
-     if(!enabled()||!ui.drawing.contains(hit))return;
+     if(!enabled()||ui.fields!==fields)return;
      commands.select(cell,shelf,post);
      fn();
    }));
    if(post){
      add('Настроить перегородку',()=>commands.run(d.splitSection!=null||d.postEnd!=null?'editSplit':'editWidth'));
    }else{
-     add('Редактировать',()=>commands.run('editHeight'));
+     if(!quick||shelf)add('Редактировать',()=>commands.run('editHeight'));
      if(shelf){
        add('Копировать',()=>commands.run('copy'));
        add('Дублировать ниже',()=>commands.run('duplicate'));
-       add('Переместить по высоте',()=>commands.run('editHeight'));
+       if(!quick)add('Переместить по высоте',()=>commands.run('editHeight'));
        add('Отзеркалить обработку',()=>commands.run('mirror'));
        add('Скрыть полку',()=>commands.run('hide'));
        add('Показать только выбранное',()=>commands.run('isolate'));
@@ -140,19 +152,24 @@ export function wireNicheCommands(ui,commands){
      }
      if(ui.shelfClip)add('Вставить полку',()=>commands.run('paste'));
    }
-   add('Показать все детали',()=>commands.run('showAll'));
+   if(!quick)add('Показать все детали',()=>commands.run('showAll'));
    menu.append(action('Закрыть',()=>menu.hidePopover()));
    const dismiss=new AbortController(),close=()=>{if(menu.matches(':popover-open'))menu.hidePopover();};
    document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))close();},{capture:true,signal:dismiss.signal});
    document.addEventListener('keydown',event=>{
      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}
+     else if(quick&&!menu.contains(event.target))close();
    },{capture:true,signal:dismiss.signal});
    ui.dialog.addEventListener('close',close,{signal:dismiss.signal});
    menu.ontoggle=ev=>{if(ev.newState==='closed'){dismiss.abort();menu.remove();}};
    ui.dialog.append(menu);menu.showPopover();
    const b=menu.getBoundingClientRect();
-   menu.style.left=Math.max(6,Math.min(e.clientX,innerWidth-b.width-6))+'px';
-   menu.style.top=Math.max(6,Math.min(e.clientY,innerHeight-b.height-6))+'px';
-   menu.querySelector('button').focus({preventScroll:true});
- });
+   const x=e.clientX+b.width+20<innerWidth?e.clientX+12:e.clientX-b.width-12;
+   menu.style.left=Math.max(6,Math.min(x,innerWidth-b.width-6))+'px';
+   menu.style.top=Math.max(6,Math.min(e.clientY-12,innerHeight-b.height-6))+'px';
+   if(!quick)menu.querySelector('button').focus({preventScroll:true});
+ };
+ ui.drawing.addEventListener('contextmenu',e=>open(e,false));
+ // The existing click handler opens the full editor first and may redraw its SVG.
+ ui.drawing.addEventListener('click',e=>open(e,true));
 }

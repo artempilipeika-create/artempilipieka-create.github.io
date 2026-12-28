@@ -78,7 +78,7 @@ def projection(name, brand, number, variant, final, terms, scene, price, materia
     } for group in price['groups'].values() for row in group['rows'] if row.get('amount') is None]
     client = {
         'project_name': name, 'brand': brand, 'number': number, 'variant': variant,
-        'variant_label': 'А' if variant == 'A' else 'Б', 'date': customer['date'],
+        'variant_label': {'A': 'А', 'B': 'Б', 'C': 'В'}[variant], 'date': customer['date'],
         'currency': price.get('currency', 'BYN'), 'status': 'final' if final else 'preliminary',
         'total': customer['total'], 'missing': customer['missing'],
         'installation': (price['groups'].get('installation') or {}).get('total'),

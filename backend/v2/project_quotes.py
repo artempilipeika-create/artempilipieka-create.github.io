@@ -41,7 +41,7 @@ PRIVATE = {'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer
 
 
 class Issue(StrictModel):
-    variant: Literal['A', 'B']
+    variant: Literal['A', 'B', 'C']
     project_version: int | None = Field(default=None, ge=1)
     final: bool = False
     installation_terms: str = Field(default='', max_length=500)
@@ -197,6 +197,8 @@ def router(settings):
             stable = module_numbers(scene, sales, variant)
             client, material_ids = projection(name, brand, number, body.variant, body.final,
                                               body.installation_terms.strip(), scene, quote, materials, stable)
+            if variant.get('tier'):
+                client['variant_label'] += ' · ' + variant['tier']
             snapshot = {
                 'scene': scene, 'project_name': name, 'project_version': variant['project_version'],
                 'catalogue_release_id': release_id, 'brand': brand, 'client': client, 'materials': materials,

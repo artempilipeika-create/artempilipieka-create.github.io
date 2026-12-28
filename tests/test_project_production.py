@@ -108,6 +108,12 @@ def test_saved_project_production_routes_and_independent_excel(api, settings, ad
     edited=api.patch('/api/v2'+base,json={'name':'Новая версия','version':1,'scene':{
         **scene,'items':[dict(first,width=700,blank_length_mm=700)]}})
     assert edited.status_code==200,edited.text
+    timeline=api.get('/api/v2'+base+'/versions').json()['timeline']
+    production=timeline['production']
+    assert production['version']==1 and production['number'] in {drilling['number'],cutting['number']}
+    assert [r['project_version'] for r in timeline['items']]==[2,1]
+    original=api.get('/api/v2'+base+'/version-view?version_id='+production['checkpoint']['version_id']).json()
+    assert original['scene']['items'][0]['width']==first['width'] and original['version']==1
     assert post(api,base+'/production/submit',cut_request,status=201)==cutting
     assert api.post('/api/v2'+base+'/production/preview',json=cut).status_code==409
     account='/api/v2/account/orders/'

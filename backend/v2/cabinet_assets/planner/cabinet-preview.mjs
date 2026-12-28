@@ -1,5 +1,7 @@
 import {drawKitchenSheet} from './kitchen-sheet-ui.mjs';
 import {PreviewStage} from './preview-stage.mjs';
+import {expandedControls,localOptions} from './cabinet-workspace.mjs';
+import {CabinetInspection} from './cabinet-inspection.mjs';
 import {sectionOf,levelOf,isRightBank} from './wardrobe-layout.mjs';
 import {viewingDoor} from './wardrobe-clearance.mjs';
 
@@ -37,6 +39,7 @@ export class CabinetPreview extends PreviewStage{
     }
     this.enlarge=action('Развернуть',()=>this.expand(!this.big));
     this.enlarge.dataset.expandPreview='';this.bar.append(this.enlarge);
+    if(!kitchen){expandedControls(this);this.inspection=new CabinetInspection(this);}
     visuals.prepend(this.bar);
     this.propCount=element('span');
     this.details=element('span');
@@ -59,6 +62,11 @@ export class CabinetPreview extends PreviewStage{
     this.sheet=null;this.big=false;this.enlarge.textContent='Развернуть';this.enlarge.setAttribute('aria-expanded','false');
     delete this.visuals.dataset.previewMode;
     this.ui.dialog.removeAttribute('data-preview-expanded');
+    this.expandFields?.(false);
+    if(this.inspection){
+      this.inspection.opener.hidden=!!(this.ui.isDesk||this.ui.isDresser||this.ui.isCoupe);
+      this.inspection.release();
+    }
     if(on&&!this.kitchen)this.bar.after(this.ui.railNotice);
   }
   expand(on){
@@ -71,7 +79,7 @@ export class CabinetPreview extends PreviewStage{
       if(on)this.scroll=body.scrollTop;
       body.scrollTop=on?0:this.scroll??0;
       if(this.mode==='drawing')this.makeDrawing?.();
-    }else this.ui.zoomDiagram(on);
+    }else{this.ui.zoomDiagram(on);this.expandFields?.(on);}
     this.live.invalidate();
     if(dialog.open)this.enlarge.focus({preventScroll:true});
   }
@@ -141,7 +149,9 @@ export class CabinetPreview extends PreviewStage{
     p.select.hidden=p.drawerButton.hidden=!this.rows.length;
     p.outline.visible=false;
     p.magic=p.sink=p.basket=p.rack=p.fromLeft=false;p.innerCount=0;
-    const initial=technical||ui.compactSteps&&ui.step<=2?'drawing':hasFront&&!ui.inspectInternalFronts&&
+    const empty=!dresser&&!ui.isDesk&&!ui.isCoupe&&ui.mode.value==='create'&&!ui.photoPlan&&
+      ui.step===0&&ui.view==='body'&&!hasFront&&!built.spec.sectionShelves?.some(Boolean)&&localOptions().drawing;
+    const initial=technical||empty||ui.compactSteps&&ui.step<=2?'drawing':hasFront&&!ui.inspectInternalFronts&&
       (ui.step===3||ui.step===4&&ui.view==='fronts'||dresser&&ui.step!==2)?'front':'inside';
     if(this.context!==context||this.mode==='front'&&!hasFront||this.mode!=='drawing'&&!this.hadFront&&hasFront&&ui.step===3)this.mode=initial;
     this.hadFront=hasFront;

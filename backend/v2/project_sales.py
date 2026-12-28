@@ -23,7 +23,7 @@ from .wardrobe_estimate import cents, customer_currency, customer_totals, projec
 from .wardrobe_estimate_api import calculate_for_user, can_price, pricing_market
 
 
-Slot = Literal['A', 'B']
+Slot = Literal['A', 'B', 'C']
 Category = Literal['size', 'appliance', 'collision', 'article', 'edging', 'manual', 'price', 'other']
 
 
@@ -99,6 +99,7 @@ class VariantVersion(StrictModel):
 
 
 class VariantSave(VariantVersion):
+    tier: Literal['', 'Эконом', 'Стандарт', 'Премиум'] | None = None
     views: list[str] | None = Field(default=None, min_length=2, max_length=2)
 
     @field_validator('views')
@@ -198,7 +199,7 @@ def layout_signature(scene):
 
 def variant_summary(variant):
     return {key: variant[key] for key in ('project_version', 'saved_at', 'name')} | {
-        'has_views': bool(variant.get('views'))
+        'has_views': bool(variant.get('views')), 'tier': variant.get('tier', '')
     }
 
 
@@ -311,6 +312,21 @@ def module_prices(scene, quote):
 
 
 def compare_variants(variants, quotes, numbers):
+    pairs = []
+    for left, right in [('A', 'B'), ('A', 'C'), ('B', 'C')]:
+        if left in variants and right in variants:
+            pair = _compare_two({'A':variants[left], 'B':variants[right]},
+                                {'A':quotes[left], 'B':quotes[right]}, numbers)
+            pairs.append(dict(left=left, right=right, modules=pair['modules'], total_delta=pair['total_delta']))
+    result = _compare_two(variants, quotes, numbers)
+    if 'C' in variants:
+        result['pairs'] = pairs
+        if 'A' in variants and 'B' in variants:
+            result['modules'] = pairs[0]['modules']
+    return result
+
+
+def _compare_two(variants, quotes, numbers):
     modules = {slot: {m['id']: m for m in scene_modules(v['scene'])} for slot, v in variants.items()}
     prices = {slot: module_prices(variants[slot]['scene'], quote) for slot, quote in quotes.items()}
     summaries = {slot: financial_summary(quote) for slot, quote in quotes.items()}
@@ -413,11 +429,13 @@ def router(settings):
             scene = project['scene']
             if not scene.get('items'):
                 error(422, 'ESTIMATE_EMPTY')
-            peer = sales['variants'].get('A' if slot == 'B' else 'B')
-            if peer and layout_signature(peer['scene']) != layout_signature(scene):
+            signature = layout_signature(scene)
+            if any(layout_signature(peer['scene']) != signature
+                   for other, peer in sales['variants'].items() if other != slot):
                 error(409, 'SALES_VARIANT_LAYOUT_CHANGED')
             numbered_modules(scene, sales['module_numbers'])
             sales['variants'][slot] = {
+                'tier': body.tier if body.tier is not None else sales['variants'].get(slot, {}).get('tier', ''),
                 'name': project['name'], 'project_version': project['version'], 'scene': scene,
                 'saved_at': project['updated_at'].isoformat(), 'views': body.views or [],
                 'module_numbers': sales['module_numbers'].copy(),
@@ -455,6 +473,8 @@ def router(settings):
                  project['name'], Jsonb(project['scene'])))
             restored = conn.execute('''UPDATE mf_3d_projects SET scene=%s,version=version+1,updated_at=now()
                 WHERE project_id=%s RETURNING *''', (Jsonb(scene), project_id)).fetchone()
+            from .project_timeline import track
+            track(conn, user['user_id'], project, restored, 'Восстановлена комплектация ' + {'A':'А','B':'Б','C':'В'}[slot])
             record_event(conn, settings, actor=user['user_id'], action='3d.sales.variant.restored',
                          object_type='3d_project', object_id=project_id, reason=f'Manager restored variant {slot}',
                          version=restored['version'])

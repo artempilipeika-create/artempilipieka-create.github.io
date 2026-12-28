@@ -504,7 +504,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 else:
                     rows.append(_row('Саморез 4×20',centre['screws'],'pcs',centre['screw']))
     elif leg and key=='bottom':
-        count=2*(2+inner)+int(extra_plinth_foot)
+        count=2*(2+inner)+int(extra_plinth_foot)+sum(k.startswith('extra') for k in feet.get('positions') or {})
         screw=leg['screw']
         rows=[*rows,_row('Опора '+leg['name']+' '+str(leg['height'])+' мм',count,'pcs',leg['article']),
               _row('Саморез '+('3,5×16' if screw=='20646' else '4×20'),count*leg['screws'],'pcs',screw)]
@@ -587,11 +587,51 @@ def _upper_hardware(it, key, upper, article):
     return rows, 'Проверьте высоту проёма и усилие газлифтов антресоли.'
 
 
+def _trim_hardware(surround,key):
+    """Only explicit quantities. One schedule per run, even across a seam."""
+    side=re.fullmatch(r'trim-(left|right)(-\d+)?-face',key)
+    if side:
+        settings=surround.get(side[1]) or {}
+        if not (settings.get('lap') or settings.get('fixing')):
+            return None
+        if side[2]:
+            return [],None
+    elif key in ('trim-lower-board','trim-lower-decor'):
+        settings=surround.get('lower') or {}
+    elif key=='trim-cap-strip-top':
+        settings=(surround.get('cap') or {}).get('stripSettings') or {}
+        if not settings.get('fixing'):
+            return None
+    elif panel:=re.fullmatch(r'trim-cap-(?:decor|board)-0-(vertical|flat|strip)',key):
+        settings=surround.get('cap') or {}
+        if panel[1]!='strip' and not settings.get('fixing'):
+            return None
+        if settings.get('shape')=='angle' and panel[1]=='flat':
+            return None
+    else:
+        return None
+    fix=settings.get('fixing') or {}
+    count=fix.get('count')
+    names={'cam_dowel':['Эксцентриковая стяжка для плиты 18 мм','Шкант деревянный 8×35'],
+           'dowel':['Шкант деревянный 8×35'],'confirmat':['Конфирмат 7×50'],
+           'bracket':['Уголок для фальшпланки'],'screw':['Шуруп для планки']}
+    selected=names.get(fix.get('kind'),[])
+    if not selected or not count:
+        note=' + '.join(selected) or 'Крепление планки'
+        return [],note+'. Количество и присадку уточнить перед изготовлением.'
+    return ([_row(name,count,'pcs',TRIM_JOINT['dowel_article'] if name.startswith('Шкант') else '') for name in selected],
+            'Количество указано вручную на всю планку. Проверить крепление и присадку перед изготовлением.')
+
+
 def _panel_hardware(it):
     meta = it.get('assistant_carcass') or {}
     key=it.get('item_id','').removeprefix(str(meta.get('group_id'))+':')
     spec = meta.get('spec') or {}
     surround=spec.get('surround') or {}
+    if surround and it.get('module_type')=='blank' and key.startswith('trim-'):
+        custom=_trim_hardware(surround,key)
+        if custom is not None:
+            return custom
     if key=='oven-batten' and spec.get('kitchenModel')=='base-oven':
         return [_row('Конфирмат 7×50',4),_row('Шуруп AKS 5×30 · фальшфасад',4,'pcs','12867')],None
     if spec.get('kitchenHood') or spec.get('kitchenVent'):

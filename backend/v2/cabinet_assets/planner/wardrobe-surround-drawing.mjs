@@ -18,12 +18,24 @@ function fillerPlan(parts,side,x,y){
  const face=board('trim-'+side+'-face'),spacer=board('trim-'+side+'-return'),wall=board(side);
  const left=side==='left',edge=wall.x+(left?-1:1)*wall.width/2;
  // Crop to the joint even when the face is much wider than this detail.
- const shown=Math.max(100,spacer.depth+18);
- const view=[edge-(left?120:40),face.z+face.depth/2-shown-10,160,shown+16].map(fmt).join(' ');
+ const shown=Math.max(100,spacer.depth+18),span=Math.max(100,face.width+Math.abs(face.x-edge)-face.width/2);
+ const view=[edge-(left?span+20:40),face.z+face.depth/2-shown-10,span+60,shown+16].map(fmt).join(' ');
  const plan=(it,fill)=>rect(it.x-it.width/2,it.z-it.depth/2,it.width,it.depth,fill);
  return '<svg x="'+x+'" y="'+y+'" width="80" height="58" viewBox="'+view+'" overflow="hidden" data-filler-plan="'+side+'">'+
   plan(wall,'#d5e2db')+plan(spacer,sideColor[side])+plan(face,sideColor[side])+'</svg>'+
-  label(x+40,y+70,(left?'Слева':'Справа')+' · '+spacer.depth+' мм','middle',10);
+  label(x+40,y+70,(left?'Слева':'Справа')+' · '+number(face.width)+' × '+number(spacer.depth),'middle',10);
+}
+
+function jointChoices(c,row){
+ let art=label(33,row+3,'Стык верхней и боковых планок','start',11);
+ for(const [fit,x,title] of [['over',32,'Верхняя целиком'],['body',188,'Между боковыми']]){
+  const active=c.fit===fit,over=fit==='over',y=row+10;
+  art+='<g role="button" tabindex="0" data-trim-joint="'+fit+'" aria-pressed="'+active+'" aria-label="'+title+'" cursor="pointer">'+
+    '<title>'+title+'</title>'+rect(x,y,148,49,active?'#e1f4ec':'#fff',active?'#186c4c':'#a7b5af')+
+    rect(x+32,y+(over?12:5),10,over?16:23,sideColor.left)+rect(x+106,y+(over?12:5),10,over?16:23,sideColor.right)+
+    rect(x+(over?32:42),y+5,over?84:64,7,cap)+label(x+74,y+41,title,'middle',10)+'</g>';
+ }
+ return art;
 }
 
 // Dimension the outer span above the cabinet and the individual parts below.
@@ -63,6 +75,11 @@ export function surroundDrawing(built,view){
    const it=p.item;art+=board(it.x-it.width/2,it.elevation_mm-s.elevation+deferredFootLift(s),it.width,it.height,'#c4d2ca');
   }
  }
+ if(g.lowerStrip){
+  const b=g.lowerStrip;
+  art+='<g data-lower-strip=""><title>Нижняя фальшпланка '+number(b.width)+' × '+number(b.height)+' мм</title>'+
+    board(b.x-b.width/2,b.y,b.width,b.height,cap)+'</g>';
+ }
  for(const f of [...(built.doors??[]),...drawerFacades(s,built.drawerBanks??[]).filter(f=>!f.internal)])
   {art+=board(lo+f.left,feet+f.bottom,f.width,f.height,leaves);
    if(f.frame)art+=board(lo+f.left+19,feet+f.bottom+19,f.width-38,f.height-38,'#d9eaf0');}
@@ -89,6 +106,7 @@ export function surroundDrawing(built,view){
   for(const [i,piece] of t.pieces.entries()){
    const x=t.x-t.span/2;
    art+='<g data-trim-side="'+side+'" data-piece="'+(i+1)+'"><title>'+number(piece.height)+' мм</title>'+board(x,piece.bottom,t.span,piece.height,sideColor[side]);
+   if(t.lap)art+=board(t.sign===-1?x+t.span-18:x,piece.bottom,18,piece.height,'#ecdfba');
    if(i){
     const left=X(x),right=X(x+t.span),y=Y(piece.bottom);
     art+=line(left-3,y,right+3,y,'#543915');
@@ -116,6 +134,15 @@ export function surroundDrawing(built,view){
   art+=line(left-12,y,left,y,muted)+label(left-15,y+3,number(s.elevation+g.bodyTop),'end',10);
  }
  let row=356;
+ if(g.lowerStrip){
+  art+=rect(46,row-9,9,9,cap)+label(62,row,'Нижняя планка · '+number(g.lowerStrip.width)+' × '+number(g.lowerStrip.height)+' мм');row+=16;
+ }
+ if(a.cap?.shape==='strip'){
+  art+=rect(46,row-9,9,9,cap)+label(62,row,'Верхняя планка · '+number(g.capLength)+' × '+number(a.cap.height)+' мм');row+=16;
+ }
+ if(view==='surround'&&!s.kitchenModel&&a.cap&&(a.left||a.right)){
+  art+=jointChoices(a.cap,row);row+=76;
+ }
  if(a.cap?.fit==='visible'){
   art+=rect(46,row-9,9,9,cap)+label(62,row,'Закладная · '+number(g.capLength)+' × '+number(a.cap.height)+' мм');row+=16;
   for(const side of trimSides)if(g.extensions[side]){
@@ -144,7 +171,7 @@ export function surroundDrawing(built,view){
  const fillers=trimSides.filter(side=>g.sides[side]&&!g.sides[side].end);
  if(fillers.length){
   art+=label(46,row+3,'Примыкание фальшпланки к боковине · вид сверху','start',10);
-  for(const [i,side] of fillers.entries())art+=fillerPlan(built.parts,side,46+i*104,row+9);
+  for(const [i,side] of fillers.entries())art+=fillerPlan(built.parts,side,60+i*144,row+9);
   row+=89;
  }
  const end=trimSides.find(side=>g.sides[side]?.end);

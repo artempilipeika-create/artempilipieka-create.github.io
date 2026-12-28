@@ -1,3 +1,4 @@
+import {mousePreferences} from './cabinet-workspace.mjs';
 import {activeLeafKeys,hingeCatalogue,hingeProduct,settingFor} from './wardrobe-hinge-layout.mjs';
 import {standardBuild} from './case-fasteners.mjs';
 
@@ -150,6 +151,7 @@ export function personalBar(parent,bridge,product,get,apply){
   const b=button(title,()=>picker(key));b.dataset.casePart=key;b.setAttribute('aria-label','Мои настройки · '+title);block.append(b);
  }
  if(product!=='kitchen')block.append(button('Клавиши',()=>keySettings(parent)));
+ block.append(button('Чертёж и мышь',()=>mousePreferences(parent)));
  parent.append(block);
  function picker(part){
   const dialog=element('dialog');dialog.className='case-picker';dialog.setAttribute('aria-label','Мои настройки · '+names[part]);

@@ -1,6 +1,7 @@
 import {deferredFootLift,supportsFloorDoor,plinthInset,footHeight,plinthFoot,plinthClearanceMm} from './plinth-options.mjs';
 import {glass as glassTypes,isReeded} from './modus-options.mjs';
 import {materialVisual} from './material-visuals.mjs';
+import {footPositions,customFeetAllowed,editFoot,addFoot} from './wardrobe-feet.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const number=(box,title,min,max,step,value,save)=>{
@@ -13,6 +14,142 @@ const number=(box,title,min,max,step,value,save)=>{
 const action=(title,run)=>Object.assign(el('button',title),{type:'button',onclick:run});
 const labelEnd='Торцевая опора М6';
 const suggestion=s=>s.feet.article==='118779'?5:10;
+
+const footNames={lf:'Левая передняя',lr:'Левая задняя',rf:'Правая передняя',rr:'Правая задняя',mf:'Средняя передняя',mr:'Средняя задняя',c:'Центральная'};
+const footTitle=k=>footNames[k]??'Дополнительная '+k.slice(5);
+export function changeFootRow(feet,row,value){
+ if(feet[row]===value)return;
+ feet[row]=value;
+ // A common row input deliberately replaces individual depths for that row.
+ for(const [key,p] of Object.entries(feet.positions??{})){
+  if(!/^[lmr][fr]$/.test(key)||key[1]!==row[0])continue;
+  delete p.z;
+  if(!Object.keys(p).length)delete feet.positions[key];
+ }
+ if(feet.positions&&!Object.keys(feet.positions).length)delete feet.positions;
+}
+function saveFeet(ui,feet,key){
+ if(ui.busy)return;
+ if(feet.positions)ui.fields.feet.positions=feet.positions;
+ else delete ui.fields.feet.positions;
+ ui.footKey=key;
+ ui.changed(true);
+}
+function footMessage(ui,text){
+ const message=ui.form.querySelector('[data-foot-message]');
+ if(message)message.textContent=text;
+}
+function selectFoot(ui,key){
+ ui.footKey=key;
+ ui.draw();
+ ui.form.querySelector('[data-foot-editor]')?.scrollIntoView?.({block:'nearest'});
+}
+function wireFootDrag(ui){
+ const root=ui.drawing;
+ if(root.dataset.footWired)return;
+ root.dataset.footWired='1';
+ const active=()=>ui.previewBuilt&&ui.view==='feet'&&ui.step===0&&!ui.busy&&ui.form.querySelector('[data-foot-choice]');
+ const point=(s,k)=>footPositions(s).find(p=>p.key===k);
+ const offset=(p,dx,dz)=>{
+  const patch={};
+  if(!p.lockX&&Math.abs(dx)>.24)patch.x=Math.round((p.x+p.sx*dx)*2)/2;
+  if(!p.lockZ&&Math.abs(dz)>.24)patch.z=Math.round((p.z+p.sz*dz)*2)/2;
+  return patch;
+ };
+ let drag=null;
+ root.addEventListener('pointerdown',e=>{
+  const target=e.target.closest?.('[data-move-foot]');
+  if(!target||!active()||e.button!==0||drag)return;
+  const key=target.dataset.moveFoot,scale=Number(target.dataset.scale),spec=ui.previewBuilt.spec;
+  const matrix=target.ownerSVGElement.getScreenCTM()?.inverse();
+  if(!matrix)return;
+  e.preventDefault();e.stopPropagation();
+  const start=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix);
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,target,scale,start,matrix,key,spec,p:point(spec,key)};
+  root.setPointerCapture(e.pointerId);
+ });
+ function preview(e){
+  if(!drag||drag.id!==e.pointerId||!drag.target.isConnected)return;
+  const {matrix,start,p,target,scale}=drag;
+  const moved=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix);
+  const patch=offset(p,(moved.x-start.x)/scale,(moved.y-start.y)/scale);
+  const x=patch.x??p.x,z=patch.z??p.z;
+  target.setAttribute('transform','translate('+((x-p.x)*p.sx*scale)+' '+((z-p.z)*p.sz*scale)+')');
+  footMessage(ui,footTitle(p.key)+' · '+x+' × '+z+' мм');
+  return patch;
+ }
+ root.addEventListener('pointermove',preview);
+ function finish(e){
+  if(!drag||drag.id!==e.pointerId)return;
+  const patch=e.type==='pointerup'?preview(e):null;
+  const {target,key,spec,x,y}=drag;drag=null;
+  target.removeAttribute('transform');
+  if(root.hasPointerCapture(e.pointerId))root.releasePointerCapture(e.pointerId);
+  if(!patch||!active()||spec!==ui.previewBuilt.spec)return;
+  if(Math.hypot(e.clientX-x,e.clientY-y)<3||!Object.keys(patch).length)return selectFoot(ui,key);
+  try{saveFeet(ui,editFoot(spec,key,patch),key);}
+  catch(error){selectFoot(ui,key);footMessage(ui,error.message);}
+ }
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(event,finish);
+ root.addEventListener('keydown',e=>{
+  const key=e.target.closest?.('[data-move-foot]')?.dataset.moveFoot;
+  if(!key||!active())return;
+  const axis={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];
+  if(!axis&&e.key!=='Enter'&&e.key!==' ')return;
+  e.stopImmediatePropagation();e.preventDefault();
+  if(!axis){selectFoot(ui,key);ui.form.querySelector('[data-foot-choice]')?.focus();return;}
+  const spec=ui.previewBuilt.spec,step=e.shiftKey?10:1;
+  const patch=offset(point(spec,key),axis[0]*step,axis[1]*step);
+  if(!Object.keys(patch).length)return;
+  try{saveFeet(ui,editFoot(spec,key,patch),key);root.querySelector('[data-move-foot="'+key+'"]')?.focus({preventScroll:true});}
+  catch(error){footMessage(ui,error.message);}
+ },true);
+}
+export function drawFootEditor(ui,spec,issue){
+ const box=ui.form.querySelector('[data-foot-editor]');
+ if(!box||!ui.fields.feet)return;
+ box.replaceChildren(el('legend','Положение опор'));
+ const reset=action('Вернуть автоматическую расстановку',()=>saveFeet(ui,{},null));
+ if(issue||!spec||!customFeetAllowed(spec)){
+  if(issue)box.append(el('small',issue));
+  if(ui.fields.feet.positions)box.append(reset);
+  return;
+ }
+ wireFootDrag(ui);
+ const rows=footPositions(spec),p=rows.find(p=>p.key===ui.footKey)??rows[0];
+ if(!p)return;
+ const {key}=p,extra=key.startsWith('extra');
+ const choice=el('select');choice.dataset.footChoice='';choice.setAttribute('aria-label','Опора на чертеже');
+ for(const [i,r] of rows.entries())choice.append(new Option((i+1)+' · '+footTitle(r.key),r.key));
+ choice.value=key;choice.onchange=()=>selectFoot(ui,choice.value);
+ box.append(el('small','Перетащите опору на виде снизу или задайте отступы от торцов корпуса. '+(p.decor?'Размеры до края площадки.':'Размеры до оси.')),choice);
+ const pair=el('div');pair.className='mf-floor-inputs';box.append(pair);
+ const group=el('input');group.type='checkbox';
+ if(!p.lockX&&/^[lr]/.test(key)){
+  const label=el('label');label.append(group,el('span',p.sx===1?'Для обеих левых опор':'Для обеих правых опор'));box.append(label);
+ }
+ for(const [axis,title,lock,max] of [['x',p.sx===1?'Слева, мм':'Справа, мм',p.lockX,spec.width],['z',p.sz===1?'Сзади, мм':'Спереди, мм',p.lockZ,spec.depth]]){
+  const input=number(pair,title,0,max,.5,p[axis],()=>{});
+  input.dataset.footAxis=axis;input.readOnly=lock;
+  input.oninput=()=>input.setCustomValidity('');
+  input.onchange=()=>{
+   if(lock||!input.reportValidity()||input.valueAsNumber===p[axis]&&!group.checked)return;
+   try{saveFeet(ui,editFoot(spec,key,{[axis]:input.valueAsNumber},{side:group.checked}),key);}
+   catch(error){input.setCustomValidity(error.message);footMessage(ui,error.message);input.reportValidity();}
+  };
+ }
+ if(p.lockX)box.append(el('small',spec.feet.article==='118779'?'Ось М6 фиксирована. Меняется только отступ по глубине.':'Боковая площадка привязана к цоколю.'));
+ if(p.lockZ)box.append(el('small','Передние ножки держат цоколь. Меняйте общий передний отступ выше.'));
+ const message=el('small');message.dataset.footMessage='';message.setAttribute('role','status');box.append(message);
+ if(plinthFoot(spec))box.append(action('Добавить опору',()=>{
+  try{const a=addFoot(spec);saveFeet(ui,a.feet,a.key);}catch(error){footMessage(ui,error.message);}
+ }));
+ if(spec.feet.positions?.[key])box.append(action(extra?'Удалить дополнительную опору':'Сбросить отступы этой опоры',()=>{
+  try{saveFeet(ui,editFoot(spec,key,null),extra?null:key);}catch(error){footMessage(ui,error.message);}
+ }));
+ if(spec.feet.positions)box.append(reset);
+ box.append(el('small','Основные опоры ('+rows.filter(r=>!r.key.startsWith('extra')).length+') обязательны. Общие отступы выше заменяют индивидуальные по глубине в выбранном ряду.'));
+}
 
 export function plinthSettings(ui,parent){
  const s=ui.fields,feet=s.feet;

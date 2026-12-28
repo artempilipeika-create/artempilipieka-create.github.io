@@ -1,4 +1,6 @@
 import {OpeningTour} from './opening-tour.mjs';
+import {previewAction,cameraHint} from './cabinet-workspace.mjs';
+import {angles} from './cabinet-inspection.mjs';
 import {poseDishwasher} from './kitchen-machines.mjs';
 import * as THREE from './vendor/three.module.js';
 import {MeshFactory} from './module-mesh.mjs?v=20261211-unified-upper';
@@ -33,8 +35,8 @@ export class WardrobePreview{
   }
   resetView(name='auto'){
     this.preset=name;this.zoom=1;this.panX=this.panY=0;
-    this.yaw=name==='auto'?null:name==='side'?Math.PI/2:0;
-    this.pitch=name==='top'?Math.PI/2-.0001:0;
+    this.yaw=angles[name]?.[0]??null;
+    this.pitch=angles[name]?.[1]??0;
     this.invalidate();
   }
   setupView(){
@@ -50,10 +52,10 @@ export class WardrobePreview{
     this.toggleFaces.setAttribute('aria-pressed','false');
     this.toggleFaces.hidden=true;
     const c=this.canvas;
-    c.title='Вращение — потяните мышью. Приближение — колесо. Сдвиг — правая кнопка. Двойной щелчок — сброс.';
+    c.onpointerenter=()=>{c.title=cameraHint()+' Двойной щелчок по фону — сброс.';};
     c.style.touchAction='none';
     c.oncontextmenu=e=>e.preventDefault();
-    c.ondblclick=()=>this.resetView();
+    c.ondblclick=e=>{if(!this.onInspect||!this.pick(e,true))this.resetView();};
     this.pointers=new Map();
     const scale=ratio=>{
       this.zoom=THREE.MathUtils.clamp(this.zoom*ratio,.45,6);
@@ -61,13 +63,22 @@ export class WardrobePreview{
     };
     c.addEventListener('wheel',e=>{
       e.preventDefault();e.stopPropagation();
+      const before=this.zoom,rect=c.getBoundingClientRect();
       scale(Math.exp(-Math.sign(e.deltaY)*.12));
+      if(rect.width&&rect.height){
+        const amount=(1/before-1/this.zoom)*(this.panScale??1);
+        this.panX+=((e.clientX-rect.left)/rect.width-.5)*amount;
+        this.panY+=(.5-(e.clientY-rect.top)/rect.height)*amount;
+      }
     },{passive:false});
     c.onpointerdown=e=>{
-      if(![0,2].includes(e.button))return;
+      const action=previewAction(e.button,e.pointerType==='touch');
+      if(!action)return;
+      if(e.button===1)e.preventDefault();
       c.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2});
-      this.dragged=this.pointers.size>1||e.button===2;
+      this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:action==='PAN'});
+      this.contextStart=e.button===2?{x:e.clientX,y:e.clientY}:null;
+      this.dragged=this.pointers.size>1||e.button!==0;
       c.style.cursor='grabbing';
     };
     c.onpointermove=e=>{
@@ -81,7 +92,8 @@ export class WardrobePreview{
         const dist=Math.hypot(other.x-p.x,other.y-p.y);
         if(dist>5)scale(Math.hypot(other.x-e.clientX,other.y-e.clientY)/dist);
       }else if(p.pan){
-        this.panX-=dx/c.clientWidth;this.panY+=dy/c.clientHeight;
+        const amount=(this.panScale??1)/this.zoom;
+        this.panX-=dx/c.clientWidth*amount;this.panY+=dy/c.clientHeight*amount;
       }else{
         this.yaw=(this.yaw??this.defaultYaw)-dx*.009;
         this.pitch=THREE.MathUtils.clamp((this.preset==='auto'?this.defaultPitch:this.pitch)+dy*.009,-1.5707,1.5707);
@@ -92,6 +104,8 @@ export class WardrobePreview{
     c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
       this.pointers.delete(e.pointerId);
       if(!this.pointers.size)c.style.cursor='';
+      const start=this.contextStart;this.contextStart=null;
+      if(start&&this.onInspect&&e.type==='pointerup'&&e.button===2&&this.adapter&&Math.hypot(start.x-e.clientX,start.y-e.clientY)<4)this.pick(e,true);
     };
     c.onclick=e=>{if(!this.dragged&&this.adapter&&!this.root.hidden)this.pick(e);};
     this.resetView();
@@ -140,6 +154,7 @@ export class WardrobePreview{
     this.ray=new THREE.Raycaster();this.ctx=this.canvas.getContext('2d',{alpha:false});
   }
   sync(built,slot,current=null,changed={}){
+    this.studio?.inspection?.restore();
     this.tour.stop();
     const owner=this.app.scene;
     if(!built||!owner?.renderer||owner.dead){this.hide();return;}
@@ -269,16 +284,18 @@ export class WardrobePreview{
       this.outline.box.max.set(bank.right*.001,top*.001,front+.0003);
     }
   }
-  pick(e){
-    if(this.slot==null&&!this.onPart&&!this.onSide&&!this.onFacade)return;
+  pick(e,inspect=false){
+    if(!this.adapter||this.slot==null&&!this.onPart&&!this.onSide&&!this.onFacade&&!this.onInspect)return;
     const rect=this.canvas.getBoundingClientRect();
     this.ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},this.renderCamera??this.camera);
-    const hit=this.ray.intersectObject(this.model,true).find(({object})=>{
+    const hit=this.ray.intersectObject(this.model,true).find(({object,point})=>{
+      if(this.studio?.inspection?.plane?.distanceToPoint(point)<0)return false;
       if(!object.isMesh)return false;
       for(let node=object;node;node=node.parent)if(!node.visible)return false;
       return true;
     });
     const item=this.adapter.items.find(it=>it.item_id===hit?.object.userData.itemId);
+    if(inspect)return item?this.onInspect?.(item.item_id.slice(groupId.length+1),e):false;
     if(this.onSide&&item){
       const side=/^(?:mezz-)?(left|right)$/.exec(item.item_id.slice(groupId.length+1));
       if(side){this.onSide(side[1]);return;}
@@ -290,6 +307,7 @@ export class WardrobePreview{
       if((/^door-/.test(key)||/^drawer-\d+-\d+-face$/.test(key))&&item.blank_axis==='front'&&this.onFacade(key,e.shiftKey))return;
     }
     const key=hit?.object.userData.innerBasket?.key??drawerKey(item);
+    if(!key&&item&&this.onInspect?.(item.item_id.slice(groupId.length+1),e))return;
     if(key?.startsWith('basket-')||key?.startsWith('inner-basket-')){this.showDrawer(this.motion.requested===key?null:key);return;}
     if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
     if(key==='cargo'||key==='hutch'){this.showDrawer(this.motion.requested===key?null:key);return;}
@@ -312,18 +330,21 @@ export class WardrobePreview{
     const scale=Math.min(Math.max(detailed?1.25:1,devicePixelRatio||1),detailed?2:1.4,limit/Math.max(rect.width,rect.height));
     const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));
     if(this.target.width!==w||this.target.height!==h||!this.image){this.canvas.width=w;this.canvas.height=h;this.target.setSize(w,h);this.pixels=new Uint8Array(w*h*4);this.image=this.ctx.createImageData(w,h);}
+    const inspection=this.studio?.inspection;
+    inspection?.restore();
     const moving=this.tour.active?false:this.motion.step(time,owner.reducedMotion?.matches);this.motion.pose(this.entries,this.adapter.items);
     this.toggleFaces.textContent=this.facesHidden?'Показать фасады':'Скрыть фасады';
     this.toggleFaces.setAttribute('aria-pressed',String(Boolean(this.facesHidden)));
     for(const id of this.frontIds)this.entries.get(id).group.visible=!this.facesHidden;
     if(this.slidingKit)this.slidingKit.visible=this.coupe?this.coupe.mode==='doors':!this.facesHidden&&(this.slot==null||!!this.motion.coupeTarget);
+    inspection?.apply();
     if(this.onPart){
       const selected=this.entries.get(groupId+':'+this.selectedPart);
       this.outline.visible=Boolean(selected?.group.visible);
       if(selected)this.outline.box.setFromObject(selected.group);
     }
     const sideView=this.basket||this.rack||this.magic;
-    let bounds=this.lifting||sideView?this.bounds.clone().expandByObject(this.model):this.bounds;
+    let bounds=this.lifting||sideView||inspection?.mode==='spread'?this.bounds.clone().expandByObject(this.model):this.bounds;
     // Include raised lids, extended drawers and the objects above a dresser.
     if(this.studio){
       if(bounds===this.bounds&&(this.motion.door||this.motion.extension))bounds=bounds.clone().expandByObject(this.model);
@@ -350,16 +371,20 @@ export class WardrobePreview{
     this.camera.lookAt(center);this.camera.updateMatrixWorld();
     // Keep the front elevation parallel even when zooming into a shelf.
     let camera=this.camera;
-    if((this.coupe||this.studio)&&this.preset==='front'){
+    this.panScale=1;
+    if((this.coupe||this.studio)&&angles[this.preset]){
       camera=this.parallel??=new THREE.OrthographicCamera();
       const half=span/1.76;
+      this.panScale=half/(range*tan);
       Object.assign(camera,{top:half,bottom:-half,left:-half*aspect,right:half*aspect,near:.01,far:40,zoom:this.zoom});
       camera.position.copy(this.camera.position);camera.quaternion.copy(this.camera.quaternion);
       camera.updateProjectionMatrix();camera.updateMatrixWorld();
     }
     this.renderCamera=camera;
     const renderer=owner.renderer,old=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled,dirty=renderer.shadowMap.needsUpdate;
+    const clips=renderer.clippingPlanes;
     try{
+      if(inspection?.plane)renderer.clippingPlanes=[inspection.plane];
       renderer.shadowMap.enabled=Boolean(detailed||this.studio&&!compactKitchen);
       if(renderer.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;
       renderer.setRenderTarget(this.target);renderer.render(this.scene,camera);
@@ -368,7 +393,7 @@ export class WardrobePreview{
       for(let y=0;y<h;y++)this.image.data.set(this.pixels.subarray((h-1-y)*stride,(h-y)*stride),y*stride);
       this.ctx.putImageData(this.image,0,0);this.tour.paint(camera);
     }catch{this.hide();return;}
-    finally{renderer.setRenderTarget(old);renderer.shadowMap.enabled=shadows;renderer.shadowMap.needsUpdate=dirty;}
+    finally{renderer.clippingPlanes=clips;renderer.setRenderTarget(old);renderer.shadowMap.enabled=shadows;renderer.shadowMap.needsUpdate=dirty;}
     this.nextPaint=time+(moving?1000/30:0);
     if(moving)this.invalidate();
   }
@@ -376,6 +401,7 @@ export class WardrobePreview{
     this.tour.stop();this.root.hidden=true;cancelAnimationFrame(this.frame);this.frame=0;this.nextPaint=0;this.motion.reset();
   }
   release(){
+    this.studio?.inspection?.release();
     this.hide();this.resetView();this.facesHidden=false;this.pointers.clear();this.dragged=false;
     for(const e of this.entries.values())this.factory.release(e.group);this.entries.clear();
     this.factory?.dispose();this.outline?.geometry.dispose();this.outline?.material.dispose();this.target?.dispose();

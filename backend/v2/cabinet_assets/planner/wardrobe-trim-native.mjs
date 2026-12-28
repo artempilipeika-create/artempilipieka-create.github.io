@@ -21,7 +21,7 @@ export function alignSavedTrimReturns(items){
   const owner=it.assistant_carcass?.group_id;
   if(!owner||it.module_type!=='blank'||it.blank_axis!=='side'||!it.item_id?.startsWith(owner+':'))continue;
   const side=/^trim-(left|right)(?:-[1-9]\d*)?-return$/.exec(it.item_id.slice(owner.length+1))?.[1];
-  if(!side||it.assistant_carcass.spec?.surround?.[side]?.kind!=='filler')continue;
+  if(!side||it.assistant_carcass.spec?.surround?.[side]?.kind!=='filler'||it.assistant_carcass.spec.surround[side].lap)continue;
   const face=byId.get(it.item_id.replace(/-return$/,'-face')),wall=byId.get(owner+':'+side),rotation=it.rotation||0;
   if(face?.blank_axis!=='back'||wall?.blank_axis!=='side'||![0,90,180,270].includes(rotation)||
      [face,wall].some(p=>p.assistant_carcass?.group_id!==owner||(p.rotation||0)!==rotation)||
@@ -89,6 +89,9 @@ export function nativeTrimRows(items,lookup){
   const match=partKey.exec(it.item_id.slice(owner.length+1));
   if(!match)continue;
   const [,key,role]=match,[side,ordinal]=key.split('-'),number=Number(ordinal||1);
+  const trim=it.assistant_carcass.spec?.surround?.[side];
+  if(trim?.fixing||trim?.lap)
+   throw Error('Для изменённого стыка фальшпланки '+(side==='left'?'слева':'справа')+' нет подтверждённого фрагмента БАЗИС. Сверьте крепёж и присадку с производством.');
   const sideId=owner+':trim-'+side,unitId=number===1?sideId:sideId+'-'+number;
   if(number>1)splitSides.add(sideId);
   if(!units.has(unitId))units.set(unitId,{sideId,side,number,parts:new Map()});

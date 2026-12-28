@@ -614,6 +614,15 @@ export function buildCarcass(input={},options={}){
   for(const p of plinthReturns(s,plinth))add(p.key,p.label,'side',p.height,p.depth,t,p.x,0,p.z,'1111');
   if(!s.kitchenVent)addBack();
   const extras=surroundParts(s,envelope,prefix,options);
+  if(envelope.lowerStrip){
+    const b=envelope.lowerStrip;
+    for(const {item,key,label} of parts){
+      const y=item.elevation_mm-s.elevation+(isToe(key)||floorSide(s,key)?0:deferredFootLift(s));
+      if(Math.abs(b.x-item.x)<(b.width+item.width)/2-.001&&b.front>item.z-item.depth/2+.001&&
+        b.front-18<item.z+item.depth/2-.001&&b.y<y+item.height-.001&&b.y+b.height>y+.001)
+        throw Error('Нижняя фальшпланка пересекает деталь «'+label+'». Проверьте зазор под дном и положение фасада.');
+    }
+  }
   parts.push(...extras);
   installDuct(s,parts,add,binding,true);
   if(s.deskHutch){
