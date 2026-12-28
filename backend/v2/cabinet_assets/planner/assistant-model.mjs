@@ -517,7 +517,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    }
   }
   const restored=previousPartKeys?.returnedPanels?.[generated.item_id.slice(prefix.length+1)];
-  if(restored&&generated.blank_shelf&&!old){
+  if(restored&&!old&&generated.blank_axis==='horizontal'&&generated.item_id.startsWith(prefix+':shelf-')){
    for(const name of ['name','blank_edge_code','blank_edge_materials','blank_edge_thickness_mm','blank_edge_overrides','blank_grain'])
     if(restored[name]!=null)item[name]=structuredClone(restored[name]);
    if(restored.body_variant_id&&!resetShelfMaterials)item.body_variant_id=restored.body_variant_id;

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWardrobe} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
+import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {checkedBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-bank-move.mjs';
 import {nativeShelfSupports} from '../../backend/v2/cabinet_assets/planner/sekura.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
@@ -223,4 +226,33 @@ test('editing a shelf higher up and the guide after widening survives restoring 
  assert.equal(back.fields.shelfChoices[0][1],'board/confirmat_dowel');
  assert.equal(back.fields.shelfChoices[1][0],'board/95388');
  assert.equal(back.fields.drawerBanks[0].railLength,350);
+});
+
+test('save wide, reopen, restore and save retains the custom decor and name of the removable half',()=>{
+ for(const right of [0,1]){
+  const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
+  const adapter=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>state.items[0],refresh(){},material:()=>null});
+  const get=key=>state.items.find(i=>i.item_id.endsWith(':'+key));
+  const keys=()=>new Map(state.items.map(p=>[p.item_id.split(':').at(-1),p.item_id]));
+  const save=(fields,previousPartKeys)=>{
+   const create=!state.items.length;
+   const opts=create?{bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMaterialId:DEFAULT_MATERIALS.front_variant_id,
+    rowPosition:{rotation:0,x:0,z:0,elevation_mm:0}}:{previousPartKeys};
+   const plan=prepareAssistantPlan(adapter,{action:create?'create':'update',spec:wardrobeSpec(fields)},opts);
+   state.items=JSON.parse(JSON.stringify(plan.next));
+   return selectedCarcass(adapter);
+  };
+  const id='b343443b-bef8-4e98-b385-01b4444f5802',other='shelf-'+(1-right)+'-0';
+  save({...fixture(),sectionShelves:[1,1],shelfLevels:[0,1].map(()=>[{mode:'gap',mm:580}]),
+   dividerPositions:[507],drawerBanks:right?[null,bank()]:[bank(),null]});
+  get(other).body_variant_id=id;get(other).name='Авторская полка';
+  const c=selectedCarcass(adapter);
+  const expanded=widenSheetRow(c.metadata.spec,right,0,right?-1:1,keys(),right,c);
+  const saved=save(expanded.fields,expanded.keys);
+  const result=restoreDrawer(saved.metadata.spec,0,0,keys());
+  save(result.fields,result.keys);
+  assert.equal(get(other).name,'Авторская полка');
+  assert.equal(get(other).body_variant_id,id);
+  assert.equal(nativeShelfSupports(state.items).filter(k=>k.shelf_blank_id.endsWith(':'+other)).length,4);
+ }
 });
