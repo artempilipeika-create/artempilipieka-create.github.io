@@ -71,6 +71,12 @@ def test_preflight_checks_saved_layout_and_pdf_retry_reuses_original_image(monke
     pid=uuid4();row={'version':3,'name':'Кухня','scene':kitchen()};auth={'ok':True}
     class Connection:
         def execute(self,sql,params):
+            if 'mf_personal_materials' in sql:
+                # This owner has no private sheet overrides. Verify the PDF
+                # preflight scopes its lookup to the same account and variants.
+                assert 'owner_user_id' in sql and params[0]=='owner'
+                assert 'variant_id=ANY' in sql and params[1]
+                return SimpleNamespace(fetchall=lambda:[])
             if 'mf_3d_estimates' in sql:
                 self.found = None
                 return self
