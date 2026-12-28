@@ -108,6 +108,17 @@ export function postLayout(zone,room,t){
    throw Error('Для отдельных высот укажите границы каждой перегородки.');
  const posts=zone.postRanges.map((range,i)=>{
   const {bottom=0,top=span}=range??{};
+  for(const end of ['top','bottom']){
+   const fixing=range?.[end+'Fixing'];
+   if(fixing!=null&&(!['cam_dowel','confirmat'].includes(fixing)||postBridge(zone,i,end)?.owner!==i))
+    throw Error('Для индивидуального крепежа нужна отдельная опорная полка.');
+  }
+  for(const name of ['above','below']){
+   const gaps=range?.[name+'Gaps'];
+   if(gaps!=null&&(!Array.isArray(gaps)||!gaps.length||gaps.length!==range[name]||
+       gaps.some(g=>!Number.isInteger(g)||g<60||g>3000)))
+     throw Error('Для каждой дополнительной полки укажите просвет от 60 мм.');
+  }
   for(const [name,end] of [['above','top'],['below','bottom']])if(range?.[name]!=null&&
       (!Number.isInteger(range[name])||range[name]<1||range[name]>10||postBridge(zone,i,end)?.owner!==i))
     throw Error('На опорной полке уже есть дополнительные полки. Перед объединением или удалением опоры перенесите их.');
@@ -140,10 +151,15 @@ export function postLayout(zone,room,t){
    const available=to-from;
    if(available<count*t+(count+1)*60)
      throw Error('Над или под опорной полкой недостаточно высоты. Сократите число полок или измените границы.');
-   const shelves=Array.from({length:count},(_,j)=>({
-     key:cap.key+'-'+j,y:from+Math.round((j+1)*(available-count*t)/(count+1))+j*t
-   }));
-   bridges.push({...cap,bottom:low,top:high,side,from,to,shelves});
+   const sizes=zone.postRanges[i][side+'Gaps'];
+   const gaps=clearGaps(available,Array(count).fill(t),[...(sizes??Array(count).fill(null)),null]);
+   let y=from;
+   const shelves=gaps.slice(0,-1).map((gap,j)=>{
+     y+=gap;
+     const shelf={key:cap.key+'-'+j,y};y+=t;
+     return shelf;
+   });
+   bridges.push({...cap,bottom:low,top:high,side,from,to,shelves,gaps});
  }
  const columns=zone.columns.map((_,i)=>({
    bottom:Math.max(posts[i-1]?.bottom??room.bottom,posts[i]?.bottom??room.bottom),

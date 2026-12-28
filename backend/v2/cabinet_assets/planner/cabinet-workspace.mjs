@@ -176,7 +176,18 @@ export function wirePanelMenu(ui,edit){
   }else{
    ui.partFitOpen=key;
    edit(key);
+   if(mode==='depth'){
+    const fit=ui.form.querySelector('[data-part-fit]');
+    if(fit?.dataset.partFit!==key)return;
+    fit.open=true;
+    const grip=fit.querySelector('[data-depth-grip="move"]')??fit.querySelector('input');
+    grip?.focus({preventScroll:true});fit.scrollIntoView({block:'nearest'});
+   }
   }
+ };
+ ui.boardDepthMenu=(key,add)=>{
+  if(!ui.fields.kitchenModel&&ui.previewBuilt?.depthBounds?.has(key)&&!key.startsWith('custom-'))
+   add('Глубина и отделка',()=>ui.openBoardSettings(key,'depth'));
  };
  const open=(key,event,from3d,hardware)=>{
   if(!enabled()||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||ui.suppressDiagramClick)return false;
@@ -237,6 +248,7 @@ export function wirePanelMenu(ui,edit){
    }
   }else{
    add(item.blank_thickness_mm>=10?'Обработка детали':'Настроить',show);
+   ui.boardDepthMenu(key,add);
    if(canLight({key,item}))add('Подсветка детали',()=>ui.openBoardSettings(key,'lighting'));
    ui.boardProcessingMenu?.(key,add);
   }

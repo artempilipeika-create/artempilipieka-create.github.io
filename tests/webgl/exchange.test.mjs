@@ -2,9 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blankItem} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
 import {compareNative,products,selectedScene} from '../../backend/v2/cabinet_assets/planner/exchange.mjs';
+import {panelDelta,panelSet} from '../../backend/v2/cabinet_assets/planner/exchange-parts.mjs';
 
 const board=(id,group)=>({...blankItem({item_id:id,name:'Полка',length:605,partWidth:460,thickness:18,axis:'horizontal',elevation:200,x:1000,z:1000}),...(group?{assistant_carcass:{group_id:group,name:'Шкаф '+group}}:{})});
 const report=(item,dim=[460,620,18])=>({schema:1,panels:[{item,mark:'M1-01',name:'Полка 1',material:'ЛДСП',size:dim,holes:[]}]});
+
+test('Review only updated plain parts, with exact native source, locations and edge settings',()=>{
+ const prev={a:[board('x','a'),board('y','a'),board('z','a')]};
+ const current=structuredClone(prev.a);
+ current.forEach(p=>p.assistant_carcass.spec={height:2290});
+ current[0].name='Стойка';current[1].blank_edge_code='1010';
+ const selected=panelDelta(products(current,prev),prev).map(p=>p.item);
+ assert.deepEqual(selected.map(p=>p.item_id),['x','y']);
+ const payload={project_name:'Шкаф',room:{width:2000},items:current.map(({item_id},i)=>({
+  blank_item_id:item_id,blank:{edge:'1010'},x:i*15,index:i+10,source_file:item_id+'.fr3d',source_sha256:item_id.repeat(64)
+ }))};
+ const snapshot=structuredClone(payload);
+ const out=panelSet(payload,selected.reverse());
+ assert.deepEqual(out.items,[{...payload.items[1],index:1},{...payload.items[0],index:2}]);
+ assert.match(out.project_note,/для сверки/);
+ assert.deepEqual(payload,snapshot);
+ assert.throws(()=>panelSet(payload,[selected[0],selected[0]]),/повторов/);
+ payload.items[0].source_sha256='';
+ assert.throws(()=>panelSet(payload,selected),/специальный/);
+});
 
 test('export snapshots group an assembly, preserve unrelated source IDs and track removed parts',()=>{
  const scene={room:{width:2200},items:[board('x','a'),board('y','a'),board('z','b')]};

@@ -56,6 +56,7 @@ def router(*,track_usage=False,planner_build=None):
         'part-size.mjs','production-ui.mjs','production-kitchen.mjs','standards-editor.mjs','workshop-rules.mjs','kitchen-library.mjs','production-product.mjs','production-profile.mjs','production.css','facade-gaps.mjs',
         'personal-hardware.mjs','personal-hardware-ui.mjs','personal-materials-ui.mjs',
         'personal-trial.mjs','personal-overlay.mjs','fitting-installation.mjs',
+        'rod-mounts.mjs',
         'coupe-travel.mjs',
         'quick-intake.mjs','room-survey.mjs','room-niche.mjs','module-installation.mjs','installation-layout.mjs','installation-controls.mjs',
         'room-contour.mjs','room-contour-ui.mjs','room-installation.mjs',

@@ -159,6 +159,81 @@ def exercise():
         assert own.count()==4
         page.evaluate("testAction('KeyY')")
         assert own.count()==0
+        page.evaluate("""async ()=>{
+          const {splitControls}=await import('/wardrobe-zones-ui.mjs');
+          const {newWardrobe}=await import('/wardrobe-questionnaire.mjs');
+          const {drawerControls}=await import('/wardrobe-interior-ui.mjs');
+          const {cellControls}=await import('/wardrobe-cells-ui.mjs');
+          const {AssistantUI}=await import('/assistant-ui.mjs');
+          const {wardrobeDrawing}=await import('/wardrobe-drawing.mjs');
+          ui.drawing.onclick=e=>AssistantUI.prototype.pickShelf.call(ui,e);
+          ui.fields={...newWardrobe(),width:1672,height:2100,depth:600,clearLayout:true,
+           nicheSplits:[{kind:'shelves',section:0,level:0,columns:[{gaps:[440,1030,null]},{gaps:[null]}],
+           branches:[{id:2,column:0,opening:1,fixing:'confirmat',columns:[{gaps:[440,null]},{gaps:[null]}]}]}]};
+          Object.assign(ui,{activeSection:0,column:0,nicheIndex:0,gapIndex:1,interior:'cell',layoutUndo:[],layoutRedo:[]});
+          ui.render=()=>{
+           ui.form.replaceChildren();ui.draw();
+           if(ui.interior==='drawer')ui.drawing.innerHTML=wardrobeDrawing(ui.previewBuilt,'sections',0,null,null,
+            {editor:true,level:0,column:0,splitLevel:0,drawerDetail:true}).svg;
+           if(ui.interior==='cell')cellControls(ui,ui.form);
+           if(ui.interior==='split')splitControls(ui,ui.form,0);
+           if(ui.interior==='drawer')drawerControls(ui,ui.form,0);
+           ui.layoutAnchor=ui.rememberLayout();
+          };
+          ui.render();
+        }""")
+        page.get_by_text('Шуфляды во вложенной нише',exact=True).click()
+        group=page.locator('[data-branch-drawers]')
+        group.get_by_label('Шуфляд во вложенном проёме',exact=True).select_option('2')
+        group.get_by_text('Проверить размеры и опоры',exact=True).click()
+        assert '396 мм' in group.inner_text(), (errors, group.inner_text())
+        group.get_by_text('Оставить как было',exact=True).click()
+        assert page.evaluate('ui.fields.nicheSplits[0].branches[0].id')==2
+        page.locator('[data-bridge-slot="nested-104"][data-opening="1"]').click()
+        assert 'проём 2' in group.locator('option:checked').first.inner_text()
+        page.evaluate("ui.interior='split';ui.render()")
+        page.locator('[data-branch-controls] summary').first.click()
+        page.locator('[data-branch-index="2"] summary').first.click()
+        page.get_by_text('Шуфляды справа от перегородки 3',exact=True).click()
+        assert 'справа' in group.locator('option:checked').first.inner_text()
+        group.get_by_label('Шуфляд во вложенном проёме',exact=True).select_option('2')
+        group.get_by_label('Высота проёма под шуфляды, мм').fill('470')
+        group.get_by_text('Проверить размеры и опоры',exact=True).click()
+        assert '395 мм' in group.inner_text(), (errors, group.inner_text())
+        group.get_by_text('Поставить шуфляды во вложенную нишу',exact=True).click()
+        assert page.evaluate('ui.fields.drawerBanks[33].height')==470
+        assert page.evaluate('ui.fields.nicheSplits[0].columns.length')==3
+        assert page.evaluate('ui.previewBuilt.drawerBanks[33].left')==-404
+        page.evaluate("testAction('KeyZ')")
+        assert page.evaluate('ui.fields.nicheSplits[0].branches[0].id')==2
+        assert page.evaluate('!ui.fields.drawerBanks')
+        page.evaluate("testAction('KeyY')")
+        assert page.evaluate('ui.fields.drawerBanks[33].height')==470
+        page.evaluate("testAction('KeyZ')")
+        page.evaluate("ui.fields.nicheSplits[0].columns[0].locks=[1];ui.interior='drawer';ui.render()")
+        group.get_by_text('Проверить размеры и опоры',exact=True).click()
+        assert 'проём 2 · 1030 мм' in group.inner_text(), group.inner_text()
+        group.get_by_text('Оставить как было',exact=True).click()
+        assert page.evaluate('ui.fields.nicheSplits[0].columns[0].locks')==[1]
+        group.get_by_text('Проверить размеры и опоры',exact=True).click()
+        group.get_by_text('Снять указанные замки и поставить шуфляды',exact=True).click()
+        assert page.evaluate('ui.fields.drawerBanks[0].height')==440
+        page.evaluate("ui.interior='split';ui.render()")
+        edges=page.locator('[data-post-ranges]')
+        edges.locator('summary').first.click()
+        edges.get_by_label('Полок над перегородкой 1',exact=True).select_option('1')
+        field=edges.get_by_label('Просвет 1 над перегородкой 1, мм',exact=True)
+        if not field.is_visible():
+            edges.locator('summary').first.click()
+        field.fill('170')
+        page.keyboard.press('Tab')
+        assert page.evaluate('ui.fields.nicheSplits[0].postRanges[0].aboveGaps')==[170]
+        extra=page.locator('[data-bridge-gap="0"][data-support-end="top"]')
+        extra.press('Shift+ArrowUp')
+        assert page.evaluate('ui.fields.nicheSplits[0].postRanges[0].aboveGaps')==[180]
+        slide(extra,0,-12,'Enter')
+        assert page.evaluate('ui.fields.nicheSplits[0].postRanges[0].aboveGaps')==[188]
+        assert page.evaluate('ui.fields.drawerBanks[0].height')==440
         assert not errors, errors
         print('Nested opening, width, independent shelves, SVG controls verified')
         browser.close()

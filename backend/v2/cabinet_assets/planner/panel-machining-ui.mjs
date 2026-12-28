@@ -220,6 +220,76 @@ export function updatePanelFit(fields,key,patch){
  return f;
 }
 
+// Positive displacement is towards the front. A dragged end must leave the
+// opposite end in place. Do not quantize an automatic board or its supports.
+export function shiftPanelDepth(base,{rear,front},handle,delta){
+ const current=panelDepthSpan(base,rear,front);
+ if(!Number.isFinite(delta)||!['front','back','move'].includes(handle))throw Error('Проверьте смещение по глубине.');
+ const before=front-current.z-current.depth/2,after=current.z-current.depth/2-rear;
+ const motion=handle==='move'?Math.round(2*delta)/2:Math.round(delta);
+ if(!motion)return base;
+ const depth=current.depth+(handle==='move'?0:handle==='front'?motion:-motion);
+ const offset=before-(handle==='back'?0:motion);
+ const anchor=offset===0?'front':after+(handle==='front'?0:motion)===0?'back':'offset';
+ const value={depth,anchor,offset:anchor==='offset'?offset:null};
+ panelDepthSpan(value,rear,front);
+ return value;
+}
+
+function wirePanelDepth(svg,span,scale,read,set,edit,commit,notice){
+ let drag;
+ const grip=target=>target?.dataset?.depthGrip;
+ const focus=id=>svg.querySelector('[data-depth-grip="'+id+'"]')?.focus({preventScroll:true});
+ const move=(initial,mode,delta)=>{
+  try{
+   const next=shiftPanelDepth(initial,span,mode,delta);
+   set(next);notice.textContent='';
+  }catch(error){set(initial);notice.textContent=error.message;}
+  focus(mode);
+ };
+ svg.style.touchAction='none';
+ svg.ondblclick=e=>{
+  const target=grip(e.target)?e.target:document.elementFromPoint(e.clientX,e.clientY);
+  if(!drag&&target&&svg.contains(target)&&grip(target))edit(grip(target));
+ };
+ svg.onkeydown=e=>{
+  if(e.ctrlKey||e.metaKey||e.isComposing)return;
+  const mode=grip(e.target);
+  if(!mode||drag||!['ArrowLeft','ArrowRight','Enter'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();
+  if(e.key==='Enter'){if(!e.repeat)commit();return;}
+  if(e.altKey&&mode!=='move'){notice.textContent='Глубина задаётся в целых миллиметрах.';return;}
+  move(read(),mode,(e.key==='ArrowRight'?1:-1)*(e.altKey?.5:e.shiftKey?10:1));
+ };
+ const finish=cancel=>{
+  if(!drag)return;
+  const {initial,mode,id}=drag;drag=null;
+  document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',abort);
+  if(svg.hasPointerCapture(id))svg.releasePointerCapture(id);
+  if(cancel){set(initial);notice.textContent='';}
+  focus(mode);
+ };
+ function abort(){finish(true);}
+ function escape(e){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();abort();}}
+ svg.onpointerdown=e=>{
+  const mode=grip(e.target),sx=svg.getScreenCTM()?.a;
+  if(drag||!mode||!sx||e.button!==0)return;
+  e.preventDefault();svg.setPointerCapture(e.pointerId);
+  drag={mode,id:e.pointerId,x:e.clientX,initial:read(),k:scale*sx};
+  document.addEventListener('keydown',escape,true);window.addEventListener('blur',abort);
+ };
+ svg.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const dx=e.clientX-drag.x;
+  if(!drag.moved&&Math.abs(dx)<3)return;
+  drag.moved=true;
+  move(drag.initial,drag.mode,dx/drag.k);
+ };
+ svg.onpointerup=svg.onlostpointercapture=svg.onpointercancel=e=>{
+  if(drag?.id===e.pointerId)finish(e.type!=='pointerup');
+ };
+}
+
 function panelFitControls(ui,box,part){
  const {key,item}=part;
  if(!fittedPanelKey(key)||ui.fields.coupeMS161||ui.isDesk||ui.isDresser||ui.fields.kitchenModel)return;
@@ -239,14 +309,28 @@ function panelFitControls(ui,box,part){
   }catch(e){notice.textContent=ui.output.textContent=e.message;}
  };
  const dims=el('div'),plot=el('figure'),caption=el('small');
- let anchor=saved.anchor??'back';
- const depth=measurement(dims,'Глубина детали, мм',saved.depth??Math.floor(item.depth),redraw,1);
+ const startOffset=span.front-item.z-item.depth/2;
+ let anchor=saved.anchor??(item.z-item.depth/2===span.rear?'back':startOffset===0?'front':'offset');
+ const depth=measurement(dims,'Глубина детали, мм',saved.depth??item.depth,redraw,1);
  depth.min='100';depth.max='1200';
- ui.select(dims,'Выровнять по опорам',[['front','Передний торец'],['back','Задний торец'],['center','По центру'],['offset','Отступ спереди']],anchor,v=>{anchor=v;redraw();});
- const offset=measurement(dims,'Отступ от переднего края, мм',saved.offset??0,redraw,.5);
+ const align=ui.select(dims,'Выровнять по опорам',[['front','Передний торец'],['back','Задний торец'],['center','По центру'],['offset','Отступ спереди']],anchor,v=>{anchor=v;redraw();});
+ const offset=measurement(dims,'Отступ от переднего края, мм',saved.offset??(anchor==='offset'?startOffset:0),redraw,.5);
  const graphic=document.createElementNS('http://www.w3.org/2000/svg','svg');
  graphic.setAttribute('width','100%');graphic.setAttribute('viewBox','0 0 300 67');
- graphic.setAttribute('role','img');graphic.setAttribute('aria-label','Положение детали по глубине. Задний край слева, фасады справа.');
+ graphic.setAttribute('role','group');graphic.setAttribute('aria-label','Положение детали по глубине. Задний край слева, фасады справа.');
+ const read=()=>({depth:depth.valueAsNumber,anchor,offset:anchor==='offset'?offset.valueAsNumber:null});
+ const set=value=>{
+  depth.value=value.depth;align.value=anchor=value.anchor;
+  if(anchor==='offset')offset.value=value.offset;
+  redraw();
+ };
+ const edit=mode=>{
+  if(mode==='move'){
+   const {z,depth:d}=panelDepthSpan(read(),span.rear,span.front);
+   set({depth:d,anchor:'offset',offset:span.front-z-d/2});
+   offset.select();offset.focus();
+  }else{depth.select();depth.focus();}
+ };
  function redraw(){
   offset.parentElement.hidden=anchor!=='offset';offset.required=!offset.parentElement.hidden;
   graphic.replaceChildren();
@@ -256,14 +340,22 @@ function panelFitControls(ui,box,part){
    const start=z-d/2,end=z+d/2,free=span.front-span.rear;
    graphic.innerHTML='<g fill="currentColor" font-size="10"><text x="16" y="12">Сзади</text><text x="284" y="12" text-anchor="end">Спереди</text></g>'+
     '<rect x="16" y="20" width="268" height="32" fill="#d5dddf"/><rect x="'+x(span.rear)+'" y="20" width="'+(free*k)+'" height="32" fill="#e1caa4"/>'+
-    '<rect x="'+x(start)+'" y="25" width="'+(k*d)+'" height="22" rx="2" fill="#275f54"/>'+
-    '<text x="'+x(z)+'" y="40" font-size="10" text-anchor="middle" fill="#fff">'+d+'</text>';
+    '<rect data-depth-grip="move" tabindex="0" role="button" aria-label="Передвинуть по глубине" cursor="move" x="'+x(start)+'" y="25" width="'+(k*d)+'" height="22" rx="2" fill="#275f54"/>'+
+    '<text x="'+x(z)+'" y="40" font-size="10" text-anchor="middle" pointer-events="none" fill="#fff">'+d+'</text>'+
+    [['back',start,'Задний'],['front',end,'Передний']].map(([mode,v,name])=>
+     '<rect data-depth-grip="'+mode+'" tabindex="0" role="button" aria-label="'+name+' край детали" cursor="ew-resize" x="'+(x(v)-5)+'" y="23" width="10" height="26" rx="3" stroke="#fff" fill="#99501e"/>').join('');
    caption.textContent='Доступно по опорам '+mm(free)+' мм. Отступ спереди '+mm(span.front-end)+' мм, сзади '+mm(start-span.rear)+' мм.';
   }catch(e){caption.textContent=e.message;}
  }
- plot.append(graphic,caption);redraw();
+ const commit=()=>apply(read());
+ for(const field of [depth,offset])field.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();if(!e.repeat)commit();}
+ };
+ plot.append(graphic,caption,el('small','Тяните за середину или за край. Стрелки ← → двигают на 1 мм, Shift на 10 мм, Alt за середину на 0,5 мм. Двойной щелчок открывает ввод. Enter применяет размер.'));
+ redraw();
+ if(!custom)wirePanelDepth(graphic,span,268/built.spec.depth,read,set,edit,commit,notice);
  if(custom)panel.append(notice);
- else panel.append(plot,dims,button('Применить глубину',()=>apply({depth:depth.valueAsNumber,anchor,offset:anchor==='offset'?offset.valueAsNumber:null})),
+ else panel.append(plot,dims,button('Применить глубину',commit),
   button('По конструкции',()=>apply({depth:null,anchor:null,offset:null})),notice);
  if(canMachine(item)&&!item.blank_lamination){
   const finish=el('details'),t=item.blank_thickness_mm;

@@ -60,6 +60,10 @@ export function changePartition(ui,request){
  ui.nicheIndex=result.level;ui.gapIndex=request.remove?result.level:0;ui.column=result.column??0;
  ui.shelfScopes={};ui.shelfDrafts={};ui.wholeWidth=false;
  ui.interior=request.remove?'cell':'split';ui.output.textContent='';ui.changed(true);
+ if(request.bridgeGap!=null||request.bridgeCount!=null||request.equalBridge){
+   const detail=ui.form?.querySelector?.('[data-post-ranges]');
+   if(detail)detail.open=true;
+ }
  if(request.branch){
    const sub=ui.form?.querySelector?.('[data-branch-controls]');
    if(sub){
@@ -234,11 +238,32 @@ function drawingNavigation(ui){
 export function wirePartition(ui){
  drawingNavigation(ui);
  const root=ui.drawing;let drag;
+ const bridgeArgs=d=>({section:Number(d.section),level:Number(d.niche),postIndex:Number(d.supportIndex),
+   end:d.supportEnd,bridgeGap:Number(d.bridgeGap)});
+ root.addEventListener('keydown',e=>{
+   const hit=e.target.closest?.('[data-bridge-gap]');
+   if(!hit||drag||ui.busy||e.altKey||e.ctrlKey||e.metaKey||!['ArrowUp','ArrowDown'].includes(e.key))return;
+   e.preventDefault();e.stopImmediatePropagation();
+   const args=bridgeArgs(hit.dataset);
+   const mm=Number(hit.dataset.branchValue)+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:1);
+   changePartition(ui,{...args,mm});
+   const match=[...root.querySelectorAll('[data-bridge-gap]')].find(el=>{
+     const a=bridgeArgs(el.dataset);
+     return Object.keys(a).every(k=>a[k]===args[k]);
+   });
+   match?.focus({preventScroll:true});
+ },true);
  root.addEventListener('pointerdown',e=>{
-   const target=e.target.closest('[data-post-end],[data-branch-move]');
+   const target=e.target.closest('[data-post-end],[data-branch-move],[data-bridge-gap]');
    if(!target||ui.busy||e.button!==0||drag)return;
    const d=target.dataset,section=Number(d.section),level=Number(d.niche),end=d.postEnd;
    const matrix=target.ownerSVGElement.getScreenCTM();if(!matrix)return;
+   if(d.bridgeGap!=null){
+     const y=Number(d.branchValue);
+     target.setPointerCapture(e.pointerId);
+     drag={target,id:e.pointerId,...bridgeArgs(d),y,mm:y,scale:Number(d.scale)*matrix.d,start:e.clientY};
+     preciseDrag(ui,drag,preview,finish);return;
+   }
    if(d.branchMove){
      const width=d.branchMove==='width',y=Number(d.branchValue);
      const branch={id:Number(d.nestedIndex),...(width?{}:{column:Number(d.branchSide),opening:Number(d.branchLevel)})};
@@ -264,7 +289,7 @@ export function wirePartition(ui){
  });
  function preview(delta,free){
    const {section,level,end,y,scale,target}=drag;
-   if(drag.branch){
+   if(drag.branch||drag.bridgeGap!=null){
      const offset=delta*Number(target.dataset.scale);
      drag.mm=y+delta;
      target.setAttribute('transform','translate('+(drag.width?offset+' 0':'0 '+(-offset))+')');
@@ -292,12 +317,13 @@ export function wirePartition(ui){
  }
  function finish(e,cancel=false){
    if(!drag||e.pointerId!==drag.id)return;
-   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex,branch,width}=drag;drag=null;
+   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex,branch,width,bridgeGap}=drag;drag=null;
    stop();guide?.remove();target.removeAttribute('transform');target.classList.remove('moving');
-   if(branch&&!moved)return;
+   if((branch||bridgeGap!=null)&&!moved)return;
    if(cancel||invalid||!moved||mm===y){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
-   if(branch)changePartition(ui,{section,level,branch:{...branch,[width?'leftWidth':'dragHeight']:mm}});
+   if(bridgeGap!=null)changePartition(ui,{section,level,postIndex,end,bridgeGap,mm});
+   else if(branch)changePartition(ui,{section,level,branch:{...branch,[width?'leftWidth':'dragHeight']:mm}});
    else changePartition(ui,{section,level,end,mm,...(postIndex==null?{}:{postIndex})});
  }
  root.addEventListener('pointerup',e=>finish(e));

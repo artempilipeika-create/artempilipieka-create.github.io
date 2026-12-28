@@ -17,6 +17,7 @@ import {openingError} from './panel-openings.mjs';
 import {aboveGola,installedOpenings} from './wardrobe-gola-shelves.mjs';
 import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings,checkUpperRodMachining} from './wardrobe-rods.mjs';
+import {checkRodMounts} from './rod-mounts.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {sectionSpans} from './wardrobe-layout.mjs';
 import {glueLayers} from './wardrobe-layout.mjs';
@@ -480,7 +481,8 @@ export function buildCarcass(input={},options={}){
     if(stepped)for(const cap of stepped.bridges){
       const left=posts[cap.left],right=posts[cap.right],span=right.x-right.width/2-left.x-left.width/2;
       const scheme=zone.postFixings?.[cap.owner]??zone.fixing??s.assembly?.fixed??s.drawerFixing??'cam_dowel';
-      const value=scheme.startsWith('cam')?'board/cam_dowel':'board/confirmat';
+      const method=zone.postRanges[cap.owner][cap.end+'Fixing']??(scheme.startsWith('cam')?'cam_dowel':'confirmat');
+      const value='board/'+method;
       add(cap.key,'Опорная полка '+(cap.end==='top'?'над':'под')+' перегородкой '+(cap.owner+1)+' · секция '+(sec+1),'horizontal',
         span,depth,t,openingX(left,right),cap.bottom,z,edge(),binding(left,right,0,z-left.z),value);
       const gap=shelfSideGap(s,choice(defaultShelf,t));
@@ -778,7 +780,10 @@ export function buildCarcass(input={},options={}){
   }
   const rods=planRods(s,installedLevels),upperRods=planRods(s,null,true);
   if(upperRods.length)checkUpperRodMachining(s,upperRods,parts);
-  return {spec:s,installedLevels,doors:leaves,profiles:runs,fittings,rods,upperRods,rodIssues:rodWarnings([...rods,...upperRods],s.thickness),drawerIssues,hingeConflicts,hingeLocations,pushLocations,drawerBanks:banks,parts:parts.map((p,i)=>({...p,item:items[i]})),items,
+  const assembled=parts.map((p,i)=>({...p,item:items[i]})),rodIssues=rodWarnings([...rods,...upperRods],s.thickness);
+  if(!rodIssues.length)try{checkRodMounts(fittings,[...rods,...upperRods],assembled,s.elevation+legHeight);}
+  catch(error){rodIssues.push(error.message);}
+  return {spec:s,installedLevels,doors:leaves,profiles:runs,fittings,rods,upperRods,rodIssues,drawerIssues,hingeConflicts,hingeLocations,pushLocations,drawerBanks:banks,parts:assembled,items,
     width:envelope.width,height:H,depth:envelope.depth,envelope,depthBounds,edgeMeters:Math.round(items.reduce((sum,p)=>sum+edgeMeters(p),0)*100)/100};
 }
 

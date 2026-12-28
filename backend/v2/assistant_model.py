@@ -1036,6 +1036,10 @@ def column_widths(width, count, sizes, left, post=18):
     return spans
 
 class PostRange(StrictModel):
+    aboveGaps: list[Gap] | None = Field(default=None,min_length=1,max_length=10,exclude_if=lambda v:v is None)
+    belowGaps: list[Gap] | None = Field(default=None,min_length=1,max_length=10,exclude_if=lambda v:v is None)
+    topFixing: Literal['cam_dowel','confirmat'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    bottomFixing: Literal['cam_dowel','confirmat'] | None = Field(default=None,exclude_if=lambda v:v is None)
     bottom: int | None = Field(default=None,ge=1,le=3000,strict=True,exclude_if=lambda v:v is None)
     top: int | None = Field(default=None,ge=100,le=3000,strict=True,exclude_if=lambda v:v is None)
     above: int | None = Field(default=None,ge=1,le=10,strict=True,exclude_if=lambda v:v is None)
@@ -1145,7 +1149,13 @@ class NicheSplit(StrictModel):
             if r is None:
                 continue
             for upper,stop,count in ((True,r.top,r.above or 0),(False,r.bottom,r.below or 0)):
+                own_fixing=r.topFixing if upper else r.bottomFixing
+                gaps=r.aboveGaps if upper else r.belowGaps
+                if gaps is not None and len(gaps)!=count:
+                    raise ValueError('Укажите высоту проёма под каждой дополнительной полкой.')
                 if stop is None:
+                    if own_fixing:
+                        raise ValueError('Крепёж выбран для отсутствующей опорной полки.')
                     if count:
                         raise ValueError('Нужна опорная полка под дополнительными полками.')
                     continue
@@ -1155,7 +1165,7 @@ class NicheSplit(StrictModel):
                 left=max(j for j in range(i+1) if passes(supports[j]))
                 right=next(j for j in range(i+2,len(supports)) if passes(supports[j]))
                 if any(p[int(upper)]==y for p in posts[left:i]):
-                    if count:
+                    if count or own_fixing:
                         raise ValueError('У совпадающих перегородок должна быть общая опорная полка.')
                     continue
                 start=y+thickness if upper else max(supports[left][0],supports[right][0])
@@ -1165,8 +1175,11 @@ class NicheSplit(StrictModel):
                     raise ValueError('Между опорными полками нужны проёмы от 60 мм.')
                 name=f'shelf-niche-{self.section}-{self.level}-cap-{i}-'+('top' if upper else 'bottom')
                 shelves[name]=(left,right,y if upper else y-thickness)
+                if gaps and free-sum(gaps)<60:
+                    raise ValueError('Оставьте над последней полкой не менее 60 мм.')
                 for j in range(count):
-                    shelves[name+'-'+str(j)]=(left,right,start+int((j+1)*free/(count+1)+.5)+j*thickness)
+                    offset=sum(gaps[:j+1]) if gaps else int((j+1)*free/(count+1)+.5)
+                    shelves[name+'-'+str(j)]=(left,right,start+offset+j*thickness)
         return posts,shelves
 
     def hardware_space(self, room, thickness, width, part):

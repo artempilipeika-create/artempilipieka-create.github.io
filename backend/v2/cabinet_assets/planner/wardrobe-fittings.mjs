@@ -1,5 +1,6 @@
 import products from './wardrobe-fittings.json' with {type:'json'};
 import {fittingSupport,verifiedInstallation} from './fitting-installation.mjs';
+import {checkRodMounts} from './rod-mounts.mjs';
 import {bridgeTag} from './wardrobe-hardware-bays.mjs';
 import {rodRoom,sameRodCell,planRods} from './wardrobe-rods.mjs';
 import {splitAt,splitKey} from './wardrobe-layout.mjs';
@@ -33,7 +34,7 @@ export function horizontalLimits(p,width){
 }
 // Only catalogue entries with a verified counterpart may change handing.
 // Each side has its own source fragment and drilling.
-export const oppositeFitting=key=>({'115593':'115594','115594':'115593','115595':'115596','115596':'115595',
+export const oppositeFitting=key=>({'115591':'115592','115592':'115591','115593':'115594','115594':'115593','115595':'115596','115596':'115595',
  '113941-left':'113941-right','113941-right':'113941-left'})[key];
 export function fittingTransfer(s,item,target,action,levels){
  const current=s.fittings??[],source=current.find(f=>f.id===item.id);
@@ -163,25 +164,27 @@ export function panelFittings(it,items=[]){
 }
 export function nativeFittings(items){
  const byId=new Map(items.map(i=>[i.item_id,i])),out=[];
+ const groups=new Set(items.flatMap(it=>it.assistant_carcass?.spec?.fittings?.length?[it.assistant_carcass.group_id]:[]));
+ for(const id of groups)if(!byId.get(id+':top')?.assistant_carcass?.spec?.fittings?.length)
+  throw Error('Не найдена несущая деталь шкафа с фурнитурой. Проверьте сборку.');
  for(const top of items){
-   const meta=top.assistant_carcass;if(!meta||top.item_id!==meta.group_id+':top')continue;
+   const meta=top.assistant_carcass;if(!meta||!groups.has(meta.group_id)||top.item_id!==meta.group_id+':top')continue;
    const rotation=top.rotation??0,center=localPoint(top,rotation),bottom=top.elevation_mm-meta.spec.height+meta.spec.thickness;
-   for(const f of panelFittings(top,items)){
+   const planned=panelFittings(top,items),levels=installedShelfLevels(items,meta.group_id);
+   const supports=items.filter(it=>it.assistant_carcass?.group_id===meta.group_id).map(item=>{
+    const local=localPoint(item,rotation);
+    return {key:item.item_id.slice(meta.group_id.length+1),label:item.name,item:{...item,x:local.x-center.x,z:local.z-center.z}};
+   });
+   for(const f of planned){
      const host=byId.get(meta.group_id+':'+f.host),joined=byId.get(meta.group_id+':'+f.joined);
      if(!host||!joined||host.rotation!==rotation||joined.rotation!==rotation)throw Error('Проверьте опорные детали для '+f.p.name+'.');
      const p=f.p,source=verifiedInstallation(f);
-     if(p.category==='rods'){
-      const mounts=new Set([top,host,joined]);
-      const supports=[...mounts].map(item=>{
-       const local=localPoint(item,rotation);
-       return {key:item.item_id.slice(meta.group_id.length+1),label:item.name,item:{...item,x:local.x-center.x,z:local.z-center.z}};
-      });
-      fittingSupport(f,supports,meta.spec);
-     }
+     fittingSupport(f,supports,meta.spec);
      out.push({name:p.name,article:p.article,wardrobe_fitting:f.variant,fitting_id:f.id,source_file:source.file,source_sha256:source.sha,
        host_blank_id:host.item_id,joined_panel_id:joined.item_id,...(p.span?{span_mm:f.width}:{}),rotation,
        position:{...worldPoint({x:center.x+f.x,z:center.z+f.z},rotation),y:bottom+f.y}});
    }
+   if(planned.some(v=>v.p.series==='FAME'))checkRodMounts(planned,planRods(meta.spec,levels),supports,bottom);
  }
  return out;
 }

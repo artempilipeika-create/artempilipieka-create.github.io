@@ -1,9 +1,9 @@
 import {productId,rename,isPanel} from './part-register.mjs';
 import {evidenceView} from './import-review.mjs';
-import {activeMaterials,extras,returnHelp,selectedChanges,fittingReview} from './exchange-return.mjs';
+import {activeMaterials,extras,returnHelp,selectedChanges,fittingReview,compareModelGeometry} from './exchange-return.mjs';
 import {validateChanges,applyChanges} from './mobility.mjs';
 import {updateBlank} from './blanks-model.mjs';
-import {arrangeBlocks,detachable,detachPanel,exportHistory,panelWarning,reviewedProducts,signature,compareMaps} from './exchange-parts.mjs';
+import {arrangeBlocks,detachable,detachPanel,exportHistory,panelWarning,reviewedProducts,signature,compareMaps,panelDelta,panelSet} from './exchange-parts.mjs';
 
 const element=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
 const button=(text,run)=>Object.assign(element('button',text),{type:'button',onclick:run});
@@ -133,6 +133,47 @@ export function openExchange(app,scene,current,project,download,owner){
  nested.type='checkbox';
  options.append(nested,' Разложить детали шкафа по узлам в БАЗИС');
  const details=element('details'),panelList=element('select');
+ const changes=panelDelta(all,last);
+ if(changes.length){
+  const subset=element('details'),parts=[];
+  subset.append(element('summary','Изменённые детали по выбору · '+changes.length),
+   element('p','Сравнение с последней выгрузкой в этой вкладке. Здесь доступны ранее переданные обычные панели. Сначала загрузите ниже актуальный отчёт из БАЗИС.'),
+   element('p',panelWarning+' Замена в модели вручную. История выгрузки изделия не изменится.'));
+  for(const change of changes){
+   const {title,item}=change,label=element('label'),check=element('input');
+   check.type='checkbox';parts.push({check,...change});
+   label.append(check,' '+title+' · '+item.name+' · '+format(size(item)));
+   subset.append(label);
+  }
+  const status=element('p');
+  const exportParts=button('Подготовить выбранные детали для сверки',async()=>{
+   try{
+    ensure();
+    const chosen=parts.filter(p=>p.check.checked);
+    if(!chosen.length)throw Error('Отметьте хотя бы одну деталь.');
+    if(!lastDoc||chosen.some(p=>!reviewed.has(p.group)))
+     throw Error('Для каждого изделия нужен полный актуальный отчёт из БАЗИС. Загрузите его ниже.');
+    const selected=new Set(chosen.map(p=>p.item.item_id)),items=chosen.map(p=>p.item);
+    const rows=compareNative(scene.items,lastDoc,id=>adapter.material(id)).filter(r=>selected.has(r.item?.item_id));
+    if(rows.length!==items.length)throw Error('Проверьте соответствие деталей отчёту.');
+    if(reference.files[0]&&(!comparison||comparison.doc!==lastDoc||comparison.file!==reference.files[0]))
+     throw Error('Сначала завершите сверку двух карт.');
+    const issues=comparison?.doc===lastDoc&&comparison.file===reference.files[0]?comparison.notes:[];
+    if(!confirm('Сверьте с моделью перед подготовкой файла. Выбрано · '+rows.length+'.\n\n'+
+     rows.slice(0,5).map(r=>r.label+' · '+r.note).join('\n')+
+     (rows.length>5?'\nОстальные показаны в отчёте.':'')+
+     (issues.length?'\n\nМежду картами · '+issues.length+' отличий и позиций для ручной проверки.\n'+issues.slice(0,3).join('\n'):'')+
+     '\n\n'+panelWarning+'\nПодготовить файл?'))return;
+    status.textContent='Проверка комплекта…';exportParts.disabled=true;
+    await download({owner,scene:structuredClone(scene),suffix:' · Сверка деталей',prepare:payload=>panelSet(payload,items),
+     downloaded(){status.textContent='Файл подготовлен. Деталей · '+items.length+'.';}});
+    if(status.textContent==='Проверка комплекта…')status.textContent='Передача не выполнена. Проверьте сообщения конструктора.';
+   }catch(e){status.textContent=e.message;}
+   finally{exportParts.disabled=false;}
+  });
+  subset.append(exportParts,status);
+  table.append(subset);
+ }
  panelList.setAttribute('aria-label','Отдельная деталь');
  for(const g of all)for(const it of g.items.filter(detachable)){
   const opt=element('option',g.name+' · '+it.name+' · '+format(size(it)));
@@ -156,6 +197,12 @@ export function openExchange(app,scene,current,project,download,owner){
    ensure();const groups=pick(),checked=selectedScene(scene,groups.map(g=>g.key));
    if(mode==='Обновление'&&groups.some(g=>!reviewed.has(g.key)))throw Error('Для обновления сверьте все панели каждого выбранного изделия. Если комплект изменился, создайте новую редакцию.');
    if(mode==='Обновление'&&lastDoc){
+    if(reference.files[0]&&(!comparison||comparison.doc!==lastDoc||comparison.file!==reference.files[0]))
+     throw Error('Дождитесь сверки исходной карты. Если есть ошибка, проверьте выбранный файл.');
+    if(comparison?.doc===lastDoc&&comparison.file===reference.files[0]&&comparison.notes.length&&
+       !confirm('Между двумя отчётами есть отличия или непроверенные позиции. Сверьте изменения до переноса.\n\n'+
+        comparison.notes.slice(0,6).join('\n')+(comparison.notes.length>6?'\nОстальные показаны в сопоставлении карт.':'')+
+        '\n\nПродолжить подготовку файла с данными сайта?'))return;
     const checks=compareNative(checked.items,lastDoc,id=>adapter.material(id)).filter(r=>r.actions?.length);
     if(checks.length&&!confirm('В отчёте есть отличия по '+checks.length+' деталям. В файл попадёт текущий вариант сайта.\n\n'+
      checks.slice(0,6).map(r=>r.label+' · '+r.actions.map(a=>a.text).join(', ')).join('\n')+
@@ -172,12 +219,13 @@ export function openExchange(app,scene,current,project,download,owner){
  };
  const actions=element('div','','mf-ex-row');
  actions.append(button('Новая редакция',()=>send('Редакция')),button('Обновить выбранные',()=>send('Обновление')));
- let reviewed=new Set(),ticket=0,lastDoc=null;
+ let reviewed=new Set(),ticket=0,lastDoc=null,comparison=null;
  const maps=element('details'),reference=element('input'),compared=element('section');
  reference.type='file';reference.accept='.json,application/json';reference.setAttribute('aria-label','Первая карта присадки');
- maps.append(element('summary','Сопоставить две карты присадки'),element('p','Сначала выберите новый отчёт выше. Здесь загрузите исходный .mf-drilling.json для сверки координат, осей, диаметра и глубины отверстий. Обе карты останутся в браузере.'),reference,compared);
+ maps.append(element('summary','Сопоставить две карты присадки'),element('p','Сначала выберите новый отчёт выше. Здесь загрузите исходный .mf-drilling.json для сверки отверстий или первый .mf-return.json для сравнения двух состояний модели. Оба файла останутся в браузере.'),reference,compared);
  const compare=async()=>{
   const first=reference.files[0],currentDoc=lastDoc;
+  comparison=null;
   compared.replaceChildren();
   if(!first)return;
   if(!currentDoc){compared.textContent='Выберите новый отчёт выше.';return;}
@@ -185,9 +233,24 @@ export function openExchange(app,scene,current,project,download,owner){
    if(first.size>12*1024*1024)throw Error('Размер исходной карты превышает 12 МБ.');
    const text=await first.text();
    if(lastDoc!==currentDoc||!dialog.open||first!==reference.files[0])return;
-   const result=compareMaps(JSON.parse(text.replace(/^\uFEFF/u,'')),currentDoc);
+   const original=JSON.parse(text.replace(/^\uFEFF/u,''));
+   const result=compareMaps(original,currentDoc),geometry=compareModelGeometry(original,currentDoc);
+   const notes=[...result.issues,...(geometry?.issues??[]),...(geometry?.unavailable??[])];
+   comparison={doc:currentDoc,file:first,notes};
    compared.append(element('strong','Совпало по идентификатору · '+result.common+'. Сверено кромок по панелям · '+result.edges+'. Отличаются · '+result.issues.length+'.'));
    for(const issue of result.issues)compared.append(element('div',issue));
+   if(geometry){
+    const {panels,fittings,cuts,issues,unavailable}=geometry;
+    compared.append(element('h3','Положение и обработка до и после правки'),
+     element('p','Сверено положение панелей · '+panels+'. Фурнитура по меткам · '+fittings+'. Обработок в исходной модели · '+cuts+'. Изменений · '+issues.length+'. Без данных · '+unavailable.length+'.'),
+     element('p','Смещение задано относительно начала модели. Проверяются оси объектов, концы участков контура, траектории и сечения. Радиусы дуг, содержимое фрагментов и посадку крепежа проверьте отдельно.'));
+    for(const issue of issues)compared.append(element('div',issue));
+    if(unavailable.length){
+     const missed=element('details');missed.append(element('summary','Требуют ручной сверки · '+unavailable.length));
+     for(const note of unavailable)missed.append(element('div',note));
+     compared.append(missed);
+    }
+   }else compared.append(element('p','Для проверки положения и обработки нужны два отчёта возврата версии 2.'));
   }catch(e){if(lastDoc===currentDoc&&first===reference.files[0])compared.textContent=e.message;}
  };
  reference.onchange=compare;

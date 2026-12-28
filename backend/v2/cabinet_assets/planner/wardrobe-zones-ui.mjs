@@ -125,6 +125,11 @@ function branchControls(ui,box,zone,room,width){
        number(detail,'Просвет '+(opening+1)+label+', мм',r.top-r.bottom,60,top-bottom,
           height=>on({id,column,opening,height}),true);
      if(part.rooms.length>1)detail.append(action('Выровнять проёмы'+side,()=>on({id,column,equal:true})));
+     if(!zone.postStock&&!ui.fields.drawerBanks?.[nicheSlot(section,level,root)]&&part.rooms.some((_,i)=>!occupied(id,column,i)))
+      detail.append(action('Шуфляды'+side+' от перегородки '+(id+1),()=>{
+       ui.branchDrawerTarget={id,side:column};ui.interior='drawer';ui.render();
+       ui.form.querySelector('[data-branch-drawers]')?.scrollIntoView?.({block:'nearest'});
+      }));
      if(part.w>=200+(zone.postStock??18))insert(id,column,part.rooms,side,detail);
    }
    detail.append(action('Убрать вложенную перегородку '+(id+1),()=>on({id,remove:true})));
@@ -210,6 +215,26 @@ export function splitControls(ui,parent,section){
        const field=ui.select(edges,title,Array.from({length:maximum+1},(_,i)=>[i,String(i)]),b.shelves.length,
          value=>changePartition(ui,{section,level,end:b.end,postIndex:b.owner,bridgeCount:Number(value)}));
        if(field)field.dataset.bridgeCount=b.owner+'-'+b.end;
+       const request={section,level,end:b.end,postIndex:b.owner};
+       const position=(b.end==='top'?'над':'под')+' перегородкой '+(b.owner+1);
+       for(const [index] of b.shelves.entries()){
+         const limit=b.gaps[index]+b.gaps[index+1]-60;
+         const field=number(edges,'Просвет '+(index+1)+' '+position+', мм',b.gaps[index],60,limit,
+           mm=>changePartition(ui,{...request,bridgeGap:index,mm}),true);
+         field.dataset.bridgeHeight=[b.owner,b.end,index].join('-');
+       }
+       if(b.shelves.length){
+         edges.append(element('small','Остаток над последней полкой · '+b.gaps.at(-1)+' мм.'));
+         if(zone.postRanges[b.owner][b.side+'Gaps'])
+          edges.append(action('Распределить полки поровну '+position,()=>changePartition(ui,{...request,equalBridge:true})));
+       }
+       const key=b.end+'Fixing';
+       ui.select(edges,'Крепёж полки '+(b.end==='top'?'над':'под')+' перегородкой '+(b.owner+1),
+         [['auto','По крепежу перегородки'],['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат']],
+         zone.postRanges[b.owner][key]??'auto',value=>change(ui,next=>{
+           const r=splitAt(next,section,level).postRanges[b.owner];
+           if(value==='auto')delete r[key];else r[key]=value;
+         }));
       }
      }catch(error){edges.append(element('p',error.message));}
      edges.append(action('Вернуть все перегородки на высоту ниши',()=>changePartition(ui,{section,level,resetHeights:true})));

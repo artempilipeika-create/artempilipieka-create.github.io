@@ -324,6 +324,11 @@ function elevationView(built,view,section,front,selectedShelf,selection){
            const x=start+spans.slice(0,b.left).reduce((a,v)=>a+v+stock,0);
            const w=spans.slice(b.left,b.right).reduce((a,v)=>a+v+stock,-stock);
            const label='Полки '+(b.end==='top'?'над':'под')+' перегородкой '+(b.owner+1)+' · проём '+(b.to-b.from)+' мм';
+           if(!selection?.hardwareMode)for(const [i,shelf] of b.shelves.entries()){
+             const title='Полка '+(i+1)+(b.end==='top'?' над':' под')+' перегородкой '+(b.owner+1)+' · просвет '+b.gaps[i]+' мм';
+             handles+='<g role="button" tabindex="0" cursor="ns-resize" data-section="'+sec+'" data-niche="'+level+'" data-bridge-gap="'+i+'" data-support-index="'+b.owner+'" data-support-end="'+b.end+'" data-scale="'+k+'" data-branch-value="'+b.gaps[i]+'" aria-label="'+title+'"><title>'+title+' · тяните вверх или вниз</title>'+
+               rect(X(x),Y(shelf.y+s.thickness/2)-3,w*k,6,'transparent','none')+'</g>';
+           }
            for(const bay of bridgeHits(b,s.thickness)){
              const title=label+' · проём '+(bay.opening+1)+' · '+(bay.top-bay.bottom)+' мм';
              const chosen=selection?.hardwareBridge;
@@ -375,7 +380,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
                '<circle cx="'+num(X(start+axis))+'" cy="'+num(Y((bottom+upper)/2))+'" r="3" fill="#1769b5" stroke="white"/></g>';
              for(const side of [0,1]){
                const part=tree.cells.get(branchSlot(b.id,side));
-               if(selection?.hardwareMode||selection?.hardwareBridge?.nested!=null){
+               if(selection?.hardwareMode||selection?.hardwareBridge?.nested!=null||selection?.drawerDetail&&!zone.postStock){
                 const nested=branchSlot(b.id,side);
                 for(const [j,gap] of part.rooms.entries()){
                  if(tree.nodes.some(n=>n.slot===nested&&n.b.opening===j))continue;

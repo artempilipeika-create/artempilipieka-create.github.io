@@ -7,6 +7,26 @@ const button=(caption,click)=>{const b=element('button',caption);b.type='button'
 const round=x=>Math.round(x*10)/10;
 const clamp=(x,low,high)=>Math.min(high,Math.max(low,x));
 
+// Unlike the free mouse gesture this is a relative move. Keep all existing
+// decimals, the opposite coordinate, contour vertices and segment assignments.
+export function stepOpening(op,key,step,W,L){
+ const horizontal=key==='ArrowLeft'||key==='ArrowRight',axis=horizontal?'x':'y';
+ if(!horizontal&&key!=='ArrowUp'&&key!=='ArrowDown'||![.1,1,10].includes(step))
+  throw Error('Уточните направление перемещения.');
+ if(op[axis]===0)throw Error('Эта сторона выреза привязана к торцу.');
+ const positive=key==='ArrowRight'||key==='ArrowUp';
+ const sign=positive===!!op[horizontal?'fromX':'fromY']?-1:1;
+ const value=op[axis];
+ const scale=10**Math.max(1,(String(value).split('.')[1]??'').length);
+ const ticks=Math.round(value*scale),next=ticks+sign*Math.round(step*scale);
+ if(!Number.isSafeInteger(next)||ticks/scale!==value||Math.round(next/scale*scale)!==next)
+  throw Error('Укажите точный отступ выреза в поле размера.');
+ const moved=next/scale;
+ if(moved<=0||moved+op[horizontal?'w':'h']>=(horizontal?W:L))
+  throw Error('Для такого сдвига не хватает места до торца.');
+ return {...op,[axis]:moved};
+}
+
 export function resizeOpening(old,action,dx,dy,W,L){
  const result={...old},same=['round','circle'].includes(old.kind);
  const variables=[['x','w',dx,W],['y','h',dy,L]];
@@ -110,6 +130,22 @@ function plan(canvas,op,item,others,changed,bandEditor){
   const r=canvas.getBoundingClientRect();
   return [((e.clientX-r.left)*600/r.width-u)/s,(v-(e.clientY-r.top)*374/r.height)/s];
  };
+ canvas.tabIndex=0;
+ canvas.onkeydown=e=>{
+  if(e.ctrlKey||e.metaKey||e.isComposing)return;
+  if(e.key==='Escape'&&start){
+   e.preventDefault();e.stopPropagation();canvas.onpointercancel();return;
+  }
+  if(start||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();
+  if(e.key==='Enter'){if(!e.repeat)bandEditor.save();return;}
+  try{
+   const next=stepOpening(op,e.key,e.altKey?.1:e.shiftKey?10:1,W,L);
+   const issue=openingError({...item,blank_cutouts:[...others,next]});
+   if(issue)throw Error(issue);
+   Object.assign(op,next);changed();paint();
+  }catch(error){bandEditor.error(error.message);}
+ };
  canvas.onpointerdown=e=>{
   const [x,y]=position(e),[a,b,c,d]=bounds(op,W,L);
   if(start||e.button!=null&&e.button!==0)return;
@@ -120,6 +156,7 @@ function plan(canvas,op,item,others,changed,bandEditor){
   const {segment,saved}=nearestOpeningSegment(segments,x,y,11/s)??{};
   const canDrag=resize||x>=a&&x<=c&&y>=b&&y<=d;
   if(!segment&&!canDrag)return;
+  canvas.focus?.({preventScroll:true});
   start={x,y,resize,segment,saved,canDrag,id:e.pointerId,old:{...op}};canvas.setPointerCapture(e.pointerId);e.preventDefault();
  };
  canvas.onpointermove=e=>{
@@ -316,7 +353,7 @@ export function throughControls(ui,box,part,parts){
    const issue=contourError||openingError({...item,blank_cutouts:[...others,op]})||
      openingWarning(item,op,mounting.points)||
      (overlap?'Габарит выреза пересекает '+(overlap.lightSystem?'паз подсветки':'другую обработку')+'. Сверьте положение перед сохранением.':'');
-   status.textContent=issue||'Перетащите вырез или потяните за оранжевые отметки. Синим показаны существующие выборки.';
+   status.textContent=issue||'Перетащите вырез или потяните за оранжевые отметки. Синим показаны существующие выборки. Стрелки на чертеже сдвигают вырез на 1 мм, Shift на 10 мм, Alt на 0,1 мм. Enter применяет вырез.';
    status.className=issue?'opening-issue':'';
   };
   const paint=plan(canvas,op,item,others,update,bandEditor);
@@ -328,14 +365,16 @@ export function throughControls(ui,box,part,parts){
   field(extra,'step','Шаг между центрами, мм',step,v=>step=v);
   delete fields.count;delete fields.step;
   ui.select(extra,'Направление',[['x','По X'],['y','По Y']],axis,v=>axis=v);
-  form.append(extra,button(index===null?'Добавить вырез':'Сохранить вырез',()=>{
+  bandEditor.error=message=>{status.textContent=message;status.className='opening-issue';};
+  bandEditor.save=()=>{
    if(contourError){feedback.textContent=contourError;return;}
    if(!Number.isInteger(count)||count<1||count>16||count>1&&!(step>0)){
     feedback.textContent='Укажите количество от 1 до 16 и положительный шаг.';return;
    }
    const next=cuts.slice(),rows=Array.from({length:count},(_,i)=>({...op,[axis]:op[axis]+(i?step*i:0)}));
    next.splice(index??cuts.length,index===null?0:1,...rows);commit([[part,next]]);
-  }));
+  };
+  form.append(extra,button(index===null?'Добавить вырез':'Сохранить вырез',bandEditor.save));
   if(index!==null)form.append(button('Отмена',()=>edit(fresh('rect'))));
  }
  for(const [i,cut] of cuts.entries()){

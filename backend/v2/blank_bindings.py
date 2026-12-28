@@ -42,6 +42,11 @@ def _validate_post_ranges(roof, zone, by_id):
         return panel
     for key,(a,b,y) in bridges.items():
         panel=shelf(key,[a,b],y)
+        if key.endswith(('-top','-bottom')):
+            _,owner,end=key.rsplit('-',2)
+            method=getattr(zone.postRanges[int(owner)],end+'Fixing')
+            if method and panel.blank_shelf!='board/'+method:
+                raise ValueError('Крепёж опорной полки отличается от выбранного в анкете.')
         if (panel.height!=spec.thickness or key.endswith(('-top','-bottom')) and (
                 panel.blank_shelf not in ('board/cam_dowel','board/confirmat') or
                 panel.blank_binding.gap_left_mm or panel.blank_binding.gap_right_mm)):

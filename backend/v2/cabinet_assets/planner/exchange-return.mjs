@@ -105,12 +105,12 @@ export function returnHelp(make){
  link.onclick=async()=>{
   link.disabled=true;status.textContent='Подготовка файла…';
   try{
-   const response=await fetch('/account/planner/bazis-return.js?v=1',{cache:'no-store',redirect:'error'});
+   const response=await fetch('/account/planner/bazis-return.js?v=2',{cache:'no-store',redirect:'error'});
    if(!response.ok||!response.headers.get('content-type')?.includes('javascript'))throw Error();
    const file=await response.blob();
    if(!box.isConnected)return;
    const a=make('a'),url=URL.createObjectURL(file);
-   a.href=url;a.download='Martin_Forest_Return_v1.js';
+   a.href=url;a.download='Martin_Forest_Return_v2.js';
    box.append(a);a.click();a.remove();
    setTimeout(()=>URL.revokeObjectURL(url),60000);
    status.textContent='Файл подготовлен · '+a.download;
@@ -119,8 +119,89 @@ export function returnHelp(make){
  };
  box.append(make('summary','Как сверить модель после ручной правки'),link,status,
   make('p','1. Импортируйте изделие в БАЗИС через импортёр 9.9.103 или новее. Сохраните исходный файл .mf-bazis.json.'),
-  make('p','2. Откройте одну редакцию модели, внесите правки и запустите сценарий возврата. Выберите исходный файл. Рядом появится отдельный .mf-return.json.'),
-  make('p','3. Выберите отчёт ниже. Для сравнения отверстий укажите исходную карту .mf-drilling.json. Сверьте каждое изменение перед применением.'),
+  make('p','2. Запустите сценарий возврата версии 2 до правки и ещё раз после неё. Открывайте одну редакцию модели и указывайте один и тот же исходный файл. Рядом сохранятся два отчёта .mf-return.json.'),
+  make('p','3. Выберите новый отчёт ниже. В разделе «Сопоставить две карты присадки» выберите первый отчёт для сравнения положения деталей, фурнитуры и обработки. Если сохранилась только карта .mf-drilling.json, можно сравнить отверстия и размеры.'),
   make('p','Сценарий читает помеченные панели и сохраняет локальный отчёт. Копии с одинаковыми кодами нужно сверить отдельно. Проверьте на контрольном изделии перед использованием в цехе.'));
  return box;
+}
+
+// Read-only comparison of two reports from one import. All geometry is in millimetres.
+// A missing shape must never be treated as an empty shape or as a successful check.
+export function compareModelGeometry(before,after){
+ if(before?.kind!=='mf-reopened-1'||after?.kind!=='mf-reopened-1'||
+    before.geometryVersion!==2||after.geometryVersion!==2)return null;
+ const issues=[],unavailable=[];
+ let panels=0,fittings=0,cuts=0;
+ const invalid=()=>{throw Error('Проверьте координаты и обработку в отчётах возврата.');};
+ const numeric=(p,n)=>Array.isArray(p)&&p.length===n&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=1e7);
+ function compareFrame(a,b,label){
+  if(a==null||b==null){unavailable.push(label+' · нет координат');return false;}
+  if(!numeric(a,12)||!numeric(b,12))invalid();
+  const delta=a.map((v,i)=>b[i]-v);
+  const mm=n=>String(Math.round(n*100)/100).replace('.',',');
+  if(delta.slice(0,3).some(v=>Math.abs(v)>.01))
+   issues.push(label+' · смещение XYZ, мм · '+delta.slice(0,3).map(mm).join(' / '));
+  if(delta.some((v,i)=>i>=3&&Math.abs(v-delta[i%3])>.001))
+   issues.push(label+' · изменено направление осей или отражение');
+  return true;
+ }
+ function path(lines){
+  if(!Array.isArray(lines)||!lines.length||lines.length>2048)invalid();
+  return lines.map(line=>{
+   if(!numeric(line,4))invalid();
+   const v=line.map(n=>Math.round(n*1000));
+   return [v.slice(0,2).join(','),v.slice(2).join(',')].sort().join('/');
+  }).sort().join('|');
+ }
+ function machining(values){
+  if(!Array.isArray(values)||values.length>512)invalid();
+  return values.map(c=>{
+   if(!c||typeof c.name!=='string'||c.name.length>160||typeof c.type!=='string'||c.type.length>60)invalid();
+   return {title:c.name||'Без названия',key:JSON.stringify([c.name,c.type,path(c.path),path(c.section)])};
+  });
+ }
+ function inspectCut(a,b,label){
+  if(a==null||b==null){unavailable.push(label+' · нет данных о пазах');return;}
+  const old=machining(a),remaining=machining(b);
+  cuts+=old.length;
+  for(const entry of old){
+   const match=remaining.findIndex(item=>item.key===entry.key);
+   if(match!==-1)remaining.splice(match,1);
+   else issues.push(label+' · удалена или изменена обработка «'+entry.title+'»');
+  }
+  for(const entry of remaining)issues.push(label+' · новая траектория, сечение или вид обработки «'+entry.title+'»');
+ }
+ const prior=new Map(before.panels.map(row=>[row.item,row]));
+ for(const row of after.panels){
+  const old=prior.get(row.item);
+  if(!old)continue;
+  const a=old.geometry,b=row.geometry,label=row.mark+' · '+row.name;
+  if(compareFrame(a?.frame,b?.frame,label))panels++;
+  if(!a?.outline||!b?.outline)unavailable.push(label+' · нет контура');
+  else if(path(a.outline)!==path(b.outline))issues.push(label+' · изменены точки контура');
+  inspectCut(a?.cuts,b?.cuts,label);
+  if(old.grain!==row.grain)issues.push(label+' · изменено направление рисунка или нет данных о текстуре');
+ }
+ function byKey(report){
+  const result=new Map();
+  if(report.fittings==null)return result;
+  fittingReview(report);
+  const {rows,unknown,unreadable}=report.fittings;
+  if(unknown||unreadable)unavailable.push('Фурнитура · посторонних меток '+unknown+', непрочитанных объектов '+unreadable);
+  for(const row of rows){
+   if(typeof row.key!=='string'||!row.key||row.key.length>1500||result.has(row.key))invalid();
+   result.set(row.key,row);
+  }
+  return result;
+ }
+ const source=byKey(before),target=byKey(after);
+ for(const [key,a] of source){
+  const b=target.get(key),label='Позиция '+a.number+' · '+a.label;
+  target.delete(key);
+  if(!b){issues.push(label+' · другой исходный фрагмент или метка отсутствует в новом отчёте');continue;}
+  if(a.count!==1||b.count!==1){issues.push(label+' · количество меток '+a.count+' → '+b.count+'. Сверьте вручную.');continue;}
+  if(compareFrame(a.frame,b.frame,label))fittings++;
+ }
+ for(const b of target.values())issues.push('Позиция '+b.number+' · '+b.label+' · новая метка фурнитуры');
+ return {issues,unavailable,panels,fittings,cuts};
 }

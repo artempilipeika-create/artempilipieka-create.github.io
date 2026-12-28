@@ -1,4 +1,4 @@
-// Martin Forest • Сверка открытой модели с сайтом, редакция 1.
+// Martin Forest • Сверка открытой модели с сайтом, редакция 2.
 // Откройте сохранённую модель, запустите сценарий и выберите исходную
 // выгрузку *.mf-bazis.json. Отчёт создаётся рядом, данные остаются локально.
 (function(){
@@ -117,12 +117,49 @@ function fittingReference(item,index){
        item.wardrobe_rod,item.aks_kind,item.wardrobe_blum_part,item.kitchen_loft_hardware].some(Boolean))return '';
   return JSON.stringify([index,String(item.source_sha256),String(item.host_blank_id||item.joined_panel_id||item.cabinet_block?.key||'')]);
 }
+// A 100 mm local basis avoids Euler-angle ambiguity, even for reflected fittings.
+// These fields are diagnostic. Never use them to rebuild the native model.
+function referenceFrame(model,obj){
+ try{
+  return [[0,0,0],[100,0,0],[0,100,0],[0,0,100]].flatMap(([x,y,z])=>{
+   const p=model.ToObject(obj.ToGlobal({x,y,z}));
+   return [p.x,p.y,p.z].map(measure);
+  });
+ }catch{return null;}
+}
+function measure(v){
+ if(!Number.isFinite(v)||Math.abs(v)>1e7)throw Error('Не прочитана координата модели.');
+ return Math.round(v*1e5)/1e5;
+}
+function outline(list){
+ const length=Number(list.Count);
+ if(!Number.isInteger(length)||length<1||length>2048)throw Error('Не прочитан контур.');
+ return Array.from({length},(_,i)=>{
+  const segment=childAt(list,i),a=segment.Pos1,b=segment.Pos2;
+  return [a.x,a.y,b.x,b.y].map(measure);
+ });
+}
+function readGeometry(model,panel){
+ const out={frame:referenceFrame(model,panel),outline:null,cuts:null};
+ try{out.outline=outline(panel.Contour);}catch{}
+ try{
+  const count=Number(panel.Cuts.Count);
+  if(Number.isInteger(count)&&count>=0&&count<=512){
+   out.cuts=Array.from({length:count},(_,i)=>{
+    const cut=panel.Cuts.Cuts[i];
+    return {name:String(cut.Name||'').slice(0,160),type:String(cut.CutType).slice(0,60),
+     path:outline(cut.Trajectory),section:outline(cut.Contour)};
+   });
+  }
+ }catch{}
+ return out;
+}
 function checkFittings(model,doc){
  const expected=new Map(),seen=new Set();
  if(doc.production_release||doc.assembly_delivery)return null;
  doc.items.forEach((item,index)=>{
   const key=fittingReference(item,index);
-  if(key)expected.set(key,{number:index+1,label:String(item.name||'Фурнитура').slice(0,160),count:0});
+  if(key)expected.set(key,{number:index+1,label:String(item.name||'Фурнитура').slice(0,160),key,count:0,frame:null});
  });
  if(!expected.size)return null;
  let unknown=0,unreadable=0;
@@ -131,7 +168,11 @@ function checkFittings(model,doc){
   seen.add(obj);
   try{
    const key=objectData.GetObjectUserProperties(obj)?.get('MF.Fitting.Source');
-   if(key&&expected.has(key))expected.get(key).count++;
+   if(key&&expected.has(key)){
+    const row=expected.get(key);
+    row.count++;
+    row.frame=row.count===1?referenceFrame(model,obj):null;
+   }
    else if(key)unknown++;
   }catch{unreadable++;}
   const list=asList(obj);
@@ -170,11 +211,13 @@ function collect(model,doc){
  if(!parts.length)throw Error('Нет панелей с кодами этой выгрузки. Используйте импортёр 9.9.103 или новее.');
  const report=nativeDrilling(model,parts,true);
  report.kind='mf-reopened-1';
+ report.geometryVersion=2;
  report.outside=other;
  report.fittings=checkFittings(model,doc);
  report.missing=Array.from(expected.keys()).filter(id=>!seen.has(id));
  for(const [i,row] of report.panels.entries()){
   const {panel,item,rotation}=parts[i],axis=expected.get(item).blank.axis;
+  row.geometry=readGeometry(model,panel);
   const geometry=panelEdgeLocations(model,panel,rotation);
   const grain=panel.TextureOrientation;
   const vertical=typeof TextureOrientation==='undefined'?2:TextureOrientation.Vertical;
@@ -196,6 +239,8 @@ try{
  const result=collect(currentFileData.model,data);
  const name=file.replace(/\.json$/i,'')+'.'+Date.now()+'.mf-return.json';
  const text=JSON.stringify(result);
+ if((typeof Buffer!=='undefined'?Buffer.byteLength(text,'utf8'):text.length)>12*1024*1024)
+  throw Error('Отчёт больше 12 МБ. Для сверки подготовьте отдельную модель выбранного шкафа.');
  fs.writeFileSync(name,text,{encoding:'utf8',flag:'wx'});
  if(fs.readFileSync(name,'utf8')!==text)throw Error('Не удалось проверить сохранение отчёта.');
  UI.dialogs.MessageBox('Отчёт для сверки на сайте\n'+name+'\nПанелей · '+result.panels.length+

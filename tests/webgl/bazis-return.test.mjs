@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {blankItem} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
 import {compareNative} from '../../backend/v2/cabinet_assets/planner/exchange.mjs';
-import {selectedChanges,fittingReview} from '../../backend/v2/cabinet_assets/planner/exchange-return.mjs';
+import {selectedChanges,fittingReview,compareModelGeometry} from '../../backend/v2/cabinet_assets/planner/exchange-return.mjs';
 const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-return.js',import.meta.url),'utf8');
 const importer=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
 const board=(id,material='A')=>({...blankItem({item_id:id,name:'Полка',length:605,partWidth:460,thickness:18,axis:'horizontal',elevation:200,x:1000,z:1000}),body_variant_id:material,production_note:'Не менять',blank_edge_code:'1000',blank_edge_thickness_mm:1});
@@ -94,4 +94,49 @@ test('Hardware markers count duplicates and missing labeled sources, leaving rel
  const issues=fittingReview({kind:'mf-reopened-1',fittings});
  assert.equal(issues.length,3);assert.match(issues[1],/Ручка.*2/);assert.match(issues[2],/Штанга.*не найдена/);
  assert.equal(vm.runInContext('checkFittings(model,{...payload,assembly_delivery:true})',ctx),null);
+});
+test('Return v2 compares coordinates separately from fitting rotation and the cut trajectory and section without changing the model',()=>{
+ const first=checked().result,part=first.panels[0];
+ assert.equal(first.geometryVersion,2);
+ assert.equal(part.geometry.frame.length,12);
+ assert.equal(part.geometry.outline.length,4);
+ assert.equal(part.geometry.cuts,null);
+ const ctx=vm.createContext({model:{ToObject:p=>p},panel:{ToGlobal:p=>p,Contour:{Count:4,Objects:[]},
+  Cuts:{Count:1,Cuts:[{Name:'Паз под профиль',CutType:2,Trajectory:{Count:1,Objects:[{Pos1:{x:1,y:2},Pos2:{x:100,y:2}}]},
+    Contour:{Count:1,Objects:[{Pos1:{x:0,y:0},Pos2:{x:0,y:6}}]}}]}}});
+ vm.runInContext(src.slice(src.indexOf('function childAt'),src.indexOf('function walkPanels'))+
+   src.slice(src.indexOf('function referenceFrame'),src.indexOf('function checkFittings')),ctx);
+ const data=JSON.parse(vm.runInContext('JSON.stringify(readGeometry(model,panel))',ctx));
+ part.geometry.cuts=data.cuts;
+ assert.equal(data.cuts[0].name,'Паз под профиль');
+ assert.equal(data.cuts[0].section[0][3],6);
+ first.fittings={rows:[{key:'source',number:3,count:1,label:'Ручка',frame:data.frame}],unknown:0,unreadable:0};
+ const second=structuredClone(first),row=second.panels[0];
+ row.geometry.outline.reverse();
+ assert.deepEqual(compareModelGeometry(first,second),{issues:[],panels:1,fittings:1,cuts:1,unavailable:[]});
+ row.geometry.cuts[0].section[0][3]=7;
+ row.geometry.frame=row.geometry.frame.map((v,i)=>v+(i%3===0?1.5:0));
+ second.fittings.rows[0].frame[3]*=-1;
+ row.geometry.outline[0][1]=100;
+ row.grain='length';
+ const {issues}=compareModelGeometry(first,second);
+ assert.ok(issues.some(s=>s.includes('смещение XYZ, мм · 1,5 / 0 / 0')));
+ assert.ok(issues.some(s=>s.includes('Позиция 3 · Ручка · изменено направление')));
+ assert.ok(issues.some(s=>s.includes('удалена или изменена обработка «Паз под профиль»')));
+ assert.ok(issues.some(s=>s.includes('изменены точки контура')));
+ assert.ok(issues.some(s=>s.includes('направление рисунка')));
+ assert.equal(first.panels[0].geometry.cuts[0].section[0][3],6);
+ assert.equal(compareModelGeometry({...first,geometryVersion:1},second),null);
+ row.geometry.frame=[1,2,3];
+ assert.throws(()=>compareModelGeometry(first,second),/координаты/);
+});
+test('Unreadable or duplicated objects remain review issues, never positional matches',()=>{
+ const first=checked().result,second=structuredClone(first);
+ first.fittings=second.fittings={rows:[{key:'source',number:1,count:2,label:'Штанга',frame:null}],unknown:0,unreadable:1};
+ const result=compareModelGeometry(first,second);
+ assert.equal(result.fittings,0);
+ assert.ok(result.unavailable.some(note=>note.includes('нет данных о пазах')));
+ assert.ok(result.issues.some(note=>note.includes('количество меток')));
+ first.fittings.rows.push({...first.fittings.rows[0],number:2});
+ assert.throws(()=>compareModelGeometry(first,second),/координаты/);
 });

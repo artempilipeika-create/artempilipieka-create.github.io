@@ -54,11 +54,12 @@ function backup(rows){
  link.href=url;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),20000);
 }
 
-export async function hardwareEditor(parent,account,onChange=()=>{}){
+export async function hardwareEditor(parent,account,onChange=()=>{},create=null){
  const panel=el('section',null,'mp-panel mp-stack'),bar=el('div',null,'mp-actions'),notice=el('p',null,'mp-status');
  const layout=el('div',null,'mp-layout'),aside=el('aside',null,'mp-side'),main=el('section',null,'mp-panel');
  notice.setAttribute('role','status');
  panel.append(el('h2','Моя фурнитура'),note(usage),bar,notice);layout.append(aside,main);parent.append(panel,layout);
+ if(create){bar.remove();aside.remove();}
  let catalog,rows=[],dirty=false,busy=false,active=null;
  const setState=(d,b=false)=>{dirty=d;busy=b;layout.inert=bar.inert=busy;onChange(d,b);};
  const mayLeave=()=>!busy&&(!dirty||confirm('Закрыть карточку без сохранения изменений?'));
@@ -86,6 +87,7 @@ export async function hardwareEditor(parent,account,onChange=()=>{}){
    const {row,message}=await fn();
    rows=await catalog.list();
    if(!panel.isConnected)return;
+   if(create){setState(false);create.saved(row);return;}
    archived.checked=!!row?.card.archived;q.value=category.value='';
    edit(row??rows.find(r=>!r.card.archived));info(message);
   }catch(e){if(panel.isConnected){setState(dirty);info(e.message,true);notice.scrollIntoView({block:'nearest'});}}
@@ -110,7 +112,7 @@ export async function hardwareEditor(parent,account,onChange=()=>{}){
    return fields[key]=labeled(parent,label,ctl);
   };
   const top=pair();
-  fields.category=labeled(top,'Категория',select('Категория',hardwareTypes,c.category));
+  fields.category=labeled(top,'Категория',select('Категория',hardwareTypes,c.category??create?.category));
   input(top,'name','Название','text',true,140);
   input(top,'maker','Производитель','text',true,100);
   input(top,'article','Артикул','text',true,100);
@@ -193,6 +195,7 @@ export async function hardwareEditor(parent,account,onChange=()=>{}){
  try{
   catalog=personalCatalogue(account);rows=await catalog.list();if(!panel.isConnected)return;
  }catch(e){info(e.message,true);return;}
+ if(create){edit();return;}
  const file=el('input');file.type='file';file.accept='.json';file.hidden=true;
  file.onchange=async()=>{
   const selected=file.files[0];file.value='';if(!selected||!mayLeave())return;
@@ -223,11 +226,36 @@ export async function hardwareFitting(parent,account,room,trial=null){
  const heading=el('strong','Ниша · '+dims(room)),intro=note('Серым показаны установленные штанги и механизмы AKS. '+(trial?'В 3D видны габариты личных моделей. Для прямого хода можно проверить угол дверей. ':'')+'Поворотные траектории проверьте отдельно. Личные схемы остаются в этом браузере и не попадают в проект, смету, присадку или БАЗИС.');
  const root=el('section',null,'mf-private-fit');
  root.append(heading,intro,go);parent.append(root);
- const catalogue=personalCatalogue(account);
+ const owner=account(),catalogue=personalCatalogue(account);
  const cards=(await catalogue.list()).filter(r=>!r.card.archived);
- if(!root.isConnected)return;
- if(!cards.length){root.append(note('В этой учётной записи в браузере пока нет активных карточек.'));return;}
+ if(!root.isConnected||account()!==owner)return;
  const {q,category,match}=filters(root),clearance=el('input'),only=el('input');
+ const create=btn('Добавить модель для примерки',async()=>{
+  if(account()!==owner){paint();return;}
+  const dialog=el('dialog',null,'mf-private-create'),host=el('div');
+  let dirty=false,saving=false;
+  const mayClose=()=>!saving&&(!dirty||confirm('Закрыть новую карточку без сохранения?'));
+  const close=btn('Вернуться к примерке',()=>{if(mayClose())dialog.close();});
+  dialog.setAttribute('aria-label','Новая личная фурнитура');
+  dialog.onkeydown=e=>e.stopPropagation();
+  dialog.append(close,host);document.body.append(dialog);
+  const observer=new MutationObserver(()=>{if(!root.isConnected||account()!==owner)dialog.close();});
+  observer.observe(document.body,{childList:true,subtree:true});
+  dialog.oncancel=e=>{if(!mayClose())e.preventDefault();};
+  dialog.onclose=()=>{observer.disconnect();dialog.remove();};
+  dialog.showModal();
+  await hardwareEditor(host,account,(d,b)=>{dirty=d;saving=b;close.disabled=b;},{
+   category:category.value||undefined,
+   saved(row){
+    dialog.close();
+    if(!root.isConnected||owner!==account())return;
+    cards.unshift(row);category.value=row.card.category;q.value='';only.checked=false;
+    current=row;results=12;display();
+    status.textContent='Карточка сохранена в личном каталоге. Нажмите на неё для примерки.';
+   }
+  });
+ });
+ root.append(create,note('Выберите категорию и добавьте свою модель. Её можно примерить сразу, без выхода из шкафа. Для выпуска нужна подтверждённая схема монтажа.'));
  Object.assign(clearance,{type:'number',min:0,max:20000,step:'any',value:room.clearance??'',placeholder:'Укажите для выдвижных моделей'});
  labeled(root,'Свободно перед шкафом, мм',clearance);
  only.type='checkbox';labeled(root,'Только подходящие по габаритам',only);
@@ -235,7 +263,6 @@ export async function hardwareFitting(parent,account,room,trial=null){
  Object.assign(board,{width:540,height:360});board.setAttribute('role','img');
  board.setAttribute('aria-label','Примерка фурнитуры · вид спереди');status.setAttribute('role','status');
  let results=12,selected=-1,drag=null,boxes=[],current=null,distance=0,stopped=false;
- const owner=account();
  const slot=()=>({...room,clearance:clearance.value===''?null:clearance.valueAsNumber});
  const more=btn('Ещё модели',()=>{results+=12;display();});
  root.append(grid,more,detail,note('Нажмите на карточку для примерки или перетащите её на схему. Отсчёт от левого края, снизу и от передней плоскости.'),board,status,controls);
@@ -432,7 +459,8 @@ export async function hardwareFitting(parent,account,room,trial=null){
    if(errors.length)b.append(note('Проверить ограничения'));
    grid.append(b);
   }
-  more.hidden=list.length<=results;if(!list.length)grid.append(note('Нет подходящих моделей.'));
+  more.hidden=list.length<=results;
+  if(!list.length)grid.append(note(cards.length?'Нет подходящих моделей.':'В этой учётной записи в браузере пока нет активных карточек.'));
   describe(current);paint();
  }
  q.oninput=category.onchange=only.onchange=()=>{results=12;current=null;display();};

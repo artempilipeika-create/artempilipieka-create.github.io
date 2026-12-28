@@ -297,7 +297,9 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
   if(e.key==='Escape'){take(e);reset();return;}
   if(e.key==='Enter'||action==='rename'){take(e);if(!e.repeat)edit(sel[0]);return;}
   if(!e.ctrlKey&&!e.metaKey&&/^Arrow(Up|Down|Left|Right)$/.test(e.key)){
-   take(e);const step=e.shiftKey?10:1;
+   take(e);
+   if(e.altKey){ui.output.textContent='Для перемещения своих деталей используйте целые миллиметры.';return;}
+   const step=e.shiftKey?10:1;
    apply(f=>mutate(f,{dx:e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0,dy:e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0}));return;
   }
   if(!['copy','duplicate','remove','all'].includes(action))return;

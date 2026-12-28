@@ -8,6 +8,8 @@ import {localPoint} from './blank-bindings.mjs';
 import {nativeCarcassJoints} from './carcass-joints.mjs';
 import {nativeShelfSupports} from './sekura.mjs';
 import {groupAccess,accessText} from './coupe-access.mjs';
+import {hasRods,nativeRods} from './wardrobe-rods.mjs';
+import {nativeFittings} from './wardrobe-fittings.mjs';
 
 const mm=n=>String(Math.ceil(n*10)/10).replace('.',',')+' мм';
 export function applicationError(setting,s){
@@ -45,6 +47,14 @@ export function hardwareReadiness(scene,entries=null){
  }
  for(const [id,parts] of groups){
   const s=parts[0].assistant_carcass.spec;
+  if(hasRods(s)||s?.fittings?.length){
+   // The preview may display a catalogue envelope. A production-ready
+   // status requires the actual reference fragment and mounting planes.
+   try{if(hasRods(s))nativeRods(parts);}
+   catch(error){add(parts[0],'rod-source',error.message);}
+   try{if(s.fittings?.length)nativeFittings(parts);}
+   catch(error){add(parts[0],'fitting-source',error.message);}
+  }
   if(s?.coupeMS161){
    try{
     for(const row of groupAccess(parts)){

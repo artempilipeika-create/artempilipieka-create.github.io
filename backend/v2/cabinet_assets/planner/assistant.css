@@ -328,6 +328,18 @@
 .mf-private-fit .mf-private-axes input{min-width:0;width:100%;box-sizing:border-box}
 .mf-private-fit .mf-hardware-card{white-space:normal;overflow-wrap:anywhere}
 .mf-private-fit input[type=checkbox]{width:auto;margin-left:6px}
+.mf-private-create{box-sizing:border-box;width:min(760px,96vw);max-height:90dvh;padding:18px;border:1px solid #bbc9be;border-radius:12px;background:#fff;color:#20392e}
+.mf-private-create::backdrop{background:rgb(18 38 29 / 45%)}
+.mf-private-create :is(.mp-stack,.mp-pair,.mp-line,label){display:grid;min-width:0;gap:8px;align-items:start}
+.mf-private-create :is(.mp-pair,.mp-line){grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr))}
+.mf-private-create label:has(input[type=checkbox]){display:flex}
+.mf-private-create [hidden]{display:none}
+.mf-private-create :is(input,textarea,select,button){min-width:0;max-width:100%;padding:8px;font:inherit;box-sizing:border-box}
+.mf-private-create :is(input:not([type=checkbox]),textarea,select){width:100%}
+.mf-private-create button{border:1px solid #b1c1b6;background:#eef5f0;color:inherit;border-radius:6px;cursor:pointer}
+.mf-private-create button[type=submit]{background:#295741;color:white;padding:11px 20px}
+.mf-private-create .mp-status.error{color:#992e28}
+.mf-private-create canvas{max-width:100%;height:auto}
 .assistant-wizard .mf-fitting-target rect{fill:#28755d!important;fill-opacity:.24!important;stroke:#174c3d!important;stroke-width:2}
 .assistant-wizard [draggable=true][data-fitting-variant]{cursor:grab}
 .wardrobe-handle-cards button{display:grid;grid-template-rows:auto 1fr;align-items:center;gap:3px;min-width:0;width:100%;margin:0;padding:5px 5px 7px;background:white;color:#293d35;border:1px solid #bacdc1;border-radius:8px;line-height:1.25;font-weight:600;white-space:normal}

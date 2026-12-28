@@ -159,16 +159,28 @@ function editPost(f,request,sourceKeys,data){
  const t=f.thickness,before=oldCaps(f,zone,room);
  const spans=zone.columns.map((_,c)=>columnRoom(zone,c,room,t));
  const ranges=zone.postRanges??zone.columns.slice(1).map(()=>null);
- if(request.bridgeCount!=null){
+ if(request.bridgeGap!=null||request.equalBridge){
+   const cap=before.find(b=>b.owner===i&&b.end===end);
+   if(!cap?.shelves.length)throw Error('Выберите дополнительную полку.');
+   const key=cap.side+'Gaps';
+   if(request.equalBridge)delete ranges[i][key];
+   else{
+     const j=request.bridgeGap,gaps=[...cap.gaps];
+     if(!Number.isInteger(j)||j<0||j>=cap.shelves.length||!Number.isInteger(mm)||mm<60||mm>gaps[j]+gaps[j+1]-60)
+       throw Error('С обеих сторон полки оставьте в свету не менее 60 мм.');
+     gaps[j+1]+=gaps[j]-mm;gaps[j]=mm;ranges[i][key]=gaps.slice(0,-1);
+   }
+ }else if(request.bridgeCount!=null){
    const cap=before.find(b=>b.owner===i&&b.end===end);
    if(!cap||!Number.isInteger(request.bridgeCount)||request.bridgeCount<0||request.bridgeCount>10)
     throw Error('Выберите опорную полку и количество полок от 0 до 10.');
+   if(request.bridgeCount!==cap.shelves.length)delete ranges[i][cap.side+'Gaps'];
    if(request.bridgeCount===0)delete ranges[i][cap.side];else ranges[i][cap.side]=request.bridgeCount;
  }else if(!resetHeights){
    if(!['top','bottom'].includes(end)||!Number.isInteger(mm)||mm<room.bottom||mm>room.top)
     throw Error('Передвигайте перегородку в пределах выбранной ниши.');
    const range={...ranges[i]};
-   if(mm===room[end])delete range[end];else range[end]=mm-room.bottom;
+   if(mm===room[end]){delete range[end];delete range[end+'Fixing'];}else range[end]=mm-room.bottom;
    ranges[i]=Object.keys(range).length?range:null;
  }
  if(resetHeights||ranges.every(r=>!r))delete zone.postRanges;else zone.postRanges=ranges;
@@ -204,7 +216,7 @@ function editPost(f,request,sourceKeys,data){
 
 // Divide one column, or join only the two sides of one chosen post. Keys of
 // untouched shelves, rods, lights and posts follow their physical panel.
-function editColumn(f,request,sourceKeys,data){
+function editColumn(f,request,sourceKeys,data,promotion=null){
  const {zone,room,local}=data,{section:s,level:l,addColumn,removeColumn,prefer}=request;
  if(!zone)throw Error('Выберите колонку с полками.');
  const n=local.length,adding=addColumn!=null,c=adding?addColumn:removeColumn;
@@ -213,7 +225,7 @@ function editColumn(f,request,sourceKeys,data){
  if(f.nichePanels?.some(p=>p.section===s&&p.level===l))throw Error('Сначала перенесите дополнительные детали из этого ряда.');
  const locks=zone.columnLocks??(zone.lockedLeft?[0]:zone.lockedRight!=null?[1]:[]);
  const touches=i=>i===c||!adding&&i===c+1;
- if(locks.some(touches))throw Error('Сначала снимите фиксацию ширины изменяемых колонок.');
+ if(!promotion&&locks.some(touches))throw Error('Сначала снимите фиксацию ширины изменяемых колонок.');
  const move=i=>i<c?i:i+(adding?1:-1),remap=i=>touches(i)?c:move(i);
  // A branch belongs to its original opening. Only its root column shifts.
  for(const b of zone.branches??[])if(b.parent==null){
@@ -259,7 +271,45 @@ function editColumn(f,request,sourceKeys,data){
  for(const [i,row] of local.entries())if(!touches(i)){
    row.forEach((board,j)=>mapping.set(board.key,[key(remap(i),j)]));
  }
- if(adding){
+ if(promotion){
+   // The existing post, both columns and the boards above/below it keep
+   // their exact locations. Change their addresses together with the other
+   // columns, so no intermediate address can overwrite a neighbour.
+   const {b,top,bottom}=promotion,j=b.opening,row=local[c],range={};
+   if(zone.columns[c].locks?.length)
+     throw Error('Для отдельных границ перегородки снимите фиксацию высоты в родительской колонке.');
+   if(bottom!==room.bottom)range.bottom=bottom-room.bottom;
+   if(top!==room.top)range.top=top-room.bottom;
+   const joint=i=>row[i].value==='board/confirmat'?'confirmat':'cam_dowel';
+   if(j>0)range.bottomFixing=joint(j-1);
+   if(j<row.length)range.topFixing=joint(j);
+   const spans=columnRoom(zone,c,room,f.thickness);
+   const gaps=columnOpenings(spans.bottom,spans.top,zone.columns[c],f.thickness).map(g=>g.top-g.bottom);
+   if(j>1){range.below=j-1;range.belowGaps=gaps.slice(0,j-1);}
+   if(row.length>j+1){range.above=row.length-j-1;range.aboveGaps=gaps.slice(j+1,-1);}
+   if(zone.postRanges||Object.keys(range).length){
+     zone.postRanges??=Array(n-1).fill(null);
+     zone.postRanges.splice(c,0,Object.keys(range).length?range:null);
+   }
+   widths.splice(c,1,...promotion.widths);
+   zone.columns.splice(c,1,...b.columns);
+   postFixings.splice(c,0,b.fixing);
+   mapping.set(branchPost(zone,b.id),[dividerKey(zone,c)]);
+   for(const [side,col] of b.columns.entries()){
+     for(let i=0;i<col.gaps.length-1;i++)
+       mapping.set(branchShelf(zone,branchSlot(b.id,side),i),[key(c+side,i)]);
+   }
+   for(const child of zone.branches??[])if(child.parent===b.id){
+     delete child.parent;child.column+=c;
+   }
+   for(const [i,board] of row.entries()){
+     const below=i<j,cap=postBridge(zone,c,below?'bottom':'top');
+     if(!cap||cap.owner!==c||cap.left!==c||cap.right!==c+2)
+       throw Error('Эта опорная полка затронет соседние проёмы. Сохраните прежнюю перегородку.');
+     const k=below?(i<j-1?i:null):(i>j?i-j-1:null);
+     mapping.set(board.key,[cap.key+(k==null?'':'-'+k)]);
+   }
+ }else if(adding){
    const stock=zone.postStock??18,span=widths[c]-stock;
    if(span<200)throw Error('Для двух проёмов от 100 мм и перегородки '+stock+' мм нужно '+(200+stock)+' мм в свету.');
    widths.splice(c,1,Math.ceil(span/2),Math.floor(span/2));
@@ -311,12 +361,50 @@ function editColumn(f,request,sourceKeys,data){
    widths.splice(c,2,widths[c]+(zone.postStock??18)+widths[c+1]);
    postFixings.splice(c,1);
  }
- writeColumnWidths(zone,widths,locks.map(remap));
+ const nextLocks=locks.flatMap(i=>promotion&&i===c?[c,c+1]:[remap(i)]);
+ writeColumnWidths(zone,widths,nextLocks);
  zone.fixing=postFixings[0];
  if(postFixings.length>1)zone.postFixings=postFixings;else delete zone.postFixings;
  if(zone.branches?.length)branchLayout(zone,room,f.thickness,sectionWidths(f)[s]);
  for(const [key,dest] of protectCaps(f,zone,room,request,before,j=>!adding&&j===c?null:move(j)))mapping.set(key,dest);
  return {fields:f,keys:rekey(f,sourceKeys,mapping,boundaries),level:l,column:c};
+}
+
+// Use the regular independent post model for a nested bank. Each ancestor
+// is promoted exactly once. Neighbouring fixed shelves, banks and deeper
+// descendants must retain their physical hosts and their editable keys.
+export function branchDrawerColumns(fields,{section,level,id,side,releaseParentLocks=false},keys){
+ const f=structuredClone(fields),z=splitAt(f,section,level);
+ if(z?.kind!=='shelves'||!z.branches?.length||![0,1].includes(side))
+   throw Error('Выберите сторону вложенной перегородки.');
+ if(z.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');
+ const request={section,level};
+ const released=[];
+ let column,keptWidth=false;
+ for(let i=0;i<20;i++){
+   const data=sectionParts(f,section,level);
+   const tree=branchLayout(z,data.room,f.thickness,sectionWidths(f)[section]);
+   let node=tree.nodes.find(n=>n.b.id===id);
+   if(!node)throw Error('Сначала выберите вложенную перегородку.');
+   while(node.b.parent!=null)node=tree.nodes.find(n=>n.b.id===node.b.parent);
+   const b=node.b;
+   const host=z.columns[b.column],widthLocks=z.columnLocks??(z.lockedLeft?[0]:z.lockedRight!=null?[1]:[]);
+   keptWidth||=widthLocks.includes(b.column);
+   if(releaseParentLocks&&host.locks?.length){
+     const rooms=tree.cells.get(b.column).rooms;
+     for(const j of host.locks){
+       const gap=rooms[j];released.push('проём '+(j+1)+' · '+(gap.top-gap.bottom)+' мм');
+     }
+     delete host.locks;
+   }
+   z.branches=z.branches.filter(other=>other!==b);
+   if(!z.branches.length)delete z.branches;
+   const result=editColumn(f,{...request,addColumn:b.column},keys,data,node);
+   keys=result.keys;
+   if(b.id===id){column=b.column+side;break;}
+ }
+ if(column==null)throw Error('В одном ряду доступно до 20 колонок.');
+ return {fields:f,keys,column,released,keptWidth};
 }
 
 function editBranch(f,request,sourceKeys,data){

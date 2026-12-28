@@ -208,6 +208,8 @@ export function cellControls(ui,parent){
    box.append(button('Добавить шуфляды',()=>installBank(ui,section,level)));
  }
  const divided=zone?.branches?.some(b=>b.parent==null&&b.column===cell.column&&b.opening===index);
+ if(column&&divided&&!bank&&!zone.postStock)
+   box.append(button('Шуфляды во вложенной нише',()=>{ui.interior='drawer';ui.render();}));
  if(column&&!bank&&!divided&&(zone.columns.length===2||!f.coupeMS161&&f.bottomFit!=='none'))
    box.append(button('Шуфляды в выбранном проёме',()=>{ui.interior='drawer';ui.render();}));
  if(!zone)box.append(button('Разделить нишу перегородкой',()=>{ui.interior='split';ui.render();}));
@@ -308,10 +310,13 @@ export function mirrorShelfProcessing(fields,key){
    fields.lighting[key]=fields.lighting[key].map(flip);
  }
 }
-function executeNicheAction(ui,key){
+export function executeNicheAction(ui,key,shelf){
  const invalid=ui.form.querySelector('input:invalid');
  if(invalid){invalid.reportValidity();return;}
- const cell=activeCell(ui),{section,level,column}=cell;
+ // A full shelf over a split niche is distinct from the first shelf inside
+ // its left column. Keep the SVG address through the form redraw.
+ const cell=shelf?drawingShelf(shelf):activeCell(ui),{section,level,column}=cell;
+ if(shelf)ui.chosenShelf=shelfAddress(ui.fields,cell);
  const f=ui.fields,zone=splitAt(f,section,level),bank=f.drawerBanks?.[nicheSlot(section,level,column??0)];
  const show=part=>{ui.interior=part;ui.render();};
  if(key==='custom'){
@@ -336,6 +341,11 @@ function executeNicheAction(ui,key){
    ui.partKey=chosen?ui.chosenShelf:null;ui.cutDraft=null;ui.cutIndex=null;ui.lightIndex=0;
    ui.step=0;ui.view=key;ui.render();
  }else if(key==='editWidth'||key==='editHeight'){
+   if(shelf&&ui.chosenShelf!==shelfAddress(f,activeCell(ui))){
+    const target=[...ui.drawing.querySelectorAll('[data-shelf-index]')].find(n=>shelfAddress(f,drawingShelf(n.dataset))===ui.chosenShelf);
+    if(target)editCellSize(ui,target.getBoundingClientRect(),cell,false);
+    return;
+   }
    const field=ui.form.querySelector('[data-cell-size="'+(key==='editWidth'?'width':'height')+'"]');
    field?.focus();field?.select();
  }else if(key==='lock'){
@@ -443,8 +453,9 @@ export function wireCellDrag(ui){
      ui.chosenShelf=shelf?shelfAddress(ui.fields,activeCell(ui)):null;
    },
    widthLocked(cell){try{return widthLocked(ui.fields,cell);}catch{return null;}},
+   shelfBoard:d=>shelfAddress(ui.fields,drawingShelf(d)),
    lockWidth:cell=>change(ui,next=>toggleWidthLock(next,cell)),
-   run:key=>executeNicheAction(ui,key)
+   run:(key,shelf)=>executeNicheAction(ui,key,shelf)
  });
  const root=ui.drawing,group=multiSelection(ui);let drag=null;
  const ownApply=fn=>change(ui,next=>{fn(next);validateDrawing(next);});
@@ -596,12 +607,38 @@ export function wireCellDrag(ui){
    e.preventDefault();e.stopPropagation();
    if(!e.repeat)shelfAction(ui,action,activeCell(ui));
  });
+ const handleCell=d=>({section:Number(d.section),level:Number(d.niche??d.shelfIndex??0),
+   column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)});
+ // Only consume arrow keys on the focused drawing handle. Never borrow a
+ // stale selection from another section, an editor, or a hidden layer.
+ root.addEventListener('keydown',event=>{
+   const target=event.target.closest('[data-drag-mm]');
+   if(!target||target.closest('[visibility="hidden"]')||drag||ui.busy||ui.isDesk||ui.isDresser||ui.isCoupe||
+      ui.step!==2||ui.view!=='sections'||ui.pending||event.ctrlKey||event.metaKey||event.defaultPrevented||
+      event.isComposing||ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.drawing-editor'))return;
+   const d=target.dataset,width=d.dragMm==='width',cell=handleCell(d);
+   if(!(width?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown']).includes(event.key))return;
+   event.preventDefault();event.stopPropagation();
+   if(event.altKey){ui.output.textContent='Для полок и перегородок используйте целые миллиметры.';return;}
+   const delta=(event.key==='ArrowLeft'||event.key==='ArrowDown'?-1:1)*(event.shiftKey?10:1);
+   try{
+    const raw=cellGeometry(ui.fields,cell),value=width?raw.widths[raw.widthIndex]:raw.sizes[raw.index];
+    const shown=width?value:cellGeometry(ui.fields,cell,ui.previewBuilt?.installedLevels).sizes[raw.index];
+    if(!change(ui,f=>trial(f,{cell,width,value,typed:true},delta))){
+     resolveCellLock(ui,cell,width,shown+delta,shown-value);return;
+    }
+    const restored=[...root.querySelectorAll('[data-drag-mm]')].find(n=>
+     ['dragMm','section','column','niche','opening','shelfIndex'].every(key=>n.dataset[key]===d[key]));
+    restored?.focus({preventScroll:true});
+    ui.description.textContent=(width?'Ширина':'Высота')+' в свету · '+(shown+delta)+' мм';
+   }catch(error){ui.output.textContent=error.message;}
+ });
  root.addEventListener('pointerdown',event=>{
    const target=event.target.closest('[data-drag-mm]');
    if(!target||ui.busy||event.button!==0||drag)return;
    const d=target.dataset,svg=target.ownerSVGElement,matrix=svg.getScreenCTM();
    if(!matrix)return;
-   const cell={section:Number(d.section),level:Number(d.niche??d.shelfIndex??0),column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)};
+   const cell=handleCell(d);
    const width=d.dragMm==='width';
    try{
      const g=width?cellGeometry(ui.fields,cell):heightLimits(ui.fields,cell);

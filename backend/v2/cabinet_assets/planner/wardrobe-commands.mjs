@@ -145,6 +145,7 @@ export function wireNicheCommands(ui,commands){
    if(!hit||hit.dataset.section==null||hit.dataset.rodId||hit.dataset.fittingId)return;
    const d=hit.dataset,post=d.postEnd!=null||d.dragMm==='width',shelf=d.shelfIndex!=null;
    const address=post?postAddress(d):null;
+   const runShelf=key=>commands.run(key,d);
    const cell={section:Number(d.section),level:Number(d.niche??d.shelfIndex),column:Number(d.postIndex??d.column??0),opening:Number(d.opening??0)};
    if(!Number.isInteger(cell.level))return;
    if(!enabled()&&!quick&&!ui.isDesk&&!ui.isDresser&&!ui.isCoupe&&!ui.pending&&!ui.busy&&ui.step<=1){
@@ -178,6 +179,7 @@ export function wireNicheCommands(ui,commands){
      const locked=commands.widthLocked(widthCell);
      if(locked!=null)add(locked?'Снять фиксацию ширины':'Зафиксировать ширину',()=>commands.lockWidth(widthCell));
      const key=address.key;
+     ui.boardDepthMenu?.(key,add);
      add('Обработка детали',()=>ui.openBoardSettings?.(key,'machining'));
      add('Подсветка перегородки',()=>ui.openBoardSettings?.(key,'lighting'));
      ui.boardProcessingMenu?.(key,add);
@@ -185,18 +187,19 @@ export function wireNicheCommands(ui,commands){
      add('Показать только выбранное',()=>ui.shelfVisibility('isolate',[key]));
      if(!quick)menu.append(el('small',address.local?'Высота и удаление доступны в настройках перегородки с проверкой полок.':'Число основных перегородок меняется через деление корпуса.'));
    }else{
-     if(!quick||shelf)add('Редактировать',()=>commands.run('editHeight'));
+     if(!quick||shelf)add('Редактировать',()=>shelf?runShelf('editHeight'):commands.run('editHeight'));
      if(shelf){
-       add('Копировать',()=>commands.run('copy'));
-       add('Дублировать ниже',()=>commands.run('duplicate'));
-       if(!quick)add('Переместить по высоте',()=>commands.run('editHeight'));
-       add('Отзеркалить обработку',()=>commands.run('mirror'));
-       add('Скрыть полку',()=>commands.run('hide'));
-       add('Показать только выбранное',()=>commands.run('isolate'));
-       add('Фиксация высоты ниши',()=>commands.run('lock'));
-       add('Подсветка полки',()=>commands.run('lighting'));
-       add('Обработка детали',()=>commands.run('machining'));
-       add('Удалить полку',()=>commands.run('remove'));
+       ui.boardDepthMenu?.(commands.shelfBoard?.(d),add);
+       add('Копировать',()=>runShelf('copy'));
+       add('Дублировать ниже',()=>runShelf('duplicate'));
+       if(!quick)add('Переместить по высоте',()=>runShelf('editHeight'));
+       add('Отзеркалить обработку',()=>runShelf('mirror'));
+       add('Скрыть полку',()=>runShelf('hide'));
+       add('Показать только выбранное',()=>runShelf('isolate'));
+       add('Фиксация высоты ниши',()=>runShelf('lock'));
+       add('Подсветка полки',()=>runShelf('lighting'));
+       add('Обработка детали',()=>runShelf('machining'));
+       add('Удалить полку',()=>runShelf('remove'));
      }else{
        for(const key of names)add(commandLabels[key],()=>commands.run(key));
      }

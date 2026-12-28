@@ -3,7 +3,9 @@ import {adjustableHeight,defaultFitting,fittingCatalogue,isFittedRod,planFitting
 import {planRods,sameRodCell,rodRoom} from './wardrobe-rods.mjs';
 import {fittingTransfer,oppositeFitting} from './wardrobe-fittings.mjs';
 import {splitAt} from './wardrobe-layout.mjs';
-import {fameAxisDrop,fittingLimits,fittingSupport,occupiedHardware} from './wardrobe-fitting-motion.mjs';
+import {fameAxisDrop,fittingLimits,fittingSupport,occupiedHardware,checkFameMounts,reflectedFitting} from './wardrobe-fitting-motion.mjs';
+import {mountDetails} from './rod-mounts.mjs';
+import {verifiedInstallation} from './fitting-installation.mjs';
 import {components,fittingDepth,moveFitting} from './wardrobe-fitting-drag.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {bridgeTarget,cellLabel,freeSlots,chooseHardwareSlot} from './wardrobe-hardware-bays.mjs';
@@ -97,11 +99,19 @@ export function fittingControls(ui,parent,cell,fame=false){
   const toggle=el('label'),limit=el('input');limit.type='checkbox';limit.checked=!!ui.filterStroke;
   limit.onchange=()=>{ui.filterStroke=limit.checked;ui.strokeExpanded=true;ui.render();};
   toggle.append(limit,document.createTextNode('Скрыть варианты с препятствием или нехваткой места'));
+  const measured=el('label'),strict=el('input');strict.type='checkbox';strict.checked=!!ui.checkedTravelOnly;
+  strict.onchange=()=>{ui.checkedTravelOnly=strict.checked;ui.strokeExpanded=true;ui.render();};
+  measured.append(strict,document.createTextNode('Среди выдвижных показывать только модели с проверенным прямым ходом'));
+  check.append(measured,el('small','Для отбора задайте ход по паспорту. Если перед нишей указано свободное место, оно также ограничит ход. Пантографы и доски проверяются отдельно.'));
   check.append(toggle,el('small','Ход сохраняется в новой модели при установке. Действующие механизмы сохраняют прежние значения. У моделей без указанного хода проверяется только габарит.'));
   check.append(strokeSummary);parent.append(check);
  }
  function transfer(v,target,action){
   try{
+   if(action==='reflect'||action==='reflectCopy'){
+    const result=reflectedFitting(f,v,target,action==='reflectCopy',levels,ui.previewBuilt?.parts);
+    commit(result.fittings,result.id);return;
+   }
    if(action==='move'||action==='copy'){moveFitting(ui,v,target,{copy:action==='copy'});return;}
    const next=fittingTransfer(f,v,target,action,levels);
    commit(next.fittings,next.id);
@@ -162,6 +172,7 @@ export function fittingControls(ui,parent,cell,fame=false){
      const active=planned.find(v=>v.id===selectedId);
      if(active){
        fittingSupport(active,ui.previewBuilt?.parts,f);
+       if(active.p.series==='FAME')checkFameMounts(f,planned,planRods(spec,levels),ui.previewBuilt?.parts);
        if(rods.length&&touchingStandardRod(active,planRods(spec,levels)))throw Error('На этом месте установлена штанга. Измените отступ или высоту.');
        ui.hardwareBridge=active.bridge||active.nested!=null?active:null;
        ui.activeSection=active.section;ui.nicheIndex=active.level;ui.column=active.column??0;ui.gapIndex=active.opening??active.level;
@@ -191,11 +202,21 @@ export function fittingControls(ui,parent,cell,fame=false){
    try{plan=planFitting(f,v,levels);}catch(e){message.textContent=e.message;}
    const limits=plan&&fittingLimits(p,plan.room);
    const adjustment=adjustableHeight(p),axis=fameAxisDrop(p.mount);
+   if(plan){
+    try{
+     verifiedInstallation(plan);
+     if(!fame){
+      const labels=fittingSupport(plan,ui.previewBuilt?.parts,f);
+      if(labels.length)box.append(el('small','Крепление · '+labels.join(', ')+'. Штатный фрагмент AKS '+p.article+'.'));
+     }
+    }catch(error){fitNotice(box,'Только для примерки. '+error.message);}
+   }
    if(p.components?.length)box.append(el('small',components(p)));
    if(fame&&plan){
     try{
      const labels=fittingSupport(plan,ui.previewBuilt?.parts,f);
      box.append(el('small','Опоры · '+labels.join(', ')+'. Присадка по штатному фрагменту. Перед сверлением проверьте его в БАЗИС.'));
+     mountDetails(box,plan,ui.previewBuilt?.parts,f);
     }catch(error){box.append(el('small',error.message));}
     const [light]=rodLightRuns({fittings:[plan]});
     box.append(el('small',light?'Подсветка '+light.system+' · '+light.length+' мм входит в расчёт.':'В каталоге для этой штанги нет совместимой подсветки.'));
@@ -270,6 +291,11 @@ export function fittingControls(ui,parent,cell,fame=false){
       const b=button(label,()=>transfer(v,options[Number(where.value)].target,action));
       draggable(b,v,action);dock.append(b);
      }
+     if(pair||horizontalLimits(p,plan?.width??0)){
+      dock.append(button('Копировать зеркально',()=>transfer(v,options[Number(where.value)].target,'reflectCopy')),
+       button('Переместить зеркально',()=>transfer(v,options[Number(where.value)].target,'reflect')),
+       el('small',(pair?'Ответная сборка · AKS '+fittingCatalogue[pair].article+'. ':'')+'Размер от левого края переносится от правого края выбранной ниши.'));
+     }
      dock.append(el('small','Выберите проём выше или перетащите кнопку на нишу чертежа.'));
      box.append(dock);
     }
@@ -322,8 +348,9 @@ export function fittingControls(ui,parent,cell,fame=false){
        }
        const next=selected?f.fittings.map(v=>v.id===selected.id?item:v):[...(f.fittings??[]),item];
        const spec={...f,fittings:next,rods:(f.rods??[]).filter(r=>r.id!==replaceRod)};
-       const planned=planFittings(spec,levels).find(x=>x.id===item.id);
+       const plans=planFittings(spec,levels),planned=plans.find(x=>x.id===item.id);
        fittingSupport(planned,ui.previewBuilt?.parts,f);
+       if(fame)checkFameMounts(f,plans,planRods(spec,levels),ui.previewBuilt?.parts);
        if(spec.rods.length&&touchingStandardRod(planned,planRods(spec,levels)))throw Error('Проём занят штангой. Измените положение.');
        return {next,item,planned};
      };
@@ -348,6 +375,10 @@ export function fittingControls(ui,parent,cell,fame=false){
       const summary=exit.needed==null?'Ход не задан':('Ход '+fitted.travelMm+' мм · нужно перед нишей '+exit.needed+' мм'+(exit.summary?' · '+exit.summary:''));
       pick.append(el('small',summary));
       if(key===ui.strokeVariant&&ui.strokeExpanded)strokeSummary.textContent='AKS '+p.article+' · '+[summary,...exit.warnings].join(' ');
+      if(ui.checkedTravelOnly&&(!exit.summary||exit.warnings.length)){
+       declined.push(p.article+' · '+(exit.warnings.join(' ')||(!fitted.travelMm?'Задайте ход по паспорту.':'Дождитесь проверки в 3D.')));
+       continue;
+      }
       if(ui.filterStroke&&exit.warnings.length){
        declined.push(p.article+' · '+exit.warnings.join(' '));
        continue;

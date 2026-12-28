@@ -419,6 +419,12 @@ export class AssistantUI{
    return;
   }
   if(d.bridgeSlot){
+   if(this.step===2&&this.interior==='drawer'&&d.bridgeSlot.startsWith('nested-')){
+    const bay=bridgeTarget(d),offset=bay.nested-100;
+    this.branchDrawerTarget={id:Math.floor(offset/2),side:offset%2,opening:bay.opening};
+    this.activeSection=section;this.nicheIndex=bay.level;this.column=bay.column;this.view='sections';this.render();
+    this.form.querySelector('[data-branch-drawers]')?.scrollIntoView?.({block:'nearest'});return;
+   }
    if(this.step===2&&['rod','fitting'].includes(this.interior)){
     const bay=bridgeTarget(d);this.hardwareBridge=bay;
     this.activeSection=section;this.nicheIndex=bay.level;this.column=bay.column;this.gapIndex=0;
@@ -428,6 +434,13 @@ export class AssistantUI{
    this.nicheIndex=Number(d.niche);this.gapIndex=0;this.column=Number(d.bridgeSlot.split('-')[0]);this.render();
    const field=this.form.querySelector('[data-bridge-count="'+d.bridgeSlot+'"]');
    if(field){field.closest('details').open=true;field.focus();}return;
+  }
+  if(d.bridgeGap!=null){
+   this.step=2;this.interior='split';this.view='sections';this.activeSection=section;
+   this.nicheIndex=Number(d.niche);this.gapIndex=0;this.column=Number(d.supportIndex);this.render();
+   const selector=[this.column,d.supportEnd,d.bridgeGap].join('-');
+   const field=this.form.querySelector('[data-bridge-height="'+selector+'"]');
+   if(field){field.closest('details').open=true;field.focus();field.select();}return;
   }
   if(d.postEnd){
    this.step=2;this.interior='split';this.view='sections';this.activeSection=section;

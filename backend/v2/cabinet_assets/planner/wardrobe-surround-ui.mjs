@@ -13,6 +13,7 @@ import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-t
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {newRod,upperRodRoom,planRods,rodCatalogue,rodLabel,rodLimits,rodWarnings} from './wardrobe-rods.mjs';
+import {mountDetails} from './rod-mounts.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {depthDiagram} from './wardrobe-rods-ui.mjs';
 import rodPhotos from './rod-photos/sources.json' with {type:'json'};
@@ -620,6 +621,8 @@ function upperRodControls(ui,box,u,bays){
   try{
    room=upperRodRoom(s,r);limit=rodLimits(room,r.article,r.anchor);
    const product=rodCatalogue[r.article],cut=room.width-product.cutAllowance;
+   const fittedRod=ui.previewBuilt?.upperRods?.find(v=>v.id===r.id);
+   if(fittedRod)mountDetails(row,fittedRod,ui.previewBuilt?.parts,s);
    const [light]=rodLightRuns({upperRods:[{...r,product,cut}]});
    if(light)row.append(el('small','Подсветка штанги · '+mm(light.length)+' мм. Включена в общую смету и группы питания.'));
    row.append(el('small','Рез '+mm(room.width-rodCatalogue[r.article].cutAllowance)+' мм · два держателя '+rodCatalogue[r.article].holderArticle+'. До оси от '+limit.min+' до '+limit.max+' мм, от задней стенки от '+limit.near+' до '+limit.far+' мм.'));
@@ -752,7 +755,11 @@ function wireUpperShelves(ui,root){
   const ctx=context(e);if(!ctx)return;
   if(Boolean(ctx.horizontal)!==['ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();e.stopImmediatePropagation();
-  ctx.move(ctx.clamp(ctx.start+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*(e.shiftKey?10:1)));
+  if(e.ctrlKey||e.metaKey||e.isComposing)return;
+  if(e.altKey){ui.output.textContent='Для деталей антресоли используйте целые миллиметры.';return;}
+  const next=ctx.start+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*(e.shiftKey?10:1);
+  if(ctx.clamp(next)!==next){ui.output.textContent='Для такого сдвига в антресоли не хватает места.';return;}
+  ctx.move(next);
   root.querySelector('[data-upper-drag="'+ctx.hit.dataset.upperDrag+'"]')?.focus({preventScroll:true});
  },true);
  root.addEventListener('pointerdown',e=>{
@@ -854,6 +861,8 @@ export function wireBodySizing(ui){
   }
   if(!edge||!(horizontal(edge)?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown']).includes(e.key))return;
   e.preventDefault();e.stopImmediatePropagation();
+  if(e.ctrlKey||e.metaKey||e.isComposing)return;
+  if(e.altKey){ui.output.textContent='Для габаритов корпуса используйте целые миллиметры.';return;}
   const sign=['left','top'].includes(edge)?-1:1,delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;
   try{
    commit(edge,current(edge)+sign*delta*(e.shiftKey?10:1));

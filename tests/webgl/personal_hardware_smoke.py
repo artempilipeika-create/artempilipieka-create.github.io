@@ -165,4 +165,22 @@ with sync_playwright() as pw:
     assert page.evaluate('!editor.fields.fittings?.length')
     assert not errors,errors
     print('PASS optional FAME/2 alternatives without editing the current setting',flush=True)
+    page.evaluate("edit('qa-empty')")
+    page.evaluate('fit()')
+    field('Категория каталога').select_option('shoes')
+    btn('Добавить модель для примерки').click()
+    expect(field('Категория')).to_have_value('shoes')
+    for label,value in [('Название','Обувница QA'),('Производитель','Тест'),('Артикул','QA-203'),
+                        ('Ширина модели','250'),('Высота модели','200'),('Глубина модели','400')]:
+        field(label).fill(value)
+    btn('Сохранить карточку').click()
+    btn('Обувница QA · QA-203').click()
+    expect(field('Слева, мм')).to_have_value('0')
+    btn('Отзеркалить положение').click()
+    expect(field('Слева, мм')).to_have_value('550')
+    assert [r['card']['article'] for r in page.evaluate('list()')]==['QA-203']
+    page.evaluate("edit('qa-owner')")
+    assert [r['card']['article'] for r in page.evaluate('list()')]==['QA-190']
+    assert not errors,errors
+    print('PASS inline model creation, placement, mirror and account boundaries',flush=True)
     browser.close()

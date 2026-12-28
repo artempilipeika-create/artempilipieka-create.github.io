@@ -44,6 +44,34 @@ export function detachPanel(payload,item){
   items:[entry]};
 }
 
+// Only already-exported plain panels may be isolated for review. Each source
+// is checked by the single-panel export and the native payload is never edited.
+export function panelDelta(groups,last){
+ if(!last)return [];
+ const changes=[];
+ for(const group of groups){
+  if(!Object.hasOwn(last,group.key))continue;
+  const prior=new Map(last[group.key].map(p=>[p.item_id,p]));
+  for(const p of group.items){
+   const old=prior.get(p.item_id);
+   if(!old||!detachable(p))continue;
+   const direct=it=>{
+    const {assistant_carcass,...fields}=it;
+    return signature(fields);
+   };
+   if(direct(p)!==direct(old))changes.push({group:group.key,title:group.name,item:p});
+  }
+ }
+ return changes;
+}
+export function panelSet(payload,items){
+ if(!items.length||items.some(p=>!p?.item_id)||new Set(items.map(p=>p.item_id)).size!==items.length)
+  throw Error('Выберите изменённые детали без повторов.');
+ const parts=items.map(p=>detachPanel(payload,p));
+ return {...parts[0],project_name:payload.project_name+' · Выбранные детали для сверки · '+items.length,
+  items:parts.map((p,i)=>({...p.items[0],index:i+1}))};
+}
+
 // No cross-tab store of project contents. Only the current tab and signed-in
 // project can recall a previous export after a refresh. Unsaved scenes stay in memory.
 const transient=new WeakMap();

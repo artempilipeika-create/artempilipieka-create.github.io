@@ -1,4 +1,5 @@
 import {articleChoices} from './article-picker.mjs';
+import {mountDetails} from './rod-mounts.mjs';
 import photos from './rod-photos/sources.json' with {type:'json'};
 import {newRod,planRods,rodCatalogue,rodFinish,rodLabel,rodLimits,rodRoom,sameRodCell,rodDatums,resolvedRod,rodWarnings} from './wardrobe-rods.mjs';
 import {fitIssue} from './hardware-fit.mjs';
@@ -6,8 +7,8 @@ import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {wireFittingDrag} from './wardrobe-fitting-drag.mjs';
 import {cellLabel,bridgeTarget,chooseHardwareSlot} from './wardrobe-hardware-bays.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
-import {fittingCatalogue,isFittedRod,planFitting,touchingStandardRod,supportedFame,defaultFitting} from './wardrobe-fittings.mjs';
-import {checkedFitting} from './wardrobe-fitting-motion.mjs';
+import {fittingCatalogue,isFittedRod,planFitting,planFittings,touchingStandardRod,supportedFame,defaultFitting} from './wardrobe-fittings.mjs';
+import {checkedFitting,checkFameMounts} from './wardrobe-fitting-motion.mjs';
 
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
 const button=(text,run)=>Object.assign(el('button',text),{type:'button',onclick:run});
@@ -110,6 +111,8 @@ export function rodControls(ui,parent,cell){
  const selectedProduct=rodCatalogue[rod.article];
  const [light]=rodLightRuns({rods:[{...rod,product:selectedProduct,cut:room.width-selectedProduct.cutAllowance}]});
  box.append(el('small','Держатели AKS '+selectedProduct.holderArticle+' × 2 · труба '+(room.width-selectedProduct.cutAllowance)+' мм'));
+ const fittedRod=ui.previewBuilt?.rods?.find(v=>v.id===saved?.id);
+ if(fittedRod)mountDetails(box,fittedRod,ui.previewBuilt?.parts,f);
  // Suggest a complete source-supported replacement, never a new midpoint
  // drilling on the existing tube. The existing choice remains until a card
  // is explicitly chosen by the user.
@@ -126,6 +129,7 @@ export function rodControls(ui,parent,cell){
      item.frontInset=Math.round(old.rear+old.usableDepth-old.z);
     }
     alternative=checkedFitting(candidate,item,installedLevels,parts,true);
+    checkFameMounts(f,planFittings({...candidate,fittings:alternative.fittings},installedLevels),planRods(candidate,installedLevels),parts);
    }catch{continue;}
    box.append(el('small','Для этой трубы проходной держатель не указан. Для проёма '+room.width+
     ' мм доступен отдельный комплект FAME с промежуточной опорой. Крепление · '+alternative.labels.join(', ')+'.'),
@@ -229,9 +233,35 @@ export function movedRod(spec,rod,cell,axis,levels){
  const moved=resolvedRod(spec,target,room);
  checkPlacement(spec,moved,levels);return moved;
 }
+export function stepRod(spec,rod,delta,levels){
+ const initialRoom=rodRoom(spec,rod,levels);
+ const position=r=>r.anchor==='top'?initialRoom.high-r.offset:initialRoom.low+r.offset;
+ const actual=position(resolvedRod(spec,rod,initialRoom));
+ const moved=movedRod(spec,rod,rod,actual+delta,levels);
+ if(Math.abs(position(moved)-actual-delta)>.0001)throw Error('Для такого сдвига штанги не хватает места.');
+ return moved;
+}
+
 export function wireRodDrag(ui){
  wireFittingDrag(ui);
  const root=ui.drawing;let drag=null;
+ root.addEventListener('keydown',e=>{
+   const hit=e.target.closest('[data-rod-id]');
+   if(!hit||hit.closest('[visibility="hidden"]')||drag||ui.busy||ui.isDesk||ui.isDresser||ui.isCoupe||
+      ui.step!==2||ui.view!=='sections'||ui.pending||e.ctrlKey||e.metaKey||e.defaultPrevented||e.isComposing||
+      !['ArrowUp','ArrowDown'].includes(e.key)||ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.drawing-editor'))return;
+   const rod=ui.fields.rods?.find(r=>r.id===hit.dataset.rodId);if(!rod)return;
+   e.preventDefault();e.stopPropagation();
+   if(e.altKey){ui.output.textContent='Для оси штанги используйте целые миллиметры.';return;}
+   try{
+    const delta=(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:1);
+    const moved=stepRod(ui.fields,rod,delta,ui.previewBuilt?.installedLevels);
+    ui.fields.rods=ui.fields.rods.map(r=>r===rod?moved:r);
+    ui.changed(true);
+    [...root.querySelectorAll('[data-rod-id]')].find(n=>n.dataset.rodId===rod.id)?.focus({preventScroll:true});
+    ui.description.textContent='Ось штанги · '+moved.offset+' мм '+(moved.anchor==='top'?'от верха':'от низа')+' ниши';
+   }catch(error){ui.output.textContent=error.message;}
+ });
  root.addEventListener('pointerdown',e=>{
    const target=e.target.closest('[data-rod-id]');if(!target||ui.busy||e.button!==0)return;
    const rod=ui.fields.rods?.find(r=>r.id===target.dataset.rodId),matrix=target.ownerSVGElement?.getScreenCTM();

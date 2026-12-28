@@ -1,4 +1,5 @@
 import {rearClearance} from './panel-machining.mjs';
+import {verifiedRod,mountRows} from './rod-mounts.mjs';
 import {mezzanineGeometry,upperLayout,upperShelfLevels} from './wardrobe-surround.mjs';
 import {bridgeTag,supportBay,nestedBay} from './wardrobe-hardware-bays.mjs';
 import catalogue from './wardrobe-rods.json' with {type:'json'};
@@ -175,12 +176,18 @@ export function nativeRods(items){
    const rotation=host.rotation??0,center=localPoint(host,rotation),datum=rodDatum(host);
    center.x-=datum.x;center.z-=datum.z;
    for(const r of rods){
+     const source=verifiedRod(r);
      const left=byId.get(meta.group_id+':'+r.lhs),right=byId.get(meta.group_id+':'+r.rhs);
      if(!left||!right||left.rotation!==rotation||right.rotation!==rotation)throw Error('Проверьте обе стойки штанги в секции '+(r.section+1)+'.');
      const lx=localPoint(left,rotation).x+left.width/2,rx=localPoint(right,rotation).x-right.width/2;
      if(Math.abs(rx-lx-r.width)>.01||Math.abs(lx-center.x-r.left)>.01)throw Error('Положение стоек штанги изменилось. Проверьте шкаф в конструкторе.');
+     const supports=[left,right].map(item=>{
+       const pos=localPoint(item,rotation);
+       return {key:item.item_id.slice(id.length+1),item:{...item,x:pos.x-center.x,z:pos.z-center.z}};
+     });
+     mountRows(r,supports,host.elevation_mm-datum.y);
      out.push({name:'Штанга AKS '+rodLabel(r.article)+(r.upper?' · антресоль':'')+' · секция '+(r.section+1),wardrobe_rod:true,article:r.article,
-       rod_id:r.id,host_blank_id:left.item_id,joined_panel_id:right.item_id,source_file:r.product.file,source_sha256:r.product.sha,
+       rod_id:r.id,host_blank_id:left.item_id,joined_panel_id:right.item_id,source_file:source.file,source_sha256:source.sha,
        span_mm:r.width,cut_mm:r.cut,holders_included:2,elastic_resize:true,rotation,
        position:{...worldPoint({x:lx,z:center.z+r.z},rotation),y:host.elevation_mm-datum.y+r.y}});
    }
