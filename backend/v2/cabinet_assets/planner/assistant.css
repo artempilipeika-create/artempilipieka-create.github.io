@@ -184,6 +184,8 @@
 #planner-assistant-dialog .cell-dimension input:focus-visible{outline:2px solid #2672ab;outline-offset:1px}
 #planner-assistant-dialog .wardrobe-figure [data-drag-mm]{touch-action:none;cursor:ns-resize}
 #planner-assistant-dialog .wardrobe-figure [data-drag-mm=width]{cursor:ew-resize}
+#planner-assistant-dialog .wardrobe-figure [data-hinge-index]{cursor:ns-resize;touch-action:none}
+#mf-placement input.fp-width-slider{width:min(300px,48vw);cursor:ew-resize;accent-color:#1b553d;padding:0}
 #planner-assistant-dialog .mf-partition-end{touch-action:none;cursor:ns-resize}
 #planner-assistant-dialog .mf-partition-end:is(:hover,:focus-visible,.moving) circle:nth-of-type(2){fill:#0a7155;stroke-width:1.6}
 #planner-assistant-dialog .partition-choice{position:sticky;bottom:6px;z-index:5;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:10px;background:#fff;border:1px solid #85a795;border-radius:8px;box-shadow:0 6px 24px #172a2221}

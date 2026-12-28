@@ -311,7 +311,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    }
    if(!s.kitchenModel||built.drawerBanks.some(b=>b?.internal))for(const hinge of built.hingeLocations??[]){
      const px=X(hinge.x),py=Y(hinge.y-s.elevation+deferredFootLift(s)),dx=hinge.side==='left'?5:-5;
-     const drag=!s.kitchenModel&&hinge.key?' data-hinge-key="'+hinge.key+'" data-hinge-index="'+hinge.index+'" data-scale="'+k+'" style="cursor:ns-resize;touch-action:none"':'';
+     const drag=!s.kitchenModel&&hinge.key?' data-hinge-key="'+hinge.key+'" data-hinge-index="'+hinge.index+'" data-scale="'+k+'"':'';
      drawing+='<g data-hinge-article="'+hinge.article+'"'+drag+' role="img"><title>Петля '+hinge.article+' · снизу '+num(hinge.fromBottom)+' мм · сверху '+num(hinge.fromTop)+' мм'+(hinge.locked?' · зафиксирована':'')+'</title>'+
       '<circle cx="'+num(px)+'" cy="'+num(py)+'" r="5" fill="'+(hinge.locked?'#ffe4b2':'transparent')+'"/>'+
       '<path d="M'+num(px)+' '+num(py-3)+'v6m0 -3h'+dx+'" stroke="'+(hinge.locked?'#ac500d':'#276783')+'" stroke-width="1.5" fill="none"/></g>';
