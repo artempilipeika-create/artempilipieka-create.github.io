@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {priceChange,remainingSheets,category,detailSummary} from '../../backend/v2/cabinet_assets/planner/estimate-details.mjs';
+import {priceChange,remainingSheets,category,detailSummary,estimatePlan} from '../../backend/v2/cabinet_assets/planner/estimate-details.mjs';
+import {syncDresser,newDresser} from '../../backend/v2/cabinet_assets/planner/dresser-layout.mjs';
+
+test('a background price preview leaves the drawer face and editor bindings intact',()=>{
+ const fields=newDresser();
+ const ui={fields,mode:{value:'create'},materialOptions(){return {};},
+  spec(){return syncDresser(this.fields);},preparePlan(mode,spec,copy){return copy;}};
+ ui.spec();
+ const bank=fields.drawerBanks.find(Boolean),face=bank.faces[0];
+ const snapshot=structuredClone(fields);
+ const priced=estimatePlan(ui,'price');
+ assert.notEqual(priced.drawerBanks,fields.drawerBanks);
+ assert.deepEqual(fields,snapshot);
+ face.handle={article:'ak700'};
+ assert.equal(fields.drawerBanks.find(Boolean).faces[0].handle,face.handle);
+ assert.notDeepEqual(priced.drawerBanks.find(Boolean).faces[0].handle,face.handle);
+});
 
 const plan={blocks:[[600,400,false],[600,400,false]],count:1,length:2800,width:2070,usableLength:2780,usableWidth:2050,kerf:4.4};
 test('remnant simulation respects kerf, trim and fixed grain orientation',()=>{

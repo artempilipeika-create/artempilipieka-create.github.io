@@ -40,6 +40,15 @@ export function deltaCaption(q,d){
 
 // Price the same candidate as the questionnaire's own verification step.
 // The candidate is never applied to the project from this renderer.
+// Dresser/desk spec() rebuilds face objects. Run that pass on a copy, so
+// controls already bound to a drawer continue editing the visible model.
+export function estimatePlan(ui,group){
+ const draft=Object.assign(Object.create(ui),{fields:structuredClone(ui.fields)});
+ const options=draft.materialOptions();
+ const spec=draft.spec();
+ return draft.preparePlan(draft.mode.value,spec,draft.fields,{...options,id:group});
+}
+
 export function draftEstimate(ui,head){
  const tag=element('small','','mf-estimate-draft');
  const {app}=ui;
@@ -58,9 +67,8 @@ export function draftEstimate(ui,head){
   timer=setTimeout(async()=>{
    if(!valid())return;
    try{
-    const options=ui.materialOptions();
     group??=crypto.randomUUID();
-    const candidate=ui.preparePlan(ui.mode.value,ui.spec(),ui.fields,{...options,id:group});
+    const candidate=estimatePlan(ui,group);
     const source=app.bridge.payload();
     const first=candidate.next[0];
     if(!first)return;
