@@ -2,7 +2,7 @@ import {availableRows,checkRail,railSetting} from './hardware-fit.mjs';
 import {snapPartField} from './part-size.mjs';
 import {splitAt,sectionOf,levelOf,openingBase,returnSide} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
-import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {wardrobeSpec,automaticSwingPads} from './wardrobe-questionnaire.mjs';
 import {footHeight,deferredFootLift} from './plinth-options.mjs';
 import {insertShelves,keysAfterInsertion} from './wardrobe-cells.mjs';
 import {planRods} from './wardrobe-rods.mjs';
@@ -482,7 +482,7 @@ export function drawerControls(ui,parent,section){
    }else if(!f.front)box.append(el('small','В открытом шкафу направляющие крепятся к стойкам. При выборе двери проставка появится со стороны петель.'));
  }
  if(canReturn&&bank.kind==='internal'&&f.front){
-   if(bank.swingPads||f.autoSwingPads&&!bank.swingReturn){
+   if(automaticSwingPads(f,bank)){
     const pads=bank.swingPads??{},options=el('div');options.className='niche-inputs';
     const put=(key,value,done=true)=>{
      const next={...bank.swingPads};
@@ -527,7 +527,7 @@ export function drawerControls(ui,parent,section){
     if(options.childElementCount)box.append(options,el('small','Оставьте ширину пустой для автоматического расчёта. Схема и присадка в разделе «Детали фурнитуры».'));
    }
  }
- if(canReturn&&bank.kind==='internal'&&f.front&&!bank.swingPads&&(!f.autoSwingPads||bank.swingReturn))box.append(action('Рассчитать проставки этого блока по петлям',()=>{
+ if(canReturn&&bank.kind==='internal'&&f.front&&!automaticSwingPads(f,bank))box.append(action('Рассчитать проставки этого блока по петлям',()=>{
   const next={...bank,swingPads:{}};
   for(const side of ['left','right'])if(bank.swingReturn?.[side]){
    next.swingPads[side]='return';next.swingPads[side+'Width']=bank.swingReturn[side];

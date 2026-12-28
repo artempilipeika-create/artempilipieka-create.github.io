@@ -102,6 +102,22 @@ test('individual reveals, wooden box offsets and pinned metal drawer share one b
  assert.equal(c.y+c.height,650);
 });
 
+test('a saved layered bank or explicit legacy mode takes priority over fresh wardrobe defaults',()=>{
+ const f=fields({railFamily:'concealed',opening:'soft'},'right');
+ f.front.hinges['door-right'].article='112650';
+ assert.equal(installed(f).first.spacerR,50);
+ const old=installed({...f,defaultSwingReturn:false});
+ assert.equal(old.first.spacerR,36);
+ assert.equal(old.get('0-spacer-right-layer-2').width,18);
+ assert.equal(old.get('0-spacer-right-nose'),undefined);
+ assert.equal(old.hardware.filter(v=>v.aks_kind==='spacer').length,12);
+ const reopened=installed({...newWardrobe(),...JSON.parse(JSON.stringify(old.spec))});
+ assert.deepEqual(reopened.spec.drawerBanks,old.spec.drawerBanks);
+ const straight=fields();
+ assert.equal(installed({...straight,defaultSwingReturn:true}).first.spacerL,50);
+ assert.equal(installed(straight).first.spacerL,18);
+});
+
 test('a locked axis takes precedence over the automatic spacer and is preserved on repeat rebuild',()=>{
  const f=fields();
  f.front=withHingeLock(f.front,'door-left',0,90);
