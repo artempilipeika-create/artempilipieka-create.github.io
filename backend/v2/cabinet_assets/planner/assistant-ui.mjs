@@ -27,6 +27,7 @@ import {activeCell,cellControls,editCellSize,sectionChoices,selectCell,wireCellD
 import {WardrobeLibraryUI} from './wardrobe-library-ui.mjs';
 import {roomReady} from './room-plan.mjs';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
+import {layoutHistory} from './history-ui.mjs';
 import {fitIssue,checkHinge} from './hardware-fit.mjs';
 import {fitsPull} from './handle-groups.mjs';
 import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.mjs';
@@ -150,7 +151,7 @@ export class AssistantUI{
   wireDrawerBand(this);
   this.drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();this.pickShelf(e);}};this.dimensions=el('p');this.description=el('p');const figureHead=el('div');figureHead.className='cell-figure-head';
   this.dialog.addEventListener('keydown',e=>{
-   if(this.busy||this.step>2||e.altKey||!(e.ctrlKey||e.metaKey)||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
+   if(this.busy||this.step>2||e.defaultPrevented||e.altKey||!(e.ctrlKey||e.metaKey)||this.dialog.querySelector('dialog[open],.partition-choice,.mf-measure')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
    if(!['KeyZ','KeyY'].includes(e.code))return;
    e.preventDefault();e.stopPropagation();if(!e.repeat)this.undoLayout(e.code==='KeyY'||e.shiftKey);
   });
@@ -303,6 +304,7 @@ export class AssistantUI{
   this.editorKey=null;this.shelfScopes={};this.shelfDrafts={};this.levelUnits={};this.levelIndex=0;this.nicheIndex=0;this.interior='cell';this.inspectInternalFronts=false;this.selectedDoor=null;this.previewBuilt=null;this.resetSideEdges=false;
   this.selectedDoors=[];
   this.customToe=false;this.materials={...photo?.materials};this.materialChanged={body:false,back:false};this.step=openFilling?2:0;this.pending=null;this.busy=false;this.summary.hidden=true;
+  this.retryMaterial={};
   this.output.textContent='';this.render();
   const toeChoice=this.fields.feet?.plinthMaterial;
   if(toeChoice&&toeChoice!=='front')this.loadMaterial('plinth',toeChoice);
@@ -325,12 +327,24 @@ export class AssistantUI{
   }
   if(!this.materials.back)this.loadMaterial('back',c?.items.find(i=>i.item_id.endsWith(':back')||i.item_id.includes(':back-section-')&&i.blank_thickness_mm<10)?.body_variant_id||(this.fields.backThickness?null:CARCASS_BACK_MATERIAL_ID));
  }
- async loadMaterial(role,id){
+ async loadMaterial(role,id,retry=true){
   if(!id)return;const epoch=this.epoch,serial=++this.serial[role];
+  if(this.retryMaterial)delete this.retryMaterial[role];
   try{const m=this.app.bridge.material(id)||await this.app.bridge.request('/catalogue/materials/'+encodeURIComponent(id));
    if(this.disposed||epoch!==this.epoch||serial!==this.serial[role])return;
+   if(!m?.variant_id)throw Error('Не удалось получить декор.');
    this.app.bridge.cacheMaterial(m);this.materials[role]=m;if(this.step===4||role==='plinth'&&this.view==='plinth')this.render();else if(!this.isDesk||role==='back')this.draw();
-  }catch{if(epoch===this.epoch&&serial===this.serial[role]&&this.step===4)this.render();}
+  }catch{
+   if(this.disposed||epoch!==this.epoch||serial!==this.serial[role]||this.materials[role])return;
+   if(retry){
+    setTimeout(()=>{
+     if(!this.disposed&&epoch===this.epoch&&serial===this.serial[role]&&!this.materials[role])this.loadMaterial(role,id,false);
+    },450);
+   }else{
+    this.retryMaterial??={};this.retryMaterial[role]={id,serial};
+    if(this.step===4)this.render();
+   }
+  }
  }
  pickFacade(key,extend){
   selectFace(this,key,extend);
@@ -510,6 +524,10 @@ export class AssistantUI{
  undoLayout(redo=false){
   const old=(redo?this.layoutRedo:this.layoutUndo)?.pop();if(!old)return;
   (redo?this.layoutUndo:(this.layoutRedo??=[])).push(this.rememberLayout());
+  this.restoreLayout(old);
+ }
+ restoreLayout(old){
+  this.chosenShelf=null;
   this.fields=old.fields;this.sourceKeys=old.keys;this.activeSection=old.section;this.nicheIndex=old.level;
   this.widthAnchor=old.widthAnchor??'left';
   this.gapIndex=old.gap;this.column=old.column;this.interior=old.interior;this.shelfScopes={};this.shelfDrafts={};
@@ -524,12 +542,12 @@ export class AssistantUI{
   if(old&&!this.isDresser){
     const changed=Object.keys({...old.fields,...this.fields}).filter(k=>!sameAssistantSpec(old.fields[k],this.fields[k]));
     const layout=['sections','sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks','nicheSplits','drawerBanks','dividerPositions','dividerJoints','clearLayout','drawerFixing','rods','fittings','doorFittings','lighting','lightKit','surround','machining'];
-    layout.push('widthLocks','cutouts','width','height','overallWidth','overallHeight','elevation');
+    layout.push('widthLocks','cutouts','width','height','overallWidth','overallHeight','elevation','nichePanels');
     if(changed.length)this.layoutRedo=[];
     if(changed.includes('surround'))layout.push('width','height');
     if(changed.includes('sectionShelves'))layout.push('front');
     if(changed.length&&this.step<=2&&changed.every(k=>layout.includes(k))){
-      this.layoutUndo.push(old);if(this.layoutUndo.length>20)this.layoutUndo.shift();
+      this.layoutUndo.push(old);if(this.layoutUndo.length>80)this.layoutUndo.shift();
     }else if(changed.length)this.layoutUndo=[];
   }
   this.invalidate();
@@ -855,6 +873,9 @@ export class AssistantUI{
   }
   if(this.step===0&&(this.isDesk||this.isDresser||this.view==='body'))
    edgingControls(this.form,this.fields.edging,value=>{this.fields.edging=value;this.changed();});
+  if(this.step<=2&&(this.layoutUndo.length||this.layoutRedo?.length)){
+   this.form.append(button('История чертежа',()=>layoutHistory(this)));
+  }
   if(this.step<=2&&this.layoutUndo.length){
    const undo=button('Отменить изменение',()=>this.undoLayout());undo.className='cell-undo';this.form.append(undo);
   }
@@ -1137,6 +1158,10 @@ export class AssistantUI{
   const label=el('label','Поиск: '+title),input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск: '+title);label.append(input);card.append(label);
   const results=el('div'),step=this.step;results.className='assistant-material-results';
   const saved=button('Избранные материалы',()=>showMaterials(true));
+  const pending=this.retryMaterial?.[role];
+  if(!m&&pending?.serial===this.serial[role]&&pending?.id){
+   card.append(button('Повторить загрузку материала',()=>this.loadMaterial(role,pending.id)));
+  }
   const search=button('Найти материал',()=>showMaterials(false));
   const showMaterials=async onlySaved=>{const epoch=this.epoch,serial=++this.serial[role];search.disabled=saved.disabled=true;results.textContent='Поиск…';
    try{

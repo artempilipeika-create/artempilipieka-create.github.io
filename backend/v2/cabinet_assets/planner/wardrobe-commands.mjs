@@ -1,16 +1,62 @@
 const commandLabels={
  shelf:'Добавить полку',split:'Перегородка',drawer:'Шуфляда',
- rod:'Выбор штанги',front:'Фасады',lighting:'Подсветка',fitting:'Фурнитура'
+ rod:'Выбор штанги',front:'Фасады',lighting:'Подсветка',fitting:'Фурнитура',custom:'Собственная деталь'
 };
 const names=Object.keys(commandLabels);
 const storeKey='mf.wardrobe.niche.shortcuts.v1';
+const keyStore='mf.wardrobe.drawing.keys.v1';
+const defaults={fit:'KeyF',hide:'KeyH',mirror:'KeyM',lock:'KeyL',view:'Space'};
+const labels={fit:'Показать шкаф целиком',hide:'Скрыть полку · Shift показывает все',mirror:'Отзеркалить обработку полки',lock:'Фиксация высоты ниши',view:'Чертёж или 3D'};
+const available=['Space',...Array.from({length:26},(_,i)=>'Key'+String.fromCharCode(i+65))];
+let sessionKeys,sessionNumbers;
+const activeNumbers=ui=>sessionNumbers??ui.nicheKeys??read();
+export function drawingKeys(data){
+ const codes=Object.keys(defaults).map(k=>data?.[k]);
+ if(!codes.every(c=>available.includes(c))||new Set(codes).size!==codes.length)return {...defaults};
+ return Object.fromEntries(Object.keys(defaults).map(k=>[k,data[k]]));
+}
+function readKeys(){
+ if(sessionKeys)return sessionKeys;
+ try{return drawingKeys(JSON.parse(localStorage.getItem(keyStore)));}catch{return drawingKeys();}
+}
+export function drawingCommand(e,bindings=readKeys()){
+ if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+ const action=Object.keys(bindings).find(key=>bindings[key]===e.code);
+ return e.shiftKey?action==='hide'?'showAll':undefined:action;
+}
+export function keySettings(parent){
+ const dialog=el('dialog'),grid=el('div'),fields=new Map(),status=el('small');
+ dialog.className='case-picker';dialog.setAttribute('aria-label','Мои настройки · Клавиши');
+ const settings={...readKeys()};
+ function save(){
+  sessionKeys={...settings};
+  for(const [key,field]of fields)field.value=settings[key];
+  try{localStorage.setItem(keyStore,JSON.stringify(settings));status.textContent='Клавиши сохранены в этом браузере.';}
+  catch{status.textContent='Клавиши действуют до закрытия страницы.';}
+ }
+ for(const [key,title] of Object.entries(labels)){
+  const label=el('label',title),select=el('select');
+  for(const code of available)select.add(new Option(code==='Space'?'Пробел':code.slice(3),code));
+  select.value=settings[key];fields.set(key,select);label.append(select);grid.append(label);
+  select.onchange=()=>{
+   const other=Object.keys(settings).find(id=>settings[id]===select.value);
+   if(other)settings[other]=settings[key];settings[key]=select.value;save();
+  };
+ }
+ dialog.append(el('h2','Клавиши чертежа'),el('p','Работают на этапе наполнения вне полей ввода. При совпадении клавиши меняются местами.'),
+   grid,status,action('Вернуть исходные клавиши',()=>{Object.assign(settings,defaults);save();}));
+ nicheKeySettings({nicheKeys:sessionNumbers??read()},dialog);
+ dialog.append(action('Закрыть',()=>dialog.close()));dialog.onclose=()=>dialog.remove();
+ parent.append(dialog);dialog.showModal();
+}
 export function nicheBindings(value){
  const keys=names.map((_,i)=>String(i+1));
+ if(Array.isArray(value)&&value.length===7&&!value.includes('8'))value=[...value,'8'];
  return Array.isArray(value)&&value.length===keys.length&&value.every(k=>keys.includes(k))&&new Set(value).size===keys.length?[...value]:keys;
 }
 export function nicheCommand(event,bindings){
  if(event.defaultPrevented||event.repeat||event.isComposing||event.altKey||event.metaKey||event.ctrlKey||event.shiftKey)return;
- const number=/^(?:Digit|Numpad)([1-7])$/.exec(event.code)?.[1];
+ const number=/^(?:Digit|Numpad)([1-8])$/.exec(event.code)?.[1];
  if(number&&event.key===number)return names[nicheBindings(bindings).indexOf(number)];
 }
 function read(){
@@ -21,13 +67,13 @@ function action(text,fn){
  const b=el('button',text);b.type='button';b.onclick=fn;return b;
 }
 export function nicheKeySettings(ui,box){
- ui.nicheKeys??=read();
+ ui.nicheKeys=activeNumbers(ui);
  const details=el('details');details.className='mf-niche-keys';
- details.append(el('summary','Клавиши ниши · 1–7'));
+ details.append(el('summary','Клавиши ниши · 1–8'));
  const grid=el('div'),fields=[];
  const status=el('small','Цифры работают в разделе «Ниша» вне полей ввода. Здесь можно поменять их местами.');
  function set(values){
-   ui.nicheKeys=nicheBindings(values);
+   ui.nicheKeys=sessionNumbers=nicheBindings(values);
    fields.forEach((v,i)=>{v.value=ui.nicheKeys[i];});
    try{
      localStorage.setItem(storeKey,JSON.stringify(ui.nicheKeys));
@@ -44,20 +90,20 @@ export function nicheKeySettings(ui,box){
    };
    fields.push(v);label.append(v);grid.append(label);
  });
- details.append(status,grid,action('Вернуть 1–7',()=>set()));box.append(details);
+ details.append(status,grid,action('Вернуть 1–8',()=>set()));box.append(details);
 }
 export function wireNicheCommands(ui,commands){
  const enabled=()=>!ui.busy&&!ui.isDesk&&!ui.isDresser&&!ui.isCoupe&&ui.step===2&&ui.view==='sections'&&!ui.pending;
  ui.dialog.addEventListener('keydown',e=>{
    if(!enabled()||ui.interior!=='cell'||e.target.closest('input,textarea,select,[contenteditable=true],.mf-niche-popup,.drawing-editor')||
-     ui.dialog.querySelector('.partition-choice,.mf-niche-popup,.mf-measure'))return;
-   const name=nicheCommand(e,ui.nicheKeys);
+     ui.dialog.querySelector('dialog[open],.partition-choice,.mf-niche-popup,.mf-measure'))return;
+   const name=nicheCommand(e,activeNumbers(ui));
    if(name){e.preventDefault();e.stopPropagation();commands.run(name);}
  });
  ui.drawing.addEventListener('contextmenu',e=>{
    if(!enabled()||e.shiftKey||typeof HTMLElement.prototype.showPopover!=='function')return;
    const hit=e.target.closest('[data-shelf-index],.niche-target,[data-post-end],.divider-handle,[data-opening][data-niche]');
-   if(!hit||!hit.dataset.section||hit.dataset.rodId||hit.dataset.fittingId)return;
+   if(!hit||hit.dataset.section==null||hit.dataset.rodId||hit.dataset.fittingId)return;
    const d=hit.dataset,post=d.postEnd!=null||d.dragMm==='width',shelf=d.shelfIndex!=null;
    const cell={section:Number(d.section),level:Number(d.niche??d.shelfIndex),column:Number(d.column??0),opening:Number(d.opening??0)};
    if(!Number.isInteger(cell.level))return;
@@ -81,6 +127,10 @@ export function wireNicheCommands(ui,commands){
      if(shelf){
        add('Копировать',()=>commands.run('copy'));
        add('Дублировать ниже',()=>commands.run('duplicate'));
+       add('Переместить по высоте',()=>commands.run('editHeight'));
+       add('Отзеркалить обработку',()=>commands.run('mirror'));
+       add('Скрыть полку',()=>commands.run('hide'));
+       add('Показать только выбранное',()=>commands.run('isolate'));
        add('Фиксация высоты ниши',()=>commands.run('lock'));
        add('Подсветка полки',()=>commands.run('lighting'));
        add('Обработка детали',()=>commands.run('machining'));
@@ -90,6 +140,7 @@ export function wireNicheCommands(ui,commands){
      }
      if(ui.shelfClip)add('Вставить полку',()=>commands.run('paste'));
    }
+   add('Показать все детали',()=>commands.run('showAll'));
    menu.append(action('Закрыть',()=>menu.hidePopover()));
    const dismiss=new AbortController(),close=()=>{if(menu.matches(':popover-open'))menu.hidePopover();};
    document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))close();},{capture:true,signal:dismiss.signal});

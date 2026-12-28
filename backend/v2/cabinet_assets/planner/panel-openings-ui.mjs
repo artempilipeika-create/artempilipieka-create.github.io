@@ -76,8 +76,8 @@ function plan(canvas,op,item,others,changed,bandEditor){
   if(!start.canDrag)return;
   const dx=(x-start.x)*(old.fromX?-1:1),dy=(y-start.y)*(old.fromY?-1:1);
   if(start.resize){
-   op.w=round(clamp(old.w+dx,1,W-old.x-1));
-   op.h=round(clamp(old.h+dy,1,L-old.y-1));
+   op.w=round(clamp(old.w+dx,1,W-old.x-(op.kind==='slope'?0:1)));
+   op.h=round(clamp(old.h+dy,1,L-old.y-(op.kind==='slope'?0:1)));
    if(op.kind==='circle')op.h=op.w=Math.min(op.w,L-old.y-1);
   }else{
    if(old.x)op.x=round(clamp(old.x+dx,1,W-old.w-1));
@@ -108,7 +108,7 @@ export function throughControls(ui,box,part,parts){
  const fresh=kind=>{
   const side=Math.max(1,Math.floor(Math.min(W,L)/5));
   return {kind,fromX:false,fromY:false,w:side,h:kind==='oval'?Math.max(1,Math.floor(side/2)):side,
-          x:['corner','notch'].includes(kind)?0:side,y:kind==='corner'?0:side};
+          x:['corner','notch','slope'].includes(kind)?0:side,y:['corner','slope'].includes(kind)?0:side};
  };
  const commit=updates=>{
   for(const [part,rows] of updates){
@@ -142,6 +142,7 @@ export function throughControls(ui,box,part,parts){
              update();paint();
             });
   edge('X',0);edge('Y',2);
+  if(op.kind==='slope')form.append(element('small','Выберите угол двумя отсчётами. Размеры по X и Y задают катеты скоса. Для мансарды можно указать всю ширину панели.'));
   if(op.kind==='notch')ui.select(form,'Открытая сторона',[['x','Торец по X'],['y','Торец по Y']],op.x===0?'x':'y',v=>{
     [op.x,op.y]=[op.y,op.x];
     if(op.bands){
@@ -172,7 +173,7 @@ export function throughControls(ui,box,part,parts){
    bandEditor.signature=signature;controls.clear();choices.replaceChildren();
    const side=id=>labels[(id[0]==='X'?0:2)+Number(id[1])].toLowerCase();
    for(const id of [...ids,...unused]){
-    const description=id==='loop'?'Весь контур':id+' · '+(id.length===2?side(id):'дуга, '+side(id)+' / '+side(id.slice(2)));
+    const description=id==='slope'?'Наклонный торец':id==='loop'?'Весь контур':id+' · '+(id.length===2?side(id):'дуга, '+side(id)+' / '+side(id.slice(2)));
     const values=[['','Не задано'],['0','Без кромки'],...openingTape.map(mm=>[mm,'ПВХ '+String(mm).replace('.',',')+' мм'])];
     const select=ui.select(choices,'Кромка · '+description,values,op.bands?.[id]??'',v=>{
      if(v===''){
@@ -199,7 +200,7 @@ export function throughControls(ui,box,part,parts){
   }
   for(const [k,text] of [['w',op.kind==='circle'?'Диаметр':'Размер по X'],['h','Размер по Y'],['x','Отступ по X'],['y','Отступ по Y'],['r','Радиус углов']]){
    if(k==='h'&&op.kind==='circle'||k==='r'&&op.kind!=='rect'||['x','y'].includes(k)&&
-      (op.kind==='corner'||op.kind==='notch'&&op[k]===0))continue;
+      (['corner','slope'].includes(op.kind)||op.kind==='notch'&&op[k]===0))continue;
    field(form,k,text+', мм',op[k]??0,value=>{op[k]=value;if(op.kind==='circle')op.h=op.w;paint();update(false);});
   }
   const update=(refresh=true)=>{

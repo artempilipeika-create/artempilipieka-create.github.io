@@ -1,5 +1,5 @@
 /** Additional through cuts. Same origin as the existing machining and BAZIS panels. */
-export const openingTitles={rect:'Прямоугольный вырез',corner:'Г-образный вырез',notch:'П-образный вырез',circle:'Круглое отверстие',oval:'Овальное отверстие'};
+export const openingTitles={rect:'Прямоугольный вырез',corner:'Г-образный вырез',notch:'П-образный вырез',circle:'Круглое отверстие',oval:'Овальное отверстие',slope:'Скос под углом'};
 export function bounds(op,W,L){
  const x=op.fromX?W-op.x-op.w:op.x,y=op.fromY?L-op.y-op.h:op.y;
  return [x,y,x+op.w,y+op.h];
@@ -11,6 +11,7 @@ export function openingSegments(op,W,L){
  const {kind,w,h,r=0}=op;
  if(![op.x,op.y,w,h,r,W,L].every(Number.isFinite)||w<=0||h<=0||r<0||2*r>Math.min(w,h))return [];
  const [x,y,a,b]=bounds(op,W,L);
+ if(kind==='slope')return [{id:'slope',points:[[op.fromX?x:a,op.fromY?b:y],[op.fromX?a:x,op.fromY?y:b]]}];
  if(kind==='circle'||kind==='oval'){
   const points=openingPoints(op,W,L);
   return [{id:'loop',points:[...points,points[0]]}];
@@ -72,10 +73,10 @@ export function openingError(item){
   const {kind,x,y,w,h,r=0}=op;
   if(!Object.hasOwn(openingTitles,kind)||typeof op.fromX!=='boolean'||typeof op.fromY!=='boolean'||
      ![x,y,w,h,r,W,L].every(Number.isFinite)||x<0||y<0||w<=0||h<=0||
-     x+w>=W||y+h>=L||kind==='circle'&&w!==h||r<0||r>Math.min(w,h)/2||kind!=='rect'&&r)
+     (kind==='slope'?w>W||h>L||w===W&&h===L:x+w>=W||y+h>=L)||kind==='circle'&&w!==h||r<0||r>Math.min(w,h)/2||kind!=='rect'&&r)
    return 'Проверьте габариты, радиус и отступы выреза. Он должен помещаться в детали.';
   const touched=Number(x===0)+Number(y===0);
-  if(touched!==(kind==='corner'?2:kind==='notch'?1:0))return 'Укажите точные отступы. Для выреза в углу нужны два нулевых отступа, для П-образного — один.';
+  if(touched!==(['corner','slope'].includes(kind)?2:kind==='notch'?1:0))return 'Проверьте отступы. Для угла и скоса нужны два нулевых отступа, для П-образного выреза — один.';
   if(op.bands!==undefined){
    const valid=new Set(openingSegments(op,W,L).map(s=>s.id));
    if(!op.bands||typeof op.bands!=='object'||Array.isArray(op.bands)||!Object.keys(op.bands).length||
@@ -90,6 +91,7 @@ export function openingError(item){
 }
 export function openingPoints(op,W,L){
  const [x,y,a,b]=bounds(op,W,L),{w,h,r=0}=op;
+ if(op.kind==='slope')return [[x,y],[a,y],[a,b],[x,b]].filter(([u,v])=>u===(op.fromX?a:x)||v===(op.fromY?b:y));
  if(op.kind==='circle'||op.kind==='oval')return Array.from({length:48},(_,i)=>{
   const t=i*Math.PI/24;return [x+w*(1+Math.cos(t))/2,y+h*(1+Math.sin(t))/2];
  });

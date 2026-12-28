@@ -3,7 +3,7 @@ import {backMountLabel,backTrim} from './panel-machining.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {surroundFace,surroundLayout,withUprightSheets} from './wardrobe-surround.mjs';
 import {furnitureMeasures,sizeLines} from './photo-dimensions.mjs';
-import {drawerBottom,drawerMember} from './wardrobe-drawers.mjs';
+import {drawerBottom,drawerMember,drawerPanelFinish} from './wardrobe-drawers.mjs';
 import {rodLabel} from './wardrobe-rods.mjs';
 import {isFittedRod} from './wardrobe-fittings.mjs';
 import {isRightBank,levelOf} from './wardrobe-layout.mjs';
@@ -29,7 +29,7 @@ export const specKeys=['recipe','width','height','depth','thickness','shelves','
 import {msCabinetPlan} from './modus-ms161.mjs';
 const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
- 'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','backMount','backDivider','backPanels','surround','overallHeight','overallWidth'];
+ 'nicheSplits','nichePanels','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','backMount','backDivider','backPanels','surround','overallHeight','overallWidth'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
  ...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,
  ...(s.feet?{feet:s.feet}:{}),...(s.topFit?{topFit:s.topFit}:{}),...(s.bottomFit?{bottomFit:s.bottomFit}:{}),
@@ -442,6 +442,16 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   if(finishPanel&&!current&&!spec.kitchenModel)finishPanel(item,item.item_id.slice(prefix.length+1));
   if(item.item_id===prefix+':rear-brace'){if(!spec.edging)item.blank_edge_code='1100';item.blank_edge_thickness_mm=1;}
   if(item.item_id===prefix+':plinth')item.blank_edge_code='1111';
+  if(drawerMember(item.item_id,'.+')){
+   const chosen=drawerPanelFinish(spec,item.item_id.slice(prefix.length+1),generated.blank_thickness_mm);
+   const prior=old&&drawerPanelFinish(current.metadata.spec,old.item_id.slice(prefix.length+1),old.blank_thickness_mm);
+   if(chosen?.material||prior?.material){
+    const next=material(generated.body_variant_id);
+    if(next&&Number(next.thickness)!==generated.blank_thickness_mm)throw Error('Проверьте толщину материала короба шуфляды.');
+    item.body_variant_id=generated.body_variant_id;
+   }
+   if(chosen?.edges||prior?.edges){item.blank_edge_code=generated.blank_edge_code;delete item.blank_edge_overrides;}
+  }
   item.blank_edge_code=blankEdgeCode(item);
   if(spec.kitchenWorktop&&generated.item_id===prefix+(spec.kitchenModel==='base-dishwasher'?':dishwasher-face':':bottom')){
    item.countertopDepthMm=spec.kitchenWorktop.depth;

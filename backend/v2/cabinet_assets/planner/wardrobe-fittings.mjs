@@ -1,5 +1,5 @@
 import products from './wardrobe-fittings.json' with {type:'json'};
-import {rodRoom,sameRodCell} from './wardrobe-rods.mjs';
+import {rodRoom,sameRodCell,planRods} from './wardrobe-rods.mjs';
 import {splitAt,splitKey} from './wardrobe-layout.mjs';
 import {installedShelfLevels} from './wardrobe-gola-shelves.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
@@ -22,6 +22,28 @@ export function supportedFame(spec,cell,levels){
  });
 }
 export const adjustableHeight=p=>['tray','left','right','lift','spanSide'].includes(p.mount);
+// Only catalogue entries with a verified counterpart may change handing.
+// Each side has its own source fragment and drilling.
+export const oppositeFitting=key=>({'115593':'115594','115594':'115593','115595':'115596','115596':'115595'})[key];
+export function fittingTransfer(s,item,target,action,levels){
+ const current=s.fittings??[],source=current.find(f=>f.id===item.id);
+ if(!['add','copy','move','mirror'].includes(action)||action!=='add'&&!source)throw Error('Выберите установленный механизм.');
+ if((action==='add'||action==='copy')&&current.length>=128)throw Error('В шкафу уже 128 механизмов.');
+ const key=action==='mirror'?oppositeFitting(source.variant):item.variant;
+ if(!key||!products[key])throw Error('Для этой модели нет парного артикула.');
+ const cell=action==='mirror'?source:target;
+ const next=defaultFitting(key,cell);
+ if(action!=='add'){
+  next.offset=source.offset;
+  if(source.frontInset!=null)next.frontInset=source.frontInset;
+  if(action!=='copy')next.id=source.id;
+ }
+ const fittings=action==='add'||action==='copy'?[...current,next]:current.map(p=>p.id===item.id?next:p);
+ const candidate={...s,fittings};
+ const installed=planFittings(candidate,levels).find(f=>f.id===next.id);
+ if(s.rods?.length&&touchingStandardRod(installed,planRods(candidate,levels)))throw Error('Механизм пересекает штангу. Проверьте положение или выберите другую нишу.');
+ return {fittings,id:next.id};
+}
 const centredDepth=p=>['spanTop','spanSide','lift'].includes(p.mount);
 export function defaultFitting(key,cell){
  const p=products[key],offset=['left','right','spanSide'].includes(p.mount)?100:p.mount==='tray'?70:0;

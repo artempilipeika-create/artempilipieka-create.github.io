@@ -237,3 +237,12 @@ dialog.mf-exchange{box-sizing:border-box;width:min(760px,95vw);max-height:88dvh;
 .mf-exchange button{padding:8px 12px;border:1px solid #bdcfc4;color:#244d3b;background:white;border-radius:7px;cursor:pointer}
 .mf-exchange .mf-ex-row:last-child button:first-child{background:#275b45;color:white}
 .mf-exchange [role=status]{color:#884521;margin:6px 0}
+
+.mf-sloped-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
+.mf-sloped-fields label{font-size:12px;line-height:1.5}
+.mf-sloped-fields input,.mf-sloped-fields select{box-sizing:border-box;width:100%;display:block;padding:7px;border:1px solid #b9cbbf;border-radius:6px;color:inherit;background:white;margin-top:3px}
+.mf-incline canvas{display:block;width:100%;max-height:300px;object-fit:contain;background:#f3f6f1;margin:12px 0}
+body dialog.mf-exchange[open]{width:min(760px,95vw);max-width:95vw}
+body dialog.mf-exchange[open] h2{margin:0 auto 0 0;font:600 19px/1.25 Arial,sans-serif}
+body dialog.mf-exchange[open] .mf-ex-row{gap:10px;display:flex;align-items:center;justify-content:space-between}
+body dialog.mf-exchange[open] .mf-sloped-fields label{margin:0;gap:0}

@@ -1,14 +1,16 @@
 import {availableRows,checkRail,railSetting} from './hardware-fit.mjs';
-import {snapPartField} from './part-size.mjs';
+import {snapPartField,divideParts,onHalfMm} from './part-size.mjs';
 import {splitAt,sectionOf,levelOf,openingBase,returnSide,isRightBank} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
-import {wardrobeSpec,automaticSwingPads} from './wardrobe-questionnaire.mjs';
+import {wardrobeSpec,automaticSwingPads,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {verifyOpening} from './cabinet-openings.mjs';
 import {footHeight,deferredFootLift} from './plinth-options.mjs';
-import {insertShelves,keysAfterInsertion,cellGeometry} from './wardrobe-cells.mjs';
+import {insertShelves,keysAfterInsertion,cellGeometry,setClearHeight} from './wardrobe-cells.mjs';
 import {planRods} from './wardrobe-rods.mjs';
 import {fittingCatalogue,planFitting} from './wardrobe-fittings.mjs';
+import {edgeLabels} from './panel-machining.mjs';
+import {blankEdgeCode} from './furniture-core.mjs';
 
 import joinery from './prime-drawer-joinery.json' with {type:'json'};
 
@@ -309,7 +311,197 @@ function checkedBank(f){
  verifyOpening(built);
  for(const field of ['sectionShelves','shelfChoices','shelfLevels','drawerBanks','nicheSplits','drawerFixing'])
   if(prepared[field]!=null)f[field]=prepared[field];
+ return built;
 }
+
+export function resizeDrawerFace(fields,slot,index,height,mode){
+ const f=structuredClone(fields),current=checkedBank(f).drawerBanks[slot],bank=f.drawerBanks[slot];
+ if(!bank?.layout||!current?.faces[index]||!onHalfMm(height)||height<100||height>3000)throw Error('Введите высоту фасада от 100 до 3000 мм с шагом 0,5 мм.');
+ const sizes=current.faces.map(v=>v.height),delta=height-sizes[index],n=sizes.length;
+ if(!delta)return f;
+ if(mode==='block'){
+  if(!Number.isInteger(delta))throw Error('Полка перемещается на целые миллиметры. Измените высоту на целое число мм.');
+  const section=sectionOf(slot),level=levelOf(slot),cell={section,level};
+  if(bank.columnOpening!=null)Object.assign(cell,{column:Number(isRightBank(slot)),opening:bank.columnOpening});
+  const data=cellGeometry(f,cell);
+  setClearHeight(f,cell,data.sizes[data.index]+delta);
+ }else if(mode==='others'&&n>1){
+  const shares=divideParts(Math.abs(delta),n-1);
+  for(let i=0;i<n;i++)if(i!==index)sizes[i]-=Math.sign(delta)*shares.shift();
+ }else{
+  const other=index+(mode==='above'?1:mode==='below'?-1:n);
+  if(sizes[other]==null)throw Error('Нет соседней шуфляды с этой стороны.');
+  sizes[other]-=delta;
+ }
+ sizes[index]=height;
+ if(sizes.some(n=>n<100))throw Error('Оставьте не менее 100 мм на каждый фасад. Выберите другой способ перерасчёта.');
+ bank.layout='manual';
+ const remainder=n===1?0:index===n-1?0:n-1;
+ bank.faces.forEach((v,j)=>{v.height=j===remainder?null:sizes[j];});
+ const result=checkedBank(f).drawerBanks[slot];
+ if(result.faces.some((face,i)=>face.height!==sizes[i]))throw Error('Размер ограничен полками. Проверьте высоту ниши.');
+ return f;
+}
+
+export function swapDrawerFaces(fields,slot,i,j,sourceKeys=null){
+ const f=structuredClone(fields),faces=f.drawerBanks[slot].faces;
+ if(!faces[i]||!faces[j])throw Error('Выберите две шуфляды одного блока.');
+ [faces[i],faces[j]]=[faces[j],faces[i]];
+ const prefix=k=>'drawer-'+slot+'-'+k+'-',a=prefix(i),b=prefix(j);
+ const remap=key=>key.startsWith(a)?b+key.slice(a.length):key.startsWith(b)?a+key.slice(b.length):key;
+ for(const name of ['lighting','machining','cutouts'])if(f[name])
+  f[name]=Object.fromEntries(Object.entries(f[name]).map(([k,v])=>[remap(k),v]));
+ if(f.handleGroups?.drawers?.manual)f.handleGroups.drawers.manual=f.handleGroups.drawers.manual.map(remap);
+ checkedBank(f);
+ return {fields:f,keys:sourceKeys?new Map([...sourceKeys].map(([k,v])=>[remap(k),v])):sourceKeys};
+}
+
+export function setDrawerReveals(fields,slot,{left,right,top,bottom,gap},all=false){
+ const f=structuredClone(fields),source=f.drawerBanks[slot];
+ if(!source?.layout)throw Error('Выберите блок в нише.');
+ for(const [j,bank] of f.drawerBanks.entries()){
+  if(!bank?.layout||!all&&slot!==j)continue;
+  const perimeter={};
+  for(const [key,value] of Object.entries({left,right,top,bottom}))if(value!=null)perimeter[key]=value;
+  if(Object.keys(perimeter).length)bank.perimeter=perimeter;
+  else delete bank.perimeter;
+  if(gap!=null)bank.gap=gap;
+  else if(all)bank.gap=source.gap;
+  for(const [i,face] of bank.faces.entries()){
+   if(gap!=null)delete face.gapAfter;
+   else if(all&&j!==slot){
+    if(i<source.faces.length-1&&source.faces[i].gapAfter!=null)face.gapAfter=source.faces[i].gapAfter;
+    else delete face.gapAfter;
+   }
+  }
+ }
+ checkedBank(f);return f;
+}
+
+function drawerSizeActions(ui,parent,slot,built,bank){
+ if(!built)return;
+ const resize=el('details'),note=el('p');
+ resize.append(el('summary','Изменить высоту с перерасчётом'));
+ const selected={index:0,mode:''};
+ const choose=el('div'),fields=el('div');
+ function render(){
+  const i=selected.index,options=[];
+  if(i<bank.faces.length-1)options.push(['above','Изменить соседнюю сверху']);
+  if(i>0)options.push(['below','Изменить соседнюю снизу']);
+  if(bank.faces.length>2)options.push(['others','Распределить разницу поровну между остальными']);
+  options.push(['block','Изменить высоту блока вместе с полкой']);
+  selected.mode=options[0][0];fields.replaceChildren();
+  const input=millimetres(fields,'Новая высота фасада, мм',built.faces[i].height,()=>{},{min:100,max:3000,step:.5});input.required=true;
+  ui.select(fields,'Как пересчитать',options,selected.mode,v=>{selected.mode=v;});
+  fields.append(action('Пересчитать высоты',()=>{
+   if(!input.reportValidity())return;
+   try{ui.fields=resizeDrawerFace(ui.fields,slot,i,input.valueAsNumber,selected.mode);ui.changed(true);}
+   catch(e){note.textContent=e.message;}
+  }));
+ }
+ ui.select(choose,'Фасад снизу',built.faces.map((p,i)=>[String(i),(i+1)+' · '+mmText(p.height)+' мм']),'0',v=>{selected.index=Number(v);render();});
+ render();resize.append(choose,fields,note);parent.append(resize);
+ const panel=el('details'),feedback=el('p'),inputs={};
+ panel.append(el('summary','Зазоры блока и всего шкафа'),el('small','Пустое поле оставляет стандартный зазор. Для одинакового зазора между всеми фасадами заполните последнее поле.'));
+ for(const [k,label] of [['left','Слева'],['right','Справа'],['top','Сверху'],['bottom','Снизу'],['gap','Одинаковый между фасадами']]){
+  const item=millimetres(panel,label+', мм',bank.perimeter?.[k],()=>{},{min:0,max:k==='gap'?3000:100,step:.5});
+  item.placeholder=k==='gap'?'По рядам':k==='top'&&bank.kind==='internal'?'30':'1,5';inputs[k]=item;
+ }
+ const apply=all=>{
+  if(Object.values(inputs).some(p=>!p.reportValidity()))return;
+  try{
+   const values=Object.fromEntries(Object.entries(inputs).map(([k,p])=>[k,p.value===''?null:p.valueAsNumber]));
+   ui.fields=setDrawerReveals(ui.fields,slot,values,all);ui.changed(true);
+  }catch(e){feedback.textContent=e.message;}
+ };
+ panel.append(action('Применить к блоку',()=>apply(false)),action('Применить ко всем блокам в нишах',()=>apply(true)),feedback);
+ parent.append(panel);
+}
+function drawerBoardControls(ui,container,slot,i,bank){
+ const face=bank.faces[i],prefix='drawer-'+slot+'-'+i+'-',label='Шуфляда '+(i+1);
+ const panel=el('details'),status=el('p');
+ panel.open=ui.drawerBoardDetail===prefix;
+ panel.ontoggle=()=>{if(panel.isConnected){if(panel.open)ui.drawerBoardDetail=prefix;else if(ui.drawerBoardDetail===prefix)delete ui.drawerBoardDetail;}};
+ panel.append(el('summary','Дно, материалы и кромление короба'),status);container.append(panel);
+ const apply=change=>{
+  try{
+   const draft=structuredClone(ui.fields);
+   change(draft.drawerBanks[slot].faces[i]);checkedBank(draft);
+   ui.drawerBoardDetail=prefix;ui.drawerDetailSlot=slot;ui.fields=draft;ui.changed(true);
+  }catch(e){status.textContent=e.message;ui.output.textContent=e.message;}
+ };
+ if(!face.system&&bank.railFamily!=='concealed'||face.floorGroove){
+  const groove=face.floorGroove,group=el('fieldset'),values={};
+  group.append(el('legend',groove?'Дно ЛХДФ 3 мм в пазу':'Накладное дно ЛХДФ 3 мм'));
+  const sketch=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  sketch.setAttribute('viewBox','0 0 280 60');sketch.setAttribute('width','100%');
+  sketch.setAttribute('role','img');sketch.setAttribute('aria-label','Разрез боковины с накладным дном слева и дном в пазу справа');
+  sketch.innerHTML='<g fill="#e0c498" stroke="#60492d"><path d="M22 4h23v32H22Z"/><path d="M162 4h23v13h-8v6h8v13h-23Z"/></g><g fill="#385e58"><rect x="25" y="36" width="82" height="4"/><rect x="178" y="19" width="77" height="4"/></g><g fill="currentColor" font-size="11"><text x="21" y="54">Накладное</text><text x="162" y="54">В пазу</text></g>';
+  group.append(sketch,el('small','Пазы в четырёх стенках. Отступ от низа стенки. Проверьте монтажный зазор до дна каждого паза.'));
+  for(const [key,text,min,max] of [['width','Ширина',3,16],['depth','Глубина',2,17],['offset','Отступ',1,14]]){
+   values[key]=millimetres(group,text+' паза, мм',groove?.[key],()=>{},{min,max});
+  }
+  values.clearance=millimetres(group,'Монтажный зазор, мм',groove?.clearance??1,()=>{},{min:0,max:16});
+  group.append(action(groove?'Изменить размеры пазов':'Установить дно в паз',()=>{
+   if(Object.values(values).some(item=>item.value===''||!item.reportValidity())){status.textContent='Укажите все три размера паза.';return;}
+   apply(row=>{row.floorGroove=Object.fromEntries(Object.entries(values).map(([k,item])=>[k,item.valueAsNumber]));});
+  }));
+  if(groove)group.append(action('Вернуть накладное дно',()=>apply(row=>{delete row.floorGroove;})));
+  panel.append(group);
+ }
+ const choices=[['sides','Боковины','side-left'],['front','Передняя стенка','front'],['rear','Задняя стенка','rear'],['bottom','Дно','bottom']];
+ for(const [role,title,key] of choices){
+  const item=ui.previewBuilt?.parts?.find(p=>p.key===prefix+key)?.item;
+  if(!item)continue;
+  const thickness=item.blank_thickness_mm,stored=face.panels?.[role];
+  const setting=stored?.thickness===thickness?stored:{thickness};
+  const detail=el('details'),results=el('div'),fields=el('div'),input=el('input');
+  const old=ui.current?.items?.find(it=>it.item_id===ui.sourceKeys?.get(prefix+key));
+  const material=setting.material??(old?.blank_thickness_mm===thickness?old.body_variant_id:null)??item.body_variant_id;
+  const chosen=material&&ui.app?.bridge?.material?.(material);
+  detail.append(el('summary',title+' · '+thickness+' мм'),el('small',chosen?.name??(setting.material?'Выбран свой материал':'По настройкам шкафа')));
+  if(stored&&setting!==stored)detail.append(el('small','Предыдущий выбор сохранён для толщины '+stored.thickness+' мм.'));
+  const update=value=>apply(row=>{
+   row.panels={...row.panels};
+   if(value.material||value.edges)row.panels[role]=value;
+   else delete row.panels[role];
+   if(!Object.keys(row.panels).length)delete row.panels;
+  });
+  input.type='search';input.placeholder='Артикул или название';input.setAttribute('aria-label',label+' · '+title+' · материал');
+  let serial=0;
+  const find=action('Найти материал',async()=>{
+   const bridge=ui.app.bridge,token=++serial;
+   results.textContent='Поиск…';
+   try{
+    const list=await searchQuestionnaireMaterials(bridge,input.value,thickness);
+    if(!detail.isConnected||token!==serial)return;
+    results.textContent=list.length?'':'Материалы этой толщины по запросу не найдены.';
+    for(const entry of list)results.append(action(entry.name+' · '+thickness+' мм',()=>{
+     if(!detail.isConnected)return;
+     bridge.cacheMaterial(entry);update({...setting,material:entry.variant_id});
+    }));
+   }catch{if(token===serial)results.textContent='Проверьте подключение к каталогу и повторите поиск.';}
+  });
+  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();find.click();}};
+  results.className='assistant-material-results';detail.append(input,find,results);
+  if(setting.material)detail.append(action('Материал по умолчанию',()=>{const v={...setting};delete v.material;update(v);}));
+  if(thickness>=10){
+   const required=blankEdgeCode(item,'0000'),code=blankEdgeCode(item),checks=[];
+   fields.append(el('small','Оклеить торцы'));
+   for(const [j,k] of [1,0,2,3].entries()){
+    const wrap=el('label',edgeLabels[item.blank_axis][k]),check=el('input');
+    check.type='checkbox';check.checked=code[j]==='1';
+    if(required[j]==='1'){check.checked=true;check.disabled=true;check.dataset.unavailable='true';}
+    checks.push(check);wrap.prepend(check);fields.append(wrap);
+   }
+   fields.append(action('Применить кромку',()=>update({...setting,edges:checks.map(c=>Number(c.checked)).join('')})));
+   if(setting.edges)fields.append(action('Кромка по умолчанию',()=>{const v={...setting};delete v.edges;update(v);}));
+   detail.append(fields);
+  }
+  panel.append(detail);
+ }
+}
+
 function installColumnBank(ui,f,cell,kind,count){
  const {section,level,column,opening}=cell,slot=nicheSlot(section,level,column);
  const {zone,sizes,index}=cellGeometry(f,cell);
@@ -475,12 +667,17 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sou
  const count=picked.faces.length;
  const cuts=Number(index>0)+Number(index<count-1);
  if(f.bottomFit==='none'&&level===0&&(cuts||mode==='right'))throw Error('Для перестройки нижнего ряда без дна нужна отдельная опорная полка.');
- if(banks.some(b=>b&&(b.layout!=='equal'||b.kind!==picked.kind||b.faces.length!==count||b.columnOpening!=null||
-    b.faces.some(face=>face.width!=null))))throw Error('Нужны одинаковое число рядов, одинаковое исполнение, равные высоты и ширина по проёму. Ручные размеры сохранены.');
+ if(banks.some(b=>b&&(!b.layout||b.kind!==picked.kind||b.faces.length!==count||b.columnOpening!=null||
+    b.faces.some(face=>face.width!=null))))throw Error('Нужны одинаковое число рядов, одинаковое исполнение и ширина по проёму. Ручные размеры сохранены.');
  if(wide&&banks[0]&&banks[1]&&banks[0].faces.slice(0,-1).some((face,i)=>
    (face.gapAfter??banks[0].gap)!==(banks[1].faces[i].gapAfter??banks[1].gap)))
   throw Error('Совместите зазоры между рядами левого и правого блоков.');
  const room=nicheOpenings(f,section)[level],usable=room.top-room.bottom-cuts*f.thickness;
+ const manualSizes=banks.some(b=>b?.layout==='manual'||b?.perimeter)?checkedBank(structuredClone(f)).drawerBanks:null;
+ const rows=manualSizes?.[slot(level,column)]?.faces,others=manualSizes?.[slot(level,1-column)]?.faces;
+ if(others&&rows.some((v,i)=>v.height!==others[i].height||v.y!==others[i].y))
+   throw Error('Совместите границы фасадов в соседних блоках перед объединением ряда.');
+ const boundary=i=>rows?Math.round(usable*rows.slice(0,i).reduce((sum,v)=>sum+v.height,0)/rows.reduce((sum,v)=>sum+v.height,0)):Math.round(usable*i/count);
  const ranges=[[0,index],[index,index+1],[index+1,count]].filter(([a,b])=>b>a);
  const band=ranges.findIndex(([a])=>a===index),target=level+band;
  const divider='niche-'+section+'-'+level+'-divider';
@@ -497,7 +694,7 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sou
  let handles=manual?new Map(manual.filter(key=>!related(key)).map(key=>[key,true])):null;
  for(let j=0;j<cuts;j++){
   const [a,b]=ranges[j],cell={section,level:level+j};
-  const gap=Math.round(usable*b/count)-Math.round(usable*a/count);
+  const gap=boundary(b)-boundary(a);
   insertShelves(f,cell,1,gap);
   keys=keysAfterInsertion(keys,cell,1);
   handles=keysAfterInsertion(handles,cell,1);
@@ -515,6 +712,19 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sou
    const from=chosen?column:side,old=banks[from];if(!old)continue;
    const next=structuredClone(old),to=slot(at,side);
    next.faces=next.faces.slice(a,b);
+   if(next.layout==='manual'){
+    const opening=nicheOpenings(f,section)[at],inside=next.kind==='internal';
+    const span=inside?opening.top-opening.bottom:opening.overlayTop-opening.overlayBottom;
+    const remaining=span-(next.perimeter?.top??(inside?30:1.5))-(next.perimeter?.bottom??1.5)-
+      next.faces.slice(0,-1).reduce((sum,v)=>sum+(v.gapAfter??next.gap),0);
+    const heights=rows.slice(a,b).map(v=>v.height),change=remaining-heights.reduce((s,n)=>s+n,0);
+    const adjustment=divideParts(Math.abs(change),heights.length);
+    for(const [k,face] of next.faces.entries()){
+     const value=heights[k]+Math.sign(change)*adjustment[k];
+     if(value<100)throw Error('После установки полок остаётся менее 100 мм на фасад. Увеличьте высоту ряда.');
+     face.height=k===next.faces.length-1?null:value;
+    }
+   }
    for(const [key,value] of sourceKeys??[]){
     const prefix='drawer-'+slot(level,from)+'-spacer-';
     if(key.startsWith(prefix))keys.set('drawer-'+to+'-spacer-'+key.slice(prefix.length),value);
@@ -661,6 +871,9 @@ export function drawerControls(ui,parent,section){
    return;
  }
  function set(next,finished=true){
+   if(next?.faces.some(face=>face.floorGroove&&(face.system||next.railFamily==='concealed'))){
+     ui.render();ui.output.textContent='Перед сменой системы верните накладное дно у шуфляд с пазами.';return;
+   }
    if(!local&&bank?.kind==='internal'&&next?.kind!=='internal'&&f.thickness!==18&&f.shelfChoices?.[section]){
      f.shelfChoices[section][level]='board/95388';
    }
@@ -679,6 +892,7 @@ export function drawerControls(ui,parent,section){
  const built=ui.previewBuilt?.drawerBanks?.[slot];
  const canReturn=!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel;
  if(canReturn&&!local)resizeDrawerControls(ui,box,section,level,shared?column:0,bank,shared);
+ if(canReturn)drawerSizeActions(ui,box,slot,built,bank);
  const execution=ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>{
    const next={...bank,kind:value,faces:bank.faces.map(({system,guideLength,...face})=>face)};
    if(value==='external')delete next.coverFixing;
@@ -695,7 +909,7 @@ export function drawerControls(ui,parent,section){
  }});
  if(bank.kind==='internal'){
    box.append(el('small','Полки у шуфляд · '+(f.drawerFixing==='confirmat'?'конфирматы':'эксцентрик + шкант')));
-   box.append(el('small','От верха верхнего фасада до низа полки — 30 мм.'));
+   box.append(el('small','От верха верхнего фасада до низа полки — '+mmText(bank.perimeter?.top??30)+' мм.'));
    if(f.coupeMS161){
     box.append(action('Настроить проставки под профиль',()=>{
      const panel=ui.coupePanel,group=panel?.querySelector('[data-bank-slot="'+slot+'"]');
@@ -807,6 +1021,7 @@ export function drawerControls(ui,parent,section){
  separate.ontoggle=()=>{if(separate.isConnected)ui.drawerDetailSlot=separate.open?slot:null;};
  for(const [i,face] of bank.faces.entries()){
   const panel=el('fieldset');panel.append(el('legend','Шуфляда '+(i+1)+' снизу'));separate.append(panel);
+  if(canReturn)drawerBoardControls(ui,panel,slot,i,bank);
   const change=(modify,done=true)=>{
    const next={...bank,faces:bank.faces.map(v=>({...v}))};
    modify(next.faces[i],next);
@@ -817,8 +1032,10 @@ export function drawerControls(ui,parent,section){
   };
   if(bank.faces.length>1){
    ui.select(panel,'Переместить шуфляду '+(i+1)+' на место',bank.faces.map((_,j)=>[String(j),String(j+1)]),String(i),v=>{
-    const faces=[...bank.faces],j=Number(v);
-    [faces[i],faces[j]]=[faces[j],faces[i]];set({...bank,faces});
+    try{
+     const r=swapDrawerFaces(ui.fields,slot,i,Number(v),ui.sourceKeys);
+     ui.fields=r.fields;ui.sourceKeys=r.keys;ui.changed(true);
+    }catch(error){ui.render();ui.output.textContent=error.message;}
    });
    if(i<bank.faces.length-1){
     const gap=millimetres(panel,'Зазор над фасадом '+(i+1)+', мм',face.gapAfter,(n,done)=>change(row=>{

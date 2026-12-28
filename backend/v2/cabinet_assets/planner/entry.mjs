@@ -2,6 +2,7 @@ import {ModusUI} from './modus-ui.mjs';
 import {PlannerWorkspace} from './workspace.mjs?v=20261220-interior-modus';
 import {StateAdapter} from './state-adapter.mjs?v=20261211-corner-plinth';
 import {History} from './history.mjs?v=20261212-assist';
+import {projectHistory} from './history-ui.mjs';
 import {Interaction} from './interaction.mjs?v=20261213-dryer-fit';
 import {FallbackPlan} from './fallback.mjs?v=20261213-feet-50';
 import {placementError,elevation,tier,kitchenSettings,dimensionPatch,rotateXZ,doorFamily,doorVariant,cornerVariantInfo,cornerVariant,tallVariantInfo,tallVariant,tallUpperShelves} from './furniture-core.mjs';
@@ -97,6 +98,8 @@ class PlannerApplication {
     const room=button('planner-fit-room','Комната','Длина, глубина и высота помещения');get('reset-view').after(room);
     const tools=make('div','planner-tools');
     tools.append(button('planner-undo','↶','Отменить · Ctrl+Z'),button('planner-redo','↷','Повторить · Ctrl+Shift+Z'));
+    const log=button('planner-history','История','Показать шаги и перейти к выбранному состоянию');
+    log.onclick=()=>projectHistory(this);tools.append(log);
     const layer=select('planner-layer','Показать ярус',[['all','Все модули'],['base','Нижние'],['wall','Верхние'],['tall','Пеналы'],['other','Прочее']]);tools.append(layer);
     const snap=button('planner-snap','Привязки','Включить или выключить привязки');snap.setAttribute('aria-pressed','true');tools.append(snap);
     const more=make('details','planner-placement-options'),summary=make('summary',null,'Вид и расстановка');more.append(summary);

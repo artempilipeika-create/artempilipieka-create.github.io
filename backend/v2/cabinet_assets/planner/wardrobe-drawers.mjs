@@ -34,6 +34,28 @@ import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export const outerFront=s=>frontProjection(s)>0;
 export const drawerMember=(id,role)=>new RegExp(':drawer-\\d+-'+role+'$').test(id??'');
 export const drawerBottom=id=>drawerMember(id,'\\d+-bottom');
+
+export function drawerPanelFinish(s,key,thickness){
+ const match=/^drawer-(\d+)-(\d+)-(side-left|side-right|front|rear|bottom)$/.exec(key);
+ if(!match)return null;
+ const role=match[3].startsWith('side-')?'sides':match[3];
+ const finish=s?.drawerBanks?.[match[1]]?.faces?.[match[2]]?.panels?.[role];
+ return finish?.thickness===thickness?finish:null;
+}
+
+// HDF slides into the inside of the panel. Keep both long grooves behind
+// the walls of the box and use the panel axes shared with BAZIS.
+export function drawerFloorCut(s,key){
+ const match=/^drawer-(\d+)-(\d+)-(side-left|side-right|front|rear)$/.exec(key);
+ if(!match)return null;
+ const groove=s.drawerBanks?.[match[1]]?.faces?.[match[2]]?.floorGroove;
+ if(!groove)return null;
+ const {width,depth,offset}=groove,role=match[3],side=role.startsWith('side-');
+ if(s.machining?.[key]?.length||s.cutouts?.[key]?.length||s.lighting?.[key]?.length)
+   throw Error('На стенке короба есть ручная обработка. Перед установкой дна в паз проверьте её.');
+ return {kind:'groove',edge:side?'y0':'x1',face:role==='side-left'||role==='front'?0:1,width,depth,offset,
+  ...(side?{start:18-depth,end:18-depth}:{})};
+}
 export const drawerSide=id=>drawerMember(id,'\\d+-side-(?:left|right)');
 export function railForOpening(depth,legacy=false){
  const length=legacy?Math.min(600,(Math.ceil(depth/50)-1)*50):Math.min(600,Math.floor((depth-5)/50)*50);
@@ -76,8 +98,8 @@ export function drawerFit(b,axes,bank){
  b.faces.forEach((f,i)=>{
   const near=(b.spacerL&&axes.left.some(y=>frontAtHinge(f.y,f.height,y,'left')))||(b.spacerR&&axes.right.some(y=>frontAtHinge(f.y,f.height,y,'right')));
   if(!near)return;
-  const limit=b.mountWidth-3-16;
-  if(bank.faces[i].width==null)f.width=limit;
+  const limit=b.mountWidth-3-16-(bank.perimeter?2*Math.abs(f.x-b.center):0);
+  if(bank.faces[i].width==null)f.width=bank.perimeter?Math.min(f.width,limit):limit;
   else if(f.width>limit)issues.push('Секция '+(b.section+1)+', фасад '+(i+1)+': возле петли допустимая ширина до '+limit+' мм.');
  });
  return {cuts,issues};
@@ -215,12 +237,17 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    if(bank.columnOpening!=null&&!internal){lo=left;hi=right;}
   }
   const reveals=internal?null:drawerGaps(s);
+  if(bank.perimeter){
+   if(!bank.layout||s.kitchenModel||s.dresser||s.desk)throw Error('Зазоры по контуру доступны для блоков в нишах шкафа.');
+   lo+=(bank.perimeter.left??frontEdgeGap)-frontEdgeGap;
+   hi-=(bank.perimeter.right??frontEdgeGap)-frontEdgeGap;
+  }
   const maxWidth=hi-lo-2*(reveals?.side??1.5),heights=frontHeights(bank,n,s.kitchenModel==='base-oven'?75:100,Boolean(s.workshop?.alignment?.lowerFaces)||facadeOvenDatum(s),reveals);
   const offset=bank.bottomOffset??0;
   if(!Number.isInteger(offset)||offset<0||offset>3000)throw Error('Положение блока задаётся в целых мм от 0 до 3000.');
   const base=(internal?s.thickness:0)+offset;
   // Face sizes already include the remainder. Both end reveals stay fixed.
-  let bottom=mm(base);
+  let bottom=mm(base+((bank.perimeter?.bottom??frontEdgeGap)-frontEdgeGap));
   const seam=s.front?.hinges&&(usesDivider(s.front)||s.sections===2)?middleDivider(s).x:s.width/2;
   const rowKeys=row?rowSpans.filter(leaf=>leaf.right>left+s.width/2&&leaf.left<right+s.width/2).map(leaf=>leaf.key):['left','right'].flatMap(side=>{
    const key=bandKey(s.front,side,above);
@@ -307,6 +334,16 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    if(!Number.isInteger(width*2)||width<40||width>maxWidth)throw Error('Секция '+n+', фасад '+(j+1)+': допустимая ширина 40–'+maxWidth+' мм.');
    const minY=Math.round(Math.max(floor,bottom))+(concealed?railLift+stagger:13);
    const box=bank.faces[j].box;
+   const groove=bank.faces[j].floorGroove;
+   if(groove){
+    if(concealed||!bank.layout||bank.faces[j].system||bank.faces[j].dryer)
+     throw Error('Дно ЛХДФ в пазу доступно для деревянной шуфляды на шариковых направляющих. Сначала верните накладное дно.');
+    const {width,depth,offset}=groove;
+    if(groove.clearance!=null&&(!Number.isInteger(groove.clearance)||groove.clearance<0||groove.clearance>=depth))
+      throw Error('Монтажный зазор задают в целых мм от нуля до значения меньше глубины паза.');
+    if(![width,depth,offset].every(Number.isInteger)||depth<2||depth>17||width<3||offset<1||width+offset>17)
+     throw Error('Дно ЛХДФ 3 мм. Глубина от 2 до 17 мм, ширина от 3 мм, отступ от 1 мм. Ширина с отступом до 17 мм под направляющей.');
+   }
    if(box&&(bank.faces[j].system||!bank.layout||box.height!=null&&(box.top!=null||box.bottom!=null)))
     throw Error('Выберите высоту деревянного короба или отступы от фасада.');
    const boxY=box?.bottom!=null?mm(bottom+frontEdgeGap+box.bottom):minY;
@@ -450,7 +487,11 @@ export function buildDrawerBoards(spec,banks,add){
     add(id+'side-'+side,(sign<0?'Левая':'Правая')+' боковина'+name,'side',h,L,18,b.center+sign*(W-18)/2,y,z,b.legacy?'1000':'0101');
    for(const [end,sign] of [['front',1],['rear',-1]])
     add(id+end,(sign>0?'Передняя':'Задняя')+' стенка'+name,'back',W-36,h,18,b.center,y,z+sign*(L-18)/2,b.legacy?'1000':'0100');
-   add(id+'bottom','Дно ЛХДФ'+name,'horizontal',W-4,L-4,3,b.center,y-3,z,'0000');
+   const groove=spec.drawerBanks[b.slot]?.faces[j]?.floorGroove;
+   if(groove){
+    const reduction=36-2*(groove.depth-(groove.clearance??1));
+    add(id+'bottom','Дно ЛХДФ в пазу'+name,'horizontal',W-reduction,L-reduction,3,b.center,y+groove.offset,z,'0000');
+   }else add(id+'bottom','Дно ЛХДФ'+name,'horizontal',W-4,L-4,3,b.center,y-3,z,'0000');
   });
  }
 }

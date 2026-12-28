@@ -1,6 +1,8 @@
 import {fitIssue,fitNotice} from './hardware-fit.mjs';
 import {adjustableHeight,defaultFitting,fittingCatalogue,isFittedRod,planFitting,planFittings,touchingStandardRod,supportedFame} from './wardrobe-fittings.mjs';
-import {planRods,sameRodCell} from './wardrobe-rods.mjs';
+import {planRods,sameRodCell,rodRoom} from './wardrobe-rods.mjs';
+import {fittingTransfer,oppositeFitting} from './wardrobe-fittings.mjs';
+import {splitAt} from './wardrobe-layout.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(el('button',text),{type:'button',onclick});
@@ -28,6 +30,54 @@ export function fittingControls(ui,parent,cell,fame=false){
  const inCell=(f.fittings??[]).filter(x=>sameRodCell(x,cell)&&isFittedRod(x)===fame);
  const selected=fame&&ui.fameId!==null?(inCell.find(x=>x.id===ui.fameId)??inCell[0]):null;
  const levels=ui.previewBuilt?.installedLevels;
+ function transfer(v,target,action){
+  try{
+   const next=fittingTransfer(f,v,target,action,levels);
+   commit(next.fittings,next.id);
+  }catch(e){message.textContent=e.message;ui.output.textContent=e.message;}
+ }
+ function draggable(node,v,action){
+  if(!ui.drawing?.addEventListener)return;
+  node.draggable=true;
+  for(const image of node.querySelectorAll('img'))image.draggable=false;
+  node.ondragstart=e=>{
+   const ctrl=new AbortController(),options={signal:ctrl.signal};
+   e.dataTransfer.effectAllowed=action==='move'?'move':'copy';
+   e.dataTransfer.setData('application/x-mf-fitting',v.variant);
+   let last=null;
+   const clear=()=>{last?.classList.remove('mf-fitting-target');last=null;};
+   const stop=()=>{clear();ctrl.abort();};
+   node.addEventListener('dragend',stop,options);
+   ui.drawing.addEventListener('dragover',ev=>{
+    const hit=ev.target.closest?.('.niche-target[data-section][data-niche]');
+    if(hit!==last){clear();last=hit;hit?.classList.add('mf-fitting-target');}
+    if(hit){ev.preventDefault();ev.dataTransfer.dropEffect=action==='move'?'move':'copy';}
+   },options);
+   ui.drawing.addEventListener('drop',ev=>{
+    const hit=ev.target.closest?.('.niche-target[data-section][data-niche]');
+    stop();if(!hit||!node.isConnected)return;
+    ev.preventDefault();ev.stopPropagation();
+    const d=hit.dataset;
+    const target={section:Number(d.section),level:Number(d.niche)};
+    if(d.column!=null){target.column=Number(d.column);target.opening=Number(d.opening??0);}
+    transfer(v,target,action);
+   },options);
+  };
+ }
+ if(!fame&&ui.app?.bridge?.userId?.()){
+  const personal=el('details'),head=el('summary','Моя фурнитура · примерка'),area=el('div');
+  personal.append(head,area);parent.append(personal);
+  personal.ontoggle=async()=>{
+   if(!personal.open||area.childElementCount)return;
+   try{
+    const room=rodRoom(f,cell,levels);
+    const {hardwareFitting}=await import('./personal-hardware-ui.mjs');
+    if(personal.isConnected)await hardwareFitting(area,()=>ui.app.bridge.userId(),{
+     width:room.width,height:room.high-room.low,depth:room.usableDepth
+    });
+   }catch(e){area.textContent=e.message;}
+  };
+ }
  let replaceRod=ui.replaceRodId??'';
  if(!fame||selected||!f.rods?.some(r=>sameRodCell(r,cell)&&r.id===replaceRod))replaceRod='';
  function commit(next,selectedId){
@@ -56,10 +106,37 @@ export function fittingControls(ui,parent,cell,fame=false){
    if(adjustableHeight(p))number(box,p.mount==='tray'?'От низа ниши, мм':'От верха ниши, мм',v.offset,3000,n=>edit('offset',n));
    const plan=ui.previewBuilt?.fittings?.find(x=>x.id===v.id);
    number(box,'От переднего края, мм',v.frontInset??plan?.depth??0,1200,n=>edit('frontInset',n));
+   if(!replaceRod){
+    const pair=oppositeFitting(v.variant);
+    if(pair)box.append(button('Отзеркалить · '+fittingCatalogue[pair].article,()=>transfer(v,cell,'mirror')));
+    const dock=el('details');dock.append(el('summary','Скопировать или переместить'));
+    const options=[];
+    for(let section=0;section<f.sections;section++)for(let level=0;level<=(f.sectionShelves?.[section]??0);level++){
+     const zone=splitAt(f,section,level);
+     const add=target=>{
+      if(sameRodCell(v,target))return;
+      options.push({target,title:'Секция '+(section+1)+' · ниша '+(level+1)+(target.column==null?'':' · колонка '+(target.column+1)+' · проём '+(target.opening+1))});
+     };
+     if(!zone)add({section,level});
+     else if(zone.columns)zone.columns.forEach((column,i)=>column.gaps.forEach((_,opening)=>add({section,level,column:i,opening})));
+    }
+    if(options.length){
+     const where=el('select');where.setAttribute('aria-label','Ниша для '+p.article);
+     for(const [i,opt] of options.entries())where.add(new Option(opt.title,String(i)));
+     dock.append(where);
+     for(const [action,label] of [['copy','Копировать'],['move','Переместить']]){
+      const b=button(label,()=>transfer(v,options[Number(where.value)].target,action));
+      draggable(b,v,action);dock.append(b);
+     }
+     dock.append(el('small','Выберите проём выше или перетащите кнопку на нишу чертежа.'));
+     box.append(dock);
+    }
+   }
    box.append(button('Убрать из ниши',()=>commit(f.fittings.filter(x=>x.id!==v.id))));installed.append(box);
  }
  parent.append(installed,message);
  if(!fame)parent.append(button('Штанги FAME',()=>{ui.interior='rod';ui.rodFamily='fame';ui.fameId=undefined;ui.render();}));
+ if(!selected&&!replaceRod)parent.append(el('small','Модель можно перетащить в другую нишу на чертеже. Перед установкой проверяются размеры этого проёма.'));
  const groups=fame?[['spanSide','FAME · крепление к боковинам'],['spanTop','FAME · крепление под полкой или крышей']]:categories;
  const supported=fame?supportedFame(f,cell,levels):[];
  const offer=el('div');if(supported.length)parent.append(offer);
@@ -110,6 +187,10 @@ export function fittingControls(ui,parent,cell,fame=false){
        if(fame)ui.fameMount=id;else ui.fittingCategory=id;
        commit(next,item.id);
      });
+     if(!selected&&!replaceRod)draggable(pick,{variant:key},'add');
+     const fitted=candidate().planned;
+     const size=fitted.box[1].map((n,i)=>Number((n-fitted.box[0][i]).toFixed(2))).join(' × ')+' мм';
+     pick.append(el('small',size));
      if(fame)pick.setAttribute('aria-pressed',String(key===selected?.variant));
      if(supported.includes(key)){
        const {planned}=candidate();

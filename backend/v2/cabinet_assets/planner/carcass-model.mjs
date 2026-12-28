@@ -1,4 +1,5 @@
 import {verticalFront,twLayout} from './kitchen-installed.mjs';
+import {installPanels} from './wardrobe-custom-panel.mjs';
 import {kbInset} from './kitchen-upper-kb.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
@@ -18,7 +19,7 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {sectionSpans} from './wardrobe-layout.mjs';
-import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts} from './wardrobe-drawers.mjs';
+import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts,drawerFloorCut,drawerPanelFinish} from './wardrobe-drawers.mjs';
 import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,dividerKey,drawerSupportKey,returnSide,bankSupportKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush,fitBoredPushShelves} from './wardrobe-hinges.mjs';
@@ -142,6 +143,8 @@ export function buildCarcass(input={},options={}){
     const mountCut=mount?backCut(s,key,floorSide(s,key)?legHeight:0):null;
     if(mountCut?.kind==='groove'&&extension(key))mountCut.end=(mountCut.end??0)+extension(key);
     const machining=[...(mountCut?[mountCut]:[]),...applianceBackCuts(applianceBacks,key,y,L),...(s.machining?.[key]??[])];
+    const floorCut=drawerFloorCut(s,key),finish=drawerPanelFinish(s,key,T);
+    if(floorCut)machining.push(floorCut);
     const modusFrame=axis==='front'&&s.front?.hinges?.[key]?.modusFrame;
     const framed=modusFrame||axis==='front'&&doorSide(key)&&T===20.5;
     const special=axis==='front'&&productionFront(s.front,key);
@@ -192,7 +195,7 @@ export function buildCarcass(input={},options={}){
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B+(step?.projection??0),thickness:T,
       ...(step?{blank_ceiling_step:step}:{}),
       ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
-      x,z,elevation:y+s.elevation+(toe||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??band?.edges??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:band?.thickness??(isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness),
+      x,z,elevation:y+s.elevation+(toe||floorSide(s,key)?0:legHeight),edges:requiredEdges??finish?.edges??options.edges?.[key]??band?.edges??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:band?.thickness??(isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness),
       ...(framed?{blank_front_frame:modusFrame||'Z1'}:{}),...(raw?{blank_front_material:special.material}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
@@ -202,6 +205,7 @@ export function buildCarcass(input={},options={}){
     if(/^drawer-\d+-\d+-bottom$/.test(key)&&rules?.drawer?.bottom&&T===(rules.drawer.family==='ball'?3:rules.drawer.family.startsWith('prime')?18:16))item.body_variant_id=rules.drawer.bottom;
     else if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??(rules?.drawer?.family&&!['module','prime','prime-push','ball'].includes(rules.drawer.family)?rules.drawer.bottom:null)??null;
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
+    if(finish?.material)item.body_variant_id=finish.material;
     const error=validateBlank(item,null,mount,s.kitchenKB,s.kitchenModusFit);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
   };
@@ -543,6 +547,7 @@ export function buildCarcass(input={},options={}){
   }
   if(s.lighting)applyLighting(parts,s.lighting);
   verifyProfileSupports(s,parts,runs,s.elevation+legHeight);
+  installPanels(s,installedLevels,supports,parts,add);
   const items=resolveBlankBindings(parts.map(p=>p.item),mount,s.kitchenKB);
   if(installedLevels.size){
     const drawers=parts.filter(p=>/^drawer-\d+-\d+-(?:face|side-left|side-right|front|rear|bottom)$/.test(p.key));

@@ -206,6 +206,7 @@ export function wardrobeSpec(f){
  if(f.gapLocks?.some(row=>row?.length))spec.gapLocks=counts.map((n,i)=>(f.gapLocks[i]??[]).filter(k=>k<=n));
  if(f.topGaps?.some(n=>n!=null))spec.topGaps=Array.from({length:sections},(_,i)=>f.topGaps[i]??null);
  if(f.nicheSplits?.length)spec.nicheSplits=structuredClone(f.nicheSplits);
+ if(f.nichePanels?.length)spec.nichePanels=structuredClone(f.nichePanels);
  if(f.bottomFit==='none'){spec.bottomFit='none';if(f.braceOffset)spec.braceOffset=f.braceOffset;}
  if(f.shelfLevels){
    const levels=counts.map((count,section)=>Array.from({length:count},(_,i)=>f.shelfLevels[section]?.[i]??null));

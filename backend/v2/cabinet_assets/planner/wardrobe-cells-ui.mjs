@@ -1,6 +1,8 @@
 import {sameRodCell} from './wardrobe-rods.mjs';
 import {changePartition} from './wardrobe-partition-ui.mjs';
-import {nicheKeySettings,wireNicheCommands} from './wardrobe-commands.mjs';
+import {nicheKeySettings,wireNicheCommands,drawingCommand} from './wardrobe-commands.mjs';
+import {panelEditor} from './wardrobe-custom-panel.mjs';
+import {mirrorOpening} from './panel-openings.mjs';
 import {toggleWidthLock,widthLocked,copyShelf,pasteShelf,deleteShelf,shelfAddress,distributeShelves} from './wardrobe-cells.mjs';
 import {extendShelf,wirePartition,preciseDrag} from './wardrobe-partition-ui.mjs';
 import {editDimension,describe} from './drawing-editor.mjs';
@@ -204,7 +206,10 @@ export function cellControls(ui,parent){
    const paste=button('Вставить полку',()=>shelfAction(ui,'paste',cell));paste.disabled=!ui.shelfClip;
    paste.dataset.pasteShelf='';actions.append(paste);
    if(hasShelf||ui.shelfClip)box.append(actions);
-   if(!ui.isCoupe)nicheKeySettings(ui,box);
+   if(!ui.isCoupe){
+     box.append(button('Собственная деталь',()=>executeNicheAction(ui,'custom')));
+     nicheKeySettings(ui,box);
+   }
  }
  parent.append(box);
 }
@@ -250,13 +255,36 @@ export function selectCell(ui,{section,level,column=0,opening=0},axis,wholeWidth
  if(field&&matchMedia('(max-width:640px)').matches)field.scrollIntoView({block:'nearest'});
 }
 
+export function mirrorShelfProcessing(fields,key){
+ const flip=row=>{
+  if(row.start==null&&row.end==null)return row;
+  const {start,end,...rest}=row;
+  return {...rest,...(end!=null?{start:end}:{}),...(start!=null?{end:start}:{})};
+ };
+ if(![fields.machining,fields.cutouts,fields.lighting].some(map=>map?.[key]?.length))
+   throw Error('У этой полки нет пазов, вырезов или подсветки для отражения.');
+ if(fields.machining?.[key])fields.machining[key]=fields.machining[key].map(row=>
+   row.edge==='y0'||row.edge==='y1'?{...row,edge:row.edge==='y0'?'y1':'y0'}:flip(row));
+ if(fields.cutouts?.[key])fields.cutouts[key]=fields.cutouts[key].map(op=>mirrorOpening(op,'Y'));
+ if(fields.lighting?.[key]){
+   if(fields.lighting[key].some(row=>row.niche))throw Error('Для подсветки с привязкой к нише выберите другую нишу вручную.');
+   fields.lighting[key]=fields.lighting[key].map(flip);
+ }
+}
 function executeNicheAction(ui,key){
  const invalid=ui.form.querySelector('input:invalid');
  if(invalid){invalid.reportValidity();return;}
  const cell=activeCell(ui),{section,level,column}=cell;
  const f=ui.fields,zone=splitAt(f,section,level),bank=f.drawerBanks?.[nicheSlot(section,level,column??0)];
  const show=part=>{ui.interior=part;ui.render();};
- if(key==='shelf'){
+ if(key==='custom'){
+   try{panelEditor(ui,cell,wardrobeSpec(f),fn=>change(ui,next=>{fn(next);validateDrawing(next);}));}
+   catch(error){ui.output.textContent=error.message;}
+ }else if(key==='mirror'){
+   change(ui,next=>{mirrorShelfProcessing(next,shelfAddress(f,cell));validateDrawing(next);});
+ }else if(['isolate','hide','showAll'].includes(key)){
+   ui.shelfVisibility(key,[shelfAddress(f,cell)]);
+ }else if(key==='shelf'){
    if(!ui.form.querySelector('.cell-insert')){show('shelf');return;}
    change(ui,next=>{insertShelves(next,cell,1);validateDrawing(next);},()=>{
      ui.sourceKeys=keysAfterInsertion(ui.sourceKeys,cell,1);ui.shelfScopes={};ui.shelfDrafts={};ui.chosenShelf=null;
@@ -340,7 +368,7 @@ function multiSelection(ui){
    for(const node of root.querySelectorAll('[data-shelf-index]'))node.toggleAttribute('data-multi-shelf',selected.has(shelfAddress(fields,drawingShelf(node.dataset))));
    toolbar.focus({preventScroll:true});toolbar.scrollIntoView({block:'nearest'});
  }
- return {clear,active,pick,act,clip:cell=>active()&&selected.has(shelfAddress(ui.fields,cell))?clips():copyShelf(ui.fields,cell,ui.sourceKeys)};
+ return {clear,active,pick,act,keys:()=>[...selected.keys()],clip:cell=>active()&&selected.has(shelfAddress(ui.fields,cell))?clips():copyShelf(ui.fields,cell,ui.sourceKeys)};
 }
 export function wireCellDrag(ui){
  wirePartition(ui);
@@ -353,6 +381,65 @@ export function wireCellDrag(ui){
    run:key=>executeNicheAction(ui,key)
  });
  const root=ui.drawing,group=multiSelection(ui);let drag=null;
+ let hidden=new Set(),isolated=null,owner;
+ function visibility(){
+   if(owner!==ui.fields){hidden.clear();isolated=null;owner=ui.fields;}
+   if(!owner)return;
+   for(const node of root.querySelectorAll('[data-layout-panel],[data-shelf-index]')){
+    const key=node.dataset.layoutPanel??shelfAddress(ui.fields,drawingShelf(node.dataset));
+    if(hidden.has(key)||isolated&&!isolated.has(key))node.setAttribute('visibility','hidden');
+    else node.removeAttribute('visibility');
+   }
+ }
+ const observer=new MutationObserver(visibility);observer.observe(root,{childList:true});
+ ui.dialog.addEventListener('close',()=>{hidden.clear();isolated=null;owner=null;});
+ ui.shelfVisibility=(action,ids)=>{
+   owner=ui.fields;
+   if(action==='showAll'){hidden.clear();isolated=null;}
+   else if(action==='isolate'){isolated=new Set(ids);hidden.clear();}
+   else for(const id of ids)hidden.add(id);
+   visibility();
+   ui.output.textContent=action==='showAll'?'Все детали показаны.':'Видимость изменена на чертеже. Shift + клавиша скрытия показывает всё.';
+ };
+ const targets=()=>[...root.querySelectorAll('[data-shelf-index]')].filter(n=>n.getAttribute('visibility')!=='hidden');
+ function mark(nodes,extend=false){
+   if(!extend){group.clear();ui.chosenShelf=null;}
+   for(const node of nodes){
+    const cell=drawingShelf(node.dataset);
+    if(!group.keys().includes(shelfAddress(ui.fields,cell)))group.pick(cell);
+   }
+ }
+ let region=null;
+ root.addEventListener('pointerdown',e=>{
+   if(e.button!==0||ui.step!==2||ui.view!=='sections'||ui.busy||ui.isDresser||ui.isDesk||drag||region||!e.target.closest('.niche-target')||e.target.closest('[data-drag-mm]'))return;
+   region={id:e.pointerId,x:e.clientX,y:e.clientY,extend:e.shiftKey};
+ });
+ root.addEventListener('pointermove',e=>{
+   if(!region||e.pointerId!==region.id||!(e.buttons&1))return;
+   if(!region.box&&Math.hypot(e.clientX-region.x,e.clientY-region.y)<6)return;
+   if(!region.box){
+    const box=el('div');box.className='mf-shelf-marquee';ui.dialog.append(box);
+    region.box=box;root.setPointerCapture(region.id);
+   }
+   Object.assign(region.box.style,{left:Math.min(e.clientX,region.x)+'px',top:Math.min(e.clientY,region.y)+'px',
+    width:Math.abs(e.clientX-region.x)+'px',height:Math.abs(e.clientY-region.y)+'px'});
+ });
+ const endRegion=e=>{
+   if(!region||e.pointerId!==region.id)return;
+   const {box,extend}=region;region=null;if(!box)return;
+   const a=box.getBoundingClientRect();box.remove();
+   if(e.type!=='pointerup')return;
+   const selected=targets().filter(node=>{
+    const b=node.getBoundingClientRect(),cy=b.top+b.height/2;
+    return b.right>=a.left&&b.left<=a.right&&cy>=a.top&&cy<=a.bottom;
+   });
+   ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
+   if(selected.length)mark(selected,extend);
+ };
+ ui.dialog.addEventListener('pointerup',endRegion,true);
+ ui.dialog.addEventListener('pointercancel',endRegion,true);
+ root.addEventListener('pointerleave',()=>{if(!region?.box)region=null;});
+ ui.dialog.addEventListener('close',()=>{region?.box?.remove();region=null;});
  root.addEventListener('click',e=>{
    const hit=e.target.closest('[data-shelf-index]'),d=hit?.dataset;
    if(ui.suppressDiagramClick)return;
@@ -368,6 +455,30 @@ export function wireCellDrag(ui){
    const cmd=e.ctrlKey||e.metaKey;
    const selected=ui.chosenShelf&&ui.chosenShelf===shelfAddress(ui.fields,activeCell(ui));
    const typing=e.target.closest('input,textarea,select,[contenteditable=true]');
+   if(!typing&&!drag&&!ui.pending&&!ui.isCoupe&&!e.isComposing&&!ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.drawing-editor')){
+     const command=drawingCommand(e);
+     const take=()=>{e.preventDefault();e.stopPropagation();};
+     if(cmd&&e.code==='KeyA'&&!e.shiftKey&&targets().length){take();mark(targets());return;}
+     if(command==='fit'||command==='view'){
+       if(e.code==='Space'&&e.target.closest('button,summary,[role=button]'))return;
+       take();if(e.repeat)return;
+       if(command==='fit'){ui.zoomDiagram(false);ui.render();ui.cabinetPreview.choose('drawing');}
+       else ui.cabinetPreview.choose(ui.cabinetPreview.mode==='drawing'?'model':'drawing',true);
+       return;
+     }
+     if(command==='hide'&&(selected||group.active())||command==='showAll'){
+       take();if(!e.repeat)ui.shelfVisibility(command,group.active()?group.keys():[ui.chosenShelf]);return;
+     }
+     if(command==='lock'&&ui.interior==='cell'||command==='mirror'&&selected){
+       take();if(!e.repeat)executeNicheAction(ui,command);return;
+     }
+     if(!cmd&&selected&&['ArrowUp','ArrowDown'].includes(e.key)){
+       take();
+       const cell=activeCell(ui),delta=(e.shiftKey?10:1)*(e.key==='ArrowUp'?1:-1);
+       change(ui,next=>{const g=heightLimits(next,cell);setClearHeight(next,cell,g.sizes[g.index]+delta);validateDrawing(next);});
+       return;
+     }
+   }
    if(!typing&&group.active()){
      const command=e.key==='Escape'?'clear':cmd&&e.code==='KeyC'?'copy':!cmd&&e.key==='Delete'?'remove':null;
      if(command){

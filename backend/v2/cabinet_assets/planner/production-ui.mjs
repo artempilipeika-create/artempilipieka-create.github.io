@@ -53,10 +53,10 @@ function library(root,api){
  }
  return show(0);
 }
-export async function productionPage(root,api,initial){
+export async function productionPage(root,api,initial,account){
  const tabs=el('div','mp-tabs'),area=node('div'),jump=el('a','mp-jump','В конструктор ↗');
  jump.href='/constructor';jump.target='_blank';jump.rel='noopener';
- const types={...products,library:'Мои изделия',modus:'Рамки Modus'};
+ const types={...products,library:'Мои изделия',modus:'Рамки Modus',personal:'Моя фурнитура'};
  let seq=0,dirty=false,saving=false;
  function leave(){
   if(saving||dirty&&!confirm('Выйти без сохранения изменений варианта?'))return false;
@@ -71,6 +71,11 @@ export async function productionPage(root,api,initial){
   for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.product===product));
   area.replaceChildren();
   if(product==='library')return library(area,api);
+  if(product==='personal'){
+   const {hardwareEditor}=await import('./personal-hardware-ui.mjs');
+   if(token===seq)return hardwareEditor(area,account,(d,b)=>{if(seq===token){dirty=d;saving=b;}});
+   return;
+  }
   if(product==='modus'){
    const {frameStandards}=await import('./modus-standards.mjs');
    if(token===seq)return frameStandards(area,api,(d,b)=>{if(seq===token){dirty=d;saving=b;}});

@@ -59,6 +59,13 @@ export class PartRegister{
      this.plan=true;this.panel.open=true;this.draw();
    });
    b.dataset.productionOnly='';b.className='secondary';b.id='mf-show-parts';menu.append(b);
+   const slope=button('Шкаф под скос',async()=>{
+    if(!this.staff())return;
+    const details=menu.closest('details');if(details)details.open=false;
+    const {openSloped}=await import('./sloped-panels.mjs');
+    openSloped(this.app);
+   });
+   slope.className='secondary';slope.dataset.productionOnly='';slope.id='mf-sloped';menu.append(slope);
    const exchange=button('Сверка с БАЗИС',()=>{
     if(!this.staff())return;
     const details=menu.closest('details');if(details)details.open=false;

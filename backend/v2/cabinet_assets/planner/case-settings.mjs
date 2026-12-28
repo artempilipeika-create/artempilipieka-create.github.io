@@ -135,6 +135,7 @@ export function useSettings(fields,part,data){
 }
 export const newSettings=(ui,fields)=>preferred(productOf(ui)).reduce((f,d)=>useSettings(f,d.part,d.settings),fields);
 
+import {keySettings} from './wardrobe-commands.mjs';
 const endpoint='/constructor-presets';
 const names={case:'Конструктив',joints:'Крепёж',hardware:'Фурнитура'};
 export function element(tag,text=''){const e=document.createElement(tag);e.textContent=text;return e;}
@@ -148,6 +149,7 @@ export function personalBar(parent,bridge,product,get,apply){
  for(const [key,title] of Object.entries(names)){
   const b=button(title,()=>picker(key));b.dataset.casePart=key;b.setAttribute('aria-label','Мои настройки · '+title);block.append(b);
  }
+ if(product!=='kitchen')block.append(button('Клавиши',()=>keySettings(parent)));
  parent.append(block);
  function picker(part){
   const dialog=element('dialog');dialog.className='case-picker';dialog.setAttribute('aria-label','Мои настройки · '+names[part]);

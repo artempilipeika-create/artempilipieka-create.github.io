@@ -9,7 +9,7 @@ import {footHeight} from './plinth-options.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {levelOf,sectionOf,isRightBank} from './wardrobe-layout.mjs';
 import {retainedBlankMaterial} from './blanks-model.mjs';
-import {drawerBottom} from './wardrobe-drawers.mjs';
+import {drawerBottom,drawerPanelFinish} from './wardrobe-drawers.mjs';
 
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const groupId='questionnaire-preview';
@@ -150,6 +150,9 @@ export class WardrobePreview{
     const materials=new Map(built.parts.map(({key,item})=>{
       const source=changed.previousPartKeys?.get(key);
       const old=source?current?.items.find(i=>i.item_id===source):changed.previousPartKeys?undefined:prior.get(key);
+      if(drawerPanelFinish(built.spec,key,item.blank_thickness_mm)?.material||
+        old&&drawerPanelFinish(current.metadata.spec,old.item_id.slice(current.metadata.group_id.length+1),old.blank_thickness_mm)?.material)
+       return [item.item_id,item.body_variant_id];
       const role=item.blank_axis==='front'||built.spec.desk&&key==='top'?'front':key==='back'||key==='back-right'||key==='mezz-back'&&built.spec.back?'back':
        item.blank_thickness_mm===16&&key.startsWith('sink-')?'metal':
        item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key)?'metal':

@@ -588,7 +588,22 @@ class WoodenDrawerBox(StrictModel):
     bottom: float | None = Field(default=None,ge=0,le=3000,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
 
 
+class DrawerPanelFinish(StrictModel):
+    thickness: Literal[3,16,18]
+    material: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
+    edges: str | None = Field(default=None,pattern=r'^[01]{4}$',exclude_if=lambda v:v is None)
+
+
+class DrawerFloorGroove(StrictModel):
+    clearance: int | None = Field(default=None,ge=0,le=16,strict=True,exclude_if=lambda v:v is None)
+    width: int = Field(strict=True,ge=3,le=16)
+    depth: int = Field(strict=True,ge=2,le=17)
+    offset: int = Field(strict=True,ge=1,le=14)
+
+
 class DrawerFace(StrictModel):
+    panels: dict[Literal['sides','front','rear','bottom'],DrawerPanelFinish] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
+    floorGroove: DrawerFloorGroove | None = Field(default=None,exclude_if=lambda v:v is None)
     box: WoodenDrawerBox | None = Field(default=None,exclude_if=lambda v:v is None)
     gapAfter: float | None = Field(default=None,ge=0,le=3000,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
     guideLength: GuideLength | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -637,7 +652,18 @@ class SwingPads(StrictModel):
     inset: int | None = Field(default=None,ge=65,le=300,strict=True,exclude_if=lambda v:v is None)
 
 
+DrawerEdgeGap = Annotated[float, Field(ge=0,le=100,multiple_of=.5,strict=True)]
+
+
+class DrawerPerimeter(StrictModel):
+    left: DrawerEdgeGap | None = Field(default=None,exclude_if=lambda v:v is None)
+    right: DrawerEdgeGap | None = Field(default=None,exclude_if=lambda v:v is None)
+    top: DrawerEdgeGap | None = Field(default=None,exclude_if=lambda v:v is None)
+    bottom: DrawerEdgeGap | None = Field(default=None,exclude_if=lambda v:v is None)
+
+
 class DrawerBank(StrictModel):
+    perimeter: DrawerPerimeter | None = Field(default=None,exclude_if=lambda v:v is None)
     swingPads: SwingPads | None = Field(default=None,exclude_if=lambda v:v is None)
     railLength: Literal[250,300,350,400,450,500,550,600] | None = Field(default=None,exclude_if=lambda v:v is None)
     swingReturn: SwingReturn | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -672,7 +698,26 @@ class DrawerBank(StrictModel):
     def gaps_height(self):
         return sum(f.gapAfter if f.gapAfter is not None else self.gap for f in self.faces[:-1])
 
+    def reveal(self,edge):
+        manual=getattr(self.perimeter,edge,None)
+        if manual is not None:
+            return manual
+        return 30 if edge=='top' and self.coverFixing else 1.5
+
+    def face_space(self,total):
+        return round(total-self.reveal('bottom')-self.reveal('top')-self.gaps_height(),3)
+
     def span(self, aligned=False, reveals=None):
+        for face in self.faces:
+            if (face.floorGroove or face.panels) and not self.layout:
+                raise ValueError('Привяжите блок к нише перед настройкой деталей короба.')
+            if face.floorGroove:
+                if face.floorGroove.clearance is not None and face.floorGroove.clearance>=face.floorGroove.depth:
+                    raise ValueError('Монтажный зазор должен быть меньше глубины паза.')
+                if face.system or self.railFamily=='concealed' or face.floorGroove.offset+face.floorGroove.width>17:
+                    raise ValueError('Для дна в пазу нужен деревянный короб с шариковыми направляющими и свободное место под ними.')
+            if any(p.thickness==3 and p.edges is not None for p in (face.panels or {}).values()):
+                raise ValueError('Для дна ЛХДФ 3 мм кромление недоступно.')
         if any(f.box and (f.system or f.dryer or not self.layout or
                 f.box.height is not None and (f.box.top is not None or f.box.bottom is not None)) or
                 f.gapAfter is not None and not self.layout for f in self.faces):
@@ -715,7 +760,7 @@ class DrawerBank(StrictModel):
                 raise ValueError('Проверьте границы ниши и зазор шуфляд.')
             if any(abs(v-round(v,3))>1e-8 for v in [self.gap,*[f.height for f in self.faces if f.height is not None]]):
                 raise ValueError('Допустима точность до 0,001 мм.')
-            available = round(self.height-1.5-(30 if self.coverFixing else 1.5)-self.gaps_height(),3)
+            available = self.face_space(self.height)
             if self.layout=='equal':
                 valid=count==len(self.faces) and available>=100*count
             else:
@@ -958,12 +1003,12 @@ class RearMount(StrictModel):
 PanelCutList=Annotated[list[PanelCut],Field(min_length=1,max_length=32)]
 
 
-OpeningSegment = Literal['X0','X1','Y0','Y1','X0Y0','X0Y1','X1Y0','X1Y1','loop']
+OpeningSegment = Literal['X0','X1','Y0','Y1','X0Y0','X0Y1','X1Y0','X1Y1','loop','slope']
 OpeningTape = Annotated[float, Field(strict=True, ge=0, le=3, allow_inf_nan=False)]
 
 
 class PanelOpening(StrictModel):
-    kind: Literal['rect', 'circle', 'oval', 'corner', 'notch']
+    kind: Literal['rect', 'circle', 'oval', 'corner', 'notch', 'slope']
     x: MachiningSize
     y: MachiningSize
     w: MachiningSize
@@ -979,7 +1024,7 @@ class PanelOpening(StrictModel):
     def profile(self):
         if (not self.w or not self.h or self.kind == 'circle' and self.w != self.h or
                 self.r and (self.kind != 'rect' or self.r*2 > min(self.w,self.h)) or
-                (self.x==0)+(self.y==0) != {'corner':2,'notch':1}.get(self.kind,0)):
+                (self.x==0)+(self.y==0) != {'corner':2,'slope':2,'notch':1}.get(self.kind,0)):
             raise ValueError('Проверьте форму, радиус и отступы выреза.')
         if self.bands:
             available={'loop'} if self.kind in ('circle','oval') else self.segment_lengths().keys()
@@ -992,6 +1037,8 @@ class PanelOpening(StrictModel):
     def segment_lengths(self):
         """Nominal lengths in millimetres. Use the actual curves, not render tessellation."""
         from math import cos, hypot, pi, sin
+        if self.kind=='slope':
+            return {'slope':hypot(self.w,self.h)}
         if self.kind=='circle':
             return {'loop':pi*self.w}
         if self.kind=='oval':
@@ -1008,7 +1055,8 @@ class PanelOpening(StrictModel):
         return spans
 
     def bounds(self, width, length):
-        if self.x+self.w >= width or self.y+self.h >= length:
+        if (self.w > width or self.h > length or self.w == width and self.h == length
+                if self.kind == 'slope' else self.x+self.w >= width or self.y+self.h >= length):
             raise ValueError('Сквозной вырез выходит за деталь.')
         x = width-self.x-self.w if self.fromX else self.x
         y = length-self.y-self.h if self.fromY else self.y
@@ -1554,6 +1602,21 @@ class FacadeGaps(StrictModel):
 KitchenGaps = dict[Literal['upper','lower','tall'], FacadeGaps]
 
 
+class NichePanel(StrictModel):
+    id: str=Field(pattern=r'^[a-f0-9]{10}$')
+    name: str=Field(min_length=1,max_length=70)
+    section: int=Field(ge=0,le=3,strict=True)
+    level: int=Field(ge=0,le=10,strict=True)
+    column: int|None=Field(default=None,ge=0,le=32,strict=True,exclude_if=lambda v:v is None)
+    opening: int=Field(ge=0,le=10,strict=True)
+    axis: Literal['horizontal','side','back']
+    left: int=Field(ge=0,le=2400,strict=True)
+    floor: int=Field(ge=0,le=3000,strict=True)
+    front: int=Field(ge=0,le=1200,strict=True)
+    length: int=Field(ge=1,le=3000,strict=True)
+    width: int=Field(ge=1,le=3000,strict=True)
+
+
 class CarcassDesign(CarcassSpec):
     workRules: WorkshopRules | None = Field(default=None, exclude_if=lambda v:v is None)
     facadeGaps: FacadeGaps | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1711,6 +1774,7 @@ class CarcassDesign(CarcassSpec):
     braceOffset: int | None = Field(default=None,ge=0,le=2900,strict=True,exclude_if=lambda v:v is None)
     topGaps: list[Gap | None] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     nicheSplits: list[NicheSplit] | None = Field(default=None,min_length=1,max_length=44,exclude_if=lambda v:v is None)
+    nichePanels: list[NichePanel] | None = Field(default=None,min_length=1,max_length=32,exclude_if=lambda v:v is None)
     drawerBanks: list[DrawerBank | None] | None = Field(default=None,min_length=1,max_length=88,exclude_if=lambda v:v is None)
     shelfLevels: list[Annotated[list[ShelfLevel | None], Field(max_length=10)]] | None = Field(default=None, max_length=4, exclude_if=lambda v:v is None)
     front: OverlayFront | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -2898,6 +2962,12 @@ class CarcassDesign(CarcassSpec):
                                and not bank.layout and not aligned and not (self.front and self.front.topProfile) else None)
                     if reveals:
                         max_width += 3 - 2*reveals.side
+                    if bank.perimeter:
+                        if not bank.layout or self.kitchenModel or self.dresser or self.desk:
+                            raise ValueError('Зазоры по контуру доступны для блоков в нишах шкафа.')
+                        max_width+=3-bank.reveal('left')-bank.reveal('right')
+                        if max_width<40:
+                            raise ValueError('Слишком большие боковые зазоры шуфляд.')
                     span=bank.span(bool(aligned) or self.kitchenStandard in (7,8), reveals)
                     if bank.railLength:
                         required=bank.railLength+(3 if bank.railFamily=='concealed' else 5)+(4 if inside and bank.opening=='push' else 0)
@@ -2921,14 +2991,14 @@ class CarcassDesign(CarcassSpec):
                     if any(face.handle for face in bank.faces):
                         total=span
                         if bank.layout:
-                            remaining=round(total-1.5-(30 if bank.coverFixing else 1.5)-bank.gaps_height(),3)
+                            remaining=bank.face_space(total)
                             automatic=round(remaining-sum(face.height or 0 for face in bank.faces),3)
                         else:
                             automatic=total-bank.clearance(reveals)-sum(face.height or 0 for face in bank.faces)
                         heights=(divided_panel_lengths(remaining,len(bank.faces)) if bank.layout=='equal' else
                                  [face.height if face.height is not None else automatic for face in bank.faces])
                         rounding=round(remaining-sum(heights),3) if bank.coverFixing else 0
-                        y=top-total+(reveals.bottom if reveals else 1.5)+rounding
+                        y=top-total+(reveals.bottom if reveals else bank.reveal('bottom'))+rounding
                         for face,height in zip(bank.faces,heights):
                             if isinstance(face.handle,InsetEdgeGrip):
                                 face.handle.check_size(face.width or max_width,height,finished=True)
@@ -2936,7 +3006,7 @@ class CarcassDesign(CarcassSpec):
                                 face_width=face.width or max_width
                                 face.handle.check_size(face_width,height,self.body_floor+y)
                                 if inside and self.front:
-                                    cx=(start+left+end-right)/2
+                                    cx=(start+left+end-right+bank.reveal('left')-bank.reveal('right'))/2
                                     if shared:cx+=(9 if zone.edge=='overlay' else 0)*(-.5 if right_bank else .5)
                                     drawer_pulls.append(face.handle.bounds(cx-face_width/2,y,face_width,height,self.body_floor))
                             y+=height+((face.gapAfter if face.gapAfter is not None else bank.gap) if bank.layout else reveals.between if reveals else 3)

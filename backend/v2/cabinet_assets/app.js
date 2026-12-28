@@ -237,7 +237,7 @@ async function openMyProduction(product){
   document.head.append(sheet);
  }
  const {productionPage}=await import('/account/planner/production-ui.mjs');
- if(root.isConnected)await productionPage(root,api,product);
+ if(root.isConnected)await productionPage(root,api,product,()=>currentUser?.user_id);
 }
 $('my-production').onclick=()=>run(()=>openMyProduction('kitchen'));
 $('customer-projects').onclick=()=>run(customerProjects);

@@ -953,6 +953,9 @@ class FurnitureItem(StrictModel):
                     wood=not hidden and not banks[section].faces[index].system
                     if wood and banks[section].railLength and drawer[3] in ('side-left','side-right','bottom'):
                         deduction=10 if banks[section].railFamily=='concealed' else 4 if drawer[3]=='bottom' else 0
+                        groove=banks[section].faces[index].floorGroove
+                        if drawer[3]=='bottom' and groove:
+                            deduction=36-2*(groove.depth-(1 if groove.clearance is None else groove.clearance))
                         if w!=banks[section].railLength-deduction:
                             raise ValueError('Глубина детали не соответствует зафиксированной направляющей.')
                     if wood and banks[section].railFamily=='concealed' and t!=18:

@@ -453,7 +453,7 @@ def draw_sheet(canvas, jobs, selected, materials, material_name):
                     grouped=defaultdict(list)
                     for segment in op['bands']:
                         key=segment['id']
-                        grouped[segment['thickness']].append('контур' if key=='loop' else key)
+                        grouped[segment['thickness']].append({'loop':'контур','slope':'скос'}.get(key,key))
                     rules=[]
                     for mm,ids in sorted(grouped.items()):
                         rule=f'ПВХ {number(mm)} мм' if mm else 'Без кромки'

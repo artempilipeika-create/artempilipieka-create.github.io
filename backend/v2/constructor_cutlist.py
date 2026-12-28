@@ -164,7 +164,7 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         if item.get('blank_cutouts'):
             from .assistant_model import PanelOpening
             labels = {'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
-                      'circle':'Круглое отверстие','oval':'Овальное отверстие'}
+                      'circle':'Круглое отверстие','oval':'Овальное отверстие','slope':'Скос'}
             notes.append('Сквозные вырезы согласовать с цехом по А3. Координаты в системе заготовки.')
             if any(row.get('bands') for row in item['blank_cutouts']):
                 notes.append(OPENING_BANDS+' · X по ширине, Y по длине.\n0 и 1 обозначают минимум и максимум по оси.')
@@ -173,10 +173,12 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
                 x, y, _, _ = cut.bounds(item['blank_width_mm'], item['blank_length_mm'])
                 radius = f' R{cut.r:g}' if cut.r else ''
                 notes.append(f'{labels[cut.kind]} {cut.w:g} × {cut.h:g}{radius} мм, начало габарита X{x:g} Y{y:g}.')
+                if cut.kind == 'slope':
+                    notes.append(f'Снять угол X{int(cut.fromX)} Y{int(cut.fromY)}. Длина скоса {cut.segment_lengths()["slope"]:.2f} мм.')
                 if cut.bands:
                     spans=cut.segment_lengths()
                     for segment,mm in sorted(cut.bands.items()):
-                        name='Весь контур' if segment=='loop' else ('Дуга ' if len(segment)==4 else '')+segment
+                        name='Наклонный торец' if segment=='slope' else 'Весь контур' if segment=='loop' else ('Дуга ' if len(segment)==4 else '')+segment
                         tape=f'ПВХ {mm:g} мм'.replace('.',',') if mm else 'без кромки'
                         span=f'{spans[segment]:.2f}'.rstrip('0').rstrip('.').replace('.',',')
                         notes.append(f'{name} · {span} мм · {tape}')

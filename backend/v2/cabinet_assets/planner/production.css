@@ -131,3 +131,11 @@ dialog.kitchen-library::backdrop{background:#17362970}
 #mf-production .mp-side button.mp-item[aria-pressed=true] small{color:#eef8f3}
 #mf-production .mp-layout:has([data-modus-editor]){grid-template-columns:minmax(210px,25%) minmax(0,1fr)}
 @media(max-width:780px){#mf-production .mp-layout:has([data-modus-editor]){grid-template-columns:minmax(0,1fr)}}
+#mf-production .mf-hardware-list{max-height:68vh;overflow:auto;align-content:start}
+#mf-production .mf-hardware-card{width:100%;text-align:left}
+#mf-production .mp-stack canvas{display:block;width:100%;height:auto;max-width:510px;margin:auto;background:#fff;border-radius:6px}
+#mf-production .mp-stack textarea{box-sizing:border-box;width:100%;border:1px solid #bacbc0;border-radius:7px;font:inherit;padding:10px;display:block;margin-top:5px}
+#mf-production .mp-stack h3{margin:8px 0 0;font-size:16px}
+#mf-production .mp-stack small{overflow-wrap:anywhere;white-space:pre-line}
+#mf-production .mp-status.error{color:#8e321a}
+@media(max-width:600px){#mf-production .mf-hardware-list{max-height:35vh}#mf-production .mp-panel .mp-pair{grid-template-columns:1fr}}

@@ -133,7 +133,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    if(pad){
     const bank=built.drawerBanks[pad[1]],left=pad[2]==='left';
     drawing+='<g data-spacer="'+key+'"><title>Проставка '+(left?'слева':'справа')+' · '+(left?bank.spacerL:bank.spacerR)+' мм</title>'+piece+'</g>';
-   }else drawing+=piece;
+   }else drawing+=view==='sections'&&/^[a-z0-9:-]+$/.test(key)?'<g data-layout-panel="'+key+'">'+piece+'</g>':piece;
  }
  if(facade)for(const face of drawerFacades(s,built.drawerBanks??[])){
    const title=face.label,x=X(face.left-W/2),y=Y(footHeight(s)+face.bottom+face.height);

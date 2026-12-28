@@ -1394,6 +1394,29 @@
       coords.every(([u,v,t])=>inside(u,c.offset||0,(c.offset||0)+c.width)&&
         inside(v,c.start||0,host.blank_length_mm-(c.end||0))&&inside(c.face?T-t:t,0,c.depth)));
   }
+  // Only a 3 mm floor inside the four measured grooves of its own drawer.
+  function fittedDrawerFloor(a,b,box,other){
+    const floor=a.blank_thickness_mm===3?a:b,host=floor===a?b:a;
+    if(floor.blank_thickness_mm!==3||floor.blank_axis!=='horizontal'||!host.blank_machining?.length)return false;
+    const group=floor.assistant_carcass?.group_id;
+    if(!group||host.assistant_carcass?.group_id!==group||host.rotation!==floor.rotation)return false;
+    const row=/^drawer-(\d+)-(\d+)-bottom$/.exec(floor.item_id.slice(group.length+1));
+    if(!row||!floor.assistant_carcass.spec.drawerBanks?.[row[1]]?.faces?.[row[2]]?.floorGroove)return false;
+    const prefix=group+':drawer-'+row[1]+'-'+row[2]+'-',role=host.item_id.slice(prefix.length);
+    if(!host.item_id.startsWith(prefix)||!['side-left','side-right','front','rear'].includes(role))return false;
+    const side=role.startsWith('side-'),face=role==='side-left'||role==='front'?0:1;
+    const cut=host.blank_machining.find(c=>c.kind==='groove'&&c.edge===(side?'y0':'x1')&&c.face===face);
+    if(!cut||floor.elevation_mm<host.elevation_mm+cut.offset-.001||
+      floor.elevation_mm+floor.height>host.elevation_mm+cut.offset+cut.width+.001)return false;
+    for(const x of [Math.max(box.minX,other.minX),Math.min(box.maxX,other.maxX)])
+      for(const z of [Math.max(box.minZ,other.minZ),Math.min(box.maxZ,other.maxZ)]){
+        const p=rotateXZ(x-host.x,z-host.z,-host.rotation);
+        const bite=host.blank_thickness_mm/2+(side?p.x:-p.z)*(face?1:-1);
+        const span=side?host.depth:host.width,pos=span/2+(side?p.z:p.x);
+        if(bite<-.001||bite>cut.depth+.001||pos<(cut.start||0)-.001||pos>span-(cut.end||0)+.001)return false;
+      }
+    return true;
+  }
   // The only permitted overlap is the portion of a matching row board inside its routed recess.
   function fittedRowToe(a,b){
     const side=a.blank_plinth_notch?a:b,board=side===a?b:a,n=side.blank_plinth_notch;
@@ -1515,7 +1538,7 @@
         movement=(a||v).label+' · полному открыванию мешает «'+(a?x:it).name+'». Измените положение.';
         return true;
       }
-      return overlaps(b,box)&&!fittedBackOverlap(it,x,b,box)&&!fittedRowToe(it,x);
+      return overlaps(b,box)&&!fittedBackOverlap(it,x,b,box)&&!fittedRowToe(it,x)&&!fittedDrawerFloor(it,x,b,box);
     });
     return movement||(other?'Пересечение: '+other.name:'');
   }

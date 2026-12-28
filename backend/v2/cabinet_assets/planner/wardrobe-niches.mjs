@@ -67,7 +67,7 @@ export function fitNicheBanks(spec,banks){
 export const frontEdgeGap=1.5, coverClearance=30;
 export const revealAfter=(bank,i)=>bank.faces[i].gapAfter??bank.gap;
 export const widestReveal=bank=>Math.max(0,...bank.faces.slice(0,-1).map((_,i)=>revealAfter(bank,i)));
-export const topReveal=bank=>bank.coverFixing?coverClearance:frontEdgeGap;
+export const topReveal=bank=>bank.perimeter?.top??(bank.coverFixing?coverClearance:frontEdgeGap);
 export const isInternalNiche=bank=>bank?.kind==='internal'&&Boolean(bank.layout);
 
 export function secureNicheSupports(spec){
@@ -128,7 +128,9 @@ export function fittedFaceHeights(bank,section){
   // Perimeter reveals remain independent of the gap between adjacent fronts.
   const gaps=bank.faces.slice(0,-1).map((_,i)=>revealAfter(bank,i));
   if(gaps.some(v=>!Number.isFinite(v)||v<0||v>3000||!onHalfMm(v)))throw Error('Проверьте индивидуальные зазоры между фасадами.');
-  const available=mm(bank.height-frontEdgeGap-topReveal(bank)-gaps.reduce((sum,v)=>sum+v,0));
+  if(bank.perimeter&&Object.values(bank.perimeter).some(v=>!onHalfMm(v)||v<0||v>100))
+    throw Error('Зазоры по контуру должны быть от 0 до 100 мм с шагом 0,5 мм.');
+  const available=mm(bank.height-(bank.perimeter?.bottom??frontEdgeGap)-topReveal(bank)-gaps.reduce((sum,v)=>sum+v,0));
   const fixed=bank.faces.reduce((sum,face)=>sum+(face.height??0),0);
   const remaining=mm(available-fixed);
   if(bank.layout==='manual'&&bank.faces.filter(f=>f.height==null).length!==1)throw Error('Укажите один фасад по остатку.');

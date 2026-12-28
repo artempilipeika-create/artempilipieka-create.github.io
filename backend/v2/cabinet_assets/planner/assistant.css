@@ -46,6 +46,18 @@
 #planner-assistant-dialog .wardrobe-figure [data-multi-shelf] rect:last-child{fill:#35a684;fill-opacity:.38;stroke:#07563e;stroke-width:1.6;vector-effect:non-scaling-stroke}
 #planner-assistant-dialog .mf-niche-popup{position:fixed;inset:auto;margin:0;padding:7px;max-height:calc(100dvh - 16px);min-width:min(235px,88vw);border:1px solid #d5dad6;background:white;color:#182f2c;border-radius:10px;box-shadow:0 6px 26px #162b2333;overflow:auto}
 #planner-assistant-dialog .mf-niche-popup:popover-open{display:grid;gap:2px}
+.mf-history-dialog{width:min(510px,94vw);max-height:88dvh;box-sizing:border-box;border:1px solid #bac8c0;border-radius:14px;padding:20px;color:#23483f;background:#fbfcf8}
+.mf-history-dialog::backdrop{background:#15292155}
+.mf-history-dialog h2{margin:0;font-size:22px}
+.mf-history-dialog p{font-size:14px}
+.mf-history-dialog input{width:100%;padding:8px;box-sizing:border-box}
+.mf-history-dialog ol{padding:0;list-style:none;overflow:auto;max-height:45dvh}
+.mf-history-dialog ol button{width:100%;display:grid;gap:5px;text-align:left;background:#fff;color:#233c34;border:1px solid #dfe5df;padding:10px;cursor:pointer}
+.mf-history-dialog ol button[aria-pressed=true]{background:#e2eee6;border-color:#497957}
+.mf-history-dialog small{color:#5d6e62}
+.mf-history-dialog>div{display:flex;justify-content:space-between;gap:8px}
+.mf-history-dialog>div button{padding:9px 14px;cursor:pointer}
+.mf-shelf-marquee{position:fixed;z-index:99;pointer-events:none;box-sizing:border-box;background:#317e7930;border:1px solid #206454}
 #planner-assistant-dialog .mf-niche-popup strong{font-size:13px;font-weight:600;padding:6px 9px;border-bottom:1px solid #e2e8e4}
 #planner-assistant-dialog .mf-niche-popup button{display:block;width:100%;margin:0;text-align:left;background:white;color:#23483f;border:0;font-size:14px;padding:8px 10px}
 #planner-assistant-dialog .mf-niche-popup button:is(:hover,:focus-visible){background:#e8f4eb}
@@ -287,6 +299,15 @@
 .wardrobe-figure [data-drag-handle]{cursor:grab;touch-action:none}
 .wardrobe-figure [data-door-shelf-pick],.wardrobe-figure [data-door-id]{cursor:pointer}
 .wardrobe-handle-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mf-private-fit,.mf-private-fit>div:not(.wardrobe-handle-cards){display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.mf-private-fit canvas{display:block;width:100%;height:auto;background:white;border-radius:6px}
+.mf-private-fit>canvas{cursor:move;touch-action:none}
+.mf-private-fit .mf-private-axes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.mf-private-fit .mf-private-axes input{min-width:0;width:100%;box-sizing:border-box}
+.mf-private-fit .mf-hardware-card{white-space:normal;overflow-wrap:anywhere}
+.mf-private-fit input[type=checkbox]{width:auto;margin-left:6px}
+.assistant-wizard .mf-fitting-target rect{fill:#28755d!important;fill-opacity:.24!important;stroke:#174c3d!important;stroke-width:2}
+.assistant-wizard [draggable=true][data-fitting-variant]{cursor:grab}
 .wardrobe-handle-cards button{display:grid;grid-template-rows:auto 1fr;align-items:center;gap:3px;min-width:0;width:100%;margin:0;padding:5px 5px 7px;background:white;color:#293d35;border:1px solid #bacdc1;border-radius:8px;line-height:1.25;font-weight:600;white-space:normal}
 .wardrobe-handle-cards img{display:block;width:100%;height:clamp(48px,7.5vh,78px);object-fit:contain;background:#fff;border-radius:5px}
 .wardrobe-handle-cards button[aria-pressed="true"]{border-color:#245b47;box-shadow:inset 0 0 0 1px #245b47;background:#edf4ef}
