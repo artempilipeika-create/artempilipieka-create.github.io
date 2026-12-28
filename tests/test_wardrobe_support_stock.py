@@ -22,6 +22,10 @@ def test_supports_use_the_host_panel_stock(tmp_path):
         restored = normalized_project_scene(Scene.model_validate_json(scene.model_dump_json()).model_dump(mode='json'))
         parts = {p['item_id'].split(':')[-1]: p for p in restored['items']}
         spec = parts['left']['assistant_carcass']['spec']
+        if not spec.get('partFits'):
+            assert parts['left']['width'] == parts['right']['width'] == 18
+            assert spec['feet']['rear'] == 10
+            continue
         assert parts['left']['width'] == 16 and parts['right']['width'] == 25
         if spec['feet'].get('toeRear'):
             post_rotations.add(parts['left']['rotation'])
@@ -34,6 +38,17 @@ def test_supports_use_the_host_panel_stock(tmp_path):
             parts['plinth-rear']['width'] -= 2
             with pytest.raises(ValidationError):
                 Scene.model_validate(restored)
+        elif spec['feet']['article'] == '118779' and 'bottom' not in parts:
+            for key, value in [('mr', 27.5), ('mf', 10.5)]:
+                invalid = copy.deepcopy(spec)
+                invalid['feet'].setdefault('positions', {})[key] = {'z': value}
+                with pytest.raises(ValidationError, match='М6.*10 мм'):
+                    CarcassDesign.model_validate(invalid)
+            invalid = copy.deepcopy(spec)
+            invalid['feet'].pop('positions', None)
+            invalid['feet']['rear'] = 20
+            with pytest.raises(ValidationError, match='М6.*10 мм'):
+                CarcassDesign.model_validate(invalid)
         elif spec['feet']['article'] == '118779' and 'bottom' in parts:
             assert parts['bottom']['height'] == 25
             invalid = copy.deepcopy(spec)

@@ -79,12 +79,14 @@ export function compareNative(items,report,lookup=()=>null){
   const notes=[format(local)+(changed?' → '+format(row.size):''),'отверстий в отчёте '+row.holes.length];
   const m=lookup(it.body_variant_id);
   if(row.material)notes.push('БАЗИС · '+row.material+(m?.name?' / проект · '+m.name:''));
-  const {notes:extra,actions:finishes}=extras(it,row,materials,returned);
+  const oriented=!returned||row.axesVerified===true&&report.geometryVersion===2;
+  const {notes:extra,actions:finishes}=extras(it,oriented?row:{...row,rectangle:false},materials,returned);
+  if(!oriented)notes.push('Не подтверждено направление осей. Для переноса параметров проверьте поворот детали и сформируйте новый отчёт версии 2.');
   notes.push(...extra);
   let patch=it;
   const actions=[];
   if(changed){
-   if((!returned||row.rectangle===true&&row.axis===it.blank_axis)&&free(it,items)&&row.size[2]===local[2]&&row.size.slice(0,2).every(v=>v>=10&&v<=6000&&Number.isInteger(2*v))){
+   if(oriented&&(!returned||row.rectangle===true&&row.axis===it.blank_axis)&&free(it,items)&&row.size[2]===local[2]&&row.size.slice(0,2).every(v=>v>=10&&v<=6000&&Number.isInteger(2*v))){
     const apply=p=>updateBlank(p,{blank_width_mm:row.size[0],blank_length_mm:row.size[1]});
     patch=apply(it);actions.push({text:'Размер · '+format(row.size),apply});
     notes.push('Можно принять размеры.');

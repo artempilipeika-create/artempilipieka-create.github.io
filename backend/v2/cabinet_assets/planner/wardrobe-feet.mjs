@@ -15,6 +15,10 @@ export const feetCatalogue=[{article:'118779',name:'Регулятор М6',cate
 
 // Saved designs keep their drilling layout until the cabinet is rebuilt.
 const customSides=s=>['left','right'].some(side=>footStock(s,side)!==s.thickness);
+function verifyDividerFoot(z,rear,front){
+ if(![z,rear,front].every(Number.isFinite)||z<rear+10-.001||z>front-10+.001)
+  throw Error('Для опоры М6 от оси до каждого торца перегородки нужно не менее 10 мм. Проверьте отступы опоры, заднее ребро и заглубление перегородки.');
+}
 function innerAxes(spec){
  const dividers=[];
  let x=footStock(spec,'left')-spec.thickness/2;
@@ -64,6 +68,13 @@ export function footPlan(spec){
  const rows=planAtDepth(spec, spec.depth-trim);
  const auto=trim?rows.map(row=>({...row,z:row.z+trim/2})):rows;
  const placed=spec.feet.positions?positionedFeet(spec,auto,trim):auto;
+ if(feet.article==='118779'&&spec.bottomFit==='none'&&customSides(spec)){
+  // The brace is behind the post, not part of its bearing. Check the final
+  // positions so an explicit mr/mf replaces, rather than adds to, its row.
+  const rear=-spec.depth/2+rearClearance(spec,'upper')+spec.thickness;
+  const front=spec.depth/2-(spec.dividerSetback??0);
+  for(const p of placed)if(p.host.startsWith('divider-'))verifyDividerFoot(p.z,rear,front);
+ }
  if(rearPlinth(spec)){
   const radius=Math.max(30,plinthFoot(spec).radius),min=spec.thickness+radius;
   if(placed.some(p=>p.z+spec.depth/2<min-.001))
@@ -342,6 +353,10 @@ export function panelFeet(item,items=[],{strict=false}={}){
  }
  const hostX=(footInset(s,'left')-footInset(s,'right'))/2;
  const feet=footPlan(s).filter(f=>f.host===key).map(f=>({...f,z:f.z-hostZ,x:key==='bottom'?f.x-hostX:0}));
+ // Do not change old centre lines or prevent a saved project being opened
+ // for correction. The actual host decides whether it can be manufactured.
+ if(strict&&s.feet.article==='118779'&&key.startsWith('divider-'))
+  for(const foot of feet)verifyDividerFoot(foot.z,-item.depth/2,item.depth/2);
  const corner=key==='bottom'&&cornerPlinthFoot(item,items,feet);
  return corner?clearCornerSupport(item,feet,corner,strict):feet;
 }

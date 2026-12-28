@@ -451,7 +451,7 @@ export function clearanceSession(items,entries,room,motion){
   return [top.x,top.elevation_mm-top.assistant_carcass.spec.height+(top.height??top.assistant_carcass.spec.thickness),top.z];
  }
  function trialRelativeToRoof(top,f){
-  const {x,z}=rodDatum(top);
+  const {x,z}=rodDatum(top,{fitting:true});
   return !x&&!z?f:{...f,box:f.box.map(([a,b,c])=>[a-x,b,c-z])};
  }
  function fittingBox(top,f,travel=0){
@@ -465,8 +465,8 @@ export function clearanceSession(items,entries,room,motion){
   const base=fittingBase(top);
   if(hasRods(spec))try{
    const levels=installedShelfLevels(items,top.assistant_carcass.group_id);
-   const {x,z}=rodDatum(top),axis=point([-x,0,-z],c,s,base);
    for(const r of assembledRods(spec,levels)){
+    const {x,z}=rodDatum(top,{upper:r.upper}),axis=point([-x,0,-z],c,s,base);
     const [below,above,back,front]=r.product.bounds;
     rails.push({...placed('Штанга AKS '+r.article,{lo:[r.left,r.y+below,r.z+back],
      hi:[r.left+r.width,r.y+above,r.z+front]},yaw,axis),itemId:top.item_id});

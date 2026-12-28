@@ -136,6 +136,9 @@ function outline(list){
  if(!Number.isInteger(length)||length<1||length>2048)throw Error('Не прочитан контур.');
  return Array.from({length},(_,i)=>{
   const segment=childAt(list,i),a=segment.Pos1,b=segment.Pos2;
+  const flag=name=>typeof segment[name]==='function'?segment[name]():segment[name];
+  if(flag('IsArc')===true||flag('IsCircle')===true||flag('IsLine')===false)
+   throw Error('Криволинейный контур требует ручной сверки.');
   return [a.x,a.y,b.x,b.y].map(measure);
  });
 }
@@ -184,6 +187,18 @@ function checkFittings(model,doc){
  visit(model);
  return {rows:[...expected.values()],unknown,unreadable};
 }
+// Source panels use the width as local X and length as local Y. Match
+// both signed basis vectors, not only the normal of the original plane.
+function originalAxes(frame,axis,rotation){
+ const expected={side:[[0,0,1],[0,1,0]],horizontal:[[0,0,1],[1,0,0]],
+  front:[[1,0,0],[0,1,0]],back:[[0,-1,0],[1,0,0]]}[axis];
+ if(!frame||!Array.isArray(expected))return false;
+ return expected.every((direction,i)=>{
+  const [x,y,z]=direction.map((_,j)=>frame[(i+1)*3+j]-frame[j]);
+  const local=rotateScene({x,y,z},-rotation);
+  return [local.x,local.y,local.z].every((v,k)=>Math.abs(v-100*direction[k])<.001);
+ });
+}
 function collect(model,doc){
  if(!/^martin-forest-bazis-native-v[1-9]\d*$/.test(doc?.format)||!Array.isArray(doc.items))
   throw Error('Выберите исходную выгрузку .mf-bazis.json.');
@@ -226,7 +241,8 @@ function collect(model,doc){
   // Reject changed planes or non-rectangular outlines for automatic edits.
   const plane={horizontal:'y',side:'x',front:'z',back:'z'}[axis];
   row.axis=axis;
-  row.rectangle=Boolean(geometry&&plane&&geometry.axis===plane&&geometry.segments.length===4&&
+  row.axesVerified=originalAxes(row.geometry.frame,axis,rotation);
+  row.rectangle=Boolean(row.axesVerified&&row.geometry.outline?.length===4&&geometry&&plane&&geometry.axis===plane&&geometry.segments.length===4&&
     geometry.segments.every(s=>s.sides.length===1)&&new Set(geometry.segments.flatMap(s=>s.sides)).size===4);
  }
  return report;

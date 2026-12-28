@@ -10,6 +10,7 @@ import {nativeShelfSupports} from './sekura.mjs';
 import {groupAccess,accessText} from './coupe-access.mjs';
 import {hasRods,nativeRods} from './wardrobe-rods.mjs';
 import {nativeFittings} from './wardrobe-fittings.mjs';
+import {panelFeet} from './wardrobe-feet.mjs';
 
 const mm=n=>String(Math.ceil(n*10)/10).replace('.',',')+' мм';
 export function applicationError(setting,s){
@@ -47,6 +48,12 @@ export function hardwareReadiness(scene,entries=null){
  }
  for(const [id,parts] of groups){
   const s=parts[0].assistant_carcass.spec;
+  if(s?.feet?.article==='118779'&&s.bottomFit==='none'){
+   for(const post of parts.filter(p=>p.item_id.startsWith(id+':divider-'))){
+    try{panelFeet(post,items,{strict:true});}
+    catch(error){add(post,'divider-foot',error.message);}
+   }
+  }
   if(hasRods(s)||s?.fittings?.length){
    // The preview may display a catalogue envelope. A production-ready
    // status requires the actual reference fragment and mounting planes.

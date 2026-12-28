@@ -109,7 +109,10 @@ export function slopedPanels(draft,room,materialId,makeId=()=>crypto.randomUUID(
  panel('Дно','horizontal',w-2*t,depth,w/2,0,depth/2,'1000');
  for(let i=0;i<columns;i++){
   const left=sides[i]+t,right=sides[i+1],span=right-left;
-  const ceiling=steps?stepsAt[i]:Math.floor(Math.min(height(transverse?left:0),height(transverse?right:depth)));
+  // The rib and shelves bear on the full posts, not on the roof line at
+  // the inside of a stave. The low corner may be much lower on a steep slope.
+  const ceiling=steps?stepsAt[i]:frontCrown?limit(sides[i],sides[i+1]+t):
+   Math.floor(Math.min(height(transverse?left:0),height(transverse?right:depth)));
   const rail=ceiling-120;
   const free=rail-t;
   if(free-t*shelves<(shelves+1)*70)throw Error('Недостаточно места для полок в секции '+(i+1)+'.');

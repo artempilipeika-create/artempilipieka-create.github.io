@@ -44,6 +44,19 @@ function exportPanels(plan,label){
  if(process.env.MF_SLOPE_OUTPUT)writeFileSync(process.env.MF_SLOPE_OUTPUT+'/'+label+'.json',JSON.stringify({
   schema_version:2,room:{...room,setup_complete:true},items:plan.items}));
 }
+test('Steep slopes never put a rear rail or a shelf above the shorter supporting post',()=>{
+ for(const span of [18,100,280])for(const columns of [1,2,4]){
+  const frontProfile=[{x:0,height:1400},{x:span,height:2300},{x:1200-span,height:2300},{x:1200,height:1400}];
+  const plan=slopedPanels({...slopeDefaults,frontProfile,columns},room,DEFAULT_MATERIALS.body_variant_id);
+  const sides=plan.items.filter(i=>i.blank_axis==='side').map(p=>p.height+p.elevation_mm);
+  for(const [i,bay] of plan.openings.entries()){
+   assert.ok(bay.ceiling<=Math.min(sides[i],sides[i+1]));
+   assert.ok(bay.levels.every(y=>y+18<bay.ceiling));
+   const rib=plan.items.find(p=>p.name.endsWith('ребро '+(i+1)));
+   assert.ok(rib.elevation_mm+rib.height<=Math.min(sides[i],sides[i+1]));
+  }
+ }
+});
 test('One or several front leaves follow the same flat summit without posts forced at the eaves',()=>{
  for(const columns of [1,2,3,5,7]){
   const profile=parseProfile('0 1600\n480 2400\n730 2400\n1200 1840');

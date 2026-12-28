@@ -4003,6 +4003,20 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Проверьте отступ задних опор и диаметр монтажной площадки.')
             if cap_depth-self.feet.front-self.feet.rear<20:
                 raise ValueError('Не помещаются два ряда опор.')
+            if (self.feet.article=='118779' and self.bottomFit=='none'
+                    and inner_foot_pairs(self.width,self.sections,self.feet.layout)
+                    and any(self.panel_thickness(side)!=self.thickness for side in ('left','right'))):
+                # Automatic rows start at the cut-back bottom edge. Manual
+                # offsets always start at the corresponding outer case edge.
+                positions=self.feet.positions or {}
+                rear=positions.get('mr')
+                front=positions.get('mf')
+                rear_mm=rear.z if rear and rear.z is not None else self.depth-cap_depth+self.feet.rear
+                front_mm=front.z if front and front.z is not None else self.feet.front
+                low=self.rear_clearance+self.thickness+10
+                high=self.depth-(self.dividerSetback or 0)-10
+                if not (low<=rear_mm<=high and low<=self.depth-front_mm<=high):
+                    raise ValueError('От оси опоры М6 до каждого торца перегородки нужно не менее 10 мм.')
             if self.feet.article in PLINTH_FEET:
                 if (self.feet.front<30+self.thickness or self.feet.rear<30 or cap_depth-self.feet.front-self.feet.rear<60 or
                     (self.bottomFit and (self.feet.left or self.feet.right))):

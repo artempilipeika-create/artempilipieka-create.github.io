@@ -42,6 +42,9 @@ def test_upper_rods_roundtrip_pricing_and_clearances(tmp_path):
     single = Scene.model_validate_json((tmp_path / 'lift-single.json').read_bytes())
     single_spec = next(i.assistant_carcass.spec for i in single.items if i.item_id.endswith(':top'))
     assert single_spec.upper_rod_widths() == [964]
+    groove = Scene.model_validate_json((tmp_path / 'lift-groove.json').read_bytes())
+    with_groove = next(i.assistant_carcass.spec for i in groove.items if i.item_id.endswith(':top'))
+    assert with_groove.surround.upper.rods[0].fromBack == with_groove.rods[0].fromBack == 120
     for rotation,cut in [(0,472),(90,305),(180,222),(270,472)]:
         loaded = Scene.model_validate_json((tmp_path / f'lift-rod-{rotation}.json').read_bytes())
         clean = normalized_project_scene(Scene.model_validate_json(loaded.model_dump_json()).model_dump(mode='json'))

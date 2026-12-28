@@ -172,11 +172,16 @@ export function rodHostKey(s){
  const absent=s.builtIn?.omit??[];
  return ['top','left','right'].find(key=>!absent.includes(key))??'divider-0';
 }
-export function rodDatum(it){
+export function rodDatum(it,{upper=false,fitting=false}={}){
  const s=it.assistant_carcass.spec,k=rodHostKey(s);
  const left=panelThickness(s,'left'),right=panelThickness(s,'right');
+ // The room is measured from the case, while meshes and export use the roof.
+ // Side grooves shift a shortened roof by half its rear trim. Keep the
+ // original datum of an equal-sided rail even when adding another fitting.
+ const u=s.surround?.upper;
+ const trimmed=fitting?individualStock(s):left!==right||upper&&u&&!u.openFront&&u.opening==='lift';
  if(k==='top')return {x:s.topFit==='overlay'?0:(left-right)/2,y:s.height-panelThickness(s,'top'),
-   z:s.fittings?.length&&individualStock(s)?backTrim(s.backMount)/2:0};
+   z:trimmed?backTrim(s.backMount)/2:0};
  const x=k==='left'?(left-s.width)/2:k==='right'?(s.width-right)/2:-s.width/2+left+sectionWidths(s)[0]+s.thickness/2;
  return {x,y:k==='divider-0'?panelThickness(s,'bottom'):0,z:(it.depth-s.depth)/2};
 }
@@ -190,10 +195,11 @@ export function nativeRods(items){
    const meta=host.assistant_carcass;
    const s=meta.spec,rods=assembledRods(s,installedShelfLevels(items,id)),issues=rodWarnings(rods,s.thickness);if(issues.length)throw Error(issues.join(' '));
    const rotation=host.rotation??0,center=localPoint(host,rotation),datum=rodDatum(host);
+   const upperZ=center.z-rodDatum(host,{upper:true}).z;
    center.x-=datum.x;center.z-=datum.z;
    const upper=s.surround?.upper;
    if(upper?.rods?.length&&!upper.openFront&&upper.opening==='lift'){
-    const d=mezzanineGeometry(s),front=center.z+d.front-d.door,base=host.elevation_mm-datum.y+s.height;
+    const d=mezzanineGeometry(s),front=upperZ+d.front-d.door,base=host.elevation_mm-datum.y+s.height;
     const same=(a,b)=>Math.abs(a-b)<.001;
     const upperPanel=(name,axis,x,setback=0)=>{
       const p=byId.get(id+':'+name);
@@ -232,20 +238,20 @@ export function nativeRods(items){
     }
    }
    for(const r of rods){
-     const source=verifiedRod(r);
+     const source=verifiedRod(r),originZ=r.upper?upperZ:center.z;
      const left=byId.get(meta.group_id+':'+r.lhs),right=byId.get(meta.group_id+':'+r.rhs);
      if(!left||!right||left.rotation!==rotation||right.rotation!==rotation)throw Error('Проверьте обе стойки штанги в секции '+(r.section+1)+'.');
      const lx=localPoint(left,rotation).x+left.width/2,rx=localPoint(right,rotation).x-right.width/2;
      if(Math.abs(rx-lx-r.width)>.01||Math.abs(lx-center.x-r.left)>.01)throw Error('Положение стоек штанги изменилось. Проверьте шкаф в конструкторе.');
      const supports=[left,right].map(item=>{
        const pos=localPoint(item,rotation);
-       return {key:item.item_id.slice(id.length+1),item:{...item,x:pos.x-center.x,z:pos.z-center.z}};
+       return {key:item.item_id.slice(id.length+1),item:{...item,x:pos.x-center.x,z:pos.z-originZ}};
      });
      mountRows(r,supports,host.elevation_mm-datum.y);
      out.push({name:'Штанга AKS '+rodLabel(r.article)+(r.upper?' · антресоль':'')+' · секция '+(r.section+1),wardrobe_rod:true,article:r.article,
        rod_id:r.id,host_blank_id:left.item_id,joined_panel_id:right.item_id,source_file:source.file,source_sha256:source.sha,
        span_mm:r.width,cut_mm:r.cut,holders_included:2,elastic_resize:true,rotation,
-       position:{...worldPoint({x:lx,z:center.z+r.z},rotation),y:host.elevation_mm-datum.y+r.y}});
+       position:{...worldPoint({x:lx,z:originZ+r.z},rotation),y:host.elevation_mm-datum.y+r.y}});
    }
  }
  return out;

@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
-import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {defaultFitting,fittingCatalogue,nativeFittings} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
+import {panelRods} from '../../backend/v2/cabinet_assets/planner/wardrobe-rod-mesh.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {insertShelves} from '../../backend/v2/cabinet_assets/planner/wardrobe-cells.mjs';
 import {nativeRods,planRods,rodCatalogue,rodWarnings} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods.mjs';
-import {worldPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
+import {worldPoint,localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 
 const rod=(id,extra={})=>({id,article:'22109',section:0,level:0,anchor:'top',offset:100,...extra});
 const base=(extra={})=>({width:1300,height:2100,depth:500,thickness:18,sections:2,sectionShelves:[1,0],back:true,clearLayout:true,...extra});
@@ -24,6 +26,32 @@ test('axis follows the chosen opening, independently of other sections, floor an
    assert.ok(Math.abs(native[1].position.z-710-point.z)<1e-6);
    assert.equal(native[1].position.y,b.y+230);assert.equal(native[1].holders_included,2);
    assert.equal(native[1].host_blank_id,'test:divider-0');
+ }
+});
+for(const rotation of [0,90,180,270])test('A neighbouring FAME kit cannot move the rod or its holders · '+rotation,()=>{
+ const group_id='rails',position={x:75,z:220,elevation_mm:0,rotation};
+ const fame=Object.keys(fittingCatalogue).find(k=>fittingCatalogue[k].mount==='spanTop');
+ const stock=n=>({stock:n,material:crypto.randomUUID()});
+ const short={top:stock(25)},mixed={...short,left:stock(16),right:stock(25)};
+ const fields={...newWardrobe(),width:1080,height:2160,depth:600,sections:2,sectionShelves:[1,1],
+  feet:{article:'86502',front:80,rear:60},backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:18},
+  rods:[rod('first',{article:'72536',level:1,offset:90,fromBack:120,lockDepth:true})]};
+ for(const partFits of [undefined,short,mixed]){
+  let previous;
+  for(const withFame of [false,true]){
+   const spec=wardrobeSpec({...fields,partFits,...(withFame?{fittings:[defaultFitting(fame,{section:1,level:0})]}:{})});
+   const built=buildCarcass(spec,{idPrefix:group_id});
+   const items=placeCarcass(built,position).map(it=>({...it,assistant_carcass:{group_id,spec,position}}));
+   const [rail]=nativeRods(items),top=items.find(i=>i.item_id==='rails:top'),post=items.find(i=>i.item_id==='rails:divider-0');
+   const [mesh]=panelRods(top,items),actual=localPoint(rail.position,rotation);
+   assert.equal(actual.z,localPoint(top,rotation).z+mesh.z);
+   assert.equal(actual.x,localPoint(top,rotation).x+mesh.left);
+   if(partFits===mixed)assert.equal(actual.z-(localPoint(post,rotation).z-post.depth/2),120);
+   else assert.equal(mesh.z,planRods(spec)[0].z,'retain the established equal-sided roof datum');
+   assert.equal(nativeFittings(items).length,Number(withFame));
+   if(previous)assert.deepEqual(rail,previous);
+   previous=rail;
+  }
  }
 });
 test('split column, adjustable reference, independent length and shelf insertion',()=>{

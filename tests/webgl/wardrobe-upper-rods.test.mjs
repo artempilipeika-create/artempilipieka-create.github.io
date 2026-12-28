@@ -18,10 +18,10 @@ const rod={id:'axis-1',level:1,section:0,offset:90,anchor:'top',article:'72536'}
 const fields=(options={})=>({...newWardrobe(),width:1000,height:1900,depth:580,clearLayout:true,
  surround:{upper:{height:540,divider:false,leaves:2,side:'left',opening:'swing',push:{article:'70787',mount:'auto',support:'auto',heightMm:1050},
   rods:[rod],sharedSides:true,postOffsets:[500],shelfCounts:[1,2],shelfHeights:{0:[190]},...options}}});
-function scenario(options={},rotation=90){
+function scenario(options={},rotation=90,lower={}){
  const state={room:{width:3600,depth:3600,height:2700,setup_complete:true},items:[]};
  const adapter=new StateAdapter({supportsElevation:true,state:()=>state,projectId:()=>null,selected:()=>state.items[0],select(){},refresh(){},material:()=>null});
- const spec=wardrobeSpec(fields(options));
+ const spec=wardrobeSpec({...fields(options),...lower});
  state.items=prepareAssistantPlan(adapter,{action:'create',spec},{bodyMaterialId:body,frontMaterialId:front,rowPosition:{x:0,z:0,elevation_mm:0,rotation}}).next;
  return {state,adapter,spec,id:state.items[0].assistant_carcass.group_id};
 }
@@ -107,6 +107,18 @@ test('A single lifting door can span the full width over the same pair of shared
  assert.equal(issue,'');
  assert.equal(parts.filter(p=>p.kitchen_loft_hardware==='spring').length,2);
  dump('lift-single',state);
+});
+test('A lift behind a side groove uses the upper case datum without moving the lower rail',()=>{
+ const lower={backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:18},
+   rods:[{...rod,id:'lower',level:0,fromBack:120}]};
+ const {state}=scenario({opening:'lift',rods:[{...rod,fromBack:120}]},0,lower);
+ const items=state.items,part=k=>items.find(p=>p.item_id.endsWith(':'+k));
+ const [main,upper]=nativeRods(items),[a,b]=panelRods(part('top'),items);
+ assert.equal(main.position.z,part('top').z+a.z);
+ assert.equal(upper.position.z,part('top').z+b.z);
+ assert.equal(upper.position.z-(part('mezz-divider').z-part('mezz-divider').depth/2),120);
+ assert.equal(main.position.z,nativeRods(scenario({rods:undefined},0,lower).state.items)[0].position.z);
+ dump('lift-groove',state);
 });
 test('Front keepout protects the entire holder, insufficient lift force blocks the addition',()=>{
  const upper={opening:'lift'},f=fields(upper);

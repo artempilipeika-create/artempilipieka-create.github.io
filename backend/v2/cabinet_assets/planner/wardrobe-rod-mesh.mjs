@@ -6,10 +6,10 @@ import {hasRods,assembledRods,rodHostKey,rodDatum} from './wardrobe-rods.mjs';
 export function panelRods(it,items=[]){
  const meta=it.assistant_carcass;
  if(!hasRods(meta?.spec)||it.item_id!==meta.group_id+':'+rodHostKey(meta.spec))return [];
- const datum=rodDatum(it);
- return assembledRods(meta.spec,installedShelfLevels(items,meta.group_id)).map(r=>({
-   ...r,left:r.left-datum.x,z:r.z-datum.z,hostY:r.y-datum.y,
- }));
+ return assembledRods(meta.spec,installedShelfLevels(items,meta.group_id)).map(r=>{
+   const datum=rodDatum(it,{upper:r.upper});
+   return {...r,left:r.left-datum.x,z:r.z-datum.z,hostY:r.y-datum.y};
+ });
 }
 function holderGeometry(family){
  const [xyz,indices,normals]=holders[family].map(data=>Uint8Array.from(atob(data),s=>s.charCodeAt(0)).buffer);

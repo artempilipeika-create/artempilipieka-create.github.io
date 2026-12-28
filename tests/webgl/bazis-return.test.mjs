@@ -8,16 +8,17 @@ import {selectedChanges,fittingReview,compareModelGeometry} from '../../backend/
 const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-return.js',import.meta.url),'utf8');
 const importer=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
 const board=(id,material='A')=>({...blankItem({item_id:id,name:'Полка',length:605,partWidth:460,thickness:18,axis:'horizontal',elevation:200,x:1000,z:1000}),body_variant_id:material,production_note:'Не менять',blank_edge_code:'1000',blank_edge_thickness_mm:1});
-function checked({duplicate=false,missing=false,angle=0}={}){
+function checked({duplicate=false,missing=false,angle=0,twist=0,arc=false}={}){
  const positions=[[0,0],[460,0],[460,620],[0,620]].map(([x,y])=>({x,y}));
  const lines=positions.map((Pos1,i)=>({Pos1,Pos2:positions[(i+1)%4]}));
+ if(arc)lines[0].IsArc=true;
  const properties=new Map([['MF.Panel.ID',missing?'missing':'id'],['Позиция конструктора','M1-01']]);
  const panel=Object.freeze({
   Name:'M1_Новая полка',Designation:'M1-01',MaterialName:'Клён',Thickness:18,GMin:{z:0},TextureOrientation:1,
   Contour:{Count:4,Min:positions[0],Max:positions[2],Objects:lines},
   Butts:{Count:2,Butts:[1,3].map(ElemIndex=>({ElemIndex,Thickness:1,ClipPanel:true}))},
   ToObject:p=>p,ToGlobal:p=>{
-   const a=angle*Math.PI/180;
+   const a=(angle+twist)*Math.PI/180;
    return {x:p.y*Math.cos(a)-p.x*Math.sin(a),z:p.y*Math.sin(a)+p.x*Math.cos(a),y:0};
   }});
  const items=[panel,...(duplicate?[{...panel}]:[])];
@@ -57,6 +58,13 @@ test('Reopened native board: immutable read, milling side, grain, hole axes and 
   assert.equal(a.blank_edge_code,'1000');assert.equal(a.blank_length_mm,605);
   assert.equal(apply(/ПВХ|Размер/).blank_length_mm,605);
   assert.equal(apply(/ПВХ|Размер/).name,'Новая полка');
+ }
+});
+test('Unverified local axes, old reports and arc contours cannot reassign PVC or grain by mistake',()=>{
+ const legacy=checked().result;
+ delete legacy.geometryVersion;delete legacy.panels[0].axesVerified;
+ for(const result of [legacy,checked({angle:90,twist:90}).result,checked({angle:270,twist:180}).result,checked({arc:true}).result]){
+  assert.deepEqual(compareNative([board('id'),board('b','B')],result,lookup)[0].actions.map(a=>a.text),['Название · Новая полка']);
  }
 });
 test('Copies, wrong projects, contours and questionable tape cannot silently update a board',()=>{
@@ -114,6 +122,9 @@ test('Return v2 compares coordinates separately from fitting rotation and the cu
  const second=structuredClone(first),row=second.panels[0];
  row.geometry.outline.reverse();
  assert.deepEqual(compareModelGeometry(first,second),{issues:[],panels:1,fittings:1,cuts:1,unavailable:[]});
+ const backwards=structuredClone(first);
+ backwards.panels[0].geometry.cuts[0].path[0]=[100,2,1,2];
+ assert.ok(compareModelGeometry(first,backwards).issues.some(note=>note.includes('Паз под профиль')));
  row.geometry.cuts[0].section[0][3]=7;
  row.geometry.frame=row.geometry.frame.map((v,i)=>v+(i%3===0?1.5:0));
  second.fittings.rows[0].frame[3]*=-1;

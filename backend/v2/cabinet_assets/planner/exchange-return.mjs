@@ -145,19 +145,21 @@ export function compareModelGeometry(before,after){
    issues.push(label+' · изменено направление осей или отражение');
   return true;
  }
- function path(lines){
+ function path(lines,directed=false){
   if(!Array.isArray(lines)||!lines.length||lines.length>2048)invalid();
-  return lines.map(line=>{
+  const segments=lines.map(line=>{
    if(!numeric(line,4))invalid();
    const v=line.map(n=>Math.round(n*1000));
+   if(directed)return v.join(',');
    return [v.slice(0,2).join(','),v.slice(2).join(',')].sort().join('/');
-  }).sort().join('|');
+  });
+  return (directed?segments:segments.sort()).join('|');
  }
  function machining(values){
   if(!Array.isArray(values)||values.length>512)invalid();
   return values.map(c=>{
    if(!c||typeof c.name!=='string'||c.name.length>160||typeof c.type!=='string'||c.type.length>60)invalid();
-   return {title:c.name||'Без названия',key:JSON.stringify([c.name,c.type,path(c.path),path(c.section)])};
+   return {title:c.name||'Без названия',key:JSON.stringify([c.name,c.type,path(c.path,true),path(c.section)])};
   });
  }
  function inspectCut(a,b,label){

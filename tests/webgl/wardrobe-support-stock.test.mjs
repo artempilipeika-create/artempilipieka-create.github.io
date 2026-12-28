@@ -6,6 +6,7 @@ import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-mode
 import {updatePanelFit} from '../../backend/v2/cabinet_assets/planner/panel-machining-ui.mjs';
 import {footPlan,panelFeet,nativeFeet,feetDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-feet.mjs';
 import {plinthFoot} from '../../backend/v2/cabinet_assets/planner/plinth-options.mjs';
+import {hardwareReadiness} from '../../backend/v2/cabinet_assets/planner/hardware-readiness.mjs';
 import {decorativeFeet,turn} from '../../backend/v2/cabinet_assets/planner/decor-feet.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {worldPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
@@ -104,6 +105,43 @@ test('without a bottom, M6 seats must be on the true dividing axis',()=>{
  assert.equal(get(scene,'rear-brace').width,1039);
  assert.equal(plan[2].host,'divider-0');
  assert.throws(()=>wardrobeSpec({...f,dividerPositions:[516]}),/требуется дно/);
+});
+for(const rotation of [0,90,180,270])test('M6 centres stay 10 mm inside the true ends of a braced divider at '+rotation,()=>{
+ const brace={bottomFit:'none',dividerPositions:[515]};
+ const plan=opts=>save(fields({...m6,...opts},brace),rotation);
+ for(const opts of [{rear:10},{rear:20},{rear:27.5},{front:10},
+  {positions:{mr:{z:27.5}}},{positions:{mf:{z:10.5}}}])
+  assert.throws(()=>plan(opts),/М6.*10 мм/);
+ for(const opts of [{rear:28,front:11},{rear:10,front:10,positions:{mr:{z:28},mf:{z:11}}}]){
+  const scene=plan(opts),host=get(scene,'divider-0');
+  verifyFeet(scene);
+  const ends=panelFeet(host,scene.items,{strict:true});
+  assert.deepEqual(ends.map(p=>host.depth/2-Math.abs(p.z)),[10,10]);
+  // An altered host must fail the final export check regardless of the spec.
+  const altered=structuredClone(scene);
+  get(altered,'divider-0').depth-=1;
+  assert.throws(()=>nativeFeet(altered.items),/М6.*10 мм/);
+ }
+ const legacy=save(fields({...m6,rear:10},{...brace,partFits:undefined,dividerPositions:[513]}),rotation);
+ const post=get(legacy,'divider-0');
+ assert.equal(panelFeet(post,legacy.items)[1].z,-290);
+ assert.throws(()=>nativeFeet(legacy.items),/М6.*10 мм/);
+ const diagnostic=hardwareReadiness(legacy).issues.find(p=>p.code==='divider-foot');
+ assert.equal(diagnostic?.itemId,post.item_id);
+ assert.equal(diagnostic?.severity,'error');
+ assert.equal(panelFeet(post,legacy.items)[1].z,-290);
+});
+test('a grooved back shifts automatic rows but manual rear dimensions use the outer face',()=>{
+ const brace={bottomFit:'none',dividerPositions:[515],backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:18}};
+ const f=feet=>fields({...m6,...feet},brace);
+ const auto=save(f({rear:28}),90);
+ const manual=save(f({positions:{mr:{z:50}}}),90);
+ for(const scene of [auto,manual]){
+  const host=get(scene,'divider-0');
+  const [front,rear]=panelFeet(host,scene.items,{strict:true});
+  assert.equal(host.depth/2+rear.z,10);
+ }
+ assert.throws(()=>wardrobeSpec(f({positions:{mr:{z:49.5}}})),/М6.*10 мм/);
 });
 test('mixed stock and feet round-trip with the verified top and side fitting assemblies',()=>{
  const fame=Object.keys(fittingCatalogue).find(k=>fittingCatalogue[k].mount==='spanTop');

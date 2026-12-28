@@ -34,7 +34,7 @@ export function privateOverlay(ui,bay,container){
   const top=preview.adapter.items.find(x=>x.item_id.endsWith(':top'));
   if(!top)return;
   if(!layer)create();
-  const origin=rodDatum(top),base=top.elevation_mm-origin.y;
+  const origin=rodDatum(top,{fitting:true}),base=top.elevation_mm-origin.y;
   const {group,unit,edges,materials}=layer;
   while(group.children.length>boxes.length)group.remove(group.children.at(-1));
   for(const [i,b] of boxes.entries()){

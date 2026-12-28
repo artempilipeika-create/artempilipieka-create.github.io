@@ -161,7 +161,7 @@ export function travelCheck(fit,fittings,rods,clearance){
 export function panelFittings(it,items=[]){
  const meta=it.assistant_carcass;
  if(!meta?.spec.fittings?.length||it.item_id!==meta.group_id+':top')return [];
- const {x,z}=rodDatum(it);
+ const {x,z}=rodDatum(it,{fitting:true});
  const plans=planFittings(meta.spec,installedShelfLevels(items,meta.group_id));
  // Display geometry is relative to the top board. Only a fitted top over
  // unequal side gauges has a lateral shift from the case centre.
@@ -176,7 +176,7 @@ export function nativeFittings(items){
   throw Error('Не найдена несущая деталь шкафа с фурнитурой. Проверьте сборку.');
  for(const top of items){
    const meta=top.assistant_carcass;if(!meta||!groups.has(meta.group_id)||top.item_id!==meta.group_id+':top')continue;
-   const rotation=top.rotation??0,center=localPoint(top,rotation),datum=rodDatum(top),bottom=top.elevation_mm-datum.y;
+   const rotation=top.rotation??0,center=localPoint(top,rotation),datum=rodDatum(top,{fitting:true}),bottom=top.elevation_mm-datum.y;
    center.x-=datum.x;center.z-=datum.z;
    const levels=installedShelfLevels(items,meta.group_id),planned=planFittings(meta.spec,levels);
    const supports=items.filter(it=>it.assistant_carcass?.group_id===meta.group_id).map(item=>{
