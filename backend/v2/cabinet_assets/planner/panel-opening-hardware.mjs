@@ -6,6 +6,7 @@ import {centralFoot} from './decor-feet.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {hingeProduct} from './wardrobe-hinge-layout.mjs';
 import {openingPoints} from './panel-openings.mjs';
+import {fastenerFace,rodAxes} from './room-access.mjs';
 
 // Project existing fitting axes into the panel's machining coordinates.
 // A zero radius denotes an axis only. This check is not a drilling program.
@@ -25,11 +26,19 @@ export function mountingMarks(items){
  for(const [get,name] of [[nativeCarcassJoints,'крепёж корпуса'],[nativeShelfSupports,'полкодержатели']]){
   try{
    for(const p of get(items,{checkOpposing:false})){
-    add(p.host_blank_id,p.position,name,p.joint_part==='dowel'?4:p.shelf_blank_id?2.5:0);
+    add(p.host_blank_id,p.position,name,p.joint_part==='dowel'?4:p.joint_part==='confirmat'?5:p.shelf_blank_id?2.5:0);
     add(p.joined_panel_id??p.shelf_blank_id,p.position,name,0,!!p.shelf_blank_id);
+    if(p.joint_part==='cam'){
+     const face=fastenerFace(p,index.get(p.joined_panel_id),index.get(p.host_blank_id));
+     if(face)add(p.joined_panel_id,face.q,'чашка эксцентрика Ø15',7.5);
+     else unchecked.add('чашки эксцентриков');
+    }
    }
   }catch{unchecked.add(name);}
  }
+ try{
+  for(const axis of rodAxes(items))add(axis.host_blank_id,axis.position,'держатель штанги '+axis.article);
+ }catch{unchecked.add('держатели штанг');}
  for(const item of items){
   const meta=item.assistant_carcass;
   if(!meta?.spec)continue;
@@ -42,7 +51,7 @@ export function mountingMarks(items){
         def.category==='end'?def.diameter/2:def.radius??0);
    }
   }catch{unchecked.add('опоры');}
-  if(item.blank_axis==='front'&&s.front?.hinges?.[key])try{
+  if(item.blank_axis==='front'&&s.front&&/^door-/.test(key))try{
    const fit=hingeProduct(s.front,key);
    if(!fit.plate?.pilots?.length){unchecked.add('петли');continue;}
    for(const h of doorHinges(item,items)){

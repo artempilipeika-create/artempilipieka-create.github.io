@@ -66,20 +66,53 @@ export function pipeProfile(item,pipe,room,choice){
  return {x,y,w,h,fromX,fromY,kind:!x&&!y?'corner':!x||!y?'notch':'rect',...(diameter?{r,cutterDiameter:diameter}:{})};
 }
 
+// A single cutter path for several pipes is opt-in. Combine only the new
+// profiles; never enlarge, move or replace a cut already in the project.
+export function pipeGroups(rows,margins){
+ const result=[],merged=new Map();
+ for(const row of rows){
+  if(margins.get(row.key)?.together!==true){result.push([row]);continue;}
+  if(!merged.has(row.item.item_id)){
+   const group=[];result.push(group);merged.set(row.item.item_id,group);
+  }
+  merged.get(row.item.item_id).push(row);
+ }
+ return result;
+}
+
+function sharedCut(group,room,margins){
+ const {item,pipe,key}=group[0],choice=margins.get(key);
+ if(group.length===1)return pipeProfile(item,pipe,room,choice);
+ const diameter=choice.diameter??0,W=item.blank_width_mm,L=item.blank_length_mm;
+ const boxes=group.map(row=>{
+  const c=margins.get(row.key);
+  if((c.shape??'auto')!=='auto'||(c.diameter??0)!==diameter)
+   throw Error('Для одного выреза выберите автоматическую форму и одинаковый диаметр фрезы.');
+  const cut=pipeProfile(item,row.pipe,room,c);
+  if(!cut)throw Error('Пересечение изменилось. Повторите замер.');
+  return openingBounds(cut,W,L);
+ });
+ const [u,v,a,b]=[0,1,2,3].map(i=>(i<2?Math.min:Math.max)(...boxes.map(p=>p[i])));
+ const fromX=a===W,fromY=b===L,x=fromX?0:u,y=fromY?0:v;
+ return {x,y,w:a-u,h:b-v,fromX,fromY,kind:!x&&!y?'corner':!x||!y?'notch':'rect',
+  ...(diameter?{r:diameter/2,cutterDiameter:diameter}:{})};
+}
+
 export function preparePipeCuts(items,room,rows,margins){
  const edits=new Map(),templates=new Map(),details=[];
- for(const {item,pipe,key} of rows){
-  const cut=pipeProfile(item,pipe,room,margins.get(key)),name=item.name||'Модуль';
+ for(const group of pipeGroups(rows,margins)){
+  const {item}=group[0],cut=sharedCut(group,room,margins),name=item.name||'Модуль';
   const row=item.assistant_carcass?.row,boardKey=item.item_id.split(':').at(-1);
   if(item.blank_cap_run||item.blank_plinth_run||row?.plinth==='shared'&&boardKey==='plinth'||
      row?.capLimit&&capKey(boardKey)||row?.trimRuns?.[trimRole(boardKey)])
    throw Error(name+' · для выреза сначала разделите общую планку в настройках ряда.');
-  if(!cut||item.draft_execution||item.kitchen_trim||item.drawer_kit||item.blank_axis==='front')
+  if(!cut||item.draft_execution||item.kitchen_trim||item.drawer_kit||
+     item.blank_axis==='front'&&(item.assistant_carcass||item.blank_front_material||item.blank_front_frame||item.blank_edge_pull))
     throw Error(name+' · для этого элемента автоматический вырез недоступен. Измените расположение или конструкцию.');
   const cuts=[...(edits.get(item)??item.blank_cutouts??[]),cut];
   const error=openingError({...item,blank_cutouts:cuts});
   if(error)throw Error(name+' · '+error);
-  if(!pipeCleared({...item,blank_cutouts:cuts},pipe,room))throw Error(name+' · проверьте радиус и запас под трубу.');
+  if(group.some(({pipe})=>!pipeCleared({...item,blank_cutouts:cuts},pipe,room)))throw Error(name+' · проверьте радиус и запас под трубу.');
   const prior=touchesMachining(item,cut);
   if(prior)throw Error(name+' · вырез пересекает '+(prior.lightSystem?'паз подсветки':'обработку')+'. Сверьте деталь на чертеже.');
   edits.set(item,cuts);
@@ -92,7 +125,7 @@ export function preparePipeCuts(items,room,rows,margins){
    spec[part]=structuredClone(cuts);
    if(Object.keys(spec).length>100)throw Error('Доступно до 100 деталей с вырезами на шкаф.');
   }
-  details.push({cut,item});
+  details.push({cut,item,keys:group.map(r=>r.key)});
  }
  return {details,items:items.map(item=>{
   const owner=item.assistant_carcass,cutouts=templates.get(owner?.group_id);
@@ -109,28 +142,42 @@ export function showPipeCuts(setup,items,room,rows){
  box.append(el('h3','Вырезы под трубы · '+rows.length),
    el('p','Запас задаётся для каждой детали со всех сторон от габарита трубы. Границы округляются наружу до миллиметра. Проверьте крепёж и кромку на чертеже. Передача с вырезами в БАЗИС требует согласования с цехом.'));
  box.append(el('small','Диаметр фрезы укажите по данным цеха. Пустое поле оставляет прямой угол. При скруглении вырез расширяется, чтобы сохранить запас в углах.'));
- const margins=new Map(),labels=[],result=el('p'),ok=el('button','Создать вырезы и сохранить замер');
+ const margins=new Map(),labels=new Map(),result=el('p'),ok=el('button','Создать вырезы и сохранить замер');
+ const counts=new Map();
+ for(const row of rows)counts.set(row.item.item_id,1+(counts.get(row.item.item_id)??0));
+ if([...counts.values()].some(n=>n>1))box.append(el('small','Для близких труб на одной детали можно отметить один общий вырез. Материал между выбранными трубами тоже будет снят.'));
  const marks=new Map(),groups=new Set(rows.map(r=>r.item.assistant_carcass?.group_id).filter(Boolean));
+ const review=new Set();
  for(const id of groups){
   const group=items.filter(i=>i.assistant_carcass?.group_id===id);
-  for(const [key,points] of mountingMarks(group).marks)marks.set(key,points);
+  const {marks:known,unchecked}=mountingMarks(group);
+  for(const [key,points] of known)marks.set(key,points);
+  for(const label of unchecked)review.add(label);
  }
+ if(review.size)box.append(el('small','Сверьте вручную непроверенные оси — '+[...review].join(', ')+'.'));
  ok.type='button';result.setAttribute('role','status');
  const check=()=>{
   let blocked=false;
-  rows.forEach((row,i)=>{
+  for(const group of pipeGroups(rows,margins)){
+   const report=(message,issue)=>{
+    for(const {key} of group){
+     const label=labels.get(key);
+     label.textContent=message;
+     label.className=issue?'opening-issue':'';
+    }
+   };
    try{
-    const {cut,item}=preparePipeCuts(items,room,[row],margins).details[0];
+    const {cut,item}=preparePipeCuts(items,room,group,margins).details[0];
     const [u,v]=openingBounds(cut,item.blank_width_mm,item.blank_length_mm);
     const warning=openingWarning(item,cut,marks.get(item.item_id));
-    labels[i].textContent=openingTitles[cut.kind]+' · '+cut.w+' × '+cut.h+' мм · X '+u+' / Y '+v+(cut.r?' · R'+cut.r:'')+(warning?' · '+warning:'');
-    labels[i].className=warning?'opening-issue':'';
-   }catch(error){labels[i].textContent=error.message;labels[i].className='opening-issue';blocked=true;}
-  });
+    const title=group.length>1?'Общий вырез · труб '+group.length+' · ':'';
+    report(title+openingTitles[cut.kind]+' · '+cut.w+' × '+cut.h+' мм · X '+u+' / Y '+v+(cut.r?' · R'+cut.r:'')+(warning?' · '+warning:''),warning);
+   }catch(error){report(error.message,true);blocked=true;}
+  }
   if(blocked){result.textContent='Проверьте отмеченные детали. Остальные вырезы показаны для сверки.';ok.disabled=true;return;}
   try{
-   preparePipeCuts(items,room,rows,margins);
-   result.textContent='';ok.disabled=false;
+   const plan=preparePipeCuts(items,room,rows,margins);
+   result.textContent='Пересечений '+rows.length+' · новых вырезов '+plan.details.length;ok.disabled=false;
   }catch(error){result.textContent=error.message;ok.disabled=true;}
  };
  for(const {item,pipe,key} of rows){
@@ -139,13 +186,14 @@ export function showPipeCuts(setup,items,room,rows){
   const tool=el('label','Диаметр фрезы, мм · '+item.name);
   const diameter=Object.assign(el('input'),{type:'number',step:'any',min:'0',placeholder:'Без скругления'});
   const more=el('details'),shape=el('select'),extra={};
+  const together=Object.assign(el('input'),{type:'checkbox'});
   more.append(el('summary','Форма и дополнительный запас по торцам'));
   shape.setAttribute('aria-label','Форма выреза под трубу · '+item.name);
   for(const [code,name] of [['auto','Автоматически'],['circle','Круглое отверстие'],['oval','Овальное отверстие']])shape.append(new Option(name,code));
   more.append(shape,el('small','В круг и овал вписывается весь прямоугольный габарит с запасом. Дополнительные значения прибавляются к общему запасу.'));
   const update=()=>{
    diameter.disabled=shape.value!=='auto';
-   margins.set(key,{gap:input.valueAsNumber,shape:shape.value,diameter:diameter.disabled||diameter.value===''?0:diameter.valueAsNumber,
+   margins.set(key,{gap:input.valueAsNumber,shape:shape.value,together:together.checked,diameter:diameter.disabled||diameter.value===''?0:diameter.valueAsNumber,
      extra:Object.fromEntries(Object.entries(extra).map(([k,node])=>[k,node.valueAsNumber]))});check();
   };
   for(const [i,edge] of (edgeLabels[item.blank_axis]??[]).entries()){
@@ -153,7 +201,11 @@ export function showPipeCuts(setup,items,room,rows){
    extra[panelEdges[i]]=node;node.oninput=update;wrap.append(node);more.append(wrap);
   }
   margins.set(key,0);input.oninput=diameter.oninput=shape.onchange=update;
-  const text=el('small');labels.push(text);label.append(input);tool.append(diameter);box.append(label,tool,more,text);
+  const text=el('small');labels.set(key,text);label.append(input);tool.append(diameter);box.append(label,tool);
+  if(counts.get(item.item_id)>1){
+   const wrap=el('label');wrap.append(together,' Общий вырез на этой детали');box.append(wrap);together.onchange=update;
+  }
+  box.append(more,text);
  }
  ok.onclick=()=>setup.commit(margins);
  box.append(result,ok);setup.pipeEditor=box;setup.dimensions.prepend(box);

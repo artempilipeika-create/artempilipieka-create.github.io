@@ -318,11 +318,11 @@ function elevationView(built,view,section,front,selectedShelf,selection){
        if(!zone&&selection?.dimensions&&(sec===section||editor&&widths.length<=2))dimensions+=measure(sec,level,base,top,start+width*.62);
        if(editor&&zone){
          let l=start;
-         const spans=columnWidths(zone,width);
+         const spans=columnWidths(zone,width),stock=zone.postStock??18;
          const stepped=zone.postRanges?postLayout(zone,{top,bottom:base},s.thickness):null;
          for(const b of stepped?.bridges??[]){
-           const x=start+spans.slice(0,b.left).reduce((a,v)=>a+v+18,0);
-           const w=spans.slice(b.left,b.right).reduce((a,v)=>a+v+18,-18);
+           const x=start+spans.slice(0,b.left).reduce((a,v)=>a+v+stock,0);
+           const w=spans.slice(b.left,b.right).reduce((a,v)=>a+v+stock,-stock);
            const label='Полки '+(b.end==='top'?'над':'под')+' перегородкой '+(b.owner+1)+' · проём '+(b.to-b.from)+' мм';
            for(const bay of bridgeHits(b,s.thickness)){
              const title=label+' · проём '+(bay.opening+1)+' · '+(bay.top-bay.bottom)+' мм';
@@ -350,9 +350,9 @@ function elevationView(built,view,section,front,selectedShelf,selection){
            if(active)dimensions+=widthDimension(sec,l,w,Y(top)+12,level,c);
            if(c<spans.length-1){
              const post=stepped?.posts[c]??{bottom:base,top};
-             handles+=dividerHandle(sec,level,l+w+9,post.bottom,post.top,true,c);
+             handles+=dividerHandle(sec,level,l+w+stock/2,post.bottom,post.top,true,c);
              if(zone.kind==='shelves'&&(active||selection.level==null)){
-               const x=X(l+w+9),r=Math.max(2,Math.min(4,(post.top-post.bottom)*k/5));
+               const x=X(l+w+stock/2),r=Math.max(2,Math.min(4,(post.top-post.bottom)*k/5));
                for(const [end,y] of [['top',post.top],['bottom',post.bottom]]){
                  const title=(end==='top'?'Верх':'Низ')+' перегородки'+(spans.length>2?' '+(c+1)+' · высота '+(post.top-post.bottom)+' мм':'')+' · потяните по высоте';
                  const attrs=spans.length>2?' data-post-index="'+c+'"':'';
@@ -363,14 +363,14 @@ function elevationView(built,view,section,front,selectedShelf,selection){
                }
              }
            }
-           l+=w+18;
+           l+=w+(zone.postStock??18);
          }
          if(zone.branches?.length){
            const tree=branchLayout(zone,{top,bottom:base},s.thickness,width);
-           for(const {b,root,axis,bottom,top:upper} of tree.nodes){
+           for(const {b,root,axis,bottom,top:upper,widths:branchWidths} of tree.nodes){
              const label='Настроить вложенную нишу '+(b.id+1)+' · высота '+(upper-bottom)+' мм';
              const attrs=' data-section="'+sec+'" data-niche="'+level+'" data-column="'+root+'" data-nested-index="'+b.id+'"';
-             handles+='<g role="button" tabindex="0" cursor="pointer"'+attrs+' aria-label="'+label+'"><title>'+label+'</title>'+
+             handles+='<g role="button" tabindex="0" cursor="ew-resize"'+attrs+' data-branch-move="width" data-scale="'+k+'" data-branch-value="'+branchWidths[0]+'" aria-label="'+label+'"><title>'+label+' · потяните влево или вправо</title>'+
                rect(X(start+axis)-4,Y(upper),8,(upper-bottom)*k,'transparent','none')+
                '<circle cx="'+num(X(start+axis))+'" cy="'+num(Y((bottom+upper)/2))+'" r="3" fill="#1769b5" stroke="white"/></g>';
              for(const side of [0,1]){
@@ -386,9 +386,9 @@ function elevationView(built,view,section,front,selectedShelf,selection){
                   rect(X(start+part.x),Y(gap.top),part.w*k,(gap.top-gap.bottom)*k,hit?'rgba(38,114,189,.12)':'transparent',hit?'#1769b5':'none')+'</g>';
                 }
                }
-               for(const r of part.rooms.slice(0,-1))
-                 handles+='<g role="button" cursor="pointer"'+attrs+' aria-label="'+label+'"><title>'+label+'</title>'+
-                  rect(X(start+part.x),Y(r.top+s.thickness/2)-3,part.w*k,6,'transparent','none')+'</g>';
+               for(const [j,r] of part.rooms.slice(0,-1).entries())
+                 handles+='<g role="button" tabindex="0" cursor="ns-resize"'+attrs+' data-branch-move="height" data-branch-side="'+side+'" data-branch-level="'+j+'" data-scale="'+k+'" data-branch-value="'+(r.top-r.bottom)+'" aria-label="Полка '+(j+1)+' · '+label+'"><title>'+label+' · потяните полку по высоте</title>'+
+                  rect(X(start+part.x),Y((r.top+part.rooms[j+1].bottom)/2)-3,part.w*k,6,'transparent','none')+'</g>';
              }
            }
          }
@@ -402,7 +402,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              '<path d="M'+num(X(l))+' '+num(Y(top)+7)+'h'+num(w*k)+'m-3 -2l3 2 -3 2M'+num(X(l)+3)+' '+num(Y(top)+5)+'l-3 2 3 2" fill="none" stroke="#275d87"/>'+
              '<text x="'+num(X(cx))+'" y="'+num(Y(top)+6)+'" text-anchor="middle" fill="#204f77" stroke="white" stroke-width="2" paint-order="stroke" font-size="9">'+w+'</text></g>';
            if(zone.columns&&c===(selection.column??0))for(const [j,r] of columnRooms(c).entries())dimensions+=measure(sec,j,r.bottom,r.top,cx,c,level);
-           l+=w+18;
+           l+=w+(zone.postStock??18);
          }
        }
        if(shelves[level])base=top+shelves[level].h;

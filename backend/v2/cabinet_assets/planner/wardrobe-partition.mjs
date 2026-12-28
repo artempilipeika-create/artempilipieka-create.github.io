@@ -209,11 +209,24 @@ function editColumn(f,request,sourceKeys,data){
  if(!zone)throw Error('Выберите колонку с полками.');
  const n=local.length,adding=addColumn!=null,c=adding?addColumn:removeColumn;
  if(!Number.isInteger(c)||c<0||c>=(adding?n:n-1))throw Error('Укажите колонку или перегородку.');
- if(f.drawerBanks?.some((b,i)=>b&&sectionOf(i)===s&&levelOf(i)===l))throw Error('Сначала перенесите шуфляды в другую нишу.');
+ if(adding&&n>=20)throw Error('В одном ряду доступно до 20 колонок. Выберите вложенную нишу.');
+ if(f.nichePanels?.some(p=>p.section===s&&p.level===l))throw Error('Сначала перенесите дополнительные детали из этого ряда.');
  const locks=zone.columnLocks??(zone.lockedLeft?[0]:zone.lockedRight!=null?[1]:[]);
  const touches=i=>i===c||!adding&&i===c+1;
  if(locks.some(touches))throw Error('Сначала снимите фиксацию ширины изменяемых колонок.');
  const move=i=>i<c?i:i+(adding?1:-1),remap=i=>touches(i)?c:move(i);
+ // A branch belongs to its original opening. Only its root column shifts.
+ for(const b of zone.branches??[])if(b.parent==null){
+   if(touches(b.column))throw Error('Сначала уберите вложенные перегородки из изменяемой колонки.');
+   b.column=remap(b.column);
+ }
+ // Re-index entire banks together to avoid overwriting the next occupied slot.
+ const slots=new Map();
+ for(const [i,b] of (f.drawerBanks??[]).entries())if(b&&sectionOf(i)===s&&levelOf(i)===l){
+   const col=bankColumn(i);
+   if(touches(col)||b.columnOpening==null||b.kind!=='internal')throw Error('Сначала перенесите шуфляды из изменяемой колонки.');
+   if(remap(col)!==col)slots.set(i,nicheSlot(s,l,remap(col)));
+ }
  for(const r of [...(f.rods??[]),...(f.fittings??[])])if(r.section===s&&r.level===l){
    if(r.bridge)throw Error('Перенесите штангу или механизм с опорной полки перед изменением числа колонок.');
    if(touches(r.column))throw Error('Для изменения ширины выберите колонку без штанг и механизмов.');
@@ -223,6 +236,18 @@ function editColumn(f,request,sourceKeys,data){
  const postFixings=zone.postFixings?.slice()??Array(n-1).fill(fixing);
  const before=oldCaps(f,zone,room);
  const widths=columnWidths(zone,sectionWidths(f)[s]),mapping=new Map(),boundaries=new Map();
+ if(slots.size){
+   const banks=[...f.drawerBanks];
+   for(const i of slots.keys())banks[i]=null;
+   for(const [i,j] of slots)banks[j]=f.drawerBanks[i];
+   f.drawerBanks=trimBanks(banks,f.sections);
+   const shift=key=>key.replace(/^drawer-(\d+)-/,(prefix,slot)=>slots.has(+slot)?'drawer-'+slots.get(+slot)+'-':prefix);
+   for(const key of new Set([...(sourceKeys?.keys()??[]),...['lighting','machining','cutouts','partFits'].flatMap(table=>Object.keys(f[table]??{})),
+       ...Object.values(f.lighting??{}).flat().map(x=>x.niche).filter(Boolean)])){
+      const dest=shift(key);if(dest!==key)mapping.set(key,[dest]);
+   }
+   if(f.handleGroups?.drawers?.manual)f.handleGroups.drawers.manual=f.handleGroups.drawers.manual.map(shift);
+ }
  for(let i=0;i<n-1;i++){
    const key=dividerKey(zone,i);
    if(!adding&&i===c){
@@ -235,8 +260,8 @@ function editColumn(f,request,sourceKeys,data){
    row.forEach((board,j)=>mapping.set(board.key,[key(remap(i),j)]));
  }
  if(adding){
-   const span=widths[c]-18;
-   if(span<200)throw Error('Для двух проёмов от 100 мм и перегородки 18 мм нужно 218 мм в свету.');
+   const stock=zone.postStock??18,span=widths[c]-stock;
+   if(span<200)throw Error('Для двух проёмов от 100 мм и перегородки '+stock+' мм нужно '+(200+stock)+' мм в свету.');
    widths.splice(c,1,Math.ceil(span/2),Math.floor(span/2));
    const col=structuredClone(zone.columns[c]);
    if(col.choices)col.choices=col.choices.map(movable);
@@ -283,12 +308,13 @@ function editColumn(f,request,sourceKeys,data){
    if(merged.some(b=>b.value!==defaultShelf))col.choices=merged.map(b=>b.value);
    for(const part of [...local[c],...local[c+1]])boundaries.set(part.key,byY.get(part.y).key);
    merged.forEach((board,i)=>mapping.set(board.key,[key(c,i)]));
-   widths.splice(c,2,widths[c]+18+widths[c+1]);
+   widths.splice(c,2,widths[c]+(zone.postStock??18)+widths[c+1]);
    postFixings.splice(c,1);
  }
  writeColumnWidths(zone,widths,locks.map(remap));
  zone.fixing=postFixings[0];
  if(postFixings.length>1)zone.postFixings=postFixings;else delete zone.postFixings;
+ if(zone.branches?.length)branchLayout(zone,room,f.thickness,sectionWidths(f)[s]);
  for(const [key,dest] of protectCaps(f,zone,room,request,before,j=>!adding&&j===c?null:move(j)))mapping.set(key,dest);
  return {fields:f,keys:rekey(f,sourceKeys,mapping,boundaries),level:l,column:c};
 }
@@ -308,6 +334,8 @@ function editBranch(f,request,sourceKeys,data){
  };
  let b=list.find(b=>b.id===r.id);
  if(r.add){
+   if(r.parent==null&&f.drawerBanks?.[nicheSlot(zone.section,zone.level,r.column)]?.columnOpening===r.opening)
+    throw Error('Этот проём занимает блок шуфляд. Выберите проём над ним или рядом.');
    if(fittings.some(p=>(p.nested??p.column)===branchSlot(r.parent,r.column)&&p.opening===r.opening))
     throw Error('Сначала перенесите штангу или механизм из разделяемого проёма.');
    let id=0;while(list.some(p=>p.id===id))id++;
@@ -336,6 +364,16 @@ function editBranch(f,request,sourceKeys,data){
      for(let i=r.count;i<col.gaps.length-1;i++)checkDelete(branchShelf(zone,branchSlot(b.id,r.column),i));
      col.gaps=Array.from({length:r.count+1},(_,i)=>i===r.count?null:col.gaps[i]??null);
      if(col.choices)col.choices=col.gaps.slice(1).map((_,i)=>col.choices[i]??defaultShelf);
+   }else if(r.dragHeight!=null){
+     // Moving a single shelf adjusts only the two rooms it bounds. Do not
+     // redistribute the other unlocked gaps when the pointer is released.
+     const cell=branchLayout(zone,room,f.thickness,width).cells.get(branchSlot(b.id,r.column)),j=r.opening;
+     const gaps=cell.rooms.map(a=>a.top-a.bottom);
+     if(!Number.isInteger(j)||j<0||j>=gaps.length-1||!Number.isInteger(r.dragHeight)||
+        r.dragHeight<60||r.dragHeight>gaps[j]+gaps[j+1]-60)
+       throw Error('Оставьте минимум 60 мм в свету с обеих сторон полки.');
+     gaps[j+1]+=gaps[j]-r.dragHeight;gaps[j]=r.dragHeight;
+     writeHeights(f,zone.section,col,gaps,[]);
    }else if(r.equal)col.gaps.fill(null);
    else if(r.opening>=0&&r.opening<col.gaps.length-1)col.gaps[r.opening]=r.height;
    else throw Error('Выберите размер проёма под полкой.');
@@ -357,7 +395,8 @@ export function editPartition(fields,request,sourceKeys=null){
  const data=sectionParts(f,s,l),{zone,rooms,room,full,local}=data;
  if(request.branch)return editBranch(f,request,sourceKeys,data);
  if(request.postIndex!=null||request.resetHeights)return editPost(f,request,sourceKeys,data);
- if(zone?.branches?.length)throw Error('Сначала уберите вложенные перегородки из этого ряда. Высоты и ширины проёмов можно менять без удаления.');
+ if(zone?.branches?.length&&request.addColumn==null&&!(request.removeColumn!=null&&local.length>2))
+   throw Error('Сначала уберите вложенные перегородки из этого ряда. Высоты и ширины проёмов можно менять без удаления.');
  if(request.addColumn!=null||request.removeColumn!=null&&local.length>2)return editColumn(f,request,sourceKeys,data);
  if(zone?.postRanges)throw Error('Для общего изменения границ сначала верните все перегородки на высоту ниши.');
  if(request.removeColumn!=null&&!remove)throw Error('Для последней перегородки выберите объединение полок.');

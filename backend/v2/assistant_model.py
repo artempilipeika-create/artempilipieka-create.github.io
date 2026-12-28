@@ -1018,12 +1018,12 @@ ColumnSize = Annotated[int, Field(ge=100,le=2300,strict=True)]
 ColumnIndex = Annotated[int, Field(ge=0,le=19,strict=True)]
 PostFixing = Literal['cam_dowel','confirmat','cam','confirmat_dowel']
 
-def column_widths(width, count, sizes, left):
+def column_widths(width, count, sizes, left, post=18):
     if count==2:
-        first=left if left is not None else (width-18+1)//2
-        return [first,width-18-first]
+        first=left if left is not None else (width-post+1)//2
+        return [first,width-post-first]
     sizes=sizes or [None]*count
-    available=width-18*(count-1)-sum(v or 0 for v in sizes)
+    available=width-post*(count-1)-sum(v or 0 for v in sizes)
     remaining=sizes.count(None)
     if len(sizes)!=count or not remaining and available or available<remaining*100:
         raise ValueError('Проверьте ширину колонок с перегородками.')
@@ -1051,6 +1051,8 @@ class NestedPost(StrictModel):
     columns: list[ShelfColumn] = Field(min_length=2,max_length=2)
 
 class NicheSplit(StrictModel):
+    # Old projects deliberately keep an 18 mm local partition on a 16 mm carcass.
+    postStock: Literal[16] | None = Field(default=None,exclude_if=lambda v:v is None)
     branches: list[NestedPost] | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     postRanges: list[PostRange | None] | None = Field(default=None,min_length=2,max_length=19,exclude_if=lambda v:v is None)
     emptySide: Literal['left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1071,7 +1073,7 @@ class NicheSplit(StrictModel):
     postFixings: list[PostFixing] | None = Field(default=None,min_length=2,max_length=19,exclude_if=lambda v:v is None)
 
     def spans(self, width):
-        return column_widths(width,len(self.columns or []) or 2,self.columnSizes,self.leftWidth)
+        return column_widths(width,len(self.columns or []) or 2,self.columnSizes,self.leftWidth,self.postStock or 18)
 
     def nested_layout(self, width, low, high, thickness):
         sides=[(low,high),*(self.post_layout(low,high,thickness)[0] if self.postRanges
@@ -1082,7 +1084,7 @@ class NicheSplit(StrictModel):
             floor=max(sides[i][0],sides[i+1][0])
             ceiling=min(sides[i][1],sides[i+1][1])
             cells[i]=(x,w,col,col.openings(floor,ceiling,thickness))
-            x+=w+18
+            x+=w+(self.postStock or 18)
         nodes={}
         used=set()
         anchors={}
@@ -1096,10 +1098,10 @@ class NicheSplit(StrictModel):
             if j>=len(rooms) or rooms[j][1]-rooms[j][0]<100:
                 raise ValueError('Вложенной перегородке нужен проём высотой от 100 мм.')
             floor,ceiling=rooms[j]
-            left,right=column_widths(w,2,None,branch.leftWidth)
+            left,right=column_widths(w,2,None,branch.leftWidth,self.postStock or 18)
             if min(left,right)<100:
                 raise ValueError('Вложенной перегородке нужны два проёма от 100 мм.')
-            axis=x+left+9
+            axis=x+left+(self.postStock or 18)//2
             for k in (j-1,j):
                 if 0<=k<len(rooms)-1:
                     if (col.choices and not col.choices[k].startswith('board/') or
@@ -1115,7 +1117,7 @@ class NicheSplit(StrictModel):
                 bounds=sub.openings(floor,ceiling,thickness)
                 if bounds[-1][1]!=ceiling or any(b-a<60 for a,b in bounds):
                     raise ValueError('Проверьте высоты проёмов во вложенной нише.')
-                cells[100+2*branch.id+i]=(axis+9 if i else x,right if i else left,sub,bounds)
+                cells[100+2*branch.id+i]=(axis+(self.postStock or 18)//2 if i else x,right if i else left,sub,bounds)
         return nodes,cells,anchors
 
     def post_layout(self, low, high, thickness):
@@ -1128,8 +1130,15 @@ class NicheSplit(StrictModel):
                     r and r.top and high-b<60+thickness):
                 raise ValueError('Проверьте высоту перегородки и место под опорную полку.')
             posts.append((a,b))
-        if min(b for a,b in posts)-max(a for a,b in posts)<60:
-            raise ValueError('Для переменной высоты нужен общий проём от 60 мм.')
+        # A continuous upright prevents all fixed shelves from crossing it.
+        first,last=low,high
+        for a,b in posts:
+            if (a,b)==(low,high):
+                first,last=low,high
+                continue
+            first,last=max(first,a),min(last,b)
+            if last-first<60:
+                raise ValueError('До следующей целой перегородки нужен общий проём от 60 мм.')
         supports=[(low,high),*posts,(low,high)]
         shelves={}
         for i,r in enumerate(self.postRanges):
@@ -1210,7 +1219,7 @@ class NicheSplit(StrictModel):
                     low = inner[opening-1] + thickness
                 if opening < len(inner):
                     high = inner[opening]
-                return low, high, sum(spans[left:right]) + 18 * (right-left-1)
+                return low, high, sum(spans[left:right]) + (self.postStock or 18) * (right-left-1)
             low = max(sides[column][0], sides[column+1][0])
             high = min(sides[column][1], sides[column+1][1])
         elif part.bridge:
@@ -1627,7 +1636,7 @@ class UpperRod(WardrobeRod):
     @model_validator(mode='after')
     def upper_room(self):
         if any(value is not None for value in (self.nested,self.bridge,self.column,self.opening,
-                                               self.floorMm,self.roofMm,self.frontMm,self.circuit)):
+                                               self.floorMm,self.roofMm,self.frontMm)):
             raise ValueError('Штангу антресоли привяжите к выбранному проёму между полками.')
         return self
 
@@ -3070,6 +3079,8 @@ class CarcassDesign(CarcassSpec):
             n=u.shelfCounts[r.section] if r.section<len(u.shelfCounts or []) else 0
             if not product or r.id in ids or r.section>=len(widths) or widths[r.section]%1 or r.level>n:
                 raise ValueError('Проверьте модель и проём штанги антресоли.')
+            if r.circuit and product.get('lightSystem') not in LIGHTING:
+                raise ValueError('Для этой штанги антресоли подсветка в каталоге не указана.')
             ids.add(r.id)
             free=u.height-36-18*n
             shelves=(u.shelfHeights or {}).get(str(r.section)) or [
@@ -3587,11 +3598,16 @@ class CarcassDesign(CarcassSpec):
                 'bottom' in zone.autoEnds and zone.level==0 or
                 'top' in zone.autoEnds and zone.level==self.sectionShelves[zone.section]):
                 raise ValueError('Нет полки в месте Т-образного соединения.')
-            left=zone.leftWidth or (widths[zone.section]-18+1)//2
+            post_width=zone.postStock or 18
+            if zone.postStock and (self.thickness!=16 or zone.kind!='shelves' or self.kitchenModel or
+                    self.desk or self.dresser or self.coupeMS161 or self.front and (
+                    self.front.topProfile or self.front.division and self.front.division.gola)):
+                raise ValueError('Перегородки ниш 16 мм требуют корпуса 16 мм без профиля Gola.')
+            left=zone.leftWidth or (widths[zone.section]-post_width+1)//2
             if (zone.lockedLeft and (zone.leftWidth is None or zone.lockedRight is not None) or
-                    zone.lockedRight is not None and widths[zone.section]-18-left!=zone.lockedRight):
+                    zone.lockedRight is not None and widths[zone.section]-post_width-left!=zone.lockedRight):
                 raise ValueError('Ширина ниши расходится с зафиксированным размером.')
-            if min(left,widths[zone.section]-18-left)<100: raise ValueError('Проверьте чистые ширины ниш.')
+            if min(left,widths[zone.section]-post_width-left)<100: raise ValueError('Проверьте чистые ширины ниш.')
             low,high=self.niche_bounds(zone.section,True)[zone.level]
             if zone.kind=='shelves':
                 banks=self.drawerBanks or []
@@ -3622,7 +3638,8 @@ class CarcassDesign(CarcassSpec):
                 if zone.branches:
                     if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.bottomFit=='none'
                             or self.front and (self.front.topProfile or self.front.division and self.front.division.gola)
-                            or any(i<len(banks) and banks[i] for i in (slot,right_slot))
+                            or any(b.parent is None and (i:=niche_slot(zone.section,zone.level,b.column))<len(banks)
+                                   and banks[i] and banks[i].columnOpening==b.opening for b in zone.branches)
                             or any(r.section==zone.section and r.level==zone.level
                                    for r in self.nichePanels or [])):
                         raise ValueError('Проверьте конструкцию шкафа с вложенными нишами.')
@@ -3659,27 +3676,29 @@ class CarcassDesign(CarcassSpec):
                 if bank:
                     zone=zones_by_slot.get(niche_slot(i,level))
                     nested=bank.columnOpening is not None
+                    if nested and zone and zone.postStock:
+                        raise ValueError('Для шуфляд выберите перегородки ниши 18 мм.')
                     if nested and (not zone or zone.kind!='shelves' or not bank.layout):
                         raise ValueError('Укажите проём для шуфляд внутри разделённой ниши.')
                     shared=zone is not None and (zone.kind=='drawers' or nested)
                     if right_bank and not shared:raise ValueError('Для правого блока нужна перегородка.')
                     on_right=not shared or bool(right_bank)
                     if shared and len(zone.columns or [])>2:
-                        if (not nested or int(right_bank)>=len(zone.columns) or zone.branches
+                        if (not nested or int(right_bank)>=len(zone.columns)
                                 or self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.bottomFit=='none'
                                 or bank.kind!='internal' or self.front and (self.front.topProfile or self.front.edgeProfiles
                                 or self.front.division and self.front.division.gola)):
                             raise ValueError('Проверьте колонку для внутренних шуфляд между целыми перегородками.')
                         spans=zone.spans(w)
-                        start+=sum(spans[:int(right_bank)])+18*int(right_bank)
+                        start+=sum(spans[:int(right_bank)])+(zone.postStock or 18)*int(right_bank)
                         w=spans[int(right_bank)]
                         end=start+w
                         on_right=int(right_bank)==len(spans)-1
                     elif int(right_bank)>1:
                         raise ValueError('Для шуфляд нужна подходящая колонка.')
                     elif shared:
-                        left_width=zone.leftWidth or (w-18+1)//2
-                        if right_bank:start+=left_width+18
+                        left_width=zone.leftWidth or (w-(zone.postStock or 18)+1)//2
+                        if right_bank:start+=left_width+(zone.postStock or 18)
                         else:end=start+left_width
                         w=end-start
                     if level and (not bank.layout or self.drawerBanks[niche_slot(i,0)] and not self.drawerBanks[niche_slot(i,0)].layout):

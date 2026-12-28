@@ -353,9 +353,9 @@ export function updateLightQuote(ui,built,issue=''){
       length:part.item.blank_length_mm-(cut.start??0)-(cut.end??0)});
     }
   }
-  runs.push(...rodLightRuns(built,(run,placed)=>{
+  runs.push(...rodLightRuns(built,(run,placed,upper)=>{
     const source=placed.product?'rods':'fittings';
-    const row=ui.fields[source]?.find(v=>v.id===placed.id);
+    const row=(upper?ui.fields.surround?.upper?.rods:ui.fields[source])?.find(v=>v.id===placed.id);
     ui.wireLines.push({row,part:{label:run.label,key:source+'-'+placed.id,item:{x:placed.x??placed.left,z:placed.z,elevation_mm:placed.y}}});
   }));
   if(issue||!runs.length){box.dataset.requestKey='';box.textContent=issue||'Проверьте размеры линий подсветки.';return;}

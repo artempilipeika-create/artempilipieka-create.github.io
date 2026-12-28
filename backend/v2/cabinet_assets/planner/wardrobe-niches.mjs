@@ -81,6 +81,8 @@ export function fitNicheBanks(spec,banks){
     if(!opening)throw Error('Секция '+(section+1)+': для выбранной ниши не хватает полок.');
     if(bank.columnOpening!=null){
       const zone=splitAt(spec,section,level),index=bankColumn(slot),col=zone?.columns?.[index];
+      if(zone?.branches?.some(b=>b.parent==null&&b.column===index&&b.opening===bank.columnOpening))
+        throw Error('Проём разделён вложенной перегородкой. Выберите свободный проём между полками.');
       const span=col&&columnRoom(zone,index,opening,spec.thickness);
       const cell=span&&columnOpenings(span.bottom,span.top,col,spec.thickness)[bank.columnOpening];
       if(!cell||bank.columnOpening>=col.gaps.length-1)throw Error('Над блоком шуфляд нужна полка в выбранной колонке.');

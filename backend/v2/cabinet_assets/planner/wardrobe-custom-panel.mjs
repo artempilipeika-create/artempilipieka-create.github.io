@@ -12,7 +12,7 @@ export function nicheVolume(s,p,levels){
  const bank=s.drawerBanks?.[nicheSlot(p.section,p.level,index)];
  if(!room||bank&&(bank.columnOpening==null||bank.columnOpening===p.opening))
    throw Error('Выберите свободную нишу для своей детали.');
- const left=widths.slice(0,index).reduce((v,w)=>v+w+18,0);
+ const left=widths.slice(0,index).reduce((v,w)=>v+w+(zone?.postStock??18),0);
  const rear=rearClearance(s,'upper')+(s.bottomFit==='none'&&s.sections>1?s.thickness:0);
  return {left,width:widths[index],bottom:room.bottom,height:room.top-room.bottom,depth:s.depth-rear};
 }

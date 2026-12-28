@@ -202,10 +202,10 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   const halves=shared?columnWidths(split,sectionWidth):null;
   const column=bankColumn(slot),clear=shared?halves[column]:sectionWidth;
   if(clear==null||column>1&&bank.columnOpening==null)throw Error('Проверьте колонку для шуфляд.');
-  if(halves?.length>2&&(bank.kind!=='internal'||split.branches?.length||s.coupeMS161||s.bottomFit==='none'||s.kitchenModel||s.desk||s.dresser||
+  if(halves?.length>2&&(bank.kind!=='internal'||s.coupeMS161||s.bottomFit==='none'||s.kitchenModel||s.desk||s.dresser||
     s.front?.topProfile||s.front?.division?.gola||s.front?.edgeProfiles&&Object.keys(s.front.edgeProfiles).length))
-   throw Error('В трёх и более колонках доступны внутренние шуфляды обычного шкафа с дном без вложенных перегородок и профиля Gola.');
-  const left=-s.width/2+panelThickness(s,'left')+widths.slice(0,i).reduce((sum,w)=>sum+w+s.thickness,0)+(shared?halves.slice(0,column).reduce((n,w)=>n+w+18,0):0),right=left+clear;
+   throw Error('В трёх и более колонках доступны внутренние шуфляды обычного шкафа с дном без профиля Gola.');
+  const left=-s.width/2+panelThickness(s,'left')+widths.slice(0,i).reduce((sum,w)=>sum+w+s.thickness,0)+(shared?halves.slice(0,column).reduce((n,w)=>n+w+(split.postStock??18),0):0),right=left+clear;
   const internal=bank.kind==='internal';
   if(!internal&&bank.kind!=='external')throw Error('Выберите исполнение шуфляд.');
   const divide=s.front?.division,cut=divide?anchoredShelf(s):null,n=i+1;

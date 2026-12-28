@@ -136,14 +136,18 @@ export function fittingControls(ui,parent,cell,fame=false){
  if(!fame&&ui.app?.bridge?.userId?.()){
   const personal=el('details'),head=el('summary','Моя фурнитура · примерка'),area=el('div');
   personal.append(head,el('small','Собственные карточки для обувниц, корзин, держателей ремней, выдвижных зеркал, сетчатых полок и других механизмов.'),area);parent.append(personal);
+  let trial;
   personal.ontoggle=async()=>{
-   if(!personal.open||area.childElementCount)return;
+   if(!personal.open){trial?.dispose();return;}
+   if(area.childElementCount){trial?.refresh?.();return;}
    try{
     const room=rodRoom(f,cell,levels);
-    const {hardwareFitting}=await import('./personal-hardware-ui.mjs');
+    const [{hardwareFitting},{privateOverlay}]=await Promise.all([import('./personal-hardware-ui.mjs'),import('./personal-overlay.mjs')]);
+    if(!personal.open||!personal.isConnected)return;
+    trial=privateOverlay(ui,room,personal);
     if(personal.isConnected)await hardwareFitting(area,()=>ui.app.bridge.userId(),{
      width:room.width,height:room.high-room.low,depth:room.usableDepth,occupied:occupiedHardware(f,cell,levels),clearance:ui.freeInFrontMm
-    });
+    },trial);
    }catch(e){area.textContent=e.message;}
   };
  }

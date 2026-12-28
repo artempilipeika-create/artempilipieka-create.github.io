@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from .assistant_model import DOOR_HARDWARE, LIGHTING, ROD_CATALOGUE, WARDROBE_FITTINGS, Z1_DATA
 
 ROOT = Path(__file__).parent
-IMPORTER_VERSION = '9.9.102'
+IMPORTER_VERSION = '9.9.103'
 _version_tag = IMPORTER_VERSION.replace('.', '_')
 KIT_NAME = f'Martin_Forest_AKS_19mm_v{_version_tag}.zip'
 IMPORTER_NAME = f'Martin_Forest_Import_v{_version_tag}.js'
@@ -102,6 +102,19 @@ def private_z1_sources(required):
 
 def private_fitting_sources(required):
     products = {row['file']: row['sha'] for row in WARDROBE_FITTINGS.values()}
+    # A shorter rail can have a separate installation fragment. It must
+    # still be a shipped original for the same mounting and holder set.
+    by_file = {row['file']: row for row in WARDROBE_FITTINGS.values()}
+    for row in WARDROBE_FITTINGS.values():
+        alias = row.get('installation')
+        if alias is None:
+            continue
+        source = by_file.get(alias.get('file'))
+        if (not source or source.get('sha') != alias.get('sha')
+                or source.get('mount') != row.get('mount')
+                or [(c['sku'], c['qty']) for c in source.get('components', [])]
+                != [(c['sku'], c['qty']) for c in row.get('components', [])]):
+            raise ValueError('Не подтверждён монтажный фрагмент для AKS ' + row['article'])
     return private_aks_sources(required, 'MF_AKS_wardrobe_fittings.enc', b'Martin Forest AKS wardrobe fittings v1', products, 'наполнения')
 
 

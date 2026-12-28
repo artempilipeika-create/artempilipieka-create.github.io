@@ -37,7 +37,12 @@ export function changePartition(ui,request){
      return panel?[panel.body_variant_id,panel.blank_edge_overrides,panel.production_note]:null;
    };
    result=editPartition(ui.fields,{...request,assigned},ui.sourceKeys);
-   const built=buildCarcass(wardrobeSpec(result.fields),{idPrefix:'partition-preview'});
+   const spec=wardrobeSpec(result.fields);
+   if(request.branch)for(const property of ['machining','lighting','cutouts','partFits'])
+    for(const [key,setting] of Object.entries(result.fields[property]??{}))
+     if(setting&&(!Array.isArray(setting)||setting.length)&&!spec[property]?.[key])
+      throw Error('Размер несовместим с настройкой детали «'+key+'». Проверьте её перед изменением ниши.');
+   const built=buildCarcass(spec,{idPrefix:'partition-preview'});
    verifyOpening(built);
  }catch(e){
    if(e.chooseSide)choose(ui,e.message,[['Слева',()=>changePartition(ui,{...request,prefer:0})],['Справа',()=>changePartition(ui,{...request,prefer:1})]]);
@@ -230,10 +235,17 @@ export function wirePartition(ui){
  drawingNavigation(ui);
  const root=ui.drawing;let drag;
  root.addEventListener('pointerdown',e=>{
-   const target=e.target.closest('[data-post-end]');
+   const target=e.target.closest('[data-post-end],[data-branch-move]');
    if(!target||ui.busy||e.button!==0||drag)return;
    const d=target.dataset,section=Number(d.section),level=Number(d.niche),end=d.postEnd;
    const matrix=target.ownerSVGElement.getScreenCTM();if(!matrix)return;
+   if(d.branchMove){
+     const width=d.branchMove==='width',y=Number(d.branchValue);
+     const branch={id:Number(d.nestedIndex),...(width?{}:{column:Number(d.branchSide),opening:Number(d.branchLevel)})};
+     target.setPointerCapture(e.pointerId);
+     drag={target,id:e.pointerId,section,level,branch,width,y,mm:y,scale:Number(d.scale)*(width?matrix.a:matrix.d),start:width?e.clientX:e.clientY};
+     preciseDrag(ui,drag,preview,finish);return;
+   }
    const room=nicheOpenings(ui.fields,section)[level],zone=splitAt(ui.fields,section,level);
    const postIndex=d.postIndex==null?null:Number(d.postIndex);
    const posts=zone?.postRanges?postLayout(zone,room,ui.fields.thickness).posts:null;
@@ -245,12 +257,21 @@ export function wirePartition(ui){
  root.addEventListener('pointermove',e=>{
    if(!drag||drag.id!==e.pointerId)return;
    const {start,scale}=drag;
-   if(!drag.moved&&Math.abs(start-e.clientY)<3)return;
+   const delta=drag.width?e.clientX-start:start-e.clientY;
+   if(!drag.moved&&Math.abs(delta)<3)return;
    drag.moved=true;
-   drag.move((start-e.clientY)/scale,e.altKey);
+   drag.move(delta/scale,e.altKey);
  });
  function preview(delta,free){
    const {section,level,end,y,scale,target}=drag;
+   if(drag.branch){
+     const offset=delta*Number(target.dataset.scale);
+     drag.mm=y+delta;
+     target.setAttribute('transform','translate('+(drag.width?offset+' 0':'0 '+(-offset))+')');
+     target.classList.add('moving');
+     ui.description.textContent=(drag.width?'Ширина слева':'Просвет под полкой')+' · '+y+' → '+drag.mm+' мм';
+     return delta;
+   }
    if(!drag.guide){
      const guide=drag.guide=document.createElementNS('http://www.w3.org/2000/svg','path');
      const c=target.querySelector('circle'),x=Number(c.getAttribute('cx'));
@@ -271,11 +292,13 @@ export function wirePartition(ui){
  }
  function finish(e,cancel=false){
    if(!drag||e.pointerId!==drag.id)return;
-   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex}=drag;drag=null;
+   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex,branch,width}=drag;drag=null;
    stop();guide?.remove();target.removeAttribute('transform');target.classList.remove('moving');
+   if(branch&&!moved)return;
    if(cancel||invalid||!moved||mm===y){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
-   changePartition(ui,{section,level,end,mm,...(postIndex==null?{}:{postIndex})});
+   if(branch)changePartition(ui,{section,level,branch:{...branch,[width?'leftWidth':'dragHeight']:mm}});
+   else changePartition(ui,{section,level,end,mm,...(postIndex==null?{}:{postIndex})});
  }
  root.addEventListener('pointerup',e=>finish(e));
  root.addEventListener('pointercancel',e=>finish(e,true));

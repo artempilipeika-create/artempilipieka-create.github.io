@@ -6,7 +6,8 @@ import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {wireFittingDrag} from './wardrobe-fitting-drag.mjs';
 import {cellLabel,bridgeTarget,chooseHardwareSlot} from './wardrobe-hardware-bays.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
-import {fittingCatalogue,isFittedRod,planFitting,touchingStandardRod} from './wardrobe-fittings.mjs';
+import {fittingCatalogue,isFittedRod,planFitting,touchingStandardRod,supportedFame,defaultFitting} from './wardrobe-fittings.mjs';
+import {checkedFitting} from './wardrobe-fitting-motion.mjs';
 
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
 const button=(text,run)=>Object.assign(el('button',text),{type:'button',onclick:run});
@@ -109,6 +110,31 @@ export function rodControls(ui,parent,cell){
  const selectedProduct=rodCatalogue[rod.article];
  const [light]=rodLightRuns({rods:[{...rod,product:selectedProduct,cut:room.width-selectedProduct.cutAllowance}]});
  box.append(el('small','Держатели AKS '+selectedProduct.holderArticle+' × 2 · труба '+(room.width-selectedProduct.cutAllowance)+' мм'));
+ // Suggest a complete source-supported replacement, never a new midpoint
+ // drilling on the existing tube. The existing choice remains until a card
+ // is explicitly chosen by the user.
+ if(ui.previewBuilt?.parts?.length&&!saved?.lockHeight&&!saved?.lockDepth){
+  const {installedLevels,parts}=ui.previewBuilt;
+  const keys=supportedFame(f,cell,installedLevels);
+  const candidate={...f,rods:list.length&&saved?f.rods.filter(r=>r.id!==saved.id):f.rods};
+  for(const key of keys){
+   let alternative;
+   try{
+    const item=defaultFitting(key,cell);
+    if(saved){
+     const [old]=planRods({...f,rods:[saved]},installedLevels);
+     item.frontInset=Math.round(old.rear+old.usableDepth-old.z);
+    }
+    alternative=checkedFitting(candidate,item,installedLevels,parts,true);
+   }catch{continue;}
+   box.append(el('small','Для этой трубы проходной держатель не указан. Для проёма '+room.width+
+    ' мм доступен отдельный комплект FAME с промежуточной опорой. Крепление · '+alternative.labels.join(', ')+'.'),
+    button('Посмотреть замену с держателем FAME/2',()=>{
+     ui.rodFamily='fame';ui.fameId=null;ui.replaceRodId=saved?.id??null;ui.fameMount='spanTop';ui.render();
+    }));
+   break;
+  }
+ }
  box.append(el('small',light?'Подсветка '+light.system+' · '+light.length+' мм входит в расчёт при установке.':'В каталоге для этой трубы нет совместимой подсветки.'));
  const pos=el('div');pos.className='rod-position';
  const reference=rod.floorMm!=null?'floor':rod.roofMm!=null?'roof':rod.anchor;

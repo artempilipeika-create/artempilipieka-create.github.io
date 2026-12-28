@@ -10,6 +10,58 @@ import {wardrobeHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe
 import {installBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
 import {bankColumn,bankSupportKey,sectionOf,levelOf,nicheSlot} from '../../backend/v2/cabinet_assets/planner/wardrobe-layout.mjs';
 
+import {editPartition} from '../../backend/v2/cabinet_assets/planner/wardrobe-partition.mjs';
+import {destinations} from '../../backend/v2/cabinet_assets/planner/wardrobe-bank-move.mjs';
+import {resizeWardrobeStock} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+
+test('A branch above a drawer bank and a neighbouring branch preserve distinct supports',()=>{
+ const ui={fields:{...newWardrobe(),width:1272,height:2000,depth:600,sections:1,sectionShelves:[0],clearLayout:true,
+  nicheSplits:[{section:0,level:0,kind:'shelves',postRanges:[{top:1200},{bottom:300}],
+   columns:[{gaps:[440,null]},{gaps:[480,null]},{gaps:[530,null]}],
+   branches:[{id:0,column:1,opening:1,fixing:'confirmat',columns:[{gaps:[125,null]},{gaps:[null]}]}]}]},
+  output:{},changed(){}};
+ const before=structuredClone(ui.fields);
+ installBank(ui,0,0,null,false,'internal',{column:1,opening:1,count:2});
+ assert.match(ui.output.textContent,/вложенной/);assert.deepEqual(before,ui.fields);
+ installBank(ui,0,0,null,false,'internal',{column:1,opening:0,count:2});
+ assert.ok(ui.fields.drawerBanks?.[33],ui.output.textContent);
+ assert.ok(!destinations(ui.fields,33).some(d=>d.column===1&&d.opening===1));
+ const add=column=>editPartition(ui.fields,{section:0,level:0,branch:{add:true,column,opening:0}}).fields;
+ assert.throws(()=>add(1),/шуфляд/);
+ ui.fields=add(2);
+ const prepared=wardrobeSpec(ui.fields),b=prepared.drawerBanks[33];
+ assert.deepEqual([b.bottomOffset,b.height],[300,480]);
+ assert.equal(resizeWardrobeStock(ui.fields,16,{includePartitions:true}).nicheSplits[0].postStock,undefined);
+ const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
+ const a=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>null,refresh(){},material:()=>null});
+ state.items=prepareAssistantPlan(a,{action:'create',spec:prepared},{bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMaterialId:DEFAULT_MATERIALS.front_variant_id}).next;
+ assert.equal(wardrobeHardware(state.items).filter(h=>h.aks_kind==='rail').length,4);
+ if(process.env.MF_MULTI_SCENE)writeFileSync(process.env.MF_MULTI_SCENE+'.branches',JSON.stringify({schema_version:2,room:a.room,items:a.items}));
+});
+test('Split or merge a free column while neighbouring bank identities and branch shelves stay put',()=>{
+ const ui={fields:{...newWardrobe(),width:1680,height:2000,depth:600,sections:1,sectionShelves:[0],clearLayout:true,
+  nicheSplits:[{section:0,level:0,kind:'shelves',columns:[{gaps:[440,null]},{gaps:[480,null]},{gaps:[530,null]}],
+   branches:[{id:0,column:2,opening:1,fixing:'confirmat',columns:[{gaps:[325,null]},{gaps:[null]}]}]}]},
+  output:{},changed(){}};
+ for(const column of [1,2])installBank(ui,0,0,null,false,'internal',{column,opening:0,count:2});
+ const orig=checkedBank(ui.fields);
+ const keys=new Map([['drawer-33-0-side-left','first'],['drawer-88-0-side-left','second'],['niche-0-0-100-divider','branch']]);
+ const changed=editPartition(ui.fields,{section:0,level:0,addColumn:0},keys);
+ const wider=checkedBank(changed.fields);
+ assert.equal(changed.fields.nicheSplits[0].branches[0].column,3);
+ assert.equal(changed.keys.get('drawer-88-0-side-left'),'first');
+ assert.equal(changed.keys.get('drawer-132-0-side-left'),'second');
+ assert.equal(changed.keys.get('niche-0-0-100-divider'),'branch');
+ assert.equal(wider.drawerBanks[88].left,orig.drawerBanks[33].left);
+ assert.equal(wider.drawerBanks[132].right,orig.drawerBanks[88].right);
+ assert.equal(wider.parts.find(p=>p.key==='niche-0-0-100-divider').item.x,orig.parts.find(p=>p.key==='niche-0-0-100-divider').item.x);
+ const old=editPartition(changed.fields,{section:0,level:0,removeColumn:0},changed.keys);
+ assert.equal(old.fields.nicheSplits[0].branches[0].column,2);
+ assert.equal(checkedBank(old.fields).drawerBanks[88].right,orig.drawerBanks[88].right);
+ assert.deepEqual(old.keys,keys);
+ assert.throws(()=>editPartition(ui.fields,{section:0,level:0,addColumn:2}),/вложенные/);
+ assert.throws(()=>editPartition(ui.fields,{section:0,level:0,addColumn:1}),/шуфляды/);
+});
 test('Real drawer limits for two stepped supports',()=>{
  const ui={fields:{...newWardrobe(),width:1272,height:2000,depth:600,sections:1,sectionShelves:[0],clearLayout:true,
   nicheSplits:[{section:0,level:0,kind:'shelves',postRanges:[{top:1200},{bottom:300}],columns:[{gaps:[440,null]},{gaps:[480,null]},{gaps:[530,null]}]}]},

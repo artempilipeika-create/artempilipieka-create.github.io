@@ -93,8 +93,20 @@ export function surroundDrawing(built,view,selection){
    const x=X(it.x),y=Y(g.bodyTop+a.upper.height/2),dir=p.key.endsWith('left')?-1:1;
    art+=a.upper.opening==='lift'?line(x-5,y+3,x,y-3)+line(x,y-3,x+5,y+3):line(x-dir*3,y-4,x+dir*3,y)+line(x+dir*3,y,x-dir*3,y+4);
   }
-  for(const p of built.parts.filter(p=>p.key.startsWith('mezz-divider')))
+  for(const p of built.parts.filter(p=>p.key.startsWith('mezz-divider'))){
+    const i=/^mezz-divider-own-(\d+)$/.exec(p.key)?.[1];
+    if(view==='surround'&&i!=null&&a.upper.postOffsets?.[i]!=null&&!s.kitchenModel){
+     const x=fmt(X(p.item.x)),top=Y(g.upperTop),bottom=Y(g.bodyTop);
+     const title='Перегородка антресоли '+(Number(i)+1)+' · ось от левого края '+a.upper.postOffsets[i]+' мм';
+     art+='<g data-upper-post="'+i+'" data-upper-drag="post-'+i+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="'+title+'" cursor="ew-resize">'+
+       '<title>'+title+' · тяните влево или вправо</title>'+
+       '<rect x="'+(x-4)+'" y="'+top+'" width="8" height="'+(bottom-top)+'" fill="transparent" pointer-events="all"/>'+
+       '<path d="M'+x+' '+top+'V'+bottom+'" stroke="'+frame+'" stroke-dasharray="3 3"/>'+
+       '<circle cx="'+x+'" cy="'+(top+bottom)/2+'" r="2.6" fill="#1769b5"/></g>';
+     continue;
+    }
     art+='<path d="M'+fmt(X(p.item.x))+' '+fmt(Y(g.upperTop))+'V'+fmt(Y(g.bodyTop))+'" stroke="'+frame+'" stroke-dasharray="3 3"/>';
+  }
   for(const p of built.parts.filter(p=>p.key.startsWith('mezz-shelf-'))){
    const it=p.item;
    const offset=it.elevation_mm-s.elevation-g.bodyTop-18,xy=p.key.slice('mezz-shelf-'.length),drag=view==='surround'&&!s.kitchenModel;

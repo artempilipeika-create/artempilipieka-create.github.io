@@ -33,7 +33,7 @@ export function swingSketch(it,angle){
  const scale=Math.min(129/(x1-x0),111/(z1-z0));
  const map=list=>list.map(([x,z])=>[(76+(x-(x0+x1)/2)*scale).toFixed(2),(62+(z-(z0+z1)/2)*scale).toFixed(2)].join(',')).join(' ');
  const fold=it.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)]?.special?.kind==='fold';
- return '<svg viewBox="0 0 345 138" style="display:block;width:100%" role="img" aria-label="Габарит распахивания, вид сверху">'+
+ return '<svg viewBox="0 0 345 138" display="block" width="100%" role="img" aria-label="Габарит распахивания, вид сверху">'+
   '<polygon points="'+map(closed)+'" stroke="#718083" fill="#e1e9e9"/>'+
   '<polyline points="'+map(arc)+'" fill="none" stroke="#246884" stroke-dasharray="3 2"/>'+
   '<polygon points="'+map(open)+'" stroke="#166f57" fill="#95cfbd"/>'+
@@ -62,5 +62,5 @@ export function fittingSweep(ui,requested){
   angles.set(leaf.item_id,session.swing(leaf,0,Math.min(angleLimit(leaf),target)).degrees);
  }
  const opened=[...new Set([...angles.values()].map(n=>Number(n.toFixed(1)).toLocaleString('ru-RU')+'°'))];
- return {session,label:(placed?'В помещении':'В модуле')+(opened.length?' · фасады '+opened.join(', '):'')};
+ return {session,angles,label:(placed?'В помещении':'В модуле')+(opened.length?' · фасады '+opened.join(', '):'')};
 }

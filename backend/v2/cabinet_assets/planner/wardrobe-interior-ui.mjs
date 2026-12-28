@@ -678,6 +678,9 @@ function installColumnBank(ui,f,cell,kind,count,heightMm=null,position='bottom')
  let index=selected;
  if(!zone?.columns?.[column]||slot<0||!sizes[index])throw Error('Выберите проём между перегородками.');
  if(f.drawerBanks?.[slot])throw Error('В колонке уже установлен блок шуфляд.');
+ if(zone.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');
+ if(zone.branches?.some(b=>b.parent==null&&b.column===column&&b.opening===selected))
+  throw Error('Проём разделён вложенной перегородкой. Выберите свободный проём между полками.');
  if([...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===column&&r.opening===opening))
    throw Error('Проём занят. Переместите фурнитуру или выберите другой проём.');
  let keys=ui.sourceKeys;
@@ -791,7 +794,7 @@ export function installBank(ui,section,level,template,convert=false,kind=templat
 
 function emptyDivider(f,zone){
  const prefix='niche-'+zone.section+'-'+zone.level+'-';
- return zone.columns.every(c=>c.gaps.length===1&&!c.locks?.length)&&
+ return !zone.branches?.length&&!zone.postStock&&zone.columns.every(c=>c.gaps.length===1&&!c.locks?.length)&&
    ![...(f.rods??[]),...(f.fittings??[])].some(v=>v.section===zone.section&&v.level===zone.level)&&
    ![...Object.keys(f.machining??{}),...Object.keys(f.cutouts??{}),...Object.keys(f.lighting??{})].some(k=>k.startsWith(prefix)||k.startsWith('shelf-'+prefix));
 }
@@ -1121,8 +1124,12 @@ export function drawerControls(ui,parent,section){
  if(levels.length>1)ui.select(box,'Ниша снизу вверх',levels,level,v=>selectNiche(ui,section,Number(v)));
  const pair=zone?.kind==='shelves';
  const multi=zone?.columns?.length>2;
- if(multi&&(zone.branches?.length||f.coupeMS161||f.bottomFit==='none')){
-   box.append(el('p','Выберите нишу обычного шкафа с дном без вложенных перегородок.'),
+ if(zone?.postStock){
+   box.append(el('p','Для крепления направляющих выберите в этой нише перегородки 18 мм.'),
+     action('Настроить толщину перегородок',()=>{ui.interior='split';ui.render();}));return;
+ }
+ if(multi&&(f.coupeMS161||f.bottomFit==='none')){
+   box.append(el('p','Выберите нишу обычного шкафа с дном.'),
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }
  if(pair&&!f.drawerBanks?.[nicheSlot(section,level,column)]){
@@ -1130,7 +1137,11 @@ export function drawerControls(ui,parent,section){
    group.append(el('summary','Один блок между полками'));
    let side=column,opening=Math.min(ui.gapIndex??0,zone.columns[column].gaps.length-1),count=null,kind='internal';
    const targets=zone.columns.flatMap((col,c)=>f.drawerBanks?.[nicheSlot(section,level,c)]?[]:
-     col.gaps.map((_,j)=>[c+'-'+j,(multi?'Колонка '+(c+1):c?'Справа':'Слева')+' · проём '+(j+1)+' снизу']));
+     col.gaps.flatMap((_,j)=>zone.branches?.some(b=>b.parent==null&&b.column===c&&b.opening===j)?[]:[[c+'-'+j,(multi?'Колонка '+(c+1):c?'Справа':'Слева')+' · проём '+(j+1)+' снизу']]));
+   if(!targets.some(t=>t[0]===side+'-'+opening)){
+     box.append(el('p','Выбранный проём разделён перегородкой. Нажмите свободный проём между полками на чертеже.'));
+     return;
+   }
    ui.select(group,'Выбранный проём',targets,side+'-'+opening,v=>{[side,opening]=v.split('-').map(Number);});
    ui.select(group,'Тип фасада',f.coupeMS161||multi?drawerExecutions.slice(0,1):drawerExecutions,kind,v=>{kind=v;});
    ui.select(group,'Количество в проёме',[['auto','По высоте проёма'],...Array.from({length:24},(_,i)=>[i+1,String(i+1)])],'auto',v=>{count=v==='auto'?null:Number(v);});

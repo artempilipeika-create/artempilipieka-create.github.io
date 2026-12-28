@@ -52,7 +52,7 @@ import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {jointOptions,jointRows,dividerScheme,minimumCamDepth,minimumDividerCamDepth,supportsCarcassJoints,defaultDividerJoints} from './carcass-joints.mjs';
 import {prepareDrawerCovers,nicheOpenings,openingLabel} from './wardrobe-niches.mjs';
 import {drawerControls,updateNicheResult} from './wardrobe-interior-ui.mjs';
-import {WARDROBE_STEPS,newWardrobe,resizeWardrobeStock,resizeInstalledDepth,wardrobeSpec,sectionWidths,questionnaireMaterialError,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
+import {WARDROBE_STEPS,newWardrobe,canFollowBodyStock,resizeWardrobeStock,resizeInstalledDepth,wardrobeSpec,sectionWidths,questionnaireMaterialError,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {edgeCaption} from './edging.mjs';
 import {backFitControls,rearEditor} from './wardrobe-back.mjs';
 import {throughControls} from './panel-openings-ui.mjs';
@@ -862,9 +862,16 @@ export class AssistantUI{
     this.form.append(el('small','На шаге «Фасады» выберите профиль Modus, от 2 до 5 раздвижных дверей, вставки и фурнитуру.'));
    }
    this.finishedDimensionControls();
+   let includePartitions=false;
+   if(this.fields.thickness!==16&&this.fields.nicheSplits?.some(z=>canFollowBodyStock(this.fields,z))){
+    const label=el('label','При переходе на 16 мм менять и перегородки ниш с полками'),input=el('input');
+    input.type='checkbox';input.checked=includePartitions=true;
+    input.onchange=()=>{includePartitions=input.checked;};
+    label.prepend(input);this.form.append(label);
+   }
    const gauge=this.select(this.form,'Толщина корпуса, мм',[...new Set([16,18,25,this.fields.thickness])].map(n=>[n,n+' мм']),this.fields.thickness,v=>{
     try{
-     const next=resizeWardrobeStock(this.fields,Number(v));
+     const next=resizeWardrobeStock(this.fields,Number(v),{includePartitions});
      this.fields=next;this.shelfDrafts={};this.serial.body++;
      this.materials.body=null;this.materialChanged.body=true;this.changed(true);
      this.output.textContent='Габарит сохранён. Выберите материал корпуса '+v+' мм в разделе «Материалы».';
@@ -994,8 +1001,8 @@ export class AssistantUI{
    if(!this.isDresser&&!this.isDesk&&plinthFoot(this.fields)){
     const toe=el('fieldset');toe.append(el('legend','Цоколь'));this.form.append(toe);colorSetting(this,toe);
    }
-   if((this.fields.drawerBanks?.some(Boolean)||this.fields.nicheSplits?.length)&&this.fields.thickness!==18)
-    this.materialPicker('drawer',this.fields.nicheSplits?.length?'Новые перегородки ниш и короба шуфляд':'Короба и проставки шуфляд',18);
+   if((this.fields.drawerBanks?.some(Boolean)||this.fields.nicheSplits?.some(z=>!z.postStock))&&this.fields.thickness!==18)
+    this.materialPicker('drawer',this.fields.nicheSplits?.some(z=>!z.postStock)?'Новые перегородки ниш и короба шуфляд':'Короба и проставки шуфляд',18);
    if(this.isDesk||this.fields.front||this.fields.liftFront||hasSurround(this.fields.surround)||this.fields.drawerBanks?.some(Boolean))
     this.materialPicker('front',this.isDesk?'Материал столешницы и фасадов':this.isCoupe?'Внутренние фасады и доборы':'Материал фасадов',18);
    if(this.fields.back)this.materialPicker('back','Задняя стенка',this.fields.backThickness??3);

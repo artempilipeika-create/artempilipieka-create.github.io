@@ -25,7 +25,7 @@ def _validate_post_ranges(roof, zone, by_id):
     if any(not p or p.rotation!=roof.rotation or p.blank_axis!='side' for p in supports):
         raise ValueError('У перегородки отсутствует опорная стойка.')
     for (a,b),post in zip(limits,supports[1:-1]):
-        if post.width!=18 or post.height!=b-a or post.elevation_mm!=floor+a:
+        if post.width!=(zone.postStock or 18) or post.height!=b-a or post.elevation_mm!=floor+a:
             raise ValueError('Границы перегородки расходятся с её размерами.')
     for left,right,width in zip(supports,supports[1:],widths):
         lx,_=local_point(left,roof.rotation)
@@ -63,7 +63,7 @@ def _validate_post_ranges(roof, zone, by_id):
     for ident,(slot,axis,a,b) in nodes.items():
         key=prefix+f'niche-{section}-{level}-{100+ident}-divider'
         post=by_id.get(key)
-        if (not post or post.rotation!=roof.rotation or post.blank_axis!='side' or post.width!=18
+        if (not post or post.rotation!=roof.rotation or post.blank_axis!='side' or post.width!=(zone.postStock or 18)
                 or post.height!=b-a or post.elevation_mm!=floor+a or abs(local_point(post,roof.rotation)[0]-x-axis)>.001):
             raise ValueError('Размер или положение вложенной перегородки расходится с её проёмом.')
         left,right=pairs[slot]
@@ -121,7 +121,7 @@ def _validate_builtin_rods(cabinet, by_id):
 def validate_bindings(items):
     fitted = {c.group_id:c for item in items if (c:=item.assistant_carcass) and c.spec.builtIn and c.spec.rods}
     if not fitted and not any(item.blank_binding or item.assistant_carcass and item.item_id.endswith(':top') and
-                              any(z.branches for z in item.assistant_carcass.spec.nicheSplits or []) for item in items):
+                              any(z.branches or z.postStock for z in item.assistant_carcass.spec.nicheSplits or []) for item in items):
         return
     by_id = {item.item_id: item for item in items}
     if len(by_id) != len(items):
@@ -164,7 +164,7 @@ def validate_bindings(items):
         cabinet=roof.assistant_carcass
         if cabinet and roof.item_id==str(cabinet.group_id)+':top':
             for zone in cabinet.spec.nicheSplits or []:
-                if zone.postRanges or zone.branches:
+                if zone.postRanges or zone.branches or zone.postStock:
                     _validate_post_ranges(roof,zone,by_id)
         if not cabinet or not cabinet.spec.rods or roof.item_id!=str(cabinet.group_id)+':top' or not cabinet.spec.has_grip_at_shelf():
             continue

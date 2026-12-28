@@ -122,6 +122,48 @@ for(const overlay of [false,true])test('Independent frame gauges including real 
  assert.equal(get(a,'right').body_variant_id,ids[25]);
  assert.throws(()=>model({...f,feet:{article:'86502',front:80,rear:60}}),/толщина/);
 });
+for(const rotation of [0,90,180,270])test('Opt in to 16 mm local and nested posts with measured supports · '+rotation,()=>{
+ const f={...newWardrobe(),width:1350,height:2100,depth:600,clearLayout:true,
+  nicheSplits:[{section:0,level:0,kind:'shelves',postRanges:[{top:1200},{bottom:300}],
+   columns:[{gaps:[440,null]},{gaps:[480,null]},{gaps:[530,null]}],
+   branches:[{id:0,column:2,opening:1,fixing:'confirmat',columns:[{gaps:[310,null]},{gaps:[null]}]}]}]};
+ const before=structuredClone(f),a=adapter();save(a,f,rotation);
+ const changed=resizeWardrobeStock(f,16,{includePartitions:true});
+ assert.deepEqual(f,before);save(a,changed);capture(a);
+ const posts=['niche-0-0-divider','niche-0-0-1-divider','niche-0-0-100-divider'].map(key=>get(a,key));
+ const x=it=>localPoint(it,rotation).x;
+ for(const p of posts){
+  assert.equal(p.width,16);assert.equal(p.body_variant_id,ids[16]);
+  assert.ok(nativeCarcassJoints(a.items).some(j=>j.joined_panel_id===p.item_id));
+ }
+ assert.equal(x(posts[0])-x(get(a,'left')),445);
+ assert.equal(x(posts[1])-x(posts[0]),445);
+ assert.equal(x(posts[2])-x(posts[1]),222);
+ assert.equal(get(a,'shelf-niche-0-0-100-0').width,204);
+ assert.equal(get(a,'shelf-niche-0-0-cap-0-top').width,874);
+ assert.ok(nativeCarcassJoints(a.items).some(j=>j.joined_panel_id===posts[2].item_id&&j.source_file.includes('side_16')));
+ const old=resizeWardrobeStock(changed,18,{includePartitions:true});
+ assert.equal(old.nicheSplits[0].postStock,undefined);save(a,old);
+ assert.equal(get(a,'niche-0-0-100-divider').width,18);
+ assert.equal(get(a,'niche-0-0-100-divider').body_variant_id,ids[18]);
+});
+test('A 16 mm row with a locked right opening can be restored to standalone 18 mm stock',()=>{
+ const f=editPartition({...basic(),sections:1,sectionShelves:[1]},{section:0,level:0}).fields;
+ f.nicheSplits[0].lockedRight=370;
+ const a=adapter();save(a,f);
+ const g=resizeWardrobeStock(f,16,{includePartitions:true});
+ save(a,g);capture(a);
+ const post=()=>get(a,'niche-0-0-divider');
+ assert.equal(post().width,16);
+ assert.equal(post().body_variant_id,ids[16]);
+ assert.equal(get(a,'right').x-8-post().x-8,370);
+ const next=structuredClone(g);delete next.nicheSplits[0].postStock;
+ const plan=prepareAssistantPlan(a,{action:'update',spec:wardrobeSpec(next)},{bodyMaterialId:ids[16],drawerMaterialId:ids[18]});
+ applyAssistantPlan(a,plan);capture(a);
+ assert.equal(post().width,18);
+ assert.equal(post().body_variant_id,ids[18]);
+ assert.equal(get(a,'right').x-8-post().x-9,370);
+});
 test('Local divider stays on its own 18 mm stock after changing carcass material',()=>{
  const f=editPartition({...basic(),sections:1,sectionShelves:[1]},{section:0,level:0}).fields;
  const a=adapter();save(a,f);save(a,resizeWardrobeStock(f,16));capture(a);

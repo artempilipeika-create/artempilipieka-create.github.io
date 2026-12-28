@@ -440,11 +440,15 @@ export function buildCarcass(input={},options={}){
     const room=installedOpenings(rooms,installedLevels,i=>'shelf-'+sec+'-'+i)[zone.level];
     if(!room||occupied.has(id)||s.drawerBanks?.[nicheSlot(sec,0)]&&!s.drawerBanks[nicheSlot(sec,0)].layout)throw Error('Проверьте границы выбранной перегородки.');
     occupied.add(id);
+    const post=zone.postStock??18;
+    if(zone.postStock!=null&&(post!==16||post!==t||zone.kind!=='shelves'||s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)))
+      throw Error('Для перегородок ниш 16 мм нужен корпус 16 мм без профиля Gola.');
     const halves=columnWidths(zone,widths[sec]),a=supports[sec],b=supports[sec+1];
     const leftEdge=a.x+a.width/2,isDrawers=zone.kind==='drawers';
     const bankSlots=halves.map((_,column)=>nicheSlot(sec,zone.level,column));
     if(!isDrawers&&bankSlots.some(k=>banks[k]&&s.drawerBanks[k].columnOpening==null))throw Error('Укажите отдельный проём для шуфляд в колонке.');
     const bank=bankSlots.map(k=>banks[k]).find(Boolean);
+    if(bank&&zone.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');
     if(isDrawers&&!bank)throw Error('Для общей стойки добавьте шуфляды в нишу.');
     const supported=isDrawers?[banks[slot],banks[nicheSlot(sec,zone.level,1)]].filter(Boolean):[];
     const front=isDrawers?Math.max(...supported.map(b=>b.mountFront)):0;
@@ -454,9 +458,9 @@ export function buildCarcass(input={},options={}){
     if(halves.length>2&&isDrawers)throw Error('Для блоков с общей стойкой нужна одна перегородка.');
     const stepped=zone.postRanges?postLayout(zone,room,t):null;
     const tree=branchLayout(zone,room,t,widths[sec]);
-    if(tree.nodes.length&&(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||s.bottomFit==='none'||bank||
+    if(tree.nodes.length&&(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||s.bottomFit==='none'||
        (s.nichePanels??[]).some(r=>r.section===sec&&r.level===zone.level)))
-      throw Error('Для вложенных перегородок нужна ниша шкафа с дном, без шуфляд, отдельных деталей и профиля Gola.');
+      throw Error('Для вложенных перегородок нужна ниша шкафа с дном, без отдельных деталей и профиля Gola.');
     if(stepped){
       if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||room.bottom!==nominalRoom.bottom||room.top!==nominalRoom.top)
         throw Error('Для разных высот перегородок нужна ниша обычного шкафа без профиля Gola.');
@@ -466,11 +470,11 @@ export function buildCarcass(input={},options={}){
     let start=leftEdge;
     const posts=[a];
     for(let i=0;i<halves.length-1;i++){
-      const mid=start+halves[i]+9;
+      const mid=start+halves[i]+post/2;
       const bounds=stepped?.posts[i]??room;
       posts.push(add(dividerKey(zone,i),'Перегородка '+(isDrawers?'между шуфлядами':'для полок')+(halves.length>2?' '+(i+1):'')+' · секция '+(sec+1),'side',bounds.top-bounds.bottom,
-        isDrawers?depth:D-innerRear-postSetback,18,mid,bounds.bottom,isDrawers?z:(innerRear-postSetback)/2,edge()));
-      start=mid+9;
+        isDrawers?depth:D-innerRear-postSetback,post,mid,bounds.bottom,isDrawers?z:(innerRear-postSetback)/2,edge()));
+      start=mid+post/2;
     }
     posts.push(b);
     if(stepped)for(const cap of stepped.bridges){
@@ -501,7 +505,7 @@ export function buildCarcass(input={},options={}){
       for(const node of tree.nodes){
         const {b,slot,axis,bottom,top}=node,[L,R]=hosts.get(slot);
         const title=' · вложенная ниша '+(b.id+1)+' · секция '+(sec+1);
-        const mid=add(branchPost(zone,b.id),'Перегородка'+title,'side',top-bottom,D-innerRear-postSetback,18,leftEdge+axis,bottom,(innerRear-postSetback)/2,edge());
+        const mid=add(branchPost(zone,b.id),'Перегородка'+title,'side',top-bottom,D-innerRear-postSetback,post,leftEdge+axis,bottom,(innerRear-postSetback)/2,edge());
         for(const [side,col] of b.columns.entries()){
           const sides=side?[mid,R]:[L,mid],local=branchSlot(b.id,side),cell=tree.cells.get(local);
           hosts.set(local,sides);

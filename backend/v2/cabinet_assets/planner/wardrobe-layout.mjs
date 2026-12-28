@@ -113,8 +113,15 @@ export function postLayout(zone,room,t){
    throw Error('Перегородка '+(i+1)+' · высота от 100 мм. Оставьте для опорной полки '+t+' мм и проём от 60 мм или доведите край до границы ниши.');
   return {bottom:room.bottom+bottom,top:room.bottom+top};
  });
- if(Math.min(...posts.map(p=>p.top))-Math.max(...posts.map(p=>p.bottom))<60)
-   throw Error('Между верхними и нижними опорными полками нужен общий проём от 60 мм.');
+ // A full-height post terminates every bridge from either side. Each
+ // uninterrupted run only needs a common opening within its own supports.
+ let low=room.bottom,high=room.top;
+ for(const p of posts){
+   if(p.bottom===room.bottom&&p.top===room.top){low=room.bottom;high=room.top;continue;}
+   low=Math.max(low,p.bottom);high=Math.min(high,p.top);
+   if(high-low<60)
+     throw Error('Между опорными полками до соседней целой перегородки нужен общий проём от 60 мм.');
+ }
  const bridges=[];
  for(const [i,p] of posts.entries())for(const end of ['top','bottom']){
    const cap=postBridge(zone,i,end);
@@ -169,7 +176,7 @@ export function branchLayout(z,room,t,width){
  for(const [i,col] of z.columns.entries()){
   const span=limits?.[i]??room;
   cells.set(i,{x,w:widths[i],col,rooms:columnOpenings(span.bottom,span.top,col,t),root:i});
-  x+=widths[i]+18;
+  x+=widths[i]+(z.postStock??18);
  }
  for(const b of z.branches){
   const {id,parent,column,opening:j}=b,slot=branchSlot(parent,column),target=cells.get(slot);
@@ -178,7 +185,7 @@ export function branchLayout(z,room,t,width){
       parent==null&&column>=z.columns.length||!gap||slots.has(slot+'-'+j)||b.columns?.length!==2)
     throw Error('Проверьте проём вложенной перегородки. Один проём можно делить поэтапно.');
   if(gap.top-gap.bottom<100)throw Error('Для вложенной перегородки нужна высота от 100 мм.');
-  const widths=columnWidths(b,target.w),axis=target.x+widths[0]+9;
+  const widths=columnWidths(b,target.w,z.postStock),axis=target.x+widths[0]+(z.postStock??18)/2;
   for(const k of [j-1,j])if(k>=0&&k<target.col.gaps.length-1){
    if(!(target.col.choices?.[k]??defaultShelf).startsWith('board/'))
     throw Error('Для опоры вложенной перегородки нужна полка из ЛДСП.');
@@ -191,7 +198,7 @@ export function branchLayout(z,room,t,width){
   nodes.push(node);
   for(const [i,col] of b.columns.entries()){
    const rooms=columnOpenings(gap.bottom,gap.top,col,t);
-   cells.set(branchSlot(id,i),{x:i?axis+9:target.x,w:widths[i],rooms,col,root:target.root});
+   cells.set(branchSlot(id,i),{x:i?axis+(z.postStock??18)/2:target.x,w:widths[i],rooms,col,root:target.root});
   }
  }
  return {nodes,fixed,cells};
@@ -224,17 +231,19 @@ export function bankSupportKey(spec,slot,side){
 // a single 18 mm pad opposite a return, with independent drilling.
 export const returnSide=(bank,side)=>bank?.coupeReturn?.[side]!=null||
  (bank?.swingPads?bank.swingReturn?.[side]!=null:!!bank?.swingReturn);
-export function columnWidths(split,width){
+// Omitted in saved projects. Their local posts keep the original 18 mm stock.
+export function columnWidths(split,width,post=split.postStock??18){
+ if(post!==18&&post!==16)throw Error('Для местных перегородок нужна плита 16 или 18 мм.');
  const n=split.columns?.length??2;
  if(n>2){
    const sizes=split.columnSizes??Array(n).fill(null),free=sizes.filter(v=>v==null).length;
-   const room=width-18*(n-1)-sizes.reduce((sum,v)=>sum+(v??0),0);
+   const room=width-post*(n-1)-sizes.reduce((sum,v)=>sum+(v??0),0);
    if(sizes.length!==n||sizes.some(v=>v!=null&&(!Number.isInteger(v)||v<100))||(!free&&room!==0)||room<100*free)
      throw Error('Каждой колонке требуется от 100 мм в свету. Увеличьте ширину секции или распределите колонки поровну.');
    let j=0;
    return sizes.map(v=>v??(Math.floor(room/free)+(j++<room%free?1:0)));
  }
- const left=split.lockedRight!=null?width-18-split.lockedRight:split.leftWidth??Math.ceil((width-18)/2),right=width-left-18;
+ const left=split.lockedRight!=null?width-post-split.lockedRight:split.leftWidth??Math.ceil((width-post)/2),right=width-left-post;
  if(!Number.isInteger(left)||Math.min(left,right)<100)throw Error('Для перегородки нужны две чистые ширины от 100 мм.');
  return [left,right];
 }

@@ -55,6 +55,18 @@ def exercise():
         rod = page.locator('[data-upper-rod]')
         rod.wait_for()
         assert page.evaluate('ui.fields.surround.upper.rods[0].level') == 1
+        post = page.locator('[data-upper-post="0"]')
+        post.press('Shift+ArrowLeft')
+        assert page.evaluate('ui.fields.surround.upper.postOffsets[0]') == 400
+        post.scroll_into_view_if_needed()
+        box = post.bounding_box()
+        x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x+14, y, steps=4)
+        page.mouse.up()
+        assert page.evaluate('ui.fields.surround.upper.postOffsets[0]') > 400, page.locator('#message').inner_text()
+        assert page.evaluate('ui.previewBuilt.upperRods[0].width === ui.fields.surround.upper.postOffsets[0]-27')
         rod.press('ArrowDown')
         assert page.evaluate('ui.fields.surround.upper.rods[0].offset') == 101
         rod.scroll_into_view_if_needed()

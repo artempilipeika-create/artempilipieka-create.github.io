@@ -155,6 +155,7 @@ export class WardrobePreview{
     this.ray=new THREE.Raycaster();this.ctx=this.canvas.getContext('2d',{alpha:false});
   }
   sync(built,slot,current=null,changed={}){
+    if(this.privateOverlay&&!this.privateOverlay.active())this.privateOverlay.dispose();
     this.studio?.inspection?.restore();
     this.tour.stop();
     const owner=this.app.scene;
@@ -335,7 +336,12 @@ export class WardrobePreview{
     if(this.target.width!==w||this.target.height!==h||!this.image){this.canvas.width=w;this.canvas.height=h;this.target.setSize(w,h);this.pixels=new Uint8Array(w*h*4);this.image=this.ctx.createImageData(w,h);}
     const inspection=this.studio?.inspection;
     inspection?.restore();
-    const moving=this.tour.active?false:this.motion.step(time,owner.reducedMotion?.matches);this.motion.pose(this.entries,this.adapter.items);
+    if(this.privateOverlay&&!this.privateOverlay.active())this.privateOverlay.dispose();
+    const trial=this.privateOverlay;
+    if(trial)trial.group.visible=!this.tour.active&&inspection?.mode!=='spread';
+    const pose=trial?.group.visible&&trial.pose||this.motion;
+    const moving=this.tour.active||pose!==this.motion?false:this.motion.step(time,owner.reducedMotion?.matches);
+    pose.pose(this.entries,this.adapter.items);
     this.toggleFaces.textContent=this.facesHidden?'Показать фасады':'Скрыть фасады';
     this.toggleFaces.setAttribute('aria-pressed',String(Boolean(this.facesHidden)));
     for(const id of this.frontIds)this.entries.get(id).group.visible=!this.facesHidden;
@@ -348,6 +354,7 @@ export class WardrobePreview{
     }
     const sideView=this.basket||this.rack||this.magic;
     let bounds=this.lifting||sideView||inspection?.mode==='spread'?this.bounds.clone().expandByObject(this.model):this.bounds;
+    if(trial?.group.visible)bounds=bounds.clone().expandByObject(trial.group);
     // Include raised lids, extended drawers and the objects above a dresser.
     if(this.studio){
       if(bounds===this.bounds&&(this.motion.door||this.motion.extension))bounds=bounds.clone().expandByObject(this.model);
@@ -401,6 +408,7 @@ export class WardrobePreview{
     if(moving)this.invalidate();
   }
   hide(){
+    this.privateOverlay?.dispose();
     this.tour.stop();this.root.hidden=true;cancelAnimationFrame(this.frame);this.frame=0;this.nextPaint=0;this.motion.reset();
   }
   release(){

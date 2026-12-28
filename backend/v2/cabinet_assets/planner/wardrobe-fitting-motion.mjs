@@ -1,4 +1,6 @@
-import {adjustableHeight,defaultFitting,fittingCatalogue as products,isFittedRod,planFitting,planFittings,touchingStandardRod,horizontalLimits} from './wardrobe-fittings.mjs';
+import {adjustableHeight,defaultFitting,fittingCatalogue as products,planFitting,planFittings,touchingStandardRod,horizontalLimits} from './wardrobe-fittings.mjs';
+import {fittingSupport} from './fitting-installation.mjs';
+export {fittingSupport};
 import {planRods,rodRoom,sameRodCell} from './wardrobe-rods.mjs';
 
 // The centreline of the 30 mm structural profile is measured on its outer
@@ -13,41 +15,6 @@ export function fittingLimits(p,room){
   near:Math.max(0,Math.ceil(b[2]-z-.05)),
   far:Math.min(1200,Math.floor(room.usableDepth+a[2]-z+.05))
  };
-}
-export function fittingSupport(placed,parts,spec){
- if(!isFittedRod(placed))return [];
- const {p,room,box,host}=placed,top=p.mount==='spanTop';
- const intermediate=p.components.find(c=>c.name.includes('FAME/2'));
- const ends=p.components.find(c=>c.name.includes(top?'FAME/1':'FAME/3'));
- if(ends?.qty!==2||intermediate&&(!top||intermediate.qty!==1))
-  throw Error('Для этой штанги не подтверждён комплект держателей.');
- const mounts=top?[host]:[room.lhs,room.rhs];
- const labels=mounts.map(key=>{
-  const part=parts?.find(row=>row.key===key);
-  if(!parts?.length)return key;
-  if(!part)throw Error('Проверьте наличие опорной детали '+key+'.');
-  const q=part.item,name=part.label??key;
-  if(q.blank_axis!==(top?'horizontal':'side'))throw Error('Нужна опорная плита для '+ends.sku+'.');
-  if(q.z-q.depth/2>box[0][2]+.05||q.z+q.depth/2<box[1][2]-.05)
-   throw Error(name+' не перекрывает глубину держателя '+ends.sku+'. Измените отступ от переднего края.');
-  if(top){
-   // End holders occupy 12 mm each along the span. Check their centres
-   // against the reduced shelf width, allowing the ordinary shelf reveal.
-   const anchors=[room.left+6,room.left+room.width-6];
-   if(intermediate)anchors.push(room.left+room.width/2);
-   if(anchors.some(x=>x<q.x-q.width/2-.05||x>q.x+q.width/2+.05))
-    throw Error(name+' не перекрывает все опоры комплекта FAME.');
-  }else{
-   const roof=parts.find(row=>row.key==='top')?.item;
-   const base=roof&&spec?roof.elevation_mm-spec.height+spec.thickness:null;
-   if(base!=null&&q.elevation_mm-base>box[0][1]+.05)
-    throw Error('Держатель ниже опоры «'+name+'». Измените высоту.');
-   if(base!=null&&q.elevation_mm+q.height-base<box[1][1]-.05)
-    throw Error('Держатель выше опоры «'+name+'». Измените высоту.');
-  }
-  return name;
- });
- return labels;
 }
 
 export function checkedFitting(spec,item,levels,parts,copy=false){
@@ -110,13 +77,13 @@ export function alternativeFame(spec,source,target,request,levels,parts){
 
 export function occupiedHardware(spec,cell,levels){
  const room=rodRoom(spec,cell,levels),boxes=[];
- function add(article,start,end){
+ function add(article,start,end,travelMm){
   const [x,y,z]=start,[xx,yy,zz]=end;
   boxes.push({x:x-room.left,y:y-room.low,z:room.rear+room.usableDepth-zz,
-    card:{article,width:xx-x,height:yy-y,depth:zz-z}});
+    card:{article,width:xx-x,height:yy-y,depth:zz-z,...(travelMm?{travelMm}:{})}});
  }
  for(const v of spec.fittings??[])if(sameRodCell(v,cell)){
-  const fit=planFitting(spec,v,levels);add(fit.p.article,...fit.box);
+  const fit=planFitting(spec,v,levels);add(fit.p.article,...fit.box,v.travelMm);
  }
  for(const rod of planRods({...spec,rods:(spec.rods??[]).filter(r=>sameRodCell(r,cell))},levels)){
   const [bottom,top,back,front]=rod.product.bounds;

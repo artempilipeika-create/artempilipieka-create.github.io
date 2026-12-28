@@ -1,5 +1,6 @@
 import {cabinetId,heightTargets,matchCabinetHeight} from './cabinet-actions.mjs';
 import {accessControl} from './room-access.mjs';
+import {coverControls} from './wardrobe-common-cover.mjs';
 import {installationMenu} from './installation-controls.mjs';
 import {kitchenGroup,heights} from './furniture-core.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
@@ -227,6 +228,7 @@ export class CabinetControls{
    this.panel.append(this.saveWardrobe);
    this.panel.append(this.panelEdit);
    this.access=accessControl(app);this.panel.append(this.access.box);
+   this.cover=coverControls(app);this.panel.append(this.cover.box);
    this.installation=installationMenu(app);this.panel.append(this.installation.box);
    this.panel.append(button('Удалить шкаф',()=>app.interaction.remove()),button('Выбрать деталь',()=>{
      app.scene.cabinetSelection=null;app.sync();
@@ -292,6 +294,7 @@ export class CabinetControls{
    }
    this.lastGroup=scene.cabinetSelection;
    this.access.clear();
+   this.cover?.sync();
    this.installation.sync();
    if(!it||scene.heightOffer?.id!==it.item_id||scene.heightOffer.height!==it.height)scene.heightOffer=null;
    const targets=scene.heightOffer?heightTargets(adapter.items,it):[];

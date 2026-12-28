@@ -10,14 +10,15 @@ export const lightingSystems={...vitrineSystems,'lira-1708':lira};
 // Never infer a load from the finish, the rod length or the name of a holder.
 export function rodLightRuns(built,include=null){
  const result=[];
- for(const r of [...(built?.rods??[]),...(built?.fittings??[])]){
+ const upper=new Set(built?.upperRods??[]);
+ for(const r of [...(built?.rods??[]),...(built?.fittings??[]),...upper]){
    const product=r.product??r.p,system=product?.lightSystem;
    if(!Object.hasOwn(lightingSystems,system)||!r.product&&product.category!=='rods')continue;
    const length=(r.cut??r.width)-(product.lightAllowance??0);
    if(length>0){
-    const run={label:'Штанга AKS '+(r.article??product.article)+' · секция '+(r.section+1),system,length};
+    const run={label:(upper.has(r)?'Антресоль · штанга AKS ':'Штанга AKS ')+(r.article??product.article)+' · секция '+(r.section+1),system,length};
     if(r.circuit)run.circuit=r.circuit;
-    result.push(run);include?.(run,r);
+    result.push(run);include?.(run,r,upper.has(r));
    }
  }
  return result;

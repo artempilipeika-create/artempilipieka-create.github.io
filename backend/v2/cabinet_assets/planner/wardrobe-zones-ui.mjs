@@ -3,7 +3,7 @@ import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {splitAt,columnWidths,postLayout,columnRoom,columnOpenings,branchLayout,branchSlot} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,secureNicheSupports} from './wardrobe-niches.mjs';
 import {setClearHeight,setClearWidth} from './wardrobe-cells.mjs';
-import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {wardrobeSpec,canFollowBodyStock} from './wardrobe-questionnaire.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {footHeight} from './plinth-options.mjs';
 
@@ -89,7 +89,8 @@ function branchControls(ui,box,zone,room,width){
  const tree=branchLayout(zone,room,t,width);
  const sub=element('details');sub.dataset.branchControls='';
  sub.append(element('summary','Вложенные ниши · колонка '+(col+1)));
- const occupied=(parent,column,i)=>zone.branches?.some(b=>b.parent===parent&&b.column===column&&b.opening===i);
+ const occupied=(parent,column,i)=>parent==null&&ui.fields.drawerBanks?.[nicheSlot(section,level,column)]?.columnOpening===i||
+   zone.branches?.some(b=>b.parent===parent&&b.column===column&&b.opening===i);
  const choices=(parent,column,rooms)=>rooms.flatMap((r,i)=>{
    const h=r.top-r.bottom;
    return h<100||occupied(parent,column,i)?[]:[[i,'Проём '+(i+1)+' снизу · '+h+' мм']];
@@ -109,7 +110,7 @@ function branchControls(ui,box,zone,room,width){
    if(root!==col)continue;
    const id=b.id,detail=element('details');detail.dataset.branchIndex=id;
    detail.append(element('summary','Вложенная ниша '+(id+1)+' · '+widths.join(' / ')+' мм · высота '+(top-bottom)+' мм'));
-   number(detail,'Слева от вложенной перегородки '+(id+1)+', мм',widths[0],100,w-118,leftWidth=>on({id,leftWidth}),true);
+   number(detail,'Слева от вложенной перегородки '+(id+1)+', мм',widths[0],100,w-100-(zone.postStock??18),leftWidth=>on({id,leftWidth}),true);
    detail.append(action('Разделить ширину поровну',()=>on({id,leftWidth:null})));
    ui.select(detail,'Крепёж вложенной перегородки '+(id+1),[['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат'],
      ['confirmat_dowel','Конфирмат + шкант'],['cam','Эксцентрик']],b.fixing,fixing=>on({id,fixing}));
@@ -124,7 +125,7 @@ function branchControls(ui,box,zone,room,width){
        number(detail,'Просвет '+(opening+1)+label+', мм',r.top-r.bottom,60,top-bottom,
           height=>on({id,column,opening,height}),true);
      if(part.rooms.length>1)detail.append(action('Выровнять проёмы'+side,()=>on({id,column,equal:true})));
-     if(part.w>=218)insert(id,column,part.rooms,side,detail);
+     if(part.w>=200+(zone.postStock??18))insert(id,column,part.rooms,side,detail);
    }
    detail.append(action('Убрать вложенную перегородку '+(id+1),()=>on({id,remove:true})));
    sub.append(detail);
@@ -151,7 +152,12 @@ export function splitControls(ui,parent,section){
    }
    return;
  }
- const w=sectionWidths(f)[section],left=zone.lockedRight!=null?w-18-zone.lockedRight:zone.leftWidth??Math.ceil((w-18)/2),right=w-left-18;
+ const stock=zone.postStock??18,w=sectionWidths(f)[section],left=zone.lockedRight!=null?w-stock-zone.lockedRight:zone.leftWidth??Math.ceil((w-stock)/2),right=w-left-stock;
+ if(f.thickness===16&&(zone.postStock||canFollowBodyStock(f,zone)))
+  ui.select(box,'Толщина перегородок ниши',[[16,'Как у корпуса · 16 мм'],[18,'Отдельная плита · 18 мм']],stock,value=>change(ui,next=>{
+    const z=splitAt(next,section,level);
+    if(Number(value)===16)z.postStock=16;else delete z.postStock;
+  }));
  const total=zone.columns?.length??2,multi=total>2;
  ui.column=Math.min(ui.column??0,total-1);
  if(multi){
@@ -173,7 +179,7 @@ export function splitControls(ui,parent,section){
  }));
  else ui.select(box,'Ширина ниш',[['equal','Поровну'],['manual','Задать левую ширину']],zone.leftWidth==null?'equal':'manual',v=>{if(v==='equal')delete zone.leftWidth;else zone.leftWidth=left;ui.changed(true);});
  const widthNote=element('output','Справа '+right+' мм');
- if(!locked&&zone.leftWidth!=null)number(box,'Чистая ширина слева, мм',left,100,w-118,v=>{zone.leftWidth=v;widthNote.textContent='Справа '+(w-18-v)+' мм';ui.changed();});
+ if(!locked&&zone.leftWidth!=null)number(box,'Чистая ширина слева, мм',left,100,w-100-stock,v=>{zone.leftWidth=v;widthNote.textContent='Справа '+(w-stock-v)+' мм';ui.changed();});
  box.append(widthNote);
  }
  if(zone.kind==='drawers'){

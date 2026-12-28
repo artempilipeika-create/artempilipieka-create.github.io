@@ -1,6 +1,6 @@
 import {wardrobeHardware} from './wardrobe-aks-native.mjs';
 import {resolvedCoverage} from './wardrobe-niches.mjs';
-import {sectionWidths as calculatedWidths} from './wardrobe-layout.mjs';
+import {sectionWidths as calculatedWidths,nicheSlot} from './wardrobe-layout.mjs';
 import {canLight,rodLightRuns} from './wardrobe-lighting.mjs';
 import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
@@ -66,13 +66,21 @@ export function resizeInstalledDepth(fields,depth){
  return f;
 }
 
-export function resizeWardrobeStock(fields,thickness){
+export function canFollowBodyStock(f,z){
+ return z.kind==='shelves'&&!f.desk&&!f.dresser&&!f.kitchenModel&&!f.coupeMS161&&!f.front?.topProfile&&!f.front?.division?.gola&&
+  !z.columns?.some((_,c)=>f.drawerBanks?.[nicheSlot(z.section,z.level,c)]);
+}
+export function resizeWardrobeStock(fields,thickness,{includePartitions=false}={}){
  if(![16,18,25].includes(thickness))throw Error('Выберите толщину плиты 16, 18 или 25 мм.');
  const f=structuredClone(fields),from=f.thickness;
  if(thickness===from)return f;
  let before;
  try{before=buildCarcass(wardrobeSpec(f),{idPrefix:'stock-before'}).envelope;}catch{/* An invalid draft can be repaired by selecting the required stock. */}
  f.thickness=thickness;
+ for(const z of f.nicheSplits??[])if(z.kind==='shelves'){
+  if(includePartitions&&thickness===16&&canFollowBodyStock(f,z))z.postStock=16;
+  else if(thickness!==16)delete z.postStock;
+ }
  resizeDividerChoices(f);
  for(const [section,row] of shelfRows(f).entries())for(const [level,value] of row.entries()){
   try{choice(value,thickness);}catch{
@@ -317,7 +325,7 @@ export function wardrobeSpec(f){
    spec.widthLocks=[...f.widthLocks];let x=0;
    spec.dividerPositions=calculatedWidths(spec).slice(0,-1).map(w=>{x+=w+spec.thickness;return x-spec.thickness;});
  }
- for(const zone of spec.nicheSplits??[])if(zone.lockedRight!=null)zone.leftWidth=calculatedWidths(spec)[zone.section]-18-zone.lockedRight;
+ for(const zone of spec.nicheSplits??[])if(zone.lockedRight!=null)zone.leftWidth=calculatedWidths(spec)[zone.section]-(zone.postStock??18)-zone.lockedRight;
  if(f.assembly)spec.assembly=structuredClone(f.assembly);
  if(f.joints)spec.joints={...f.joints,...(spec.bottomFit==='none'?{bottom:'none'}:{})};
  if(sections>1&&supportsCarcassJoints(spec)){

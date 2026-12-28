@@ -67,6 +67,21 @@ test('Both edges are independent. Standard shelves retain measured opening sizes
  assert.equal(item(changed,'shelf-niche-0-0-0-0').width,243);
  assert.equal(item(build({...f,height:2300}),'niche-0-0-1-divider').height,1098);
 });
+test('A complete middle upright isolates independent upper and lower runs',()=>{
+ let f=move(multiple(),0,550);
+ f=move(f,2,1250,'bottom');
+ f=add(add(f,0),2,2,'bottom');
+ const b=build(f),middle=item(b,'niche-0-0-1-divider');
+ assert.equal(item(b,'shelf-niche-0-0-cap-0-top').blank_binding.right_id,middle.item_id);
+ assert.equal(item(b,'shelf-niche-0-0-cap-2-bottom').blank_binding.left_id,middle.item_id);
+ assert.equal(item(b,'shelf-niche-0-0-cap-2-bottom-1').blank_binding.left_id,middle.item_id);
+ assert.throws(()=>move(f,1,1600),/общий проём/);
+ const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
+ const adapter=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>null,select(){},refresh(){},material:()=>null});
+ state.items=prepareAssistantPlan(adapter,{action:'create',spec:wardrobeSpec(f)},{bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,
+  frontMaterialId:DEFAULT_MATERIALS.front_variant_id,rowPosition:{rotation:90,x:0,z:0,elevation_mm:0}}).next;
+ if(process.env.MF_POSTS_TEST_OUTPUT)writeFileSync(process.env.MF_POSTS_TEST_OUTPUT+'.islands',JSON.stringify({schema_version:2,room:state.room,items:state.items}));
+});
 test('Invalid geometry or attached machining never mutates the source assembly',()=>{
  const f=varied(),copy=structuredClone(f);
  assert.throws(()=>move(f,0,1250),/60 мм/);

@@ -21,6 +21,13 @@ def test_wardrobe_body_edit(tmp_path):
         loaded = normalized_project_scene(Scene.model_validate_json(scene.model_dump_json()).model_dump(mode='json'))
         parts = {p['item_id'].split(':')[-1]: p for p in loaded['items']}
         s = parts['left']['assistant_carcass']['spec']
+        if s.get('nicheSplits') and s['nicheSplits'][0].get('postStock'):
+            assert s['nicheSplits'][0]['postStock'] == 16
+            upright = parts.get('niche-0-0-100-divider', parts['niche-0-0-divider'])
+            assert upright['width'] == 16
+            upright['z' if upright.get('rotation') in (90, 270) else 'x'] += 2
+            with pytest.raises(ValidationError):
+                Scene.model_validate(loaded)
         if s.get('backPanels'):
             rear += 1
             assert s['backPanels'] == ['hdf', 'body', 'open']

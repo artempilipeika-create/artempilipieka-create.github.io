@@ -1,4 +1,5 @@
 import products from './wardrobe-fittings.json' with {type:'json'};
+import {fittingSupport,verifiedInstallation} from './fitting-installation.mjs';
 import {bridgeTag} from './wardrobe-hardware-bays.mjs';
 import {rodRoom,sameRodCell,planRods} from './wardrobe-rods.mjs';
 import {splitAt,splitKey} from './wardrobe-layout.mjs';
@@ -168,8 +169,16 @@ export function nativeFittings(items){
    for(const f of panelFittings(top,items)){
      const host=byId.get(meta.group_id+':'+f.host),joined=byId.get(meta.group_id+':'+f.joined);
      if(!host||!joined||host.rotation!==rotation||joined.rotation!==rotation)throw Error('Проверьте опорные детали для '+f.p.name+'.');
-     const p=f.p;
-     out.push({name:p.name,article:p.article,wardrobe_fitting:f.variant,fitting_id:f.id,source_file:(p.installation??p).file,source_sha256:(p.installation??p).sha,
+     const p=f.p,source=verifiedInstallation(f);
+     if(p.category==='rods'){
+      const mounts=new Set([top,host,joined]);
+      const supports=[...mounts].map(item=>{
+       const local=localPoint(item,rotation);
+       return {key:item.item_id.slice(meta.group_id.length+1),label:item.name,item:{...item,x:local.x-center.x,z:local.z-center.z}};
+      });
+      fittingSupport(f,supports,meta.spec);
+     }
+     out.push({name:p.name,article:p.article,wardrobe_fitting:f.variant,fitting_id:f.id,source_file:source.file,source_sha256:source.sha,
        host_blank_id:host.item_id,joined_panel_id:joined.item_id,...(p.span?{span_mm:f.width}:{}),rotation,
        position:{...worldPoint({x:center.x+f.x,z:center.z+f.z},rotation),y:bottom+f.y}});
    }

@@ -1,5 +1,6 @@
 import {productId,rename,isPanel} from './part-register.mjs';
 import {evidenceView} from './import-review.mjs';
+import {activeMaterials,extras,returnHelp,selectedChanges,fittingReview} from './exchange-return.mjs';
 import {validateChanges,applyChanges} from './mobility.mjs';
 import {updateBlank} from './blanks-model.mjs';
 import {arrangeBlocks,detachable,detachPanel,exportHistory,panelWarning,reviewedProducts,signature,compareMaps} from './exchange-parts.mjs';
@@ -10,7 +11,7 @@ const size=it=>[it.blank_width_mm,it.blank_length_mm,it.blank_thickness_mm];
 const format=values=>values.join(' × ')+' мм';
 const free=(it,items)=>isPanel(it)&&!it.assistant_carcass&&!it.kitchen_trim&&!it.blank_binding&&!it.blank_shelf&&
  !it.blank_machining?.length&&!it.blank_cutouts?.length&&!it.blank_ceiling_step&&!it.blank_plinth_run&&!it.blank_hook&&
- !it.blank_edge_pull&&!it.blank_vent&&!it.blank_plinth_notch&&!it.blank_lamination&&!it.bazis_file&&
+ !it.blank_edge_pull&&!it.blank_vent&&!it.blank_plinth_notch&&!it.blank_lamination&&!it.blank_cap_run&&!it.blank_grain?.grid&&!it.bazis_file&&
  !items.some(p=>p.blank_binding&&[p.blank_binding.left_id,p.blank_binding.right_id].includes(it.item_id));
 export function products(items,previous={}){
  const groups=new Map();
@@ -29,7 +30,7 @@ export function products(items,previous={}){
     const diff=[];
     for(const [keys,caption] of [[['name','production_note'],'обозначение'],[['width','height','depth'],'размер'],
       [['x','z','rotation','elevation_mm'],'положение'],[['body_variant_id','front_variant_id','part_materials'],'материал'],
-      [['blank_edge_code','blank_edge_thickness_mm'],'кромка'],[['blank_machining','blank_cutouts'],'обработка']]){
+      [['blank_edge_code','blank_edge_thickness_mm','blank_edge_materials'],'кромка'],[['blank_grain'],'направление рисунка'],[['blank_machining','blank_cutouts'],'обработка']]){
      if(keys.some(k=>signature(old[k])!==signature(p[k])))diff.push(caption);
     }
     g.edits.push(p.name+' · '+(diff.join(', ')||'изменены настройки'));
@@ -61,11 +62,14 @@ export function selectedScene(scene,keys){
 export function compareNative(items,report,lookup=()=>null){
  if(report?.schema!==1||!Array.isArray(report.panels)||!report.panels.length||report.panels.length>3500)throw Error('Выберите JSON отчёта панелей и присадки БАЗИС версии 1.');
  const seen=new Set(),byId=new Map(items.map(p=>[p.item_id,p]));
+ const returned=report.kind==='mf-reopened-1',materials=returned?activeMaterials(items,lookup):new Map();
+ if(report.kind!=null&&!returned)throw Error('Неизвестный вид отчёта. Выберите карту присадки или отчёт возврата.');
  const checks=report.panels.map(row=>{
   if(!row||typeof row.mark!=='string'||row.mark.length>60||typeof row.name!=='string'||row.name.length>250||
     typeof row.material!=='string'||row.material.length>250||!Array.isArray(row.size)||row.size.length!==3||
     !row.size.every(n=>Number.isFinite(n)&&n>0&&n<=10000)||!Array.isArray(row.holes)||row.holes.length>2500||
-    (row.item!=null&&typeof row.item!=='string'))throw Error('В отчёте некорректная запись панели.');
+    (row.item!=null&&(typeof row.item!=='string'||row.item.length>400))||
+    (row.edges!=null&&(!Array.isArray(row.edges)||row.edges.length>1000)))throw Error('В отчёте некорректная запись панели.');
   const it=byId.get(row.item);
   if(!it||!isPanel(it))return {label:row.mark+' · '+row.name,note:'Нет отдельной панели с таким идентификатором.'};
   if(seen.has(row.item))throw Error('В отчёте несколько панелей с одним идентификатором. Сверьте блок в БАЗИС.');
@@ -75,17 +79,22 @@ export function compareNative(items,report,lookup=()=>null){
   const notes=[format(local)+(changed?' → '+format(row.size):''),'отверстий в отчёте '+row.holes.length];
   const m=lookup(it.body_variant_id);
   if(row.material)notes.push('БАЗИС · '+row.material+(m?.name?' / проект · '+m.name:''));
+  const {notes:extra,actions:finishes}=extras(it,row,materials,returned);
+  notes.push(...extra);
   let patch=it;
+  const actions=[];
   if(changed){
-   if(free(it,items)&&row.size[2]===local[2]&&row.size.slice(0,2).every(v=>v>=10&&v<=6000&&Number.isInteger(2*v))){
-    patch=updateBlank(it,{blank_width_mm:row.size[0],blank_length_mm:row.size[1]});
+   if((!returned||row.rectangle===true&&row.axis===it.blank_axis)&&free(it,items)&&row.size[2]===local[2]&&row.size.slice(0,2).every(v=>v>=10&&v<=6000&&Number.isInteger(2*v))){
+    const apply=p=>updateBlank(p,{blank_width_mm:row.size[0],blank_length_mm:row.size[1]});
+    patch=apply(it);actions.push({text:'Размер · '+format(row.size),apply});
     notes.push('Можно принять размеры.');
    }else notes.push('Измените размер и привязки через анкету.');
   }
   if(it.name!==row.name.trim()&&row.name.trim()&&row.name.length<=160){
-   patch=rename(patch,row.name,it.production_note||'');notes.push('Можно принять название.');
+   const apply=p=>rename(p,row.name,it.production_note||'');
+   patch=apply(patch);actions.push({text:'Название · '+row.name.trim(),apply});notes.push('Можно принять название.');
   }
-  return {label,note:notes.join(' · '),patch:patch!==it?patch:null};
+  return {label,note:notes.join(' · '),patch:patch!==it?patch:null,item:it,actions:[...actions,...finishes]};
  });
  for(const it of items)if(isPanel(it)&&!seen.has(it.item_id))checks.push({label:it.name,note:'Нет в отчёте. Деталь остаётся в проекте.'});
  return checks;
@@ -146,6 +155,12 @@ export function openExchange(app,scene,current,project,download,owner){
   try{
    ensure();const groups=pick(),checked=selectedScene(scene,groups.map(g=>g.key));
    if(mode==='Обновление'&&groups.some(g=>!reviewed.has(g.key)))throw Error('Для обновления сверьте все панели каждого выбранного изделия. Если комплект изменился, создайте новую редакцию.');
+   if(mode==='Обновление'&&lastDoc){
+    const checks=compareNative(checked.items,lastDoc,id=>adapter.material(id)).filter(r=>r.actions?.length);
+    if(checks.length&&!confirm('В отчёте есть отличия по '+checks.length+' деталям. В файл попадёт текущий вариант сайта.\n\n'+
+     checks.slice(0,6).map(r=>r.label+' · '+r.actions.map(a=>a.text).join(', ')).join('\n')+
+     (checks.length>6?'\nОстальные показаны в сверке.':'')+'\n\nПодготовить файл обновления?'))return;
+   }
    message.textContent='Подготовка файла…';
    await download({owner,scene:checked,prepare:nested.checked?payload=>arrangeBlocks(payload,checked.items):null,
     suffix:' · '+mode+' '+new Date().toISOString().slice(0,16).replaceAll(':','-'),downloaded(){
@@ -184,11 +199,17 @@ export function openExchange(app,scene,current,project,download,owner){
    if(source.size>12*1024*1024)throw Error('Размер отчёта превышает 12 МБ.');
    const doc=JSON.parse((await source.text()).replace(/^\uFEFF/u,''));if(serial!==ticket||!dialog.open)return;
    ensure();const rows=compareNative(scene.items,doc,id=>adapter.material(id)),checks=[];
-   results.append(element('h3','Данные модели и проекта'),element('p','Ширина × длина × толщина. Проверьте ориентацию. Применяются только отмеченные названия и допустимые размеры свободных заготовок. Материалы и присадка остаются без изменений.'));
+   results.append(element('h3','Данные модели и проекта'),element('p','Ширина × длина × толщина. Отметьте изменения по одному. Размеры применимы для свободных прямоугольных деталей. Присадка остаётся для сверки.'));
+   if(doc.kind==='mf-reopened-1')results.append(element('p','Вне сверки в модели · '+(Number.isSafeInteger(doc.outside)?doc.outside:'—')+'. Проверяются панели с кодами импортёра. Декор можно перенести при точном совпадении с одним материалом проекта. Толщина ПВХ и личные артикулы не заменяются.'));
+   for(const note of fittingReview(doc))results.append(element('p',note));
    for(const r of rows){
-    const box=element('div'),label=element('label');
-    if(r.patch){const c=element('input');c.type='checkbox';label.append(c);checks.push([c,r.patch]);}
-    label.append(' '+r.label);box.append(label,element('p',r.note));results.append(box);
+    const box=element('div');
+    box.append(element('strong',r.label),element('p',r.note));
+    for(const {text,apply} of r.actions??[]){
+     const label=element('label'),c=element('input');c.type='checkbox';
+     label.append(c,' '+text);checks.push([c,r.item,apply]);box.append(label);
+    }
+    results.append(box);
    }
    reviewed=reviewedProducts(all,doc);
    lastDoc=doc;void compare();
@@ -198,7 +219,7 @@ export function openExchange(app,scene,current,project,download,owner){
     const price=element('p'),use=button('Принять отмеченные изменения',()=>{
      try{
       ensure();if(!app.interaction.editable())throw Error('Откройте проект для редактирования.');
-      const changed=checks.filter(([c])=>c.checked).map(([,p])=>p);
+      const changed=selectedChanges(checks);
       if(!changed.length)throw Error('Выберите изменения для переноса.');
       validateChanges(adapter,changed);
       if(app.interaction.change('Изменения из отчёта БАЗИС',()=>applyChanges(adapter,changed)))close();
@@ -208,7 +229,7 @@ export function openExchange(app,scene,current,project,download,owner){
     for(const [c] of checks)c.onchange=async()=>{
      const seq=++count;price.textContent='';
      try{
-      const changed=checks.filter(([box])=>box.checked).map(([,p])=>p);
+      const changed=selectedChanges(checks);
       if(!changed.length)return;
       ensure();const items=validateChanges(adapter,changed);
       if(!bridge.estimateAccess())return;
@@ -222,6 +243,6 @@ export function openExchange(app,scene,current,project,download,owner){
   }catch(e){message.textContent=e.message;}
  };
  dialog.append(top,element('p','Сравнение с последней выгрузкой через это окно. Для сохранённого проекта сравнение доступно до закрытия вкладки, если в браузере достаточно места. Нумерация в неполном комплекте своя.'),controls,table,options,details,
-  element('h3','Проверить изменения в БАЗИС'),file,results,maps,evidenceView(element),element('p','Обе команды создают файл для штатного импортёра. Для замены блока сохраните копию исходной модели и подтвердите замену в БАЗИС вручную.'),message,actions);
+  element('h3','Проверить изменения в БАЗИС'),returnHelp(element),file,results,maps,evidenceView(element),element('p','Обе команды создают файл для штатного импортёра. Для замены блока сохраните копию исходной модели и подтвердите замену в БАЗИС вручную.'),message,actions);
  document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
 }

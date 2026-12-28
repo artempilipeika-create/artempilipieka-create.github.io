@@ -168,6 +168,23 @@ def rod_light_runs(spec):
                 if rod.get('circuit'):
                     run['circuit'] = rod['circuit']
                 yield run
+    upper = (spec.get('surround') or {}).get('upper') or {}
+    for rod in upper.get('rods') or []:
+        p = ROD_CATALOGUE.get(rod.get('article')) or {}
+        system = p.get('lightSystem')
+        if system not in LIGHTING:
+            continue
+        if design is None:
+            design = CarcassDesign.model_validate(spec)
+        section = rod['section']
+        span = design.upper_rod_widths()[section]
+        length = span - p['cutAllowance'] - p.get('lightAllowance', 0)
+        if length > 0:
+            run = dict(label=f"Антресоль · штанга AKS {rod['article']} · секция {section+1}",
+                       system=system, length=length)
+            if rod.get('circuit'):
+                run['circuit'] = rod['circuit']
+            yield run
 
 
 def project_lighting_kits(items):

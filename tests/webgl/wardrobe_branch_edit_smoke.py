@@ -55,6 +55,37 @@ def exercise():
         page.keyboard.press('Tab')
         assert page.evaluate('ui.fields.nicheSplits[0].branches[1].leftWidth')==170
         assert page.locator('[data-nested-index="1"]').count()==3
+        # Pointer capture and keyboard precision address only the selected branch.
+        def slide(node, dx, dy, key):
+            node.scroll_into_view_if_needed()
+            rect=node.bounding_box()
+            x,y=rect['x']+rect['width']/2,rect['y']+rect['height']/2
+            page.mouse.move(x,y)
+            page.mouse.down()
+            page.mouse.move(x+dx,y+dy,steps=3)
+            page.keyboard.type('8')
+            page.keyboard.press(key)
+            page.mouse.up()
+        post=page.locator('[data-nested-index="1"][data-branch-move="width"]')
+        slide(post,10,0,'Escape')
+        assert page.evaluate('ui.fields.nicheSplits[0].branches[1].leftWidth')==170
+        slide(post,10,0,'Enter')
+        assert page.evaluate('ui.fields.nicheSplits[0].branches[1].leftWidth')==178, page.locator('#message').inner_text()
+        shelf=page.locator('[data-nested-index="1"][data-branch-level="0"]')
+        previous=int(shelf.get_attribute('data-branch-value'))
+        slide(shelf,0,-10,'Enter')
+        assert int(shelf.get_attribute('data-branch-value'))==previous+8, page.locator('#message').inner_text()
+        page.evaluate("""async ()=>{
+          const {resizeWardrobeStock}=await import('/wardrobe-questionnaire.mjs');
+          ui.fields=resizeWardrobeStock(ui.fields,16,{includePartitions:true});ui.render();
+        }""")
+        gauge=page.get_by_label('Толщина перегородок ниши',exact=True)
+        assert gauge.input_value()=='16'
+        gauge.select_option('18')
+        assert page.evaluate('!ui.fields.nicheSplits[0].postStock')
+        gauge.select_option('16')
+        assert page.evaluate('ui.fields.nicheSplits[0].postStock')==16
+        page.evaluate('ui.fields.thickness=18')
         page.evaluate("""async ()=>{
           const {panelEditor}=await import('/wardrobe-custom-panel.mjs');
           const {AssistantUI}=await import('/assistant-ui.mjs');

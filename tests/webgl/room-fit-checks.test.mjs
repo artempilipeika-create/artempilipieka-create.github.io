@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../../backend/v2/cabinet_assets/planner/vendor/three.module.js';
 import {pipeIntersections,preparePipeCuts} from '../../backend/v2/cabinet_assets/planner/room-pipe-cuts.mjs';
 import {approachGaps,accessMessages} from '../../backend/v2/cabinet_assets/planner/room-access.mjs';
+import {mountingMarks,openingWarning} from '../../backend/v2/cabinet_assets/planner/panel-opening-hardware.mjs';
 import {placementError} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {roomDoorPose} from '../../backend/v2/cabinet_assets/planner/room-plan.mjs';
 import {clearanceSession} from '../../backend/v2/cabinet_assets/planner/wardrobe-clearance.mjs';
@@ -70,6 +71,44 @@ test('rotation and wall offsets map to the right edges and existing machining is
  const machined={...p,blank_machining:[{edge:'x0',offset:450,width:8,lightSystem:'led'}]};
  assert.throws(()=>preparePipeCuts([machined],r,pipeIntersections([machined],r),margins),/подсветки/);
 });
+test('A shared pipe path requires a deliberate choice on the same board and keeps the original machining',()=>{
+ const previous={x:200,y:400,w:50,h:50,kind:'rect',fromX:false,fromY:false};
+ const base={...panel,blank_cutouts:[previous]};
+ const items=[base,{...base,item_id:'a:top',elevation_mm:2040}];
+ const r={...room,features:[pipe,{...pipe,id:'b',offset:1890}]};
+ const before=structuredClone(items),rows=pipeIntersections(items,r);
+ assert.equal(rows.length,4);
+ const choices=new Map(rows.map(({key},i)=>[key,{gap:i%2?7:4,diameter:8}]));
+ assert.throws(()=>preparePipeCuts(items,r,rows,choices));
+ for(const p of choices.values())p.together=true;
+ const {items:next,details}=preparePipeCuts(items,r,rows,choices);
+ assert.equal(details.length,2);
+ for(const d of details){
+  assert.equal(d.keys.length,2);
+  assert.equal(d.cut.r,4);assert.equal(d.cut.y,114);
+  assert.equal(d.cut.h,145);assert.equal(d.cut.w,69);
+ }
+ assert.equal(pipeIntersections(next,r).length,0);
+ for(const item of next){
+  assert.deepEqual(item.blank_cutouts[0],previous);
+  assert.equal(item.assistant_carcass.spec.cutouts.bottom.length,2);
+  assert.equal(item.assistant_carcass.spec.cutouts.top.length,2);
+ }
+ choices.get(rows[0].key).diameter=6;
+ assert.throws(()=>preparePipeCuts(items,r,rows,choices),/одинаковый диаметр/);
+ assert.deepEqual(before,items);
+});
+test('A plain detached vertical board can be cut but an installed opening leaf stays protected',()=>{
+ const r={...room,features:[{...pipe,elevation:120,height:160}]};
+ const face={...panel,blank_axis:'front',height:600,depth:18,z:-1491};
+ const standalone={...face,assistant_carcass:null};
+ const make=it=>{
+  const rows=pipeIntersections([it],r);
+  return preparePipeCuts([it],r,rows,new Map([[rows[0].key,2]])).items[0];
+ };
+ assert.equal(pipeIntersections([make(standalone)],r).length,0);
+ assert.throws(()=>make(face),/недоступен/);
+});
 test('an installed confirmat needs room on the side of the screw head',()=>{
  const l={...panel,item_id:'a:left',name:'Боковина',blank_axis:'side',width:18,height:1800,x:-309};
  const j={joint_part:'confirmat',host_blank_id:l.item_id,joined_panel_id:panel.item_id,rotation:0,position:{x:-300,y:9,z:-1300}};
@@ -116,6 +155,14 @@ test('real cam and screw axes rotate with the installed two-section wardrobe',()
   const items=placeCarcass(built,{x:220,z:310,rotation,elevation_mm:90})
     .map(i=>({...i,assistant_carcass:{group_id:'q',spec}}));
   const lines=approachGaps(items,room,items);
+  const {marks}=mountingMarks(items);
+  const cups=[...marks.values()].flat().filter(m=>m.name.includes('Ø15'));
+  assert.equal(cups.length,6);
+  const top=items.find(p=>p.item_id==='q:top');
+  const cup=marks.get(top.item_id).find(m=>m.name.includes('Ø15'));
+  assert.equal(cup.r,7.5);
+  const nearby={kind:'rect',x:cup.u+6,y:cup.v-2,w:4,h:4,fromX:false,fromY:false};
+  assert.match(openingWarning(top,nearby,[cup]),/чашка эксцентрика/);
   assert.equal(lines.filter(r=>r.kind==='Эксцентрик').length,6);
   assert.equal(lines.filter(r=>r.kind==='Конфирмат').length,6);
   assert.equal(lines.filter(r=>r.obstacle==='Пол'&&r.gap===90).length,2);

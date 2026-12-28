@@ -8,7 +8,7 @@ import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/
 import {nativeRods,assembledRods} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods.mjs';
 import {panelRods} from '../../backend/v2/cabinet_assets/planner/wardrobe-rod-mesh.mjs';
 import {surroundDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-drawing.mjs';
-import {moveUpperRod,moveUpperShelf} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-ui.mjs';
+import {moveUpperRod,moveUpperShelf,moveUpperPost} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-ui.mjs';
 import {separateUpperPlan,furniture} from '../../backend/v2/cabinet_assets/planner/furniture-placement.mjs';
 import {installBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
 const body='71118e45-0ce3-534b-ad68-db1238304f18',front='389a2abc-c6e2-5214-a41b-60054320d0ff';
@@ -35,6 +35,20 @@ test('Upper rods use actual posts, respect the 18+18 seam and work after rotatio
  assert.match(r.host_blank_id,/:left$/);assert.match(r.joined_panel_id,/:mezz-divider-own-0$/);
  assert.equal(panelRods(top,items)[0].cut,r.cut_mm);
  dump('upper-rods',state);
+});
+test('Moving an independent mezzanine post resizes shelves and rails in place',()=>{
+ const f=fields({openFront:true,postOffsets:[410]});
+ const before=structuredClone(f),changed=moveUpperPost(f,0,490);
+ const built=buildCarcass(wardrobeSpec(changed),{idPrefix:'wardrobe',bodyMaterialId:body,frontMaterialId:front});
+ assert.equal(built.upperRods[0].width,463);
+ assert.equal(built.parts.find(p=>p.key==='mezz-shelf-0-0').item.width,461);
+ assert.equal(built.parts.find(p=>p.key==='mezz-shelf-1-0').item.width,481);
+ assert.match(surroundDrawing(built,'surround').svg,/data-upper-post="0"/);
+ const {state}=scenario(changed.surround.upper,270);
+ assert.equal(nativeRods(state.items)[0].cut_mm,462);
+ assert.throws(()=>moveUpperPost(f,0,90),/100 мм/);
+ assert.throws(()=>moveUpperPost(fields({leaves:4,postOffsets:[500],rods:undefined}),0,420),/опора/);
+ assert.deepEqual(f,before);
 });
 test('Upper rail movement, locks and collisions are transactional',()=>{
  const f=fields(),next=moveUpperRod(f,rod.id,316);

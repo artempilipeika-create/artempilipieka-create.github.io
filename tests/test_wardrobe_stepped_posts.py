@@ -15,6 +15,11 @@ def test_independent_posts_and_t_shelves(tmp_path):
     subprocess.run(['node','--test','tests/webgl/wardrobe-stepped-posts.test.mjs'],
                    env=dict(os.environ,MF_POSTS_TEST_OUTPUT=str(result)),check=True)
     parsed=Scene.model_validate_json(result.read_bytes())
+    independent=Scene.model_validate_json(result.with_suffix('.json.islands').read_bytes())
+    by_key={p.item_id.split(':')[-1]: p for p in independent.items}
+    centre=by_key['niche-0-0-1-divider']
+    assert by_key['shelf-niche-0-0-cap-0-top'].blank_binding.right_id==centre.item_id
+    assert by_key['shelf-niche-0-0-cap-2-bottom'].blank_binding.left_id==centre.item_id
     second=Scene.model_validate_json(result.with_suffix('.json.second').read_bytes())
     assert any(p.item_id.endswith(':shelf-niche-1-1-cap-0-bottom-1') for p in second.items)
     scene=normalized_project_scene(Scene.model_validate_json(parsed.model_dump_json()).model_dump(mode='json'))

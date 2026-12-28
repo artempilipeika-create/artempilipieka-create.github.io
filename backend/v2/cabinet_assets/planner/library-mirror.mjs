@@ -28,7 +28,7 @@ export function mirrorContents(original,width){
   const slots=new Map(widths.map((w,i)=>[i,w]));
   for(const b of z.branches??[]){
    const origin=b.parent==null?b.column:100+b.parent*2+b.column;
-   const [l,r]=columnWidths(b,slots.get(origin));
+   const [l,r]=columnWidths(b,slots.get(origin),z.postStock);
    slots.set(100+b.id*2,l);slots.set(101+b.id*2,r);
    b.column=(b.parent==null?right:1)-b.column;
    b.columns.reverse();b.leftWidth=r;

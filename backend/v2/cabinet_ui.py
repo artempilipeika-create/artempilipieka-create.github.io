@@ -55,6 +55,7 @@ def router(*,track_usage=False,planner_build=None):
         'duct-joints.mjs','cabinet-openings.mjs','cabinet-sheet.mjs','drawing-editor.mjs','opening-heights.mjs','kitchen-sheet-ui.mjs',
         'part-size.mjs','production-ui.mjs','production-kitchen.mjs','standards-editor.mjs','workshop-rules.mjs','kitchen-library.mjs','production-product.mjs','production-profile.mjs','production.css','facade-gaps.mjs',
         'personal-hardware.mjs','personal-hardware-ui.mjs','personal-materials-ui.mjs',
+        'personal-trial.mjs','personal-overlay.mjs','fitting-installation.mjs',
         'quick-intake.mjs','room-survey.mjs','room-niche.mjs','module-installation.mjs','installation-layout.mjs','installation-controls.mjs',
         'room-contour.mjs','room-contour-ui.mjs','room-installation.mjs',
         'room-pipe-cuts.mjs','room-socket-access.mjs','room-surface-details.mjs','room-access.mjs',
@@ -73,7 +74,7 @@ def router(*,track_usage=False,planner_build=None):
         'worktop-fixtures.mjs','worktop-fixture-mesh.mjs','worktop-fixture-ui.mjs','worktop-fixtures.css',
         'material-appearance-ui.mjs','material-appearance.css','kitchen-trims.mjs','kitchen-trim-ui.mjs','kitchen-top-trims.mjs','sheet-import.mjs','sheet-import.css','modus-opening.mjs','modus-opening-ui.mjs','kitchen-installed.mjs','kitchen-installed-ui.mjs','kitchen-upper-kb.mjs','kitchen-upper-kb-ui.mjs','kitchen-stock-mezzanine.mjs','kitchen-loft.mjs','kitchen-row-adjustment.mjs',
         'sekura.mjs','sekura-mesh.mjs','wardrobe-feet.mjs','wardrobe-floor-ui.mjs','plinth-options.mjs','wardrobe-plinth-runs.mjs','wardrobe-back.mjs','wardrobe-shelf-alignment.mjs','wardrobe-row-fronts.mjs','wardrobe-row.mjs','wardrobe-row-ui.mjs','wardrobe-row-toe-ui.mjs','wardrobe-plinth-link.mjs','furniture-placement.mjs','furniture-placement-ui.mjs','furniture-placement-view.mjs','decor-feet.mjs','decor-feet.json','decor-centres.json','decor-meshes.json','plinth-feet.json','plinth-foot-meshes.json','mysti-mesh.mjs','blank-hook.mjs','akkord-mesh.mjs','blanks-model.mjs','blanks-ui.mjs','blanks-native.mjs','blank-bindings.mjs','carcass-model.mjs','carcass-ui.mjs','blank-sources.json','blanks.css',
-        'cabinet-actions.mjs','cabinet-controls.mjs','wardrobe-lighting.mjs','wardrobe-lighting-ui.mjs','vitrine-lighting.json','panel-machining.mjs','panel-machining-ui.mjs','panel-machining-mesh.mjs','panel-openings.mjs','panel-openings-ui.mjs','wardrobe-drawing.mjs','wardrobe-motion.mjs','wardrobe-clearance.mjs','wardrobe-preview.mjs','assistant-model.mjs','assistant-ui.mjs','assistant.css','wardrobe-fronts.mjs','wardrobe-hinges.mjs','prime-hinge-mesh.json','wardrobe-questionnaire.mjs','wardrobe-surround.mjs','wardrobe-trim-layout.mjs','wardrobe-surround-ui.mjs','wardrobe-surround-drawing.mjs','wardrobe-trim-native.mjs','wardrobe-trim-joint.json','wardrobe-niches.mjs','wardrobe-layout.mjs','wardrobe-cells.mjs','wardrobe-cells-ui.mjs','wardrobe-zones-ui.mjs','shelf-levels.mjs','aks-wardrobe.json','wardrobe-prime.json','prime-drawer-joinery.json','prime-drawer-mesh.json','wardrobe-aks-native.mjs','wardrobe-return-joints.mjs','wardrobe-drawers.mjs','wardrobe-interior-ui.mjs','shelf-choices.mjs','shelf-donors.mjs','shelf-questionnaire.mjs','carcass-joints.mjs',
+        'cabinet-actions.mjs','cabinet-controls.mjs','wardrobe-common-cover.mjs','wardrobe-lighting.mjs','wardrobe-lighting-ui.mjs','vitrine-lighting.json','panel-machining.mjs','panel-machining-ui.mjs','panel-machining-mesh.mjs','panel-openings.mjs','panel-openings-ui.mjs','wardrobe-drawing.mjs','wardrobe-motion.mjs','wardrobe-clearance.mjs','wardrobe-preview.mjs','assistant-model.mjs','assistant-ui.mjs','assistant.css','wardrobe-fronts.mjs','wardrobe-hinges.mjs','prime-hinge-mesh.json','wardrobe-questionnaire.mjs','wardrobe-surround.mjs','wardrobe-trim-layout.mjs','wardrobe-surround-ui.mjs','wardrobe-surround-drawing.mjs','wardrobe-trim-native.mjs','wardrobe-trim-joint.json','wardrobe-niches.mjs','wardrobe-layout.mjs','wardrobe-cells.mjs','wardrobe-cells-ui.mjs','wardrobe-zones-ui.mjs','shelf-levels.mjs','aks-wardrobe.json','wardrobe-prime.json','prime-drawer-joinery.json','prime-drawer-mesh.json','wardrobe-aks-native.mjs','wardrobe-return-joints.mjs','wardrobe-drawers.mjs','wardrobe-interior-ui.mjs','shelf-choices.mjs','shelf-donors.mjs','shelf-questionnaire.mjs','carcass-joints.mjs',
         'showroom.css','finish-catalogue.mjs','execution-artwork.mjs','execution-image-index.mjs','hardware-photos.mjs','execution-ui.mjs','execution-options.mjs','execution-previews.mjs','execution-cards.css','choice-card-ui.js','catalogue-artwork.js','surface-cards.css','appliance-assets.mjs','appliance-finish.mjs','shaft-editor.mjs','room-equipment.mjs','room-equipment-mesh.mjs','equipment-controls.mjs','equipment-placement.mjs','window-preview.svg','socket-editor.mjs','socket-asset.mjs','socket-native.mjs',
         'room-assets/socket-tripo.json','room-assets/socket-tripo.bin','room-assets/socket-tripo-color.webp','room-assets/socket-tripo-rm.webp','room-assets/socket-tripo-normal.webp','room-assets/socket-tripo-preview.webp',
         'wardrobe-partition.mjs','wardrobe-partition-ui.mjs','wardrobe-commands.mjs','panel-line-editor.mjs',
@@ -85,7 +86,7 @@ def router(*,track_usage=False,planner_build=None):
         'part-grain.mjs','part-grain-ui.mjs',
         'history-ui.mjs','history-archive.mjs','wardrobe-custom-panel.mjs','cabinet-workspace.mjs','cabinet-inspection.mjs',
         'wardrobe-bank-move.mjs','wardrobe-bank-drag.mjs',
-        'exchange.mjs','exchange-parts.mjs','import-review.mjs',
+        'exchange.mjs','exchange-parts.mjs','exchange-return.mjs','import-review.mjs','bazis-return.js',
         'sloped-panels.mjs',
         'favourites.mjs',
         'wardrobe-light-crossings.mjs',
@@ -366,10 +367,11 @@ def router(*,track_usage=False,planner_build=None):
                 return Response(image,media_type=mime,headers={'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'})
         file=root/'planner'/asset
         if not file.is_file():return Response(status_code=404)
-        if asset == 'bazis-drawers-import.js':
+        if asset in ('bazis-drawers-import.js','bazis-return.js'):
             from .wardrobe_aks import IMPORTER_NAME
+            download_name = IMPORTER_NAME if asset == 'bazis-drawers-import.js' else 'Martin_Forest_Return_v1.js'
             return Response(file.read_bytes(), media_type='application/javascript', headers={
-                'Content-Disposition': f'attachment; filename="{IMPORTER_NAME}"',
+                'Content-Disposition': f'attachment; filename="{download_name}"',
                 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff',
             })
         if asset == 'mf-interior-45.bin':

@@ -454,6 +454,19 @@ export function clearanceSession(items,entries,room,motion){
   const top=items.find(it=>own(it)&&it.item_id===motion.id+':top');
   const f=typeof candidate==='string'?installedFittings.find(row=>row.top===top&&row.f.id===id)?.f:candidate;
   if(!top||!f?.p||!slidesStraight(f.p))throw Error('Выберите установленный выдвижной механизм.');
+  return sweepStroke(top,f);
+ }
+ // Trial geometry only. Do not assign a catalogue variant or a production ID.
+ function trialStroke(box,travelMm){
+  if(fittingErrors.length)throw Error('Проверьте установку механизмов. '+fittingErrors[0].message);
+  const top=items.find(it=>own(it)&&it.item_id===motion.id+':top');
+  if(!top||!Array.isArray(box)||box.length!==2||!box.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||
+   !box[1].every((v,k)=>v>box[0][k]))throw Error('Проверьте габариты модели в нише.');
+  const {stroke,travel,contact}=sweepStroke(top,{p:{name:'Примерка фурнитуры'},box,travelMm});
+  return {stroke,travel,contact};
+ }
+ function sweepStroke(top,f){
+  const id=f.id;
   if(top.assistant_carcass.spec.coupeMS161)throw Error('Для купе проверьте свободный проём между створками вручную.');
   const stroke=f.travelMm;
   if(!Number.isInteger(stroke)||stroke<1||stroke>3000)throw Error('Задайте ход по паспорту в настройках механизма.');
@@ -642,5 +655,5 @@ export function clearanceSession(items,entries,room,motion){
   }
   return wasBlocked?{degrees:from,contact:initial}:{degrees:to,contact:null};
  }
- return {drawer,swing,wallAllowance,vento,pullout};
+ return {drawer,swing,wallAllowance,vento,pullout,trialStroke};
 }

@@ -1,4 +1,5 @@
 import {personalCatalogue,hardwareTypes,rules,currencies,readAttachment,binary,packCards,unpackCards,maxBackup,checkFit,placementProblem,freePosition} from './personal-hardware.mjs';
+import {trialLayout,placeLayout,privateSchemes,measuredStroke} from './personal-trial.mjs';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,action,cls='secondary')=>{const b=el('button',text,cls);b.type='button';b.onclick=action;return b;};
@@ -117,6 +118,9 @@ export async function hardwareEditor(parent,account,onChange=()=>{}){
   fields.currency=labeled(top,'Валюта',select('Валюта',Object.fromEntries(currencies.map(v=>[v,v])),c.currency));
   input(top,'price','Стоимость за штуку','number',false,99999999).step='.01';
   input(top,'clearance','Свободное место спереди, мм','number').placeholder='Для выдвижения';
+  const travel=input(top,'travelMm','Прямой ход по паспорту, мм','number',false,3000);
+  travel.min='1';travel.step='1';travel.placeholder='Только прямое выдвижение';
+  form.append(note('Оставьте ход пустым для поворотных и неподвижных изделий. Ход нужен только для проверки перемещения в примерке.'));
   form.append(el('h3','Габариты и ограничения ниши'),note('Размеры в мм. Если минимум не указан, берётся габарит самой модели. Пустой максимум не ограничивает нишу.'));
   for(const [axis,label] of axes){
    const line=el('div',null,'mp-line');form.append(line);
@@ -213,10 +217,10 @@ export async function hardwareEditor(parent,account,onChange=()=>{}){
 
 // The fitting board is temporary. It takes measured dimensions, never the
 // editable assembly, and cannot produce blanks, orders or drilling operations.
-export async function hardwareFitting(parent,account,room){
+export async function hardwareFitting(parent,account,room,trial=null){
  const go=el('a','Добавить фурнитуру в «Моё производство» ↗');
  go.href='/account#production-personal';go.target='_blank';go.rel='noopener';
- const heading=el('strong','Ниша · '+dims(room)),intro=note('Серым показаны установленные штанги и механизмы AKS. Для карточек с указанным местом спереди проверяется прямое выдвижение из ниши. Петли, фасады и поворотные траектории проверьте отдельно. Примерка не сохраняется в проекте и не участвует в расчёте заказа.');
+ const heading=el('strong','Ниша · '+dims(room)),intro=note('Серым показаны установленные штанги и механизмы AKS. '+(trial?'В 3D видны габариты личных моделей. Для прямого хода можно проверить угол дверей. ':'')+'Поворотные траектории проверьте отдельно. Личные схемы остаются в этом браузере и не попадают в проект, смету, присадку или БАЗИС.');
  const root=el('section',null,'mf-private-fit');
  root.append(heading,intro,go);parent.append(root);
  const catalogue=personalCatalogue(account);
@@ -230,12 +234,61 @@ export async function hardwareFitting(parent,account,room){
  const grid=el('div',null,'wardrobe-handle-cards'),detail=el('div'),board=el('canvas'),status=el('p'),controls=el('div');
  Object.assign(board,{width:540,height:360});board.setAttribute('role','img');
  board.setAttribute('aria-label','Примерка фурнитуры · вид спереди');status.setAttribute('role','status');
- let results=12,selected=-1,drag=null,boxes=[],current=null;
+ let results=12,selected=-1,drag=null,boxes=[],current=null,distance=0,stopped=false;
+ const owner=account();
  const slot=()=>({...room,clearance:clearance.value===''?null:clearance.valueAsNumber});
  const more=btn('Ещё модели',()=>{results+=12;display();});
  root.append(grid,more,detail,note('Нажмите на карточку для примерки или перетащите её на схему. Отсчёт от левого края, снизу и от передней плоскости.'),board,status,controls);
+ const saved=el('details'),name=el('input'),choice=el('select'),log=el('p');
+ saved.append(el('summary','Мои схемы примерки'),note('Сохраняются ссылки на личные карточки и положение моделей. В другой нише можно добавить схему с теми же отступами или отразить положения. Перед добавлением проверяются текущие размеры.'));
+ name.maxLength=90;name.placeholder='Например, обувницы слева';
+ labeled(saved,'Название личной схемы',name);
+ const save=btn('Сохранить схему у себя',()=>persist('add'));
+ saved.append(save);labeled(saved,'Сохранённая схема',choice);
+ const apply=btn('Добавить схему в нишу',()=>restore(false));
+ const mirror=btn('Добавить отражённую схему',()=>restore(true));
+ const remove=btn('Удалить сохранённую схему',()=>persist('remove'));
+ saved.append(apply,mirror,remove,log);root.append(saved);
+ let plans=[],store;
+ async function persist(action){
+  try{
+   if(account()!==owner)throw Error('Учётная запись изменилась. Откройте каталог заново.');
+   const selectedName=choice.value;
+   store??=privateSchemes(account);save.disabled=remove.disabled=true;
+   let info='';
+   if(action==='add'){
+    const data=trialLayout(name.value,boxes,cards,slot());
+    plans=await store.save(data);info='Схема сохранена в этом браузере.';
+   }else if(action==='remove'){
+    if(!confirm('Удалить личную схему «'+selectedName+'» из этого браузера?'))return;
+    plans=await store.remove(selectedName);info='Схема удалена. Карточки фурнитуры сохранены.';
+   }else plans=await store.list();
+   choice.replaceChildren(...plans.map(p=>new Option(p.name+' · '+p.size.join(' × ')+' мм · '+p.refs.length+' шт.',p.name)));
+   if(action==='add')choice.value=name.value.trim();
+   log.textContent=info||(!plans.length?'Сохранённых схем пока нет.':'');
+  }catch(error){log.textContent=error.message;}
+  finally{save.disabled=false;remove.disabled=choice.disabled=apply.disabled=mirror.disabled=!plans.length;}
+ }
+ async function restore(reflect){
+  try{
+   if(account()!==owner)throw Error('Учётная запись изменилась. Откройте каталог заново.');
+   const layout=plans.find(p=>p.name===choice.value);
+   const fresh=await catalogue.list();
+   if(!root.isConnected)return;
+   if(cards.some(c=>fresh.find(f=>f.id===c.id)?.revision!==c.revision))
+    throw Error('Карточки изменились. Откройте каталог заново.');
+   const out=placeLayout(layout,cards,slot(),boxes,reflect);
+   boxes=out.boxes;selected=boxes.length-1;status.textContent='';
+   log.textContent='Добавлено моделей · '+layout.refs.length+(out.changed.length?' · пересчитаны по обновлённым карточкам '+out.changed.join(', '):'');
+   update();
+  }catch(error){log.textContent=error.message;}
+ }
+ saved.ontoggle=()=>{if(saved.open)persist('list');};
+ remove.disabled=apply.disabled=mirror.disabled=true;
+ if(trial)trial.refresh=()=>update();
  const scale=Math.min(466/room.width,286/room.height),w=room.width*scale,h=room.height*scale,x0=270-w/2,y0=178+h/2;
  function paint(){
+  if(account()!==owner){trial?.dispose();root.replaceChildren(note('Учётная запись изменилась. Откройте каталог заново.'));return;}
   const ctx=board.getContext('2d');ctx.clearRect(0,0,540,360);
   ctx.strokeStyle='#49625b';ctx.lineWidth=3;ctx.fillStyle='#f3f6f1';
   ctx.fillRect(x0,y0-h,w,h);ctx.strokeRect(x0,y0-h,w,h);
@@ -253,8 +306,10 @@ export async function hardwareFitting(parent,account,room){
    ctx.fillRect(x,y,width,height);ctx.lineWidth=i===selected?3:1;ctx.strokeRect(x,y,width,height);
    if(width>=18&&height>=18){ctx.fillStyle='#193c32';ctx.fillText(String(i+1),x+width/2,y+height/2);}
   }
+  trial?.paint(boxes,selected,distance,stopped);
  }
  function update(){
+  distance=0;stopped=false;trial?.reset();
   if(only.checked)display();else paint();
   controls.replaceChildren();
   if(!boxes.length)return;
@@ -272,6 +327,40 @@ export async function hardwareFitting(parent,account,room){
     boxes.splice(selected,1);selected=boxes.length-1;status.textContent='';update();
    }));
   controls.append(note('На схеме '+boxes.length+' шт. Для монтажа требуется проверка конструктором.'));
+  if(trial){
+   controls.append(note('В 3D выбранная модель обозначена синим контуром. Зелёным видны остальные габариты. Геометрия из вложенного файла не запускается.'));
+   if(b.card.travelMm){
+    const group=el('fieldset'),angle=el('input'),report=el('p'),slider=el('input'),readout=el('output');
+    group.append(el('legend','Проверка прямого хода · '+b.card.travelMm+' мм'));
+    Object.assign(angle,{type:'number',min:0,max:180,step:1,value:trial.angle,required:true});
+    labeled(group,'Угол для проверки, °',angle);
+    Object.assign(slider,{type:'range',min:0,max:b.card.travelMm,step:.1,value:0,disabled:true});
+    const project=()=>{
+     distance=slider.valueAsNumber||0;readout.textContent=distance.toLocaleString('ru-RU')+' мм';
+     paint();
+    };
+    const run=()=>{
+     if(!angle.reportValidity()||!clearance.reportValidity()){
+      slider.value=0;slider.disabled=true;trial.reset();report.textContent='Проверьте угол и свободное место перед шкафом.';project();return;
+     }
+     trial.angle=angle.valueAsNumber;
+     try{
+      const issue=placementProblem(b.card,slot(),b,boxes.filter(x=>x!==b));
+      if(issue)throw Error(issue);
+      const r=measuredStroke(b,slot(),trial.test);
+      stopped=!!r.obstacle;
+      report.textContent=r.label+' · ход '+r.travel.toLocaleString('ru-RU')+' из '+r.stroke+' мм'+
+       (stopped?' · мешает '+r.obstacle:'')+(slot().clearance==null?' · свободное место перед нишей не введено':'');
+      slider.max=r.travel;slider.value=r.travel;slider.disabled=!r.travel;
+     }catch(error){slider.disabled=true;slider.value=0;stopped=true;trial.reset();report.textContent=error.message;}
+     project();
+    };
+    group.append(btn('Проверить ход в 3D',run));angle.onchange=run;
+    slider.oninput=project;labeled(group,'Выдвижение в примерке, мм',slider);
+    group.append(readout,report,btn('Задвинуть и завершить проверку',update));
+    controls.append(group);
+   }else controls.append(note('Прямой ход не задан. Проверяются размеры в закрытом состоянии.'));
+  }
  }
  function move(box){
   const issue=placementProblem(box.card,slot(),box,boxes.filter((_,i)=>i!==selected));
@@ -288,6 +377,7 @@ export async function hardwareFitting(parent,account,room){
   current=row;detail.replaceChildren();if(!row)return;
   const c=row.card,{errors,qty,total}=checkFit(c,slot());
   detail.append(el('strong',c.name+' · '+c.article),note(c.maker+' · '+dims(c)+' · '+money(c.price,c)));
+  if(c.travelMm)detail.append(note('Прямой ход по паспорту · '+c.travelMm+' мм'));
   detail.append(note('Ниша · '+axes.map(([k,label])=>label.toLowerCase()+' '+c['min'+k]+'–'+(c['max'+k]??'∞')).join(' · ')+' мм'));
   detail.append(note(errors.length?errors.join('. '):!freePosition(c,slot(),boxes)?'Нет свободного места для установки и выдвижения.':'По габаритам подходит. По правилу карточки '+qty+' шт. · '+money(total,c)));
   for(const [label,value] of [['Крепление',c.scheme],['Присадка',c.drilling],['Ограничения',c.notes],['Фото',c.source],['Модель',c.fragment?.name]]){
@@ -307,7 +397,7 @@ export async function hardwareFitting(parent,account,room){
   const rect=board.getBoundingClientRect(),x=((e.clientX-rect.left)*540/rect.width-x0)/scale,y=(y0-(e.clientY-rect.top)*360/rect.height)/scale;
   const i=boxes.findLastIndex(b=>x>=b.x&&x<=b.x+b.card.width&&y>=b.y&&y<=b.y+b.card.height);
   if(i<0)return;
-  selected=i;drag={id:e.pointerId,x:e.clientX,y:e.clientY,box:boxes[i]};
+  selected=i;distance=0;stopped=false;trial?.reset();drag={id:e.pointerId,x:e.clientX,y:e.clientY,box:boxes[i]};
   board.setPointerCapture(e.pointerId);paint();
  };
  board.onpointermove=e=>{
@@ -345,6 +435,6 @@ export async function hardwareFitting(parent,account,room){
   describe(current);paint();
  }
  q.oninput=category.onchange=only.onchange=()=>{results=12;current=null;display();};
- clearance.oninput=()=>{display();status.textContent=boxes.some(b=>checkFit(b.card,slot()).errors.length)?'Не хватает места перед шкафом.':'';};
+ clearance.oninput=()=>{update();if(!only.checked)display();status.textContent=boxes.some(b=>checkFit(b.card,slot()).errors.length)?'Не хватает места перед шкафом.':'';};
  display();
 }

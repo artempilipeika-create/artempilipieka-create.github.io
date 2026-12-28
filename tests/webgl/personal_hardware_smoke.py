@@ -26,12 +26,41 @@ def route(r):
           import {productionPage} from '/account/planner/production-ui.mjs';
           import {hardwareFitting} from '/account/planner/personal-hardware-ui.mjs';
           import {personalCatalogue} from '/account/planner/personal-hardware.mjs';
+          import {privateSchemes} from '/account/planner/personal-trial.mjs';
+          import {privateOverlay} from '/account/planner/personal-overlay.mjs';
+          import {newWardrobe,wardrobeSpec} from '/account/planner/wardrobe-questionnaire.mjs';
+          import {placeCarcass,buildCarcass} from '/account/planner/carcass-model.mjs';
+          import {rodRoom} from '/account/planner/wardrobe-rods.mjs';
+          import {rodControls} from '/account/planner/wardrobe-rods-ui.mjs';
+          import * as THREE from '/account/planner/vendor/three.module.js';
           let owner='qa-owner';
           const root=document.getElementById('mf-production');
           const account=()=>owner;
           window.edit=async who=>{owner=who;root.replaceChildren();await productionPage(root,()=>{throw Error('Unexpected API')},'personal',account);};
           window.fit=async()=>{root.replaceChildren();await hardwareFitting(root,account,{width:800,height:900,depth:520});};
           window.list=async()=>personalCatalogue(account).list();
+          window.schemes=()=>privateSchemes(account).list();
+          window.offer=()=>{
+           const fields={...newWardrobe(),width:1400,overallWidth:1400,overallHeight:2200,depth:600,sectionShelves:[0]};
+           const built=buildCarcass(wardrobeSpec(fields),{idPrefix:'qa'});
+           window.editor={fields,previewBuilt:built,select(){},render(){
+            root.replaceChildren();rodControls(this,root,{section:0,level:0});
+           }};
+           window.editor.render();
+          };
+          window.trial=async()=>{
+           const fields={...newWardrobe(),width:836,overallWidth:836,overallHeight:2200,front:{swing:'pair',offset:90},depth:600,sectionShelves:[0]};
+           const built=buildCarcass(wardrobeSpec(fields),{idPrefix:'qa'}),position={x:0,z:0,elevation_mm:0,rotation:0};
+           const meta={name:'Модуль',group_id:'qa',spec:built.spec,position};
+           const items=placeCarcass(built,position).map(it=>({...it,assistant_carcass:meta}));
+           const room=rodRoom(built.spec,{section:0,level:0});
+           const preview=window.stage={scene:new THREE.Scene(),adapter:{items},invalidate(){}};
+           const ui={app:{bridge:{userId:account}},previewBuilt:built,livePreview:preview};
+           const container=document.createElement('details');container.open=true;
+           root.replaceChildren(container);
+           await hardwareFitting(container,account,{width:room.width,height:room.high-room.low,depth:room.usableDepth,clearance:400},
+             privateOverlay(ui,room,container));
+          };
           window.testStale=async()=>{const store=personalCatalogue(account);const [row]=await store.list();
            await store.save(row.card,row);
            try{await store.save(row.card,row);return false;}catch(e){return /другой вкладке/.test(e.message);}};
@@ -54,6 +83,7 @@ with sync_playwright() as pw:
     for name,value in [('Название','Обувница QA'),('Производитель','Тест'),('Артикул','QA-190'),('Ширина модели','250'),('Высота модели','200'),('Глубина модели','400'),('Стоимость за штуку','12.50'),('Свободное место спереди, мм','300'),('Источник фотографии · ссылка поставщика или название мастерской','Тестовое изображение')]:
         field(name).fill(value)
     field('Категория').select_option('shoes')
+    field('Прямой ход по паспорту, мм').fill('320')
     field('Правило').select_option('perWidth')
     field('Шаг, мм').fill('400')
     png=page.evaluate("()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]")
@@ -97,4 +127,42 @@ with sync_playwright() as pw:
     expect(field('Модель на схеме').locator('option')).to_have_count(2)
     assert not errors,errors
     print('PASS archive, fit checks, copy and mirror',flush=True)
+    page.get_by_text('Мои схемы примерки',exact=True).click()
+    field('Название личной схемы').fill('Обе стороны')
+    btn('Сохранить схему у себя').click()
+    expect(page.get_by_text('Схема сохранена в этом браузере.',exact=True)).to_be_visible()
+    stored=page.evaluate('schemes()')
+    assert len(stored)==1 and len(stored[0]['refs'])==2
+    assert 'fragment' not in str(stored) and 'drilling' not in str(stored)
+    page.evaluate("edit('qa-owner')")
+    assert page.evaluate('schemes()')==[]
+    page.evaluate("edit('qa-other')")
+    page.evaluate('trial()')
+    page.get_by_text('Мои схемы примерки',exact=True).click()
+    expect(field('Сохранённая схема').locator('option')).to_have_count(1)
+    btn('Добавить отражённую схему').click()
+    expect(field('Модель на схеме').locator('option')).to_have_count(2)
+    assert page.evaluate('stage.privateOverlay.group.children.length')==2
+    btn('Проверить ход в 3D').click()
+    slider=field('Выдвижение в примерке, мм')
+    assert float(slider.input_value())<320
+    field('Слева, мм').fill('500')
+    field('Слева, мм').press('Tab')
+    btn('Проверить ход в 3D').click()
+    expect(slider).to_have_value('320')
+    field('Угол для проверки, °').fill('0')
+    field('Угол для проверки, °').press('Tab')
+    assert float(slider.input_value())<320
+    assert page.evaluate('stage.adapter.items.every(i=>i.assistant_carcass.spec.fittings==null)')
+    btn('Задвинуть и завершить проверку').click()
+    btn('Удалить сохранённую схему').click()
+    expect(field('Сохранённая схема').locator('option')).to_have_count(0)
+    assert not errors,errors
+    print('PASS private schemes and overlay in a separate cabinet, motion limits and account isolation',flush=True)
+    page.evaluate('offer()')
+    btn('Посмотреть замену с держателем FAME/2').click()
+    expect(page.locator('[data-fame-support]')).to_have_count(3)
+    assert page.evaluate('!editor.fields.fittings?.length')
+    assert not errors,errors
+    print('PASS optional FAME/2 alternatives without editing the current setting',flush=True)
     browser.close()

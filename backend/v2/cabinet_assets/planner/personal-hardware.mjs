@@ -76,6 +76,9 @@ export function hardwareCard(v){
   photo:attachment(v.photo,false),drawing:attachment(v.drawing,false),fragment:attachment(v.fragment,true),
   archived:v.archived===true};
  requireValue(currencies.includes(item.currency)&&Math.abs(100*item.price-Math.round(100*item.price))<.00001,'Проверьте стоимость и валюту.');
+ // Optional straight stroke supplied by the owner. Never infer it from the
+ // model depth or the independently measured minimum clearance.
+ if(v.travelMm!=null)item.travelMm=numeric(v.travelMm,1,3000,true);
  if(item.photo)requireValue(item.source,'Укажите источник фотографии, например адрес страницы поставщика или название мастерской.');
  if(item.rule==='fixed')item.qty=numeric(v.qty,1,1000,true);
  if(item.rule==='perWidth'||item.rule==='perHeight')item.step=numeric(v.step,1,20000);
@@ -111,9 +114,9 @@ export function placementProblem(c,room,box,others=[]){
   if(overlap(axes[2]))return installed?'Место занято установленной моделью '+other.card.article+'.':'В этом месте уже есть модель на схеме.';
   // A positive extension allowance means a straight exit toward the front.
   // Check that swept volume independently of the closed depth interval.
-  if(c.clearance>0&&other.z+other.card.depth<=box.z+.001)
+  if((c.clearance>0||c.travelMm>box.z-other.z-other.card.depth+.001)&&other.z+other.card.depth<=box.z+.001)
    return 'Выдвижению вперёд мешает модель '+other.card.article+'.';
-  if(other.card.clearance>0&&box.z+c.depth<=other.z+.001)
+  if((other.card.clearance>0||other.card.travelMm>other.z-box.z-c.depth+.001)&&box.z+c.depth<=other.z+.001)
    return 'Модель перекроет выдвижение '+other.card.article+'.';
  }
  return '';
@@ -141,8 +144,8 @@ export function freePosition(card,room,boxes=[]){
    let z=0;
    for(const v of overlaps)if(v.card.clearance>0)z=Math.max(z,v.z+v.card.depth);
    for(const v of overlaps){
-    if(z+card.depth<=v.z+.001)break;
-    z=Math.max(z,v.z+v.card.depth);
+    if(z+card.depth<=v.z-(v.card.travelMm??0)+.001)break;
+    z=Math.max(z,v.z+v.card.depth+(card.travelMm??0));
    }
    if(z+card.depth>room.depth+.001||z>0&&card.clearance>0)continue;
    if(!z)return {x,y,z};

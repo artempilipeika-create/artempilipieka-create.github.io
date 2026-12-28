@@ -92,8 +92,11 @@ function checkTarget(f,from,to,copy){
  const zone=splitAt(f,section,level),toSlot=slotFor(to);
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(legacy&&!legacy.layout)throw Error('Сначала привяжите свободный блок этой секции к нише.');
- if(zone?.columns?.length>2&&(zone.branches?.length||f.bottomFit==='none'||f.drawerBanks[from].kind!=='internal'))
-   throw Error('Для внутренних шуфляд выберите проём без вложенных перегородок.');
+ if(zone?.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');
+ if(zone?.branches?.some(b=>b.parent==null&&b.column===column&&b.opening===opening))
+   throw Error('Проём разделён вложенной перегородкой.');
+ if(zone?.columns?.length>2&&(f.bottomFit==='none'||f.drawerBanks[from].kind!=='internal'))
+   throw Error('В ряду с несколькими перегородками доступны внутренние шуфляды шкафа с дном.');
  if(zone?!valid(column)||column>=(zone.columns?.length??2):column!=null)throw Error('Выберите конкретную нишу между стойками.');
  if(!valid(opening)||opening>=(zone?.columns?.[column]?.gaps.length??1))
    throw Error('Выберите существующий проём колонки.');

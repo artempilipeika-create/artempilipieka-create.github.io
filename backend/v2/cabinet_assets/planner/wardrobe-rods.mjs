@@ -42,10 +42,10 @@ export function rodRoom(s,cell,levels){
    const room=cell.bridge?bay:measuredRooms(s,section,level,cell.column,levels)[cell.opening??0];
    if(!room)throw Error('Выберите существующий проём колонки.');
    const halves=columnWidths(zone,width),a=bay?.left??cell.column,b=bay?.right??cell.column+1;
-   width=halves.slice(a,b).reduce((sum,w)=>sum+w+18,-18);low=room.bottom;high=room.top;
+   width=halves.slice(a,b).reduce((sum,w)=>sum+w+(zone.postStock??18),-(zone.postStock??18));low=room.bottom;high=room.top;
    if(a>0)lhs=dividerKey(zone,a-1);
    if(b<halves.length)rhs=dividerKey(zone,b-1);
-   left+=halves.slice(0,a).reduce((total,span)=>total+span+18,0);
+   left+=halves.slice(0,a).reduce((total,span)=>total+span+(zone.postStock??18),0);
  }else if(cell.column!=null)throw Error('Для этой штанги нужна перегородка в выбранной нише.');
  const innerRear=rearClearance(s)+(s.bottomFit==='none'&&s.sections>1?s.thickness:0);
  const frontSetback=s.coupeMS161?SLIDING_RESERVE:zone?(s.dividerSetback??s.shelfSetback??1):s.sections>1?(s.dividerSetback??1):0;

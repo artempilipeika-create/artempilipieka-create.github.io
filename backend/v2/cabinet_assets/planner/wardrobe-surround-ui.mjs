@@ -12,6 +12,7 @@ import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-t
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {newRod,upperRodRoom,planRods,rodCatalogue,rodLabel,rodLimits,rodWarnings} from './wardrobe-rods.mjs';
+import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {depthDiagram} from './wardrobe-rods-ui.mjs';
 import rodPhotos from './rod-photos/sources.json' with {type:'json'};
 import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
@@ -539,6 +540,24 @@ function clearUpperLevels(u,i){
  delete u.shelfHeights[i];
  if(!Object.keys(u.shelfHeights).length)delete u.shelfHeights;
 }
+export function moveUpperPost(fields,i,value){
+ const next=structuredClone(fields),u=next.surround?.upper,own='mezz-divider-own-'+i;
+ if(!Number.isInteger(i)||u?.postOffsets?.[i]==null||!Number.isInteger(value))
+   throw Error('Выберите отдельную перегородку антресоли и укажите ось в целых мм.');
+ const hosts=s=>upperLayout(s).bays.map(b=>b.rightId);
+ const old=hosts(fields);
+ if(!old.includes(own))throw Error('Эта опора удерживает фасад. Выберите отдельную перегородку антресоли.');
+ u.postOffsets[i]=value;
+ const updated=hosts(next);
+ if(old.length!==updated.length||old.some((k,j)=>k!==updated[j]))
+   throw Error('Ставьте перегородку между соседними опорами, не пересекая стыки фасадов.');
+ const spec=wardrobeSpec(next);
+ for(const key of ['lighting','machining','cutouts','partFits'])for(const [id,settings] of Object.entries(fields[key]??{}))
+   if(id.startsWith('mezz-')&&settings&&(!Array.isArray(settings)||settings.length)&&!spec[key]?.[id])
+    throw Error('Для этой ширины проверьте настройки детали антресоли '+id+'.');
+ validateUpperRods(spec);
+ return next;
+}
 export function moveUpperShelf(fields,i,j,value){
  const next=structuredClone(fields),u=next.surround.upper,levels=upperShelfLevels(u,i);
  if(levels[j]==null)throw Error('Выберите существующую полку антресоли.');
@@ -588,10 +607,15 @@ function upperRodControls(ui,box,u,bays){
   }
   if(!r.lockHeight&&!r.lockDepth)select(ui,row,'Проём штанги',cells,r.section+'-'+r.level,v=>{[r.section,r.level]=v.split('-').map(Number);});
   else row.append(el('small','Секция '+(r.section+1)+' · проём '+(r.level+1)+' снизу. Для переноса снимите фиксацию.'));
-  select(ui,row,'Профиль штанги',Object.keys(rodCatalogue).map(key=>[key,rodLabel(key)+' · '+key]),r.article,v=>{r.article=v;});
+  select(ui,row,'Профиль штанги',Object.keys(rodCatalogue).map(key=>[key,rodLabel(key)+' · '+key]),r.article,v=>{
+   r.article=v;if(!rodCatalogue[v].lightSystem)delete r.circuit;
+  });
   let room,limit;
   try{
    room=upperRodRoom(s,r);limit=rodLimits(room,r.article,r.anchor);
+   const product=rodCatalogue[r.article],cut=room.width-product.cutAllowance;
+   const [light]=rodLightRuns({upperRods:[{...r,product,cut}]});
+   if(light)row.append(el('small','Подсветка штанги · '+mm(light.length)+' мм. Включена в общую смету и группы питания.'));
    row.append(el('small','Рез '+mm(room.width-rodCatalogue[r.article].cutAllowance)+' мм · два держателя '+rodCatalogue[r.article].holderArticle+'. До оси от '+limit.min+' до '+limit.max+' мм, от задней стенки от '+limit.near+' до '+limit.far+' мм.'));
   }catch(e){row.append(el('small',e.message));}
   toggle(ui,row,'Зафиксировать высоту штанги',!!r.lockHeight,v=>{if(v)r.lockHeight=true;else delete r.lockHeight;});
@@ -623,6 +647,7 @@ function upperInterior(ui,box,u){
   select(ui,box,'Количество своих стоек',[[1,'Одна'],[2,'Две'],[3,'Три']],u.postOffsets.length,v=>{
    u.postOffsets=Array.from({length:Number(v)},(_,i)=>Math.round(s.width*(i+1)/(Number(v)+1)));
   });
+  box.append(el('small','На виде обрамления потяните синюю точку перегородки влево или вправо. Опоры стыков створок остаются на месте.'));
   u.postOffsets.forEach((value,i)=>{
    const axis=number(ui,box,'Ось '+(i+1)+' от левого края, мм',u.postOffsets,i,127,2400);
    axis.onchange=()=>ui.render();
@@ -682,6 +707,17 @@ function wireUpperShelves(ui,root){
   if(!hit||ui.busy)return null;
   const [i,j]=hit.dataset.upperDrag.split('-').map(Number),fields=ui.fields,u=fields.surround?.upper;
   if(!u)return null;
+  if(hit.dataset.upperPost!=null){
+   const index=Number(hit.dataset.upperPost),start=u.postOffsets?.[index];
+   if(start==null)return null;
+   const clamp=v=>Math.round(v);
+   const move=value=>{
+    if(fields!==ui.fields||ui.busy||value===start)return;
+    try{ui.fields=moveUpperPost(fields,index,value);ui.changed(true);}
+    catch(error){ui.output.textContent=error.message;}
+   };
+   return {hit,start,clamp,move,horizontal:true};
+  }
   if(hit.dataset.upperRod){
    const id=hit.dataset.upperRod,rod=u.rods?.find(r=>r.id===id);
    if(!rod||rod.lockHeight)return null;
@@ -706,25 +742,26 @@ function wireUpperShelves(ui,root){
   return {hit,start,clamp,move};
  };
  root.addEventListener('keydown',e=>{
-  if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+  if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   const ctx=context(e);if(!ctx)return;
+  if(Boolean(ctx.horizontal)!==['ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();e.stopImmediatePropagation();
-  ctx.move(ctx.clamp(ctx.start+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:1)));
+  ctx.move(ctx.clamp(ctx.start+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*(e.shiftKey?10:1)));
   root.querySelector('[data-upper-drag="'+ctx.hit.dataset.upperDrag+'"]')?.focus({preventScroll:true});
  },true);
  root.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
   const ctx=context(e);if(!ctx)return;
-  const {hit,start,clamp,move}=ctx,scale=Number(hit.dataset.scale),factor=hit.getScreenCTM()?.d*scale;
+  const {hit,start,clamp,move,horizontal}=ctx,scale=Number(hit.dataset.scale),factor=hit.getScreenCTM()?.[horizontal?'a':'d']*scale;
   if(!(factor>0))return;
   e.preventDefault();e.stopImmediatePropagation();hit.setPointerCapture(e.pointerId);
   const note=el('small',start+' мм');note.setAttribute('role','status');root.parentElement.append(note);
   let value=start;
   const drag=ev=>{
    if(ev.pointerId!==e.pointerId)return;
-   value=clamp(start+(e.clientY-ev.clientY)/factor);
-   hit.setAttribute('transform','translate(0 '+((start-value)*scale)+')');
-   note.textContent=(hit.dataset.upperRod?'Ось штанги':'Низ полки')+' от дна антресоли · '+value+' мм';
+   value=clamp(start+(horizontal?ev.clientX-e.clientX:e.clientY-ev.clientY)/factor);
+   hit.setAttribute('transform','translate('+(horizontal?((value-start)*scale)+' 0':'0 '+((start-value)*scale))+')');
+   note.textContent=horizontal?'Ось от левого края антресоли · '+value+' мм':(hit.dataset.upperRod?'Ось штанги':'Низ полки')+' от дна антресоли · '+value+' мм';
   };
   const end=ev=>{
    if(ev.pointerId!==e.pointerId)return;
