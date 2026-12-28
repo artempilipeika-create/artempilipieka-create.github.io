@@ -3,6 +3,9 @@ import {adjustableHeight,defaultFitting,fittingCatalogue,isFittedRod,planFitting
 import {planRods,sameRodCell,rodRoom} from './wardrobe-rods.mjs';
 import {fittingTransfer,oppositeFitting} from './wardrobe-fittings.mjs';
 import {splitAt} from './wardrobe-layout.mjs';
+import {fameAxisDrop,fittingLimits,fittingSupport,occupiedHardware} from './wardrobe-fitting-motion.mjs';
+import {components,fittingDepth,moveFitting} from './wardrobe-fitting-drag.mjs';
+import {rodLightRuns} from './wardrobe-lighting.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(el('button',text),{type:'button',onclick});
@@ -19,6 +22,7 @@ function card(key,p,select){
 function number(box,label,value,max,save){
  const field=el('label',label),input=el('input');input.type='number';input.min=0;input.max=max;input.step=1;input.value=value;input.setAttribute('aria-label',label);
  input.onchange=()=>{if(input.value!==''&&input.reportValidity())save(input.valueAsNumber);};field.append(input);box.append(field);
+ return input;
 }
 const categories=[
  ['lifts','Пантографы VENTO'],['hangers','Выдвижные вешалки GRIDLI и BRUNO'],
@@ -27,11 +31,16 @@ const categories=[
 ];
 export function fittingControls(ui,parent,cell,fame=false){
  const f=ui.fields,message=el('p');message.setAttribute('role','status');const installed=el('div');
+ if(splitAt(f,cell.section,cell.level)?.postRanges){
+   parent.append(el('p','Для фурнитуры выберите нишу без перегородок или с перегородками общей высоты.'));return;
+ }
  const inCell=(f.fittings??[]).filter(x=>sameRodCell(x,cell)&&isFittedRod(x)===fame);
  const selected=fame&&ui.fameId!==null?(inCell.find(x=>x.id===ui.fameId)??inCell[0]):null;
+ if(selected)ui.fameId=selected.id;
  const levels=ui.previewBuilt?.installedLevels;
  function transfer(v,target,action){
   try{
+   if(action==='move'||action==='copy'){moveFitting(ui,v,target,{copy:action==='copy'});return;}
    const next=fittingTransfer(f,v,target,action,levels);
    commit(next.fittings,next.id);
   }catch(e){message.textContent=e.message;ui.output.textContent=e.message;}
@@ -73,7 +82,7 @@ export function fittingControls(ui,parent,cell,fame=false){
     const room=rodRoom(f,cell,levels);
     const {hardwareFitting}=await import('./personal-hardware-ui.mjs');
     if(personal.isConnected)await hardwareFitting(area,()=>ui.app.bridge.userId(),{
-     width:room.width,height:room.high-room.low,depth:room.usableDepth
+     width:room.width,height:room.high-room.low,depth:room.usableDepth,occupied:occupiedHardware(f,cell,levels)
     });
    }catch(e){area.textContent=e.message;}
   };
@@ -84,13 +93,16 @@ export function fittingControls(ui,parent,cell,fame=false){
    try{
      const rods=(f.rods??[]).filter(r=>r.id!==replaceRod);
      const spec={...f,fittings:next,rods},planned=planFittings(spec,levels);
-     const rod=fame&&planned.find(v=>v.id===selectedId);
-     if(rod&&touchingStandardRod(rod,planRods(spec,levels)))throw Error('Штанги пересекаются. Выберите замену установленной штанги или измените её положение.');
+     const active=planned.find(v=>v.id===selectedId);
+     if(active){
+       fittingSupport(active,ui.previewBuilt?.parts,f);
+       if(rods.length&&touchingStandardRod(active,planRods(spec,levels)))throw Error('На этом месте установлена штанга. Измените отступ или высоту.');
+     }
      if(replaceRod){if(rods.length)f.rods=rods;else delete f.rods;}
      if(next.length)f.fittings=next;else delete f.fittings;
      if(fame){ui.fameId=selectedId;ui.replaceRodId=null;}
      ui.changed(true);
-   }catch(e){message.textContent=e.message;}
+   }catch(e){message.textContent=e.message;ui.output.textContent=e.message;}
  }
  if(fame&&inCell.length){
    ui.select(parent,'Штанга FAME в нише',[...inCell.map((v,i)=>[v.id,(i+1)+'. '+fittingCatalogue[v.variant].name]),['new','Добавить ещё одну штангу']],
@@ -102,13 +114,43 @@ export function fittingControls(ui,parent,cell,fame=false){
  for(const v of fame?(selected?[selected]:[]):inCell){
    const p=fittingCatalogue[v.variant],box=el('fieldset');box.dataset.installedFitting=v.variant;
    box.append(el('legend',p.name+' · '+p.article));
-   const edit=(field,n)=>commit(f.fittings.map(x=>x.id===v.id?{...x,[field]:n}:x),v.id);
-   if(adjustableHeight(p))number(box,p.mount==='tray'?'От низа ниши, мм':'От верха ниши, мм',v.offset,3000,n=>edit('offset',n));
-   const plan=ui.previewBuilt?.fittings?.find(x=>x.id===v.id);
-   number(box,'От переднего края, мм',v.frontInset??plan?.depth??0,1200,n=>edit('frontInset',n));
+   const edit=patch=>{
+    const changed={...v,...patch};
+    for(const k of Object.keys(patch))if(patch[k]==null)delete changed[k];
+    commit(f.fittings.map(x=>x.id===v.id?changed:x),v.id);
+   };
+   let plan;
+   try{plan=planFitting(f,v,levels);}catch(e){message.textContent=e.message;}
+   const limits=plan&&fittingLimits(p,plan.room);
+   const adjustment=adjustableHeight(p),axis=fameAxisDrop(p.mount);
+   if(p.components?.length)box.append(el('small',components(p)));
+   if(fame&&plan){
+    try{
+     const labels=fittingSupport(plan,ui.previewBuilt?.parts,f);
+     box.append(el('small','Опоры · '+labels.join(', ')+'. Присадка по штатному фрагменту. Перед сверлением проверьте его в БАЗИС.'));
+    }catch(error){box.append(el('small',error.message));}
+    const [light]=rodLightRuns({fittings:[plan]});
+    box.append(el('small',light?'Подсветка '+light.system+' · '+light.length+' мм входит в расчёт.':'В каталоге для этой штанги нет совместимой подсветки.'));
+   }
+   if(adjustment){
+    const offset=number(box,p.mount==='tray'?'От низа ниши, мм':'От верха ниши, мм',v.offset,limits?.max??3000,n=>edit({offset:n}));
+    offset.min=limits?.min??0;offset.disabled=!!v.lockHeight;
+    if(fame){
+     const pos=number(box,'От верха ниши до оси FAME, мм',v.offset+axis,(limits?.max??3000)+axis,n=>edit({offset:n-axis}));
+     pos.min=(limits?.min??0)+axis;pos.disabled=!!v.lockHeight;
+    }
+    box.append(button(v.lockHeight?'Снять фиксацию высоты':'Зафиксировать высоту',()=>edit({lockHeight:v.lockHeight?null:true})));
+   }else if(fame)box.append(el('small','От опорной плиты до оси FAME · '+axis+' мм. Высота задана держателями.'));
+   const depth=number(box,'От переднего края, мм',v.frontInset??plan?.depth??0,limits?.far??1200,n=>edit({frontInset:n}));
+   depth.min=limits?.near??0;depth.disabled=!!v.lockDepth;
+   if(plan){
+    box.append(button(v.lockDepth?'Снять фиксацию глубины':'Зафиксировать глубину',()=>edit({lockDepth:v.lockDepth?null:true,frontInset:plan.depth})));
+    fittingDepth(ui,box,v,plan,edit);
+    box.append(el('small','Для переноса потяните за модель на чертеже. Ctrl создаёт копию.'));
+   }
    if(!replaceRod){
     const pair=oppositeFitting(v.variant);
-    if(pair)box.append(button('Отзеркалить · '+fittingCatalogue[pair].article,()=>transfer(v,cell,'mirror')));
+    if(pair)box.append(button('Отзеркалить · '+fittingCatalogue[pair].article+(p.article===fittingCatalogue[pair].article?' · '+fittingCatalogue[pair].name:''),()=>transfer(v,cell,'mirror')));
     const dock=el('details');dock.append(el('summary','Скопировать или переместить'));
     const options=[];
     for(let section=0;section<f.sections;section++)for(let level=0;level<=(f.sectionShelves?.[section]??0);level++){
@@ -146,16 +188,22 @@ export function fittingControls(ui,parent,cell,fame=false){
    group.ontoggle=()=>{if(group.isConnected&&group.open){if(fame)ui.fameMount=id;else ui.fittingCategory=id;}};
    const grid=el('div');grid.className='wardrobe-handle-cards';
    const matches=Object.entries(fittingCatalogue).filter(([,p])=>fame?p.category==='rods'&&p.mount===id:p.category===id);
+   const declined=[];
    for(const [key,p] of matches.sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru',{numeric:true}))){
      const candidate=()=>{
        if(!selected&&(f.fittings?.length??0)>=128)throw Error('В шкафу уже 128 механизмов.');
        const item=defaultFitting(key,cell);
        if(selected){
          item.id=selected.id;
+         if(selected.lockHeight&&p.mount!==fittingCatalogue[selected.variant].mount)throw Error('Для смены крепления снимите фиксацию высоты.');
+         if(selected.lockHeight)item.lockHeight=true;
+         if(selected.lockDepth)item.lockDepth=true;
+         if(selected.circuit&&p.lightSystem)item.circuit=selected.circuit;
          if(selected.frontInset!=null)item.frontInset=selected.frontInset;
          if(p.mount===fittingCatalogue[selected.variant].mount)item.offset=selected.offset;
        }else if(fame&&replaceRod){
          const old=planRods({...f,rods:ordinary.filter(v=>v.id===replaceRod)},levels)[0];
+         if(old.circuit&&p.lightSystem)item.circuit=old.circuit;
          if(p.mount==='spanSide')item.offset=Math.max(0,Math.round(old.high-old.y));
          item.frontInset=Math.round(old.rear+old.usableDepth-old.z);
        }else if(fame&&inCell.length){
@@ -174,11 +222,13 @@ export function fittingControls(ui,parent,cell,fame=false){
        const next=selected?f.fittings.map(v=>v.id===selected.id?item:v):[...(f.fittings??[]),item];
        const spec={...f,fittings:next,rods:(f.rods??[]).filter(r=>r.id!==replaceRod)};
        const planned=planFittings(spec,levels).find(x=>x.id===item.id);
-       if(fame&&touchingStandardRod(planned,planRods(spec,levels)))throw Error('Штанги пересекаются.');
+       fittingSupport(planned,ui.previewBuilt?.parts,f);
+       if(spec.rods.length&&touchingStandardRod(planned,planRods(spec,levels)))throw Error('Проём занят штангой. Измените положение.');
        return {next,item,planned};
      };
      const issue=fitIssue(candidate);
      if(issue){
+      declined.push(p.article+' · '+issue);
       if(selected?.variant===key)fitNotice(group,p.article+' · '+issue);
       continue;
      }
@@ -191,6 +241,7 @@ export function fittingControls(ui,parent,cell,fame=false){
      const fitted=candidate().planned;
      const size=fitted.box[1].map((n,i)=>Number((n-fitted.box[0][i]).toFixed(2))).join(' × ')+' мм';
      pick.append(el('small',size));
+     if(p.components?.length)pick.append(el('small',components(p)));
      if(fame)pick.setAttribute('aria-pressed',String(key===selected?.variant));
      if(supported.includes(key)){
        const {planned}=candidate();
@@ -209,6 +260,11 @@ export function fittingControls(ui,parent,cell,fame=false){
    }
    if(!grid.childElementCount)group.append(el('small','Для этой ниши подходящих моделей нет. Проверьте ширину, высоту, глубину и уже установленную фурнитуру.'));
    group.append(grid);parent.append(group);
+   if(declined.length){
+    const limits=el('details');limits.append(el('summary','Какие модели не подходят · '+declined.length));
+    for(const note of declined)limits.append(el('p',note));
+    group.append(limits);
+   }
  }
 }
 export function doorFittingControls(ui,parent,leaf,framed){

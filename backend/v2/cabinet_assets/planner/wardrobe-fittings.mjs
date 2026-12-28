@@ -10,6 +10,7 @@ export const isFittedRod=item=>products[item.variant]?.category==='rods';
 // span determines when to suggest a longer kit, not an assumed load rating.
 export function supportedFame(spec,cell,levels){
  const {width}=rodRoom(spec,cell,levels);
+ try{faceOfOpening(spec,cell,true);}catch{return [];}
  const keys=Object.keys(products).filter(k=>products[k].series==='FAME'&&products[k].mount==='spanTop');
  return keys.filter(k=>{
   const p=products[k];
@@ -24,7 +25,8 @@ export function supportedFame(spec,cell,levels){
 export const adjustableHeight=p=>['tray','left','right','lift','spanSide'].includes(p.mount);
 // Only catalogue entries with a verified counterpart may change handing.
 // Each side has its own source fragment and drilling.
-export const oppositeFitting=key=>({'115593':'115594','115594':'115593','115595':'115596','115596':'115595'})[key];
+export const oppositeFitting=key=>({'115593':'115594','115594':'115593','115595':'115596','115596':'115595',
+ '113941-left':'113941-right','113941-right':'113941-left'})[key];
 export function fittingTransfer(s,item,target,action,levels){
  const current=s.fittings??[],source=current.find(f=>f.id===item.id);
  if(!['add','copy','move','mirror'].includes(action)||action!=='add'&&!source)throw Error('Выберите установленный механизм.');
@@ -36,6 +38,8 @@ export function fittingTransfer(s,item,target,action,levels){
  if(action!=='add'){
   next.offset=source.offset;
   if(source.frontInset!=null)next.frontInset=source.frontInset;
+  for(const field of ['lockHeight','lockDepth'])if(source[field])next[field]=true;
+  if(source.circuit&&products[key].lightSystem)next.circuit=source.circuit;
   if(action!=='copy')next.id=source.id;
  }
  const fittings=action==='add'||action==='copy'?[...current,next]:current.map(p=>p.id===item.id?next:p);

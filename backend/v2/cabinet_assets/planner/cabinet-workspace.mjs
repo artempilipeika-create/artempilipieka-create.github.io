@@ -158,7 +158,7 @@ export function wirePanelMenu(ui,edit){
   const context=event.button===2||event.type==='contextmenu';
   if(!context&&event.type==='dblclick'){show();return true;}
   if(!context&&!localOptions().menus)return false;
-  if(!context&&(event.detail===0||ui.view==='machining'&&!from3d&&event.target.closest('[data-cut-part]')))return false;
+  if(!context&&(event.detail===0||['machining','lighting'].includes(ui.view)&&!from3d&&event.target.closest('[data-cut-part]')))return false;
   if(!context&&from3d&&item.blank_axis==='front')return false;
   if(!context&&from3d)show();
   if(typeof HTMLElement.prototype.showPopover!=='function')return false;

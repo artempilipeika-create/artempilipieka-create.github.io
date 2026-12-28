@@ -1,4 +1,4 @@
-import {personalCatalogue,hardwareTypes,rules,currencies,readAttachment,binary,packCards,unpackCards,maxBackup,checkFit,placementProblem} from './personal-hardware.mjs';
+import {personalCatalogue,hardwareTypes,rules,currencies,readAttachment,binary,packCards,unpackCards,maxBackup,checkFit,placementProblem,freePosition} from './personal-hardware.mjs';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,action,cls='secondary')=>{const b=el('button',text,cls);b.type='button';b.onclick=action;return b;};
@@ -216,7 +216,7 @@ export async function hardwareEditor(parent,account,onChange=()=>{}){
 export async function hardwareFitting(parent,account,room){
  const go=el('a','Добавить фурнитуру в «Моё производство» ↗');
  go.href='/account#production-personal';go.target='_blank';go.rel='noopener';
- const heading=el('strong','Ниша · '+dims(room)),intro=note('Проверяются габариты ниши и указанное вручную место перед шкафом. Примерка на схеме не учитывает петли, содержимое и траекторию. Она не сохраняется в проекте и не участвует в расчёте заказа.');
+ const heading=el('strong','Ниша · '+dims(room)),intro=note('Серым показаны установленные штанги и механизмы AKS. Для карточек с указанным местом спереди проверяется прямое выдвижение из ниши. Петли, фасады и поворотные траектории проверьте отдельно. Примерка не сохраняется в проекте и не участвует в расчёте заказа.');
  const root=el('section',null,'mf-private-fit');
  root.append(heading,intro,go);parent.append(root);
  const catalogue=personalCatalogue(account);
@@ -242,6 +242,11 @@ export async function hardwareFitting(parent,account,room){
   ctx.font='18px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#193c32';
   ctx.fillText(room.width+' мм',270,340);
   ctx.save();ctx.translate(16,178);ctx.rotate(-Math.PI/2);ctx.fillText(room.height+' мм',0,0);ctx.restore();
+  for(const b of room.occupied??[]){
+   const x=x0+b.x*scale,y=y0-(b.y+b.card.height)*scale,width=b.card.width*scale,height=b.card.height*scale;
+   ctx.fillStyle='#aab4bb';ctx.fillRect(x,y,width,height);
+   if(width>=70&&height>=18){ctx.fillStyle='#193c32';ctx.fillText(String(b.card.article),x+width/2,y+height/2);}
+  }
   for(const [i,b] of boxes.entries()){
    const x=x0+b.x*scale,y=y0-(b.y+b.card.height)*scale,width=b.card.width*scale,height=b.card.height*scale;
    ctx.fillStyle=checkFit(b.card,slot()).errors.length?'#e7a28b':i===selected?'#9acbb3':'#d7c6a9';
@@ -250,7 +255,8 @@ export async function hardwareFitting(parent,account,room){
   }
  }
  function update(){
-  paint();controls.replaceChildren();
+  if(only.checked)display();else paint();
+  controls.replaceChildren();
   if(!boxes.length)return;
   const b=boxes[selected],pick=select('Модель на схеме',Object.fromEntries(boxes.map((it,i)=>[i,(i+1)+' · '+it.card.article])),selected);
   pick.onchange=()=>{selected=Number(pick.value);update();};controls.append(pick);
@@ -274,9 +280,7 @@ export async function hardwareFitting(parent,account,room){
  }
  function put(card,point){
   if(boxes.length>=24){status.textContent='На схеме можно одновременно проверить до 24 деталей.';return;}
-  const options=point?[{...point,z:0}]:[{x:0,y:0,z:0},...boxes.flatMap(({x,y,z,card:b})=>[
-   {x:x+b.width,y,z},{x,y:y+b.height,z},{x:0,y:y+b.height,z},{x:x+b.width,y:0,z}])];
-  const free=options.find(box=>!placementProblem(card,slot(),box,boxes));
+  const free=point?(!placementProblem(card,slot(),point,boxes)&&point):freePosition(card,slot(),boxes);
   if(!free){status.textContent=point?placementProblem(card,slot(),point,boxes):'Нет свободного места. Уточните размеры или переместите модель на схеме.';return;}
   boxes.push({...free,card});selected=boxes.length-1;status.textContent='';update();
  }
@@ -285,7 +289,7 @@ export async function hardwareFitting(parent,account,room){
   const c=row.card,{errors,qty,total}=checkFit(c,slot());
   detail.append(el('strong',c.name+' · '+c.article),note(c.maker+' · '+dims(c)+' · '+money(c.price,c)));
   detail.append(note('Ниша · '+axes.map(([k,label])=>label.toLowerCase()+' '+c['min'+k]+'–'+(c['max'+k]??'∞')).join(' · ')+' мм'));
-  detail.append(note(errors.length?errors.join('. '):'По габаритам подходит. По правилу карточки '+qty+' шт. · '+money(total,c)));
+  detail.append(note(errors.length?errors.join('. '):!freePosition(c,slot(),boxes)?'Нет свободного места для установки и выдвижения.':'По габаритам подходит. По правилу карточки '+qty+' шт. · '+money(total,c)));
   for(const [label,value] of [['Крепление',c.scheme],['Присадка',c.drilling],['Ограничения',c.notes],['Фото',c.source],['Модель',c.fragment?.name]]){
    if(value)detail.append(note(label+' · '+value));
   }
@@ -325,12 +329,12 @@ export async function hardwareFitting(parent,account,room){
  };
  function display(){
   grid.replaceChildren();
-  const list=cards.filter(({card:c})=>match(c)&&(!only.checked||!checkFit(c,slot()).errors.length));
+  const list=cards.filter(({card:c})=>match(c)&&(!only.checked||freePosition(c,slot(),boxes)));
   for(const row of list.slice(0,results)){
    const c=row.card,{errors}=checkFit(c,slot());
    const b=cardButton(c,()=>{
     describe(row);
-    if(!errors.length)put(c);else status.textContent=errors.join('. ');
+   if(!errors.length)put(c);else status.textContent=errors.join('. ');
    });
    b.title=errors.join('. ');b.draggable=!errors.length;
    b.ondragstart=e=>{if(!errors.length)e.dataTransfer.setData(mime,row.id);};

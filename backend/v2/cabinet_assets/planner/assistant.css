@@ -238,6 +238,15 @@
 #planner-assistant-dialog [data-edit-line]{cursor:ew-resize;touch-action:none}
 #planner-assistant-dialog [data-edit-line=line]{cursor:move}
 #planner-assistant-dialog .panel-line-editor figcaption{font-size:13px;font-variant-numeric:tabular-nums}
+[data-loose-light] .panel-machining{display:grid;min-width:0;gap:8px;margin:6px 0;padding:8px}
+[data-loose-light] .panel-machining label{display:grid;min-width:0;gap:4px}
+[data-loose-light] .panel-machining :is(input,select){max-width:100%;min-width:0}
+[data-loose-light] figure{display:grid;gap:5px;margin:5px 0;min-width:0}
+[data-loose-light] figure svg{display:block;width:100%;max-height:230px;user-select:none}
+[data-loose-light] [data-edit-line]{cursor:ew-resize;touch-action:none}
+[data-loose-light] [data-edit-line=line]{cursor:move}
+[data-loose-light] .wardrobe-subsections{display:flex;flex-wrap:wrap;gap:4px}
+[data-light-direction]{display:block;color:#82500d;text-align:center}
 #planner-assistant-dialog .wardrobe-figure [data-drag-mm]:hover rect:last-child,
 #planner-assistant-dialog .wardrobe-figure [data-drag-mm].moving rect:last-child{fill:#3d83b7;fill-opacity:.55}
 #planner-assistant-dialog .wardrobe-figure .niche-target:hover rect{stroke:#6896b7;stroke-width:.9}
@@ -340,6 +349,13 @@
 .panel-openings .opening-issue,.panel-openings [role=status]{color:#a4321c}
 .panel-openings label,.panel-openings small{display:block;margin:.4rem 0}
 .cut-section svg{display:block;width:100%;height:8rem}.cut-section figcaption{font-size:.85rem;color:#334b40}
+#planner-assistant-dialog [data-cut-profile]{touch-action:none}
+#planner-assistant-dialog [data-cut-profile]:focus-visible{outline:2px solid #aa4b18}
+#planner-assistant-dialog .mf-edge-seats{min-width:0;grid-column:1/-1}
+#planner-assistant-dialog .mf-edge-seats summary{cursor:pointer;font-weight:600;color:#19664f}
+#planner-assistant-dialog .mf-edge-seats figure{margin:.5rem 0}
+#planner-assistant-dialog .mf-edge-seats [role=status]{display:block;color:#a4321c}
+#planner-assistant-dialog .panel-openings textarea{box-sizing:border-box;resize:vertical;width:100%;padding:.4rem;font-variant-numeric:tabular-nums}
 .cut-row{display:flex;gap:.5rem}.cut-row button:first-child{flex:1}.cut-row button:last-child{width:auto}
 .wardrobe-figure [data-cut-part]{cursor:pointer}.wardrobe-figure .cut-selected polygon,.wardrobe-figure [data-cut-part]:focus polygon{stroke:#1769aa;stroke-width:1.8;fill:#c6e1ed}
 
@@ -885,3 +901,12 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 #planner-assistant-dialog dialog.mf-bank-move [data-valid=no]{color:#914221;background:#ffefe0}
 #planner-assistant-dialog dialog.mf-bank-move>div:last-child{display:flex;justify-content:end;flex-wrap:wrap;gap:10px}
 #planner-assistant-dialog dialog.mf-bank-move button:last-child{background:#146149;color:white}
+#planner-assistant-dialog .wardrobe-figure [data-fitting-id]{cursor:grab;touch-action:none}
+#planner-assistant-dialog [data-fitting-shadow]{fill:#21765f;fill-opacity:.48;stroke:#156d58;stroke-width:1}
+#planner-assistant-dialog [data-fitting-shadow][data-valid=no]{fill:#cb6829;stroke:#9b421e}
+#planner-assistant-dialog [data-fitting-depth]{touch-action:none;cursor:ew-resize}
+#planner-assistant-dialog .mf-fitting-choice[open]{width:min(440px,92vw);max-height:90dvh;overflow:auto;box-sizing:border-box;padding:20px;margin:auto;border:1px solid #c9d6df;border-radius:16px;background:white;color:#24374a}
+#planner-assistant-dialog .mf-fitting-choice::backdrop{background:#15263a55}
+#planner-assistant-dialog .mf-fitting-choice button{display:grid;gap:6px;margin-top:12px;width:100%;text-align:left;white-space:normal;height:auto;padding:10px}
+#planner-assistant-dialog .mf-fitting-choice small{font-weight:400}
+#planner-assistant-dialog [data-installed-fitting] > small{display:block;margin:6px 0;line-height:1.45}

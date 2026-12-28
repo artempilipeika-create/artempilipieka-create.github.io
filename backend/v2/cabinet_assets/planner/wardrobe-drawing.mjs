@@ -1,8 +1,10 @@
 import {drawerMoveHandle} from './wardrobe-bank-drag.mjs';
+import {fameAxisDrop} from './wardrobe-fitting-motion.mjs';
 import {selection as frameSelection,colors as frameColors,glass as insertGlass,REED_PITCH_MM} from './modus-options.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
+import {lightPlacement} from './wardrobe-lira-native.mjs';
 import {backMountLabel,canMachine} from './panel-machining.mjs';
 import {openingPoints} from './panel-openings.mjs';
 import {isEdgePull,verticalEdge} from './wardrobe-edge-pulls.mjs';
@@ -42,7 +44,8 @@ function openCabinet(built,pick=null){
  return panels.map(({key,item:i,label:partName})=>{
    const x=i.x-i.width/2,X=x+i.width,y=i.elevation_mm-s.elevation+(/^(trim|mezz)-/.test(key)?0:deferredFootLift(s)),Y=y+i.height;
    const z=i.z-i.depth/2,Z=z+i.depth,glass=i.blank_shelf&&!i.blank_shelf.startsWith('board/');
-   const hit=pick&&(pick.lighting?canLight({key,item:i}):canMachine(i)||fittedPanelKey(key)&&!s.coupeMS161&&!s.desk&&!s.dresser)?' data-cut-part="'+key+'" role="button" tabindex="0" aria-label="Выбрать деталь '+partName+'"':'';
+   const name=String(partName).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+   const hit=pick&&(pick.lighting?canLight({key,item:i}):canMachine(i)||fittedPanelKey(key)&&!s.coupeMS161&&!s.desk&&!s.dresser)?' data-cut-part="'+key+'" role="button" tabindex="0" aria-label="Выбрать деталь '+name+'"':'';
    let lights='';
    for(const op of i.blank_cutouts??[]){
     const contour=openingPoints(op,i.blank_width_mm,i.blank_length_mm).map(([a,b])=>
@@ -50,12 +53,19 @@ function openCabinet(built,pick=null){
       i.blank_axis==='back'?point(x+b,Y-a,Z):point(x+a,y+b,Z));
     lights+='<polygon data-through-cut="" points="'+points(contour)+'" fill="#ffffff" stroke="#a04725" stroke-width="1.25" pointer-events="none"/>';
    }
+   let lightIndex=0;
    if(pick?.lighting)for(const op of i.blank_machining??[]){
     if(!op.lightSystem)continue;
-    const center=op.offset+op.width/2,depth=op.edge==='x0'?z+center:Z-center;
-    const a=op.start??0,b=op.end??0;
-    const points=i.blank_axis==='side'?[point(op.face?x:X,y+a,depth),point(op.face?x:X,Y-b,depth)]:[point(x+a,op.face?Y:y,depth),point(X-b,op.face?Y:y,depth)];
-    lights+='<line x1="'+num(points[0][0])+'" y1="'+num(points[0][1])+'" x2="'+num(points[1][0])+'" y2="'+num(points[1][1])+'" stroke="#d49626" stroke-width="3" pointer-events="none"/>';
+    const m=lightPlacement(i,op),index=lightIndex++,selected=pick.partKey===key&&(pick.lightIndex??0)===index;
+    const from=point(i.x+m.x,y+m.y,i.z+m.z),to=point(i.x+m.x+(m.vertical?0:m.span),y+m.y+(m.vertical?m.span:0),i.z+m.z);
+    const run='M'+points([from,to]);
+    lights+='<g data-light-row="'+index+'" role="button" tabindex="0" aria-label="Подсветка '+(index+1)+' · '+name+'">'+
+     '<path d="'+run+'" stroke="'+(selected?'#bf6011':'#d49626')+'" stroke-width="3" fill="none"/>'+
+     '<path d="'+run+'" stroke="transparent" stroke-width="7" fill="none" pointer-events="stroke"/></g>';
+    if(selected){
+     const angle=m.vertical?(m.sign>0?0:180):m.back?(m.sign>0?156:-24):m.sign>0?-90:90;
+     lights+='<path data-light-arrow="" transform="translate('+num((from[0]+to[0])/2)+' '+num((from[1]+to[1])/2)+') rotate('+angle+')" d="M2 0H19M14 -4L19 0L14 4" stroke="#925019" stroke-width="1.8" fill="none" pointer-events="none"/>';
+    }
    }
    return '<g data-panel="'+key+'"'+hit+(pick?.partKey===key?' class="cut-selected"':'')+'>'+polygon([point(x,Y,z),point(X,Y,z),point(X,Y,Z),point(x,Y,Z)],glass?'#d2e7e3':'#f3ebdd')+
      polygon([point(X,y,z),point(X,Y,z),point(X,Y,Z),point(X,y,Z)],glass?'#c0d6d0':end)+
@@ -339,11 +349,18 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    for(const f of built.fittings??[]){
      const [a,b]=f.box,x=X(a[0]),y=Y(footHeight(s)+b[1]),w=(b[0]-a[0])*k,h=(b[1]-a[1])*k;
      const isRod=f.p.category==='rods';
+     if(isRod&&selection?.fameId===f.id){
+       const drop=fameAxisDrop(f.p.mount),value=f.offset+drop,ink=f.lockHeight?'#a45614':'#1769b5';
+       const axis=Y(footHeight(s)+f.y-drop),edge=Y(footHeight(s)+f.room.high),px=x+w*.25;
+       dimensions+='<g pointer-events="none" data-fame-dimension="'+f.id+'"><path d="M'+num(px)+' '+num(edge)+'V'+num(axis)+'m-3 0h6M'+num(px-3)+' '+num(edge)+'h6" stroke="'+ink+'" fill="none"/>'+
+        '<text x="'+num(px+5)+'" y="'+num((edge+axis)/2+3)+'" font-size="10" fill="'+ink+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+mmText(value)+'</text></g>';
+     }
      drawing+='<g pointer-events="none" data-fitted-article="'+f.p.article+'"><title>'+f.p.name+' · AKS '+f.p.article+'</title><rect x="'+num(x)+'" y="'+num(y)+'" width="'+num(w)+'" height="'+num(h)+'" rx="1" fill="'+(isRod?'#746c61':'#719d8a')+'" fill-opacity="'+(isRod?'.85':'.20')+'" stroke="#3c7565" stroke-width=".8"/>'+
        (w>33&&h>10?'<text x="'+num(x+w/2)+'" y="'+num(y+h/2+3)+'" text-anchor="middle" font-size="9" fill="#244e45">'+f.p.article+'</text>':'')+'</g>';
      if(editor){
        const hitHeight=Math.min(14,Math.max(h,6));
-       handles+='<g role="button" tabindex="0" data-niche="'+f.level+'" data-section="'+f.section+'" data-fitting-id="'+f.id+'" aria-label="'+f.p.name+' · '+f.p.article+'"><title>'+f.p.name+'</title><rect x="'+num(x)+'" y="'+num(y+(h-hitHeight)/2)+'" width="'+num(Math.max(w,5))+'" height="'+num(hitHeight)+'" fill="transparent"/></g>';
+       const local=f.column!=null?' data-column="'+f.column+'" data-opening="'+f.opening+'"':'';
+       handles+='<g role="button" tabindex="0" data-niche="'+f.level+'" data-section="'+f.section+'"'+local+' data-fitting-id="'+f.id+'" data-scale="'+k+'" data-bounds="'+[x,y,w,h].map(num).join(' ')+'" aria-label="'+f.p.name+' · '+f.p.article+'"><title>'+f.p.name+' · потяните для переноса, Ctrl для копии</title><rect x="'+num(x)+'" y="'+num(y+(h-hitHeight)/2)+'" width="'+num(Math.max(w,5))+'" height="'+num(hitHeight)+'" fill="transparent"/></g>';
      }
    }
    for(const r of built.rods??[]){
@@ -481,7 +498,7 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
  if(view==='surround'||view==='upper-fronts')return surroundDrawing(built,view);
  const s=built.spec,feet=footPlan(s),shelves=(s.sectionShelves??Array(s.sections).fill(s.shelves)).reduce((a,b)=>a+b,0);
  const art=view==='machining'||view==='lighting'?openCabinet(built,selection??{}):view==='body'?openCabinet(built):view==='back'?rear(built):view==='feet'?underside(s,built.envelope,selection):elevationView(built,view,section,front,selectedShelf,selection);
- const notes={lighting:'Нажмите на полку или боковину, чтобы выбрать подсветку.',machining:'Нажмите на деталь шкафа или выберите её в списке.',body:s.sections+' секц. · полок '+shelves+' · плита '+s.thickness+' мм',sections:'Вид спереди · чистая ширина выделенной секции',
+ const notes={lighting:'Выберите деталь или линию подсветки. Стрелка показывает направление света.',machining:'Нажмите на деталь шкафа или выберите её в списке.',body:s.sections+' секц. · полок '+shelves+' · плита '+s.thickness+' мм',sections:'Вид спереди · чистая ширина выделенной секции',
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
    plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · верхний зазор 3 мм':'Цоколь для этого исполнения отсутствует',
    back:s.backThickness?'ЛДСП '+s.backThickness+' мм · ● эксцентрик   ○ шкант':s.backMount?backMountLabel(s.backMount):s.back?'Накладная ЛХДФ 3 мм':'Открытый корпус без задней стенки',

@@ -8,7 +8,8 @@ OBJECTS = dict(window='Окно', door='Дверь', socket='Розетка', sw
                column='Выступ', shaft='Вентшахта', gas_cooker='Плита', gas_boiler='Котёл', water_heater='Бойлер',
                sill='Подоконник', power_panel='Электрощиток', pipe='Труба', beam='Балка', baseboard='Плинтус',
                coving='Потолочный плинтус', stretch_ceiling='Потолок', curtain_rail='Карниз', curtain='Штора')
-CUTS = dict(rect='Прямоугольник', circle='Круг', oval='Овал', corner='Угол', notch='Паз от края', slope='Скос')
+CUTS = dict(rect='Прямоугольник', circle='Круг', oval='Овал', corner='Угол', notch='Паз от края', slope='Скос',
+            round='Скругление угла', polygon='Контур по точкам')
 
 
 def bounds(solid):

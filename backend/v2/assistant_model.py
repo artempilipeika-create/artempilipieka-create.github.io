@@ -1016,6 +1016,9 @@ ROD_CATALOGUE = json.loads((ASSETS/'wardrobe-rods.json').read_text())
 WARDROBE_FITTINGS = json.loads((ASSETS/'wardrobe-fittings.json').read_text())
 
 
+LightCircuitKey = Annotated[str, Field(pattern=r'^g[1-8]$')]
+
+
 class WardrobeFitting(StrictModel):
     id: str = Field(pattern=r'^[A-Za-z0-9_-]{1,64}$')
     variant: str = Field(min_length=1,max_length=24)
@@ -1025,6 +1028,9 @@ class WardrobeFitting(StrictModel):
     opening: LockIndex | None = Field(default=None,exclude_if=lambda v:v is None)
     offset: int = Field(default=0,ge=0,le=3000,strict=True)
     frontInset: int | None = Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
+    circuit: LightCircuitKey | None = Field(default=None,exclude_if=lambda v:v is None)
+    lockHeight: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    lockDepth: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
 
 
 class DoorStraightener(StrictModel):
@@ -1047,6 +1053,7 @@ class WardrobeRod(StrictModel):
     floorMm: int | None = Field(default=None,ge=0,le=10000,strict=True,exclude_if=lambda v:v is None)
     roofMm: int | None = Field(default=None,ge=0,le=3000,strict=True,exclude_if=lambda v:v is None)
     frontMm: int | None = Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
+    circuit: LightCircuitKey | None = Field(default=None,exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def axis_reference(self):
@@ -1064,7 +1071,6 @@ LIGHTING['lira-1708'] = json.loads((ASSETS/'wardrobe-lira-1708.json').read_text(
 LightPoint = tuple[Annotated[float, Field(strict=True,ge=-10000,le=10000,allow_inf_nan=False)],
                    Annotated[float, Field(strict=True,ge=-10000,le=10000,allow_inf_nan=False)],
                    Annotated[float, Field(strict=True,ge=-10000,le=10000,allow_inf_nan=False)]]
-LightCircuitKey = Annotated[str, Field(pattern=r'^g[1-8]$')]
 
 class LightingCircuit(StrictModel):
     control: Literal['touch','wave','motion','door','external']
@@ -1143,7 +1149,13 @@ class RearGrid(StrictModel):
     y: list[MachiningSize] = Field(max_length=5)
 
 
+class RearSeat(StrictModel):
+    width: float=Field(ge=3,lt=1200,multiple_of=.5,strict=True,allow_inf_nan=False)
+    depth: float=Field(gt=1,lt=40,multiple_of=.5,strict=True,allow_inf_nan=False)
+    offset: float | None=Field(default=None,ge=0,lt=1200,multiple_of=.5,strict=True,allow_inf_nan=False,exclude_if=lambda v:v is None)
+
 class RearMount(StrictModel):
+    edges: dict[Literal['left','right','top','bottom'],RearSeat] | None=Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     kind: Literal['groove','rabbet']
     layout: Literal['sides','perimeter','left','right','both'] | None=Field(default=None,exclude_if=lambda v:v is None)
     width: float=Field(ge=3,lt=1200,multiple_of=.5,strict=True,allow_inf_nan=False)
@@ -1157,12 +1169,35 @@ class RearMount(StrictModel):
 PanelCutList=Annotated[list[PanelCut],Field(min_length=1,max_length=32)]
 
 
-OpeningSegment = Literal['X0','X1','Y0','Y1','X0Y0','X0Y1','X1Y0','X1Y1','loop','slope']
+OpeningSegment = Annotated[str,Field(pattern=r'^(?:X[01](?:Y[01])?|Y[01]|loop|slope|round|P(?:[1-9]|1\d|2[0-4]))$')]
 OpeningTape = Annotated[float, Field(strict=True, ge=0, le=3, allow_inf_nan=False)]
 
 
+def _validate_contour(points,w,h):
+    n=len(points)
+    if any(min(p[i] for p in points)!=0 or abs(max(p[i] for p in points)-extent)>.00001 for i,extent in enumerate((w,h))):
+        raise ValueError('Габарит не совпадает с координатами вершин.')
+    def turn(a,b,c):
+        u=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+        return (u>0)-(u<0)
+    for i,a in enumerate(points):
+        b=points[(i+1)%n]
+        if not turn(a,b,points[(i+2)%n]):
+            raise ValueError('Вырез содержит повтор или прямую вместо угла.')
+        for j in range(i+2,n):
+            if i==0 and j==n-1:
+                continue
+            c,d=points[j],points[(j+1)%n]
+            if (all(max(min(a[k],b[k]),min(c[k],d[k]))<=min(max(a[k],b[k]),max(c[k],d[k])) for k in (0,1))
+                    and turn(a,b,c)*turn(a,b,d)<=0 and turn(c,d,a)*turn(c,d,b)<=0):
+                raise ValueError('Контур выреза пересекает сам себя.')
+
+
 class PanelOpening(StrictModel):
-    kind: Literal['rect', 'circle', 'oval', 'corner', 'notch', 'slope']
+    kind: Literal['rect', 'circle', 'oval', 'corner', 'notch', 'slope','round','polygon']
+    cutterDiameter: MachiningSize | None = Field(default=None,exclude_if=lambda v:v is None)
+    vertices: list[Annotated[list[MachiningSize],Field(min_length=2,max_length=2)]] | None = Field(
+        default=None,min_length=3,max_length=24,exclude_if=lambda v:v is None)
     x: MachiningSize
     y: MachiningSize
     w: MachiningSize
@@ -1171,15 +1206,20 @@ class PanelOpening(StrictModel):
     fromY: bool = Field(strict=True)
     r: MachiningSize = Field(default=0, exclude_if=lambda v:v == 0)
     # Missing means unspecified. Zero explicitly leaves this segment unbanded.
-    bands: dict[OpeningSegment,OpeningTape] | None = Field(default=None,min_length=1,max_length=8,
+    bands: dict[OpeningSegment,OpeningTape] | None = Field(default=None,min_length=1,max_length=24,
                                                         exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def profile(self):
-        if (not self.w or not self.h or self.kind == 'circle' and self.w != self.h or
-                self.r and (self.kind != 'rect' or self.r*2 > min(self.w,self.h)) or
-                (self.x==0)+(self.y==0) != {'corner':2,'slope':2,'notch':1}.get(self.kind,0)):
+        if (not self.w or not self.h or self.kind in ('circle','round') and self.w != self.h or
+                self.r and (self.kind not in ('rect','corner','notch') or self.r > min(self.w/(2 if self.x else 1), self.h/(2 if self.y else 1))) or
+                (self.kind=='polygon')!=(self.vertices is not None) or
+                (self.x==0)+(self.y==0) != {'corner':2,'slope':2,'round':2,'notch':1}.get(self.kind,0)):
             raise ValueError('Проверьте форму, радиус и отступы выреза.')
+        if self.cutterDiameter is not None and not 0<self.cutterDiameter<=self.r*2:
+            raise ValueError('Диаметр фрезы должен быть положительным и не больше двойного радиуса угла.')
+        if self.vertices:
+            _validate_contour(self.vertices,self.w,self.h)
         if self.bands:
             available={'loop'} if self.kind in ('circle','oval') else self.segment_lengths().keys()
             if self.bands.keys()-available:
@@ -1193,6 +1233,11 @@ class PanelOpening(StrictModel):
         from math import cos, hypot, pi, sin
         if self.kind=='slope':
             return {'slope':hypot(self.w,self.h)}
+        if self.kind=='round':
+            return {'round':pi*self.w/2}
+        if self.kind=='polygon':
+            return {f'P{i+1}':hypot(a[0]-b[0],a[1]-b[1])
+                    for i,(a,b) in enumerate(zip(self.vertices,self.vertices[1:]+self.vertices[:1]))}
         if self.kind=='circle':
             return {'loop':pi*self.w}
         if self.kind=='oval':
@@ -1200,12 +1245,14 @@ class PanelOpening(StrictModel):
             step=pi/512
             return {'loop':2*step*sum(hypot(self.w*sin((i+.5)*step),self.h*cos((i+.5)*step)) for i in range(256))}
         spans={}
-        for axis,offset,flip,span in (('X',self.x,self.fromX,self.h),('Y',self.y,self.fromY,self.w)):
+        for axis,offset,flip,span,other in (('X',self.x,self.fromX,self.h,self.y),('Y',self.y,self.fromY,self.w,self.x)):
+            straight=span-(2 if other else 1)*self.r
             for end in (0,1):
-                if (offset>0 or end!=int(flip)) and span>2*self.r:
-                    spans[f'{axis}{end}']=span-2*self.r
+                if (offset>0 or end!=int(flip)) and straight>1e-8:
+                    spans[f'{axis}{end}']=straight
         if self.r:
-            spans.update({f'X{i}Y{j}':pi*self.r/2 for i in (0,1) for j in (0,1)})
+            spans.update({f'X{i}Y{j}':pi*self.r/2 for i in (0,1) for j in (0,1)
+                          if (self.x or i!=int(self.fromX)) and (self.y or j!=int(self.fromY))})
         return spans
 
     def bounds(self, width, length):
@@ -2569,6 +2616,12 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Механизм AKS выходит за границы ниши.')
             if f.offset and p['mount'] in ('bottom','top','spanTop'):
                 raise ValueError('Высота механизма задана монтажной плоскостью.')
+            if f.lockHeight and p['mount'] in ('bottom','top','spanTop'):
+                raise ValueError('Высота крепления уже зафиксирована опорной панелью.')
+            if f.lockDepth and f.frontInset is None:
+                raise ValueError('Укажите отступ для фиксации глубины механизма.')
+            if f.circuit and (p.get('category') != 'rods' or p.get('lightSystem') not in LIGHTING):
+                raise ValueError('Для этой модели не подтверждён комплект подсветки.')
 
     def validate_rods(self,zones):
         if not self.rods:
@@ -2580,6 +2633,8 @@ class CarcassDesign(CarcassSpec):
             profile=ROD_CATALOGUE.get(r.article)
             if not profile or r.section>=self.sections:
                 raise ValueError('Проверьте артикул и секцию штанги.')
+            if r.circuit and profile.get('lightSystem') not in LIGHTING:
+                raise ValueError('Для этой штанги не подтверждён комплект подсветки.')
             rooms=self.niche_bounds(r.section,True)
             slot=niche_slot(r.section,r.level)
             old=banks[niche_slot(r.section,0)] if len(banks)>niche_slot(r.section,0) else None
@@ -3287,6 +3342,22 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Паз выходит за глубину задней царги 80 мм.')
             if not self.back or self.backThickness or (self.recipe not in ('shelves','divided') and not kitchen_back) or b.depth>=self.thickness or (b.offset or 0)+b.width>=self.depth or (b.kind=='rabbet' and b.offset) or (b.kind=='groove' and b.offset is None):
                 raise ValueError('Проверьте параметры посадки ХДФ 3 мм.')
+            if b.edges:
+                if (not b.layout or self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.hanger or
+                        self.surround and self.surround.upper and self.surround.upper.sharedSides):
+                    raise ValueError('Отдельные размеры выборок недоступны для этой посадки ХДФ.')
+                sheet=4 if self.workRules and self.workRules.rear and self.workRules.rear.thickness==4 else 3
+                plane=(b.offset or 0)+b.width
+                keys={'left','right'} if b.layout in ('perimeter','sides','both') else {b.layout}
+                if b.layout=='perimeter':
+                    keys.add('top')
+                    if self.bottomFit!='none':
+                        keys.add('bottom')
+                for key,cut in b.edges.items():
+                    start=cut.offset or 0
+                    if (key not in keys or cut.depth>=self.panel_thickness(key) or (cut.offset is not None)!=(b.kind=='groove') or
+                            b.width<sheet or start>plane-sheet or start+cut.width<plane or start+cut.width>=self.depth):
+                        raise ValueError('Выборка должна вмещать ХДФ на общей плоскости установки.')
         if self.backGrid is not None:
             if (not self.back or self.backThickness or self.backMount or self.backDivider is not None
                     or self.backPanels or self.kitchenModel or self.desk or self.dresser or self.coupeMS161

@@ -92,6 +92,36 @@ export function thinBack(s){
  const t=s.workRules?.rear?.thickness;
  return t===4&&s.kitchenModel!=='tall-appliance'?4:3;
 }
+export function backEdges(s){
+ const b=s.backMount;
+ if(!b)return [];
+ if(b.kind==='rabbet')return b.layout==='both'?['left','right']:[b.layout??'right'];
+ const list=['left','right'];
+ if(b.layout!=='sides'){
+  list.push('top');
+  if(s.bottomFit!=='none'&&s.bottom!=='none')list.push('bottom');
+ }
+ return list;
+}
+export function edgeSeat(b,key){
+ const {width,depth,offset}=b;
+ return {width,depth,...(offset!=null?{offset}:{}),...b.edges?.[key]};
+}
+export function rearFace(s){
+ const b=s.backMount;
+ return b.layout?(b.offset??0)+b.width:b.kind==='groove'?b.offset+(b.width+thinBack(s))/2:0;
+}
+export function changeSeat(s,key,seat){
+ const b=structuredClone(s.backMount);
+ if(seat){
+   if(!backEdges(s).includes(key))throw Error('Эта деталь не участвует в выбранной посадке ХДФ.');
+   (b.edges??={})[key]={width:seat.width,depth:seat.depth,...(b.kind==='groove'?{offset:seat.offset}:{})};
+ }else if(b.edges){
+   delete b.edges[key];if(!Object.keys(b.edges).length)delete b.edges;
+ }
+ checkBackMount({...s,backMount:b});
+ return b;
+}
 export function checkBackMount(s){
  const b=s.backMount;if(!b)return;
  const layouts=b.kind==='groove'?['sides','perimeter']:['left','right','both'];
@@ -101,6 +131,19 @@ export function checkBackMount(s){
    b.width<thinBack(s)||b.depth<=1||b.depth>=s.thickness||(b.offset??0)<0||
    b.kind==='groove'&&b.offset==null||s.recipe==='base'&&b.layout==='perimeter'&&b.offset+b.width>=80||(b.offset??0)+b.width>=s.depth||b.kind==='rabbet'&&(b.offset??0)!==0)
   throw Error('Проверьте посадку ХДФ, глубину выборки и отступ от заднего торца.');
+ if(!b.edges)return;
+ if(!b.layout||s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.hanger||s.surround?.upper?.sharedSides)
+   throw Error('Отдельные выборки доступны для шкафа без навеса и общих стоек с антресолью.');
+ const face=rearFace(s),sheet=thinBack(s);
+ for(const [key,op] of Object.entries(b.edges)){
+   const offset=op.offset??0;
+   if(!backEdges(s).includes(key)||!Number.isInteger(2*op.width)||!Number.isInteger(2*op.depth)||
+      !Number.isInteger(2*offset)||offset<0||op.depth<=1||op.depth>=panelThickness(s,key)||
+      op.width<sheet||offset+op.width>=s.depth||(b.kind==='groove')!==(op.offset!=null))
+    throw Error('Проверьте выбранную деталь и размеры выборки. Размеры задаются с шагом 0,5 мм.');
+   if(offset>face-sheet||offset+op.width<face)
+    throw Error('Плоскость ХДФ не входит в выборку. Она занимает от '+(face-sheet)+' до '+face+' мм от заднего торца.');
+ }
 }
 // Platforms are cut back for the appliance service space. Only the
 // cupboards above and below them have backs, never the appliance bay.
@@ -137,11 +180,11 @@ export function backPanel(s){
  const sheet=thinBack(s);
  if(!b){const inset=s.kitchenStandard>=2?2:1;return {length:w-2*inset,width:h-2*inset,thickness:sheet,x:0,y:inset,z:-(d+sheet)/2};}
  const grooved=b.kind==='groove',perimeter=grooved&&b.layout!=='sides';
- const bite=b.layout?b.depth-1:Math.floor(b.depth-1);
- const bottom=perimeter&&s.bottom!=='none'?bottomThickness-bite:1,top=perimeter?h-topThickness+bite:h-1;
- const left=-w/2+(grooved||b.layout==='left'||b.layout==='both'?leftThickness-bite:1);
- const right=w/2-(b.layout==='left'?1:rightThickness-bite);
- const innerFace=b.layout?(b.offset??0)+b.width:grooved?b.offset+(b.width+sheet)/2:0;
+ const bite=k=>b.layout?edgeSeat(b,k).depth-1:Math.floor(b.depth-1);
+ const bottom=perimeter&&s.bottom!=='none'?bottomThickness-bite('bottom'):1,top=perimeter?h-topThickness+bite('top'):h-1;
+ const left=-w/2+(grooved||b.layout==='left'||b.layout==='both'?leftThickness-bite('left'):1);
+ const right=w/2-(b.layout==='left'?1:rightThickness-bite('right'));
+ const innerFace=rearFace(s);
  return {length:right-left,width:top-bottom,thickness:sheet,x:(left+right)/2,y:bottom,z:-d/2+innerFace-sheet/2};
 }
 
@@ -152,13 +195,12 @@ export function backCut(s,key,legExtension){
  if(!b||!side&&key!=='bottom'&&key!=='top'||b.layout==='sides'&&!side||
     b.kind==='rabbet'&&(!side||b.layout!=='both'&&key!==(b.layout??'right')))return null;
  const face=key==='right'||key==='bottom'?1:0;
- const op={kind:b.kind,width:b.width,depth:b.depth,edge:'x0',face};
- if(b.offset!=null)op.offset=b.offset;
+ const op={kind:b.kind,...edgeSeat(b,key),edge:'x0',face};
  if(side&&b.kind==='groove'){
-  const base=s.bottom==='inset'?panelThickness(s,'bottom')-b.depth:0;
+  const base=s.bottom==='inset'?panelThickness(s,'bottom')-edgeSeat(b,'bottom').depth:0;
   const stop=b.layout==='perimeter'?Math.min(panelThickness(s,'bottom')/2,base):base;
   const start=legExtension+(b.layout==='sides'?0:Math.max(0,stop));
-  const end=b.layout||s.top==='overlay'?0:Math.max(0,s.thickness-b.depth);
+  const end=b.layout||s.top==='overlay'?0:Math.max(0,s.thickness-edgeSeat(b,'top').depth);
   if(start)op.start=start;if(end)op.end=end;
  }
  return op;

@@ -1,10 +1,50 @@
-import {bounds,mirrorOpening,nearestOpeningSegment,openingError,openingPoints,openingSegments,openingTape,openingTitles} from './panel-openings.mjs';
+import {bounds,mirrorOpening,nearestOpeningSegment,openingError,openingPoints,openingSegments,openingTape,openingTitles,radiusAllowed,radiusLimit,tracedOpening} from './panel-openings.mjs';
 import {edgeLabels} from './panel-machining.mjs';
 
 const element=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e;};
 const button=(caption,click)=>{const b=element('button',caption);b.type='button';b.onclick=click;return b;};
 const round=x=>Math.round(x*10)/10;
 const clamp=(x,low,high)=>Math.min(high,Math.max(low,x));
+
+export function resizeOpening(old,action,dx,dy,W,L){
+ const result={...old},same=['round','circle'].includes(old.kind);
+ const variables=[['x','w',dx,W],['y','h',dy,L]];
+ for(const [a,k,delta,limit] of variables){
+  if(action==='move'){
+   if(old[a])result[a]=round(clamp(old[a]+delta,.1,limit-old[k]-.1));
+   continue;
+  }
+  const near=action===a,far=action===k||action==='corner';
+  if(!near&&!far)continue;
+  const min=Math.max(1,(old.r||0)*(old[a]?2:1));
+  const extra=old.kind==='slope'?0:.1;
+  if(near){
+   if(!old[a])continue;
+   result[a]=round(clamp(old[a]+delta,.1,old[a]+old[k]-min));
+   result[k]=round(old[k]+old[a]-result[a]);
+  }else result[k]=round(clamp(old[k]+delta,min,limit-old[a]-extra));
+ }
+ if(same&&action!=='move'){
+  const size=action==='h'||action==='y'?result.h:result.w;
+  const d=round(Math.min(size,L-result.y-.1,W-result.x-.1));
+  result.w=result.h=d;
+  if(action==='x')result.x=round(old.x+old.w-d);
+  if(action==='y')result.y=round(old.y+old.h-d);
+ }
+ if(old.vertices&&action!=='move')result.vertices=old.vertices.map(([x,y])=>[x/old.w*result.w,y/old.h*result.h]);
+ return result;
+}
+
+function grips(op,W,L,s){
+ const [a,b,c,d]=bounds(op,W,L),x=(a+c)/2,y=(b+d)/2;
+ const points=[['corner',op.fromX?a:c,op.fromY?b:d]];
+ if((c-a)*s>26&&(d-b)*s>26){
+  points.push(['w',op.fromX?a:c,y],['h',x,op.fromY?b:d]);
+  if(op.x)points.push(['x',op.fromX?c:a,y]);
+  if(op.y)points.push(['y',x,op.fromY?d:b]);
+ }
+ return points;
+}
 
 function plan(canvas,op,item,others,changed,bandEditor){
  const W=item.blank_width_mm,L=item.blank_length_mm;
@@ -48,7 +88,10 @@ function plan(canvas,op,item,others,changed,bandEditor){
    }
    if(current){
     const [a,b,c,d]=bounds(op,W,L);
-    ctx.fillStyle='#aa4925';ctx.fillRect(u+(cut.fromX?a:c)*s-6,v-(cut.fromY?b:d)*s-6,12,12);
+    for(const [name,x,y] of grips(cut,W,L,s)){
+     const r=name==='corner'?6:4;
+     ctx.fillStyle='#aa4925';ctx.fillRect(u+x*s-r,v-y*s-r,2*r,2*r);
+    }
    }
   }
   ctx.restore();
@@ -59,37 +102,33 @@ function plan(canvas,op,item,others,changed,bandEditor){
  };
  canvas.onpointerdown=e=>{
   const [x,y]=position(e),[a,b,c,d]=bounds(op,W,L);
-  const resize=Math.hypot((op.fromX?a:c)-x,(op.fromY?b:d)-y)*s<=20;
+  if(start||e.button!=null&&e.button!==0)return;
+  const resize=grips(op,W,L,s).find(([,gx,gy])=>Math.hypot(gx-x,gy-y)*s<=11)?.[0];
   const targets=bandEditor.canSwitch()?(bandEditor.fresh?[...others,op]:[op,...others]):[op];
   const segments=targets.flatMap(target=>openingSegments(target,W,L).map(({id,points})=>
     ({id:{segment:id,saved:target===op?null:target},points})));
   const {segment,saved}=nearestOpeningSegment(segments,x,y,11/s)??{};
   const canDrag=resize||x>=a&&x<=c&&y>=b&&y<=d;
   if(!segment&&!canDrag)return;
-  start={x,y,resize,segment,saved,canDrag,old:{...op}};canvas.setPointerCapture(e.pointerId);e.preventDefault();
+  start={x,y,resize,segment,saved,canDrag,id:e.pointerId,old:{...op}};canvas.setPointerCapture(e.pointerId);e.preventDefault();
  };
  canvas.onpointermove=e=>{
-  if(!start)return;
+  if(!start||start.id!==e.pointerId)return;
   const [x,y]=position(e),{old}=start;
   if(start.segment&&Math.hypot(x-start.x,y-start.y)*s<4)return;
   start.segment=null;
   if(!start.canDrag)return;
   const dx=(x-start.x)*(old.fromX?-1:1),dy=(y-start.y)*(old.fromY?-1:1);
-  if(start.resize){
-   op.w=round(clamp(old.w+dx,1,W-old.x-(op.kind==='slope'?0:1)));
-   op.h=round(clamp(old.h+dy,1,L-old.y-(op.kind==='slope'?0:1)));
-   if(op.kind==='circle')op.h=op.w=Math.min(op.w,L-old.y-1);
-  }else{
-   if(old.x)op.x=round(clamp(old.x+dx,1,W-old.w-1));
-   if(old.y)op.y=round(clamp(old.y+dy,1,L-old.h-1));
-  }
+  Object.assign(op,resizeOpening(old,start.resize||'move',dx,dy,W,L));
   changed();paint();
  };
  canvas.onpointerup=()=>{
   const id=start?.segment,saved=start?.saved;start=null;
   if(id)bandEditor.pick(id,saved);
  };
- canvas.onlostpointercapture=canvas.onpointercancel=()=>{start=null;};
+ canvas.onlostpointercapture=canvas.onpointercancel=()=>{
+   if(start){Object.assign(op,start.old);start=null;changed();paint();}
+ };
  paint();return paint;
 }
 
@@ -109,7 +148,8 @@ export function throughControls(ui,box,part,parts){
  const fresh=kind=>{
   const side=Math.max(1,Math.floor(Math.min(W,L)/5));
   return {kind,fromX:false,fromY:false,w:side,h:kind==='oval'?Math.max(1,Math.floor(side/2)):side,
-          x:['corner','notch','slope'].includes(kind)?0:side,y:['corner','slope'].includes(kind)?0:side};
+          x:['corner','notch','slope','round'].includes(kind)?0:side,y:['corner','slope','round'].includes(kind)?0:side,
+          ...(kind==='polygon'?{vertices:[[0,0],[side,0],[side,side/2],[side/2,side],[0,side]]}:{})};
  };
  const commit=updates=>{
   for(const [part,rows] of updates){
@@ -148,8 +188,11 @@ export function throughControls(ui,box,part,parts){
     [op.x,op.y]=[op.y,op.x];
     if(op.bands){
      const swap=op.fromX!==op.fromY;
-     op.bands=Object.fromEntries(Object.entries(op.bands).map(([id,tape])=>
-       [(id[0]==='X'?'Y':'X')+(swap?1-Number(id[1]):id[1]),tape]));
+     op.bands=Object.fromEntries(Object.entries(op.bands).map(([id,tape])=>{
+       const digits=[...id.matchAll(/([XY])([01])/g)].map(([,axis,value])=>
+        (axis==='X'?'Y':'X')+(swap?1-Number(value):value));
+       return [digits.sort().join(''),tape];
+     }));
     }
     edit(op,index);
   });
@@ -175,7 +218,7 @@ export function throughControls(ui,box,part,parts){
    bandEditor.signature=signature;controls.clear();choices.replaceChildren();
    const side=id=>labels[(id[0]==='X'?0:2)+Number(id[1])].toLowerCase();
    for(const id of [...ids,...unused]){
-    const description=id==='slope'?'Наклонный торец':id==='loop'?'Весь контур':id+' · '+(id.length===2?side(id):'дуга, '+side(id)+' / '+side(id.slice(2)));
+    const description=id==='round'?'Скруглённый торец':id.startsWith('P')?'Отрезок от вершины '+id:id==='slope'?'Наклонный торец':id==='loop'?'Весь контур':id+' · '+(id.length===2?side(id):'дуга, '+side(id)+' / '+side(id.slice(2)));
     const values=[['','Не задано'],['0','Без кромки'],...openingTape.map(mm=>[mm,'ПВХ '+String(mm).replace('.',',')+' мм'])];
     const select=ui.select(choices,'Кромка · '+description,values,op.bands?.[id]??'',v=>{
      if(v===''){
@@ -200,14 +243,40 @@ export function throughControls(ui,box,part,parts){
     }));
    }
   }
-  for(const [k,text] of [['w',op.kind==='circle'?'Диаметр':'Размер по X'],['h','Размер по Y'],['x','Отступ по X'],['y','Отступ по Y'],['r','Радиус углов']]){
-   if(k==='h'&&op.kind==='circle'||k==='r'&&op.kind!=='rect'||['x','y'].includes(k)&&
-      (['corner','slope'].includes(op.kind)||op.kind==='notch'&&op[k]===0))continue;
-   field(form,k,text+', мм',op[k]??0,value=>{op[k]=value;if(op.kind==='circle')op.h=op.w;paint();update(false);});
+  let contour,contourError='';
+  if(op.kind==='polygon'){
+   contour=element('textarea');contour.rows=6;contour.setAttribute('aria-label','Вершины выреза, мм');
+   form.append(element('small','Введите X и Y от выбранных торцов через пробел. Каждая вершина с новой строки, от 3 до 24 точек. Контур замкнётся автоматически.'),contour);
+   contour.oninput=()=>{
+    try{
+      const points=contour.value.trim().split(/\n+/).map(line=>line.trim().replaceAll(',','.').split(/\s+/).map(Number));
+      Object.assign(op,tracedOpening(op,points));contourError='';
+    }catch(error){contourError=error.message;}
+    contour.setCustomValidity(contourError);update(false);paint();
+   };
+  }
+  for(const [k,text] of [['w',op.kind==='circle'?'Диаметр':op.kind==='round'?'Радиус скругления':'Размер по X'],['h','Размер по Y'],['x','Отступ по X'],['y','Отступ по Y'],['r','Радиус углов']]){
+   if(contour||k==='h'&&['circle','round'].includes(op.kind)||k==='r'&&!radiusAllowed(op)||['x','y'].includes(k)&&
+      (['corner','slope','round'].includes(op.kind)||op.kind==='notch'&&op[k]===0))continue;
+   field(form,k,text+', мм',op[k]??0,value=>{op[k]=value;if(['circle','round'].includes(op.kind))op.h=op.w;paint();update(false);});
+  }
+  const tool=element('small');
+  if(radiusAllowed(op)){
+   field(form,'cutterDiameter','Диаметр фрезы цеха, мм',op.cutterDiameter??'',value=>{
+    if(fields.cutterDiameter.value==='')delete op.cutterDiameter;else op.cutterDiameter=value;
+    update(false);paint();
+   });
+   form.append(tool);
   }
   const update=(refresh=true)=>{
    showBands();
-   if(refresh)for(const [k,node] of Object.entries(fields))node.value=op[k]??0;
+   if(refresh)for(const [k,node] of Object.entries(fields))node.value=op[k]??(k==='cutterDiameter'?'':0);
+   if(refresh&&contour){
+    contour.value=op.vertices.map(([x,y])=>[+(x+op.x).toFixed(5),+(y+op.y).toFixed(5)].join(' ')).join('\n');
+    contourError='';contour.setCustomValidity('');
+   }
+   if(radiusAllowed(op))tool.textContent='Допустимый радиус от '+((op.cutterDiameter??0)/2)+' до '+radiusLimit(op)+' мм. '+
+     (op.cutterDiameter?'Проверьте наличие фрезы в цехе.':'Для проверки по инструменту укажите фактический диаметр фрезы.');
    const [x,y,a,b]=bounds(op,W,L);
    const overlap=(item.blank_machining??[]).find(cut=>{
     const along=cut.edge.startsWith('x'),thick=cut.width??item.blank_thickness_mm;
@@ -216,9 +285,9 @@ export function throughControls(ui,box,part,parts){
     const q=along?cut.start||0:(near?offset:L-offset-thick);
     return x<(along?p+thick:W-(cut.end||0))&&a>p&&y<(along?L-(cut.end||0):q+thick)&&b>q;
    });
-   const issue=openingError({...item,blank_cutouts:[...others,op]})||
+   const issue=contourError||openingError({...item,blank_cutouts:[...others,op]})||
      (overlap?'Габарит выреза пересекает '+(overlap.lightSystem?'паз подсветки':'другую обработку')+'. Сверьте положение перед сохранением.':'');
-   status.textContent=issue||'Перетащите вырез или потяните за оранжевый угол. Синим показаны существующие выборки.';
+   status.textContent=issue||'Перетащите вырез или потяните за оранжевые отметки. Синим показаны существующие выборки.';
    status.className=issue?'opening-issue':'';
   };
   const paint=plan(canvas,op,item,others,update,bandEditor);
@@ -231,6 +300,7 @@ export function throughControls(ui,box,part,parts){
   delete fields.count;delete fields.step;
   ui.select(extra,'Направление',[['x','По X'],['y','По Y']],axis,v=>axis=v);
   form.append(extra,button(index===null?'Добавить вырез':'Сохранить вырез',()=>{
+   if(contourError){feedback.textContent=contourError;return;}
    if(!Number.isInteger(count)||count<1||count>16||count>1&&!(step>0)){
     feedback.textContent='Укажите количество от 1 до 16 и положительный шаг.';return;
    }

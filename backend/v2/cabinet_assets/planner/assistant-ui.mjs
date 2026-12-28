@@ -375,7 +375,8 @@ export class AssistantUI{
    this.form.querySelector('[aria-label="Наполнение секции"],[data-section="'+this.activeSection+'"]')?.focus({preventScroll:true});return;
   }
   if(this.view==='lighting'){
-   const hit=event.target.closest?.('[data-cut-part]');if(hit)this.wardrobePanels.pickLightPart(this,hit.dataset.cutPart);return;
+   const hit=event.target.closest?.('[data-cut-part]'),line=event.target.closest?.('[data-light-row]');
+   if(hit)this.wardrobePanels.pickLightPart(this,hit.dataset.cutPart,Number(line?.dataset.lightRow??0));return;
   }
   if(this.view==='machining'){
    const hit=event.target.closest?.('[data-cut-part]');if(hit)pickMachiningPart(this,hit.dataset.cutPart);return;
@@ -1300,7 +1301,8 @@ export class AssistantUI{
    const cell=activeCell(this),slot=nicheSlot(cell.section,cell.level,cell.column??0);
    const selected=this.step===2;
    const {svg,caption}=wardrobeDrawing(built,view,this.activeSection,this.fields.front,selected&&this.interior==='shelf'?this.levelIndex:null,
-     {editFeet:view==='feet'&&this.step===0&&!issue,footKey:this.footKey,lighting:view==='lighting',partKey:this.partKey,showFronts:this.showMachiningFronts,rodId:this.interior==='rod'?this.rodId:null,editor:view==='sections',level:selected?cell.level:null,column:cell.column,opening:cell.opening,door:this.selectedDoor,internalFronts:!!this.inspectInternalFronts,
+     {editFeet:view==='feet'&&this.step===0&&!issue,footKey:this.footKey,lighting:view==='lighting',lightIndex:this.lightIndex,partKey:this.partKey,showFronts:this.showMachiningFronts,rodId:this.interior==='rod'?this.rodId:null,editor:view==='sections',level:selected?cell.level:null,column:cell.column,opening:cell.opening,door:this.selectedDoor,internalFronts:!!this.inspectInternalFronts,
+       fameId:selected&&this.interior==='rod'&&this.rodFamily!=='classic'?this.fameId:null,
        doors:this.selectedDoors?.includes(this.selectedDoor)?this.selectedDoors:[],dimensions:view==='sections',splitLevel:selected?cell.level:null,drawerDetail:selected&&this.interior==='drawer',
        bodySizing:!this.isDesk&&!this.isDresser&&!this.isCoupe&&(!this.current?.metadata.row||this.current.metadata.row.arranged)&&!this.current?.metadata.row?.plinthGroup});
    this.paintDrawing(svg);

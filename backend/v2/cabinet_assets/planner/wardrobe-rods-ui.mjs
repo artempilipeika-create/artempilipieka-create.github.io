@@ -3,6 +3,8 @@ import photos from './rod-photos/sources.json' with {type:'json'};
 import {newRod,planRods,rodCatalogue,rodFinish,rodLabel,rodLimits,rodRoom,sameRodCell,rodDatums,resolvedRod,rodWarnings} from './wardrobe-rods.mjs';
 import {fitIssue} from './hardware-fit.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
+import {wireFittingDrag} from './wardrobe-fitting-drag.mjs';
+import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {fittingCatalogue,isFittedRod,planFitting,touchingStandardRod} from './wardrobe-fittings.mjs';
 
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
@@ -73,6 +75,7 @@ export function rodControls(ui,parent,cell){
  const message=el('p');message.className='rod-message';message.setAttribute('role','status');
  const edit=(delta)=>{
    const candidate=resolvedRod(f,{...rod,...delta},room);
+   if(!rodCatalogue[candidate.article]?.lightSystem)delete candidate.circuit;
    for(const key of ['floorMm','roofMm','frontMm','fromBack','lockHeight','lockDepth'])if(candidate[key]==null)delete candidate[key];
    try{if(saved)checkPlacement(f,candidate,ui.previewBuilt?.installedLevels);else planRods({...f,rods:[candidate]},ui.previewBuilt?.installedLevels);}
    catch(e){message.textContent=e.message;return;}
@@ -101,6 +104,10 @@ export function rodControls(ui,parent,cell){
  if(list.length>1)ui.select(box,'Штанга в нише',list.map((r,i)=>[r.id,'Штанга '+(i+1)+' · '+r.offset+' мм '+(r.anchor==='top'?'от верха':'от низа')]),rod.id,v=>{ui.rodId=v;ui.render();});
  ui.select(box,'Исполнение штанги AKS',order.filter(id=>rodCatalogue[id].family===family&&(id===rod.article||!fitIssue(()=>checkPlacement(f,{...rod,article:id},ui.previewBuilt?.installedLevels)))).map(id=>[id,rodFinish[rodCatalogue[id].finish]+' · '+String(rodCatalogue[id].wallMm).replace('.',',')+' мм · '+id]),rod.article,v=>edit({article:v}));
  const src=el('a','Фото поставщика · AKS '+rod.article+' ↗');src.href=photos[rod.article].source;src.target='_blank';src.rel='noopener noreferrer';src.className='rod-source';box.append(src);
+ const selectedProduct=rodCatalogue[rod.article];
+ const [light]=rodLightRuns({rods:[{...rod,product:selectedProduct,cut:room.width-selectedProduct.cutAllowance}]});
+ box.append(el('small','Держатели AKS '+selectedProduct.holderArticle+' × 2 · труба '+(room.width-selectedProduct.cutAllowance)+' мм'));
+ box.append(el('small',light?'Подсветка '+light.system+' · '+light.length+' мм входит в расчёт при установке.':'В каталоге для этой трубы нет совместимой подсветки.'));
  const pos=el('div');pos.className='rod-position';
  const reference=rod.floorMm!=null?'floor':rod.roofMm!=null?'roof':rod.anchor;
  const shift=datum[reference]??0;
@@ -187,6 +194,7 @@ export function movedRod(spec,rod,cell,axis,levels){
  checkPlacement(spec,moved,levels);return moved;
 }
 export function wireRodDrag(ui){
+ wireFittingDrag(ui);
  const root=ui.drawing;let drag=null;
  root.addEventListener('pointerdown',e=>{
    const target=e.target.closest('[data-rod-id]');if(!target||ui.busy||e.button!==0)return;
@@ -204,9 +212,10 @@ export function wireRodDrag(ui){
    if(!d.moved){root.setPointerCapture(e.pointerId);d.moved=true;}
    const hit=document.elementsFromPoint(e.clientX,e.clientY).map(n=>n.closest('.niche-target')).find(n=>n&&root.contains(n));
    const attrs=hit?.dataset;
-   const cell=attrs?{section:+attrs.section,level:+attrs.niche,...(attrs.column!=null?{column:+attrs.column,opening:+attrs.opening}:{})}:d.rod;
+   const cell=attrs?{section:+attrs.section,level:+attrs.niche,...(attrs.column!=null?{column:+attrs.column,opening:+attrs.opening}:{})}:null;
    d.target.setAttribute('transform','translate('+((e.clientX-d.x)*d.k/d.scale)+' '+(delta*d.k/d.scale)+')');
    try{
+    if(!cell)throw Error('Для переноса выберите проём на чертеже.');
     const r=movedRod(ui.fields,d.rod,cell,d.axis-delta/d.scale,ui.previewBuilt?.installedLevels);
     d.candidate=r;
     const field=ui.form.querySelector('[data-rod-offset]');if(field&&ui.rodId===d.rod.id)field.value=r.floorMm??r.roofMm??r.offset;

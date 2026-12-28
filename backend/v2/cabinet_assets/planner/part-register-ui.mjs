@@ -6,6 +6,7 @@ import {openingPoints} from './panel-openings.mjs';
 import {grainControls} from './part-grain-ui.mjs';
 import {grainNote} from './part-grain.mjs';
 import {siteTrimControls} from './installation-controls.mjs';
+import {looseLightControls} from './wardrobe-lighting-ui.mjs';
 import {productId,category,categories,isPanel,edgeEditable,edgeEdit,registerEdges,colors,tapeColor,
  operation,rename,groupRows,enclosed,elevationRects,replaceDecor,estimateScene} from './part-register.mjs';
 
@@ -271,6 +272,7 @@ export class PartRegister{
    if(m?.auto_edges&&metrics.code.includes('1'))box.append(el('small',edgeCaption(m,metrics.t)));
    grainControls(this,it,box,m);
    if(edgeEditable(it))siteTrimControls(this,it,box);
+   if(edgeEditable(it)&&!it.assistant_carcass)looseLightControls(this,it,box);
    if(this.edges&&edgeEditable(it))this.edgeEditor(it,metrics);
   }
   const edit=el('details');edit.append(el('summary','Название и примечание для цеха'));

@@ -192,7 +192,7 @@ export function wardrobeSpec(f){
  if(f.machining&&Object.keys(f.machining).length)spec.machining=structuredClone(f.machining);
  if(f.cutouts&&Object.keys(f.cutouts).length)spec.cutouts=structuredClone(f.cutouts);
  if(f.partFits&&Object.keys(f.partFits).length)spec.partFits=structuredClone(f.partFits);
- if(f.back&&f.backMount)spec.backMount={...f.backMount};
+ if(f.back&&f.backMount)spec.backMount=structuredClone(f.backMount);
  if(f.backDivider!=null)spec.backDivider=f.backDivider;
  if(f.backGrid)spec.backGrid=structuredClone(f.backGrid);
  if(f.backPanels&&f.back&&sections>1){

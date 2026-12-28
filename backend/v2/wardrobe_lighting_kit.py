@@ -159,7 +159,10 @@ def rod_light_runs(spec):
             length = span - (p['cutAllowance'] if key == 'rods' else 0) - p.get('lightAllowance', 0)
             if length > 0:
                 article = rod.get('article') or p['article']
-                yield dict(label=f'Штанга AKS {article} · секция {section+1}', system=system, length=length)
+                run = dict(label=f'Штанга AKS {article} · секция {section+1}', system=system, length=length)
+                if rod.get('circuit'):
+                    run['circuit'] = rod['circuit']
+                yield run
 
 
 def project_lighting_kits(items):

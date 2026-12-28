@@ -10,6 +10,7 @@ export function lightPlacement(panel,cut){
  const start=cut.start??0,span=length-start-(cut.end??0);
  const z=(cut.edge==='x0'?1:-1)*(cut.offset+cut.width/2-width/2);
  const sign=vertical?(cut.face?-1:1):(cut.face?1:-1);
+ if(panel.blank_axis==='back')return {vertical:false,back:true,span,sign,x:start-length/2,y:width/2-z,z:sign*panel.depth/2};
  return {vertical,sign,span,z,x:vertical?sign*panel.width/2:start-length/2,
   y:vertical?start:cut.face?panel.height:0};
 }
@@ -19,6 +20,7 @@ export async function nativeLiraProfiles(items,request){
  for(const panel of items){
   for(const [index,cut] of (panel.blank_machining??[]).entries()){
    if(!profiles.has(cut.lightSystem))continue;
+   if(panel.blank_axis==='back')throw Error('Для детали «'+panel.name+'» нет проверенной ориентации фрагмента LIRA на лицевой планке. Проверьте установку перед передачей в БАЗИС.');
    const id=panel.assistant_carcass?.group_id??panel.item_id;
    if(!cabinets.has(id))cabinets.set(id,[]);
    cabinets.get(id).push({panel,cut,index,mount:lightPlacement(panel,cut)});

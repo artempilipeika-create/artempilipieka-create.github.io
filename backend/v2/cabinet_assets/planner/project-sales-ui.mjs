@@ -372,7 +372,7 @@ export class ProjectSalesUI{
     renderQuestions();
     const save=button('Сохранить карточку',null,{primary:true});
     save.type='submit';
-    form.append(card,schedule,tracking,save);
+    form.append(card,schedule,this.filesPanel(),tracking,save);
     form.onsubmit=event=>{
       event.preventDefault();
       this.run(async generation=>{
@@ -419,6 +419,68 @@ export class ProjectSalesUI{
     }
     result.append(fields,actions);
     return result;
+  }
+
+  filesPanel(){
+    const root=node('details',null,'mf-sales-box'),project=this.project;
+    const status=node('p','', 'mf-sales-hint'),files=node('div'),selection=node('input');
+    status.setAttribute('role','status');
+    selection.type='file';selection.multiple=true;selection.accept='image/jpeg,image/png,image/webp,application/pdf';
+    const link='/api/v2/3d-projects/'+encodeURIComponent(project)+'/sales/attachments/';
+    const valid=()=>this.project===project&&root.isConnected&&this.opened;
+    let rows=null,pending=false;
+    const draw=()=>{
+      const archive=node('details'),count=rows.filter(r=>r.removed_at).length;
+      archive.append(node('summary','В архиве · '+count));
+      files.replaceChildren();
+      for(const row of rows){
+        const entry=node('div',null,'mf-sales-actions'),target=link+encodeURIComponent(row.file_id);
+        const name=row.removed_at?node('span',row.name):rowLink(row.name,target);
+        const act=button(row.removed_at?'Вернуть':'В архив',()=>perform(async()=>{
+          const next=await this.request('/attachments/'+encodeURIComponent(row.file_id)+(row.removed_at?'/restore':'/archive'),'POST');
+          if(!valid())return;
+          Object.assign(row,next);
+        }));
+        entry.append(name,node('small',Math.ceil(row.size/1024)+' КБ'),act);
+        (row.removed_at?archive:files).append(entry);
+      }
+      if(count)files.append(archive);
+    };
+    const perform=async fn=>{
+      if(pending||!valid())return;
+      pending=true;files.inert=true;selection.disabled=true;status.textContent='Обновляем файлы…';
+      try{
+        if(!rows)rows=(await this.request('/attachments')).items;
+        if(valid()&&fn)await fn();
+        if(valid())status.textContent='В карточке · '+rows.filter(r=>!r.removed_at).length+'   /   '+
+          (rows.reduce((n,r)=>n+r.size,0)/1048576).toFixed(1)+' МБ из 48 МБ вместе с архивом';
+      }catch(e){
+        if(valid())status.textContent=e.message==='CARD_FILE_LIMIT'?'Лимит вложений · до 80 файлов и 48 МБ с архивом.':
+          e.message==='CARD_FILE_INVALID'?'Проверьте тип и размер файла.':e.message==='large'?'Размер файла превышает 8 МБ.':'Не удалось обновить файлы. Откройте карточку заново.';
+      }finally{
+        if(valid()&&rows)draw();pending=false;selection.disabled=false;files.inert=false;
+      }
+    };
+    selection.onchange=()=>{
+      const picked=[...selection.files];selection.value='';
+      perform(async()=>{
+        for(const file of picked){
+          if(!valid())return;
+          if(file.size>8388608)throw Error('large');
+          const data=await new Promise((ok,fail)=>{
+            const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=fail;
+            reader.readAsDataURL(file);
+          });
+          if(!valid())return;
+          const saved=await this.request('/attachments','POST',{file_id:crypto.randomUUID(),name:file.name,data});
+          rows.unshift(saved);
+        }
+      });
+    };
+    root.ontoggle=()=>{if(root.open&&!rows)perform();};
+    root.append(node('summary','Фотографии и документы'),node('p','Только для работы с карточкой. Вложения сохраняются сразу и не включаются в КП. JPG, PNG, WebP или PDF до 8 МБ.','mf-sales-hint'),
+      labeled('Добавить файлы',selection),status,files);
+    return root;
   }
 
   renderVariants(comparison){
@@ -685,6 +747,29 @@ export class ProjectSalesUI{
       prepared.append(labeled('Версия КП',choice));
     }else{
       prepared.append(node('p','Для цеха требуется КП с итоговой ценой, согласованное клиентом.'));
+    }
+    if(readiness){
+      const checklist=node('details',null,'mf-sales-box');
+      checklist.open=true;
+      checklist.append(node('summary','Контрольный список · редакция '+readiness.project_version),
+        node('p','Ответственный за проверку · '+(readiness.reviewer||this.data.card.responsible||'не назначен')),
+        button('Назначить технолога в карточке',()=>this.selectTab('card')));
+      if(readiness.live_version>readiness.project_version){
+        checklist.append(node('p','Сейчас в конструкторе версия '+readiness.live_version+
+         '. Для выпуска выбрана редакция '+readiness.project_version+' из согласованного КП. Изменения в новом проекте в этот выпуск не входят.','mf-sales-hint'));
+      }
+      const control=[
+        ['Согласование комплектации',readiness.quote?.final&&readiness.quote?.accepted_at?'Подтверждено':'Требуется итоговое КП'],
+        ['Проект и блоки',readiness.checked_modules?'Модулей в проверке · '+readiness.checked_modules:'Проверьте состав'],
+      ];
+      for(const [keys,caption] of [[['size','collision'],'Размеры и пересечения'],[['appliance'],'Техника'],
+          [['article','edging'],'Материалы и кромка'],[['manual'],'Обработка'],[['price','other'],'Стоимость и другие вопросы']]){
+        const n=(readiness.issues||[]).filter(issue=>keys.includes(issue.category)).length;
+        control.push([caption,n?'Открыто · '+n:'Нет открытых замечаний']);
+      }
+      control.push(['Выгрузка БАЗИС',readiness.native_url?'Файл для сверки подготовлен':'Нет готового файла']);
+      checklist.append(table(['Раздел','Состояние'],control));
+      prepared.append(checklist);
     }
     if(readiness?.issues?.length){
       const canConfirm=check=>check.confirmable&&check.blocking;

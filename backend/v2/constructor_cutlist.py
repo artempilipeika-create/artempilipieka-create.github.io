@@ -174,7 +174,8 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         if item.get('blank_cutouts'):
             from .assistant_model import PanelOpening
             labels = {'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
-                      'circle':'Круглое отверстие','oval':'Овальное отверстие','slope':'Скос'}
+                      'circle':'Круглое отверстие','oval':'Овальное отверстие','slope':'Скос',
+                      'round':'Скругление угла','polygon':'Контур по точкам'}
             notes.append('Сквозные вырезы согласовать с цехом по А3. Координаты от краёв готовой детали после подрезки.'
                          if item.get('blank_site_trim') else 'Сквозные вырезы согласовать с цехом по А3. Координаты в системе заготовки.')
             if any(row.get('bands') for row in item['blank_cutouts']):
@@ -184,6 +185,14 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
                 x, y, _, _ = cut.bounds(item['blank_width_mm'], item['blank_length_mm'])
                 radius = f' R{cut.r:g}' if cut.r else ''
                 notes.append(f'{labels[cut.kind]} {cut.w:g} × {cut.h:g}{radius} мм, начало габарита X{x:g} Y{y:g}.')
+                if cut.cutterDiameter is not None:
+                    notes.append(f'Указанная фреза Ø{cut.cutterDiameter:g} мм. Подтвердить в цехе.')
+                if cut.kind=='round':
+                    notes.append(f'Угол X{int(cut.fromX)} Y{int(cut.fromY)} · R{cut.w:g} мм.')
+                if cut.vertices:
+                    coords=[(x+(cut.w-a if cut.fromX else a), y+(cut.h-b if cut.fromY else b)) for a,b in cut.vertices]
+                    notes.append('Вершины от X0 и Y0 в мм. Замкнуть последнюю с первой.')
+                    notes.extend(f'P{i+1} · X{a:g} Y{b:g}' for i,(a,b) in enumerate(coords))
                 if cut.kind == 'slope':
                     notes.append(f'Снять угол X{int(cut.fromX)} Y{int(cut.fromY)}. Длина скоса {cut.segment_lengths()["slope"]:.2f} мм.')
                 if cut.bands:

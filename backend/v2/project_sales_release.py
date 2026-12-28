@@ -122,6 +122,8 @@ def readiness_row(quote, project, workspace, scene, numbers, checks):
         add(check['code'],check['category'],check['reason'],target=owners.get(check.get('item_id')),
             confirmable=check.get('confirmable', False))
     return {'ready': not issues, 'issues':list(issues.values()), 'quote':quote_projection(quote),
+            'reviewer':owner if (card.get('technologist_name') or card.get('responsible')) else None,
+            'live_version':project['version'], 'checked_modules':len(set(owners.values())),
             'project_version': quote['snapshot'].get('project_version') if quote else project['version']}
 
 

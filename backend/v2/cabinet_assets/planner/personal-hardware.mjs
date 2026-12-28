@@ -104,9 +104,52 @@ export function placementProblem(c,room,box,others=[]){
  const axes=[['x','width'],['y','height'],['z','depth']];
  if(axes.some(([k,dim])=>!Number.isFinite(box[k])||box[k]<0||box[k]+c[dim]>room[dim]+.001))
   return 'Модель выходит за границу ниши.';
- if(others.some(other=>axes.every(([k,dim])=>box[k]<other[k]+other.card[dim]-.001&&box[k]+c[dim]>other[k]+.001)))
-  return 'В этом месте уже есть модель на схеме.';
+ for(const other of [...(room.occupied??[]),...others]){
+  const overlap=([k,dim])=>box[k]<other[k]+other.card[dim]-.001&&box[k]+c[dim]>other[k]+.001;
+  if(!axes.slice(0,2).every(overlap))continue;
+  const installed=room.occupied?.includes(other);
+  if(overlap(axes[2]))return installed?'Место занято установленной моделью '+other.card.article+'.':'В этом месте уже есть модель на схеме.';
+  // A positive extension allowance means a straight exit toward the front.
+  // Check that swept volume independently of the closed depth interval.
+  if(c.clearance>0&&other.z+other.card.depth<=box.z+.001)
+   return 'Выдвижению вперёд мешает модель '+other.card.article+'.';
+  if(other.card.clearance>0&&box.z+c.depth<=other.z+.001)
+   return 'Модель перекроет выдвижение '+other.card.article+'.';
+ }
  return '';
+}
+
+export function freePosition(card,room,boxes=[]){
+ const placed=[...(room.occupied??[]),...boxes].sort((a,b)=>a.z-b.z);
+ const values=(axis,size,limit)=>{
+  const list=new Set([0]);
+  for(const other of placed){
+   const end=other[axis]+other.card[size];
+   if(end>0&&end+card[size]<=limit+.001)list.add(end);
+  }
+  return [...list].sort((a,b)=>a-b);
+ };
+ if(checkFit(card,room).errors.length)return;
+ const xs=values('x','width',room.width),ys=values('y','height',room.height);
+ // Scan the occupied depth intervals once per possible projection.
+ // Sliding models require the entire straight path out to be clear.
+ let best;
+ for(const y of ys){
+  const rows=placed.filter(v=>y+card.height>v.y+.001&&y<v.y+v.card.height-.001);
+  for(const x of xs){
+   const overlaps=rows.filter(v=>x+card.width>v.x+.001&&x<v.x+v.card.width-.001);
+   let z=0;
+   for(const v of overlaps)if(v.card.clearance>0)z=Math.max(z,v.z+v.card.depth);
+   for(const v of overlaps){
+    if(z+card.depth<=v.z+.001)break;
+    z=Math.max(z,v.z+v.card.depth);
+   }
+   if(z+card.depth>room.depth+.001||z>0&&card.clearance>0)continue;
+   if(!z)return {x,y,z};
+   if(!best||best.z>z)best={x,y,z};
+  }
+ }
+ return best;
 }
 export function packCards(cards){
  const data=JSON.stringify({format,items:cards.map(row=>row.card)});

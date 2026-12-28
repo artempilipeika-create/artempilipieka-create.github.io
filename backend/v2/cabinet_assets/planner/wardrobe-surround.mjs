@@ -335,7 +335,7 @@ export function surroundParts(s,g,prefix,options={}){
  if(a.upper){
   const u=a.upper,w=s.width,y=g.bodyTop,{depth:d,extension,front,door}=mezzanineGeometry(s),shift=extension/2;
   const upper={...s,depth:d,height:u.height,top:'inset',bottom:'inset',back:true,backThickness:s.back?s.backThickness:18,
-   backMount:u.groove??s.backMount};
+   backMount:u.groove??(s.backMount?.edges?{...s.backMount,edges:undefined}:s.backMount)};
   if(u.groove||u.bodyDepth!=null)checkBackMount(upper);
   const back=backPanel(upper),trim=backTrim(upper.backMount);
   const machining=key=>{

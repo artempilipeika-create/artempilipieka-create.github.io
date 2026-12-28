@@ -1,4 +1,19 @@
 import * as THREE from './vendor/three.module.js';
+import {lightPlacement} from './wardrobe-lira-native.mjs';
+
+// No photometric data are present in the catalogue. This is a colour and
+// direction preview. Only a few real-time sources are used on slower devices.
+const beamColors={kit:'#fff1d9',warm:'#ffbf7e',cool:'#d2e8ff'};
+export function lightBeam(it,cut,mode){
+ if(!beamColors[mode])return;
+ const {x,y,z,vertical,back,span,sign}=lightPlacement(it,cut);
+ const normal=new THREE.Vector3(vertical?sign:0,back||vertical?0:sign,back?sign:0);
+ const lamp=new THREE.SpotLight(beamColors[mode],.18,.85,1.22,.82,1);
+ lamp.position.set(x+(vertical?0:span/2),y+(vertical?span/2:0),z).multiplyScalar(.001).addScaledVector(normal,.009);
+ lamp.target.position.copy(lamp.position).addScaledVector(normal,.45);
+ lamp.userData.visualOnly=lamp.target.userData.visualOnly=true;
+ return lamp;
+}
 
 // These transformations belong only to the questionnaire's private scene.
 // The workshop items, cabinet placement and stored materials are never changed.
@@ -72,6 +87,11 @@ export class CabinetInspection{
   this.effect=list(panel,'Вид',{normal:'Обычный',ghost:'Прозрачный корпус',cut:'Разрез',spread:'Разнесённый вид'},value=>{
    this.mode=value;this.useModel();this.refresh();
   });
+  this.beams=[];
+  this.beamMaterials=new Map();
+  this.beam=list(panel,'Свет в 3D',{normal:'Обычный вид',off:'Выключить ленты',kit:'Включить · нейтральный',
+   warm:'Пример · тёплый',cool:'Пример · холодный'},()=>this.useModel());
+  panel.append(e('small','Цвет и поток условны. Включаются до четырёх источников, светятся все выбранные ленты. Комплектация по прежним артикулам.'));
   const controls=this.cut=e('div');controls.className='mf-cut-controls';panel.append(controls);
   this.direction=list(controls,'Отсчёт',{x:'Слева',y:'От низа',z:'Сзади'},axis=>{
    this.axis=axis;this.offset=null;this.refresh();this.useModel();
@@ -121,6 +141,8 @@ export class CabinetInspection{
  }
  restore(){
   for(const fn of this.undo.splice(0).reverse())fn();
+  for(const light of this.beams??[]){light.removeFromParent();light.target.removeFromParent();light.dispose();}
+  if(this.beams)this.beams.length=0;
   this.plane=null;
  }
  clearMaterials(){
@@ -129,6 +151,9 @@ export class CabinetInspection{
  }
  reset(){
   this.restore();this.clearMaterials();
+  this.beam.value='normal';
+  for(const mat of this.beamMaterials.values())mat.dispose();
+  this.beamMaterials.clear();
   this.mode='normal';this.axis='x';this.reverse.checked=false;this.p.facesHidden=false;
   this.separate.value='28';this.hidden.clear();this.suppressed.clear();this.only=null;
   this.stage.visuals.removeAttribute('data-no-measures');this.refresh();this.offset=null;
@@ -150,7 +175,9 @@ export class CabinetInspection{
   this.restore();
   if(this.mode!=='ghost'||this.stamp!==p.stamp)this.clearMaterials();
   this.stamp=p.stamp;
-  if(this.mode==='normal'&&!this.hidden.size&&!this.suppressed.size&&!this.only)return;
+  const beam=this.beam?.value??'normal';
+  const showLight=beam!=='normal'&&!this.hidden.has('light');
+  if(!showLight&&this.mode==='normal'&&!this.hidden.size&&!this.suppressed.size&&!this.only)return;
   const center=p.bounds.getCenter(new THREE.Vector3());
   if(this.mode==='cut'){
    const max=p.bounds.getSize(new THREE.Vector3())[this.axis]*1000;
@@ -169,6 +196,24 @@ export class CabinetInspection{
     group.position.addScaledVector(offset,Number(this.separate.value)/100);
    }
    const translucent=this.mode==='ghost'&&['body','back','front'].includes(layer);
+   if(showLight&&it.blank_machining?.some(c=>c.lightSystem)){
+    group.traverse(node=>{
+     if(!node.isMesh||!node.userData.wardrobeLight||!['led','liraScreen'].includes(node.userData.role))return;
+     const original=node.material,key=original.uuid+'/'+beam;
+     if(!this.beamMaterials.has(key)){
+      const mat=original.clone();
+      mat.color.set(beamColors[beam]??'#b4b6b8');mat.emissive?.set(beamColors[beam]??'#000000');
+      mat.emissiveIntensity=beam==='off'?0:1.35;
+      this.beamMaterials.set(key,mat);
+     }
+     node.material=this.beamMaterials.get(key);this.undo.push(()=>{node.material=original;});
+    });
+    for(const cut of it.blank_machining){
+     if(this.beams.length>=4||!cut.lightSystem||beam==='off')continue;
+     const lamp=lightBeam(it,cut,beam);
+     if(lamp){group.add(lamp,lamp.target);this.beams.push(lamp);}
+    }
+   }
    if(translucent||this.hidden.size)group.traverse(node=>{
     if(!node.isMesh)return;
     const type=attachedLayer(node.userData);

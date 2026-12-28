@@ -68,6 +68,26 @@ function cutter(item,op,opening=false){
  const rings=opening?[-1,T+1].map(z=>openingPoints(op,W,L).map(([u,v])=>point(u,v,z))):circle?[-1,T+1].map(z=>Array.from({length:48},(_,i)=>{
   const theta=i*Math.PI/24;return point(x+Math.cos(theta)*op.diameter/2,y+Math.sin(theta)*op.diameter/2,z);
  })):[[x,y],[a,b]].map(([i,j])=>profile.map(([u,v])=>point(i-(b-y)*u/span,j+(a-x)*u/span,v)));
+ if(opening&&['round','polygon'].includes(op.kind)){
+  // A concave outline cannot be used as one BSP face. Triangulate only its
+  // two caps. Keep the continuous outer wall, oriented by the extrusion.
+  const contour=openingPoints(op,W,L).map(([x,y])=>new THREE.Vector2(x,y));
+  const triangles=THREE.ShapeUtils.triangulateShape(contour,[]),polys=[];
+  const dir=rings[1][0].clone().sub(rings[0][0]);
+  const normal=new THREE.Vector3();
+  for(let i=0;i<rings[0].length;i++)normal.add(new THREE.Vector3().crossVectors(rings[0][i],rings[0][(i+1)%rings[0].length]));
+  const invert=normal.dot(dir)<0;
+  for(const [k,ring] of rings.entries())for(const ids of triangles){
+   const face=ids.map(i=>ring[i]),plane=facePlane(face);if(!plane)continue;
+   if((plane.normal.dot(dir)>0)!==Boolean(k))face.reverse();
+   polys.push(face);
+  }
+  for(let i=0;i<rings[0].length;i++){
+   const j=(i+1)%rings[0].length,face=[rings[0][i],rings[0][j],rings[1][j],rings[1][i]];
+   polys.push(invert?face.reverse():face);
+  }
+  return polys;
+ }
  const polys=[rings[0].slice(),rings[1].slice()];
  for(let i=0;i<rings[0].length;i++){
   const j=(i+1)%rings[0].length;polys.push([rings[0][i],rings[0][j],rings[1][j],rings[1][i]]);

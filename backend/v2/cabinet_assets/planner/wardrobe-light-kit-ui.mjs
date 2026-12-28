@@ -4,6 +4,54 @@ import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 
+const boreBoard=({item:i})=>['horizontal','side'].includes(i.blank_axis)&&
+ i.blank_thickness_mm>=10&&!i.blank_front_material&&(!i.blank_shelf||i.blank_shelf.startsWith('board/'));
+const round=n=>Math.round(n*100)/100;
+// Slab clipping in the same unrotated cabinet coordinates as the circuit.
+// A route that only grazes a face must never prompt a through hole.
+export function wirePassages(path,parts){
+ const result=[],eps=.001;
+ for(let j=0;j+1<path.length;j++){
+  const a=path[j],d=path[j+1].map((x,i)=>x-a[i]),length=Math.hypot(...d);
+  if(!(length>eps))continue;
+  for(const part of parts){
+   const it=part.item,side=it.blank_axis==='side',back=it.blank_axis==='back';
+   if(!side&&!back&&it.blank_axis!=='horizontal')continue;
+   const axis=side?0:back?2:1;
+   const lo=[it.x-it.width/2,it.elevation_mm??0,it.z-it.depth/2],size=[it.width,it.height,it.depth];
+   if(!lo.every(Number.isFinite)||!size.every(v=>Number.isFinite(v)&&v>0))continue;
+   let start=0,end=1;
+   for(let i=0;i<3;i++){
+    const min=lo[i]-a[i],max=min+size[i];
+    if(Math.abs(d[i])<eps){
+     if(min>eps||max< -eps||i!==axis&&(min>=-eps||max<=eps)){end=-1;break;}
+     continue;
+    }
+    start=Math.max(start,Math.min(min/d[i],max/d[i]));
+    end=Math.min(end,Math.max(min/d[i],max/d[i]));
+   }
+   if((end-start)*length<=eps)continue;
+   const point=t=>a.map((v,i)=>v+d[i]*t);
+   const local=p=>[back?lo[1]+size[1]-p[1]:p[2]-lo[2],side?p[1]-lo[1]:p[0]-lo[0]];
+   const from=local(point(start)),to=local(point(end));
+   const world=point((start+end)/2),[x,y]=local(world);
+   const cross=Math.abs(d[axis]*(end-start));
+   const full=cross>=size[axis]-eps,along=Math.hypot(to[0]-from[0],to[1]-from[1]);
+   const clear=(it.blank_cutouts??[]).some(c=>{
+    const left=c.fromX?it.blank_width_mm-c.x-c.w:c.x,bottom=c.fromY?it.blank_length_mm-c.y-c.h:c.y;
+    return [from,to].every(([u,v])=>c.kind==='circle'?
+     Math.hypot(u-left-c.w/2,v-bottom-c.h/2)<c.w/2:
+     ['rect','notch','corner'].includes(c.kind)&&u>left&&u<left+c.w&&v>bottom&&v<bottom+c.h);
+   });
+   if(clear)continue;
+   const kind=full?(along<eps?'hole':'oblique'):cross<eps?'groove':'check';
+   result.push({part,kind,segment:j,x:round(x),y:round(y),world:world.map(round),from:from.map(round),to:to.map(round),
+    bore:kind==='hole'&&boreBoard(part)});
+  }
+ }
+ return result;
+}
+
 // Local blank X is depth from the rear. Y is length from the lower / left end.
 // The diameter comes from the operator, never from a guessed drill rule.
 export function wireBore(fields,part,centerX,centerY,diameter){
@@ -24,7 +72,10 @@ export function wireBore(fields,part,centerX,centerY,diameter){
  const cuts=((next.cutouts??={})[part.key]??=[]);
  if(cuts.length>=16)throw Error('На детали уже 16 вырезов.');
  cuts.push({kind:'circle',x,y,w:diameter,h:diameter,fromX:false,fromY:false});
- buildCarcass(wardrobeSpec(next),{idPrefix:'light-bore'});
+ const checked=buildCarcass(wardrobeSpec(next),{idPrefix:'light-bore'});
+ const actual=checked.parts.find(p=>p.key===part.key)?.item.blank_cutouts??[];
+ if(!actual.some(c=>c.kind==='circle'&&c.x===x&&c.y===y&&c.w===diameter&&!c.fromX&&!c.fromY))
+  throw Error('Для этой детали не удалось построить сквозное отверстие. Проверьте обработку детали.');
  const side=it.blank_axis==='side';
  return {next,point:[it.x+(side?0:centerY-it.blank_length_mm/2),it.elevation_mm+(side?centerY:it.height/2),it.z+centerX-it.blank_width_mm/2]};
 }
@@ -73,9 +124,8 @@ function circuitPanel(ui,out,quote){
   return svg;
  }
  let sketch;
- function bore(box,label,initial,store){
-  const choices=(ui.previewBuilt?.parts??[]).filter(({item:i})=>['horizontal','side'].includes(i.blank_axis)&&
-    i.blank_thickness_mm>=10&&!i.blank_front_material&&(!i.blank_shelf||i.blank_shelf.startsWith('board/')));
+ function bore(box,label,initial,store,suggestion){
+  const choices=(ui.previewBuilt?.parts??[]).filter(p=>boreBoard(p)&&(!suggestion||p.key===initial));
   if(!choices.length)return;
   const group=el('details');group.append(el('summary',label));box.append(group);
   let part=choices.find(p=>p.key===initial)??choices[0];
@@ -97,6 +147,7 @@ function circuitPanel(ui,out,quote){
    const wrap=el('label',name),input=el('input');Object.assign(input,{type:'number',step:'any',min:0,max:3000});
    input.oninput=draw;wrap.append(input);group.append(wrap);return input;
   });
+  if(suggestion){inputs[0].value=suggestion.x;inputs[1].value=suggestion.y;}
   diagram.onclick=e=>{
    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(diagram.getScreenCTM().inverse());
    inputs[0].value=Math.round(p.x);inputs[1].value=Math.round(part.item.blank_length_mm-p.y);draw();
@@ -160,6 +211,10 @@ function circuitPanel(ui,out,quote){
   }
   lines.forEach(({row,part,cut},i)=>{
    if(row?.circuit!==id)return;
+   if(!cut){
+    const text='Линия '+(i+1)+' · '+part.label+'. Выход кабеля и трассу уточнить по комплекту штанги.';
+    box.append(el('small',text));sheet.append(el('p',text));return;
+   }
    const item=part.item,m=lightPlacement(item,cut),span=row.exitEnd?m.span:0;
    const start=[item.x+m.x+(m.vertical?0:span),(item.elevation_mm??0)+m.y+(m.vertical?span:0),item.z+m.z];
    ui.select(box,'Выход · линия '+(i+1),[['start',m.vertical?'Снизу':'Начало паза'],['end',m.vertical?'Сверху':'Конец паза']],row.exitEnd?'end':'start',v=>{row.exitEnd=v==='end';refresh();});
@@ -174,6 +229,23 @@ function circuitPanel(ui,out,quote){
    const distance=path.slice(1).reduce((total,p,j)=>total+Math.hypot(...p.map((a,k)=>a-path[j][k])),0);
    const text=(i+1)+'. '+part.label+' · '+path.map(format).join(' → ')+' · '+(cfg.power&&Number.isFinite(distance)?num(Math.ceil(distance))+' мм':'задайте точку блока');
    box.append(el('p',text));sheet.append(el('p',text));
+   const hits=wirePassages(path,ui.previewBuilt?.parts??[]);
+   if(hits.length){
+    const report=el('details');report.dataset.wirePassages='';
+    report.append(el('summary','Проверить проходы провода · '+hits.length),
+     el('small','По оси провода, без припуска и диаметра. Отверстия и пазы требуют проверки перед изготовлением.'));
+    box.append(report);
+    for(const hit of hits){
+     const advice=hit.kind==='hole'?'Проверьте сквозное отверстие':hit.kind==='oblique'?'Косой проход. Добавьте поворот под прямым углом':
+      hit.kind==='groove'?'Проверьте паз по пласти от '+format(hit.from)+' до '+format(hit.to)+' мм':'Точка внутри детали. Проверьте выход и вырез';
+     const note='Участок '+(hit.segment+1)+' · '+hit.part.label+' · '+advice+' · XYZ '+format(hit.world)+' мм';
+     report.append(el('p',note));sheet.append(el('p','Проверка · '+note));mark(hit.world,'#bc3127');
+     if(hit.bore&&(row.route?.length??0)<24)bore(report,'Указать диаметр · '+hit.part.label,hit.part.key,(next,p)=>{
+      const target=next.lighting[part.key][ui.fields.lighting[part.key].indexOf(row)];
+      (target.route??=[]).splice(hit.segment,0,p);
+     },hit);
+    }
+   }
    (row.route??[]).forEach((p,j)=>point(box,'Поворот '+(j+1),p,v=>{if(v)row.route[j]=v;else row.route.splice(j,1);}));
    if((row.route?.length??0)<24)point(box,'Добавить поворот',null,v=>(row.route??=[]).push(v));
    if((row.route?.length??0)<24)bore(box,'Проход провода · линия '+(i+1),part.key,(next,p)=>{
@@ -181,7 +253,7 @@ function circuitPanel(ui,out,quote){
     (target.route??=[]).unshift(p);
    });
   });
-  if(sketch)sheet.append(sketch.cloneNode(true),el('p','Синий — блок питания, фиолетовый — датчик, оранжевый — выход и маршрут провода.'));
+  if(sketch)sheet.append(sketch.cloneNode(true),el('p','Синий — блок питания, фиолетовый — датчик, оранжевый — выход и маршрут провода, красный — проверить проход.'));
  }
  if(active)button(panel,'Скачать лист подсветки для печати',()=>{
   const link=el('a');link.download='lighting.html';link.href=URL.createObjectURL(new Blob(['<!doctype html><meta charset="utf-8"><title>Подсветка</title>',sheet.outerHTML],{type:'text/html'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
@@ -281,7 +353,11 @@ export function updateLightQuote(ui,built,issue=''){
       length:part.item.blank_length_mm-(cut.start??0)-(cut.end??0)});
     }
   }
-  runs.push(...rodLightRuns(built));
+  runs.push(...rodLightRuns(built,(run,placed)=>{
+    const source=placed.product?'rods':'fittings';
+    const row=ui.fields[source]?.find(v=>v.id===placed.id);
+    ui.wireLines.push({row,part:{label:run.label,key:source+'-'+placed.id,item:{x:placed.x??placed.left,z:placed.z,elevation_mm:placed.y}}});
+  }));
   if(issue||!runs.length){box.dataset.requestKey='';box.textContent=issue||'Проверьте размеры линий подсветки.';return;}
   const payload={runs,settings:ui.fields.lightKit??{}},key=JSON.stringify([payload,ui.wireLines.map(({part,cut,row})=>[part.key,part.item.x,part.item.z,part.item.elevation_mm,cut,row])]);
   if(box.dataset.requestKey===key)return;

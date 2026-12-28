@@ -8,23 +8,27 @@ import lira from './wardrobe-lira-1708.json' with {type:'json'};
 export const lightingSystems={...vitrineSystems,'lira-1708':lira};
 // A catalogue record must explicitly name a complete compatible light system.
 // Never infer a load from the finish, the rod length or the name of a holder.
-export function rodLightRuns(built){
+export function rodLightRuns(built,include=null){
  const result=[];
  for(const r of [...(built?.rods??[]),...(built?.fittings??[])]){
    const product=r.product??r.p,system=product?.lightSystem;
    if(!Object.hasOwn(lightingSystems,system)||!r.product&&product.category!=='rods')continue;
    const length=(r.cut??r.width)-(product.lightAllowance??0);
-   if(length>0)result.push({label:'Штанга AKS '+(r.article??product.article)+' · секция '+(r.section+1),system,length});
+   if(length>0){
+    const run={label:'Штанга AKS '+(r.article??product.article)+' · секция '+(r.section+1),system,length};
+    if(r.circuit)run.circuit=r.circuit;
+    result.push(run);include?.(run,r);
+   }
  }
  return result;
 }
 export function lightFaces(key){
- if(key==='mezz-left')return [0];
- if(key==='mezz-right')return [1];
+ if(/^(?:mezz-)?left$/.test(key))return [0,1];
+ if(/^(?:mezz-)?right$/.test(key))return [1,0];
  if(/^mezz-(?:divider(?:-[a-z0-9-]+)?|shelf-\d+-\d+|top|bottom)$/.test(key)||
-    /^trim-(?:left|right)-(?:\d+-)?(?:end|return)$/.test(key)||key==='trim-cap-base')return [0,1];
- if(key==='left')return [0];
- if(key==='right')return [1];
+    /^trim-(?:left|right)-(?:\d+-)?(?:face|end|return)$/.test(key)||
+    /^trim-(?:lower-(?:board|decor)|cap-(?:base|face|upright|strip-top|(?:board|decor)-[01]-(?:vertical|flat|upper|strip)))$/.test(key)||
+    /^custom-[a-f0-9]{10}$/.test(key)||key==='loose-light')return [0,1];
  if(/^divider-\d+$|^niche-\d+-\d+(?:-\d+)?-divider$/.test(key))return [0,1];
  if(key==='top'||key==='bottom'||key.startsWith('shelf-'))return [0,1];
  return [];
@@ -39,7 +43,8 @@ export function lightSpans(part,parts,face){
  if(p.blank_axis!=='side')return {range:[0,length],rooms:[]};
  const rel=q=>q.item.elevation_mm-p.elevation_mm;
  const prefix=part.key.startsWith('mezz-')?'mezz-':'';
- if(part.key.startsWith('trim-'))return {range:[0,length],rooms:[]};
+ if(part.key.startsWith('trim-')||part.key.startsWith('custom-')||part.key==='loose-light'||part.key===prefix+(face?'left':'right'))
+  return {range:[0,length],rooms:[]};
  const bottom=parts.find(q=>q.key===prefix+'bottom'),roof=parts.find(q=>q.key===prefix+'top');
  const low=bottom?Math.max(0,rel(bottom)+bottom.item.height):0;
  const high=roof?Math.min(length,rel(roof)):length;
@@ -97,11 +102,11 @@ export function applyLighting(parts,settings){
 
 // The donor has a 17 × 8 mm seat, two 2 mm lips and a circular crown.
 function liraCrown(factory,group,mount,ghost){
- const {vertical,sign,span,x,y,z}=mount;
+ const {vertical,sign,span,x,y,z,back}=mount;
  const center=96.6345,radius=Math.hypot(center+1.0573,10.5);
  const crown=u=>Math.sqrt(radius*radius-u*u)-center;
- const across=new THREE.Vector3(0,0,vertical?sign:-sign);
- const outward=new THREE.Vector3(vertical?sign:0,vertical?0:sign,0);
+ const across=back?new THREE.Vector3(0,sign,0):new THREE.Vector3(0,0,vertical?sign:-sign);
+ const outward=back?new THREE.Vector3(0,0,sign):new THREE.Vector3(vertical?sign:0,vertical?0:sign,0);
  const along=new THREE.Vector3(vertical?0:1,vertical?1:0,0);
  const basis=new THREE.Matrix4().makeBasis(across,outward,along);
  for(const [left,right,role] of [[-10.5,-8.5,'lightAluminium'],[-8.5,8.5,'liraScreen'],[8.5,10.5,'lightAluminium']]){
@@ -123,7 +128,8 @@ export function panelLightMeshes(factory,group,it,ghost){
   if(!op.lightSystem)continue;
   const mount=lightPlacement(it,op),{vertical,sign,span,x,y,z}=mount;
   function strip(role,width,thickness,above){
-   const mesh=vertical?factory.box(group,role,thickness,span,width,x+sign*above,y+span/2,z,null,ghost,0):
+   const mesh=mount.back?factory.box(group,role,span,width,thickness,x+span/2,y,z+sign*above,null,ghost,0):
+    vertical?factory.box(group,role,thickness,span,width,x+sign*above,y+span/2,z,null,ghost,0):
     factory.box(group,role,span,thickness,width,x+span/2,y+sign*above,z,null,ghost,0);
    if(mesh)Object.assign(mesh.userData,{visualOnly:true,wardrobeLight:op.lightSystem});
   }

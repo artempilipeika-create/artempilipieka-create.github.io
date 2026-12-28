@@ -20,6 +20,7 @@ export function rodRoom(s,cell,levels){
  if(!Number.isInteger(section)||section<0||section>=s.sections)throw Error('Выберите секцию для штанги.');
  const base=measuredRooms(s,section,level,null,levels)[level],zone=splitAt(s,section,level);
  if(!base)throw Error('Выберите существующую нишу для штанги.');
+ if(zone?.postRanges)throw Error('Для штанг и механизмов выберите нишу с перегородками общей высоты.');
  const old=s.drawerBanks?.[nicheSlot(section,0)];
  if(old&&!old.layout)throw Error('Сначала привяжите блок шуфляд этой секции к нише.');
  const bank=s.drawerBanks?.[nicheSlot(section,level,cell.column??0)];

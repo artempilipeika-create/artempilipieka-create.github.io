@@ -31,6 +31,9 @@ ACTIONS = {
     '3d.sales.variant.restored': 'Восстановлена комплектация',
     '3d.sales.release.created': 'Зафиксированы документы',
     '3d.sales.quote.published': 'Подготовлено предложение',
+    '3d.sales.attachment.added': 'Добавлен файл в карточку',
+    '3d.sales.attachment.archive': 'Файл карточки отправлен в архив',
+    '3d.sales.attachment.restore': 'Восстановлен файл карточки',
 }
 
 

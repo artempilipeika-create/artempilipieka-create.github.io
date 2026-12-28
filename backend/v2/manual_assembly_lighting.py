@@ -64,14 +64,19 @@ def cabinet_frame(items, spec):
 
 def line_ends(panel, cut, center):
     """Same local lightPlacement as the constructor, before any room placement."""
-    if (not center or panel.get('blank_axis') not in ('side', 'horizontal') or
+    if (not center or panel.get('blank_axis') not in ('side', 'horizontal', 'back') or
             cut.get('edge') not in ('x0', 'x1') or cut.get('face') not in (0, 1)
             or cut.get('offset') is None or not cut.get('width')):
         return None
     x, y, z = center
     length = panel['blank_length_mm']
     a, b = cut.get('start') or 0, length-(cut.get('end') or 0)
-    z += (1 if cut['edge'] == 'x0' else -1)*(cut['offset']+cut['width']/2-panel['blank_width_mm']/2)
+    across = (1 if cut['edge'] == 'x0' else -1)*(cut['offset']+cut['width']/2-panel['blank_width_mm']/2)
+    if panel['blank_axis'] == 'back':
+        y += panel['blank_width_mm']/2-across
+        z += (1 if cut['face'] else -1)*panel['depth']/2
+        return (x+a-length/2, y, z), (x+b-length/2, y, z)
+    z += across
     if panel['blank_axis'] == 'side':
         x += (-1 if cut['face'] else 1)*panel['width']/2
         return (x, y+a, z), (x, y+b, z)

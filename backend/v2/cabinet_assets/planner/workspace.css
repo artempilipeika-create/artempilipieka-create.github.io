@@ -246,3 +246,29 @@ body dialog.mf-exchange[open]{width:min(760px,95vw);max-width:95vw}
 body dialog.mf-exchange[open] h2{margin:0 auto 0 0;font:600 19px/1.25 Arial,sans-serif}
 body dialog.mf-exchange[open] .mf-ex-row{gap:10px;display:flex;align-items:center;justify-content:space-between}
 body dialog.mf-exchange[open] .mf-sloped-fields label{margin:0;gap:0}
+
+/* A local hand-off for review. The customer total comes from the existing
+   restricted client preview and follows its hide-prices setting. */
+body:not(.mf-show-review) #planner-workspace :is(#mf-show-overview,#mf-end-customer),
+body.mf-show-review #planner-workspace>:not(.mf3d-top,.mf3d-shell),
+body.mf-show-review #planner-workspace .mf3d-shell>:not(.mf3d-stage),
+body.mf-show-review #planner-workspace .mf3d-top>:not(.mf3d-brand,#customer-project-price,#mf-end-customer),
+body.mf-show-review #planner-workspace .mf3d-stage>:not(.mf3d-stagebar,.mf3d-canvas-wrap),
+body.mf-show-review #planner-workspace .mf3d-stagebar>:not(.mf3d-segment,#reset-view,#planner-interior),
+body.mf-show-review #planner-workspace .mf3d-stagebar .mf3d-segment>:not(#mode-3d,#planner-front),
+body.mf-show-review #planner-workspace .mf3d-canvas-wrap>:not(#scene,#mf-show-overview),
+body.mf-show-review #planner-workspace #planner-client,
+body.mf-show-review #planner-workspace #status{display:none!important}
+body.mf-show-review #planner-workspace .mf3d-top{display:flex!important;align-items:center;gap:12px}
+body.mf-show-review #planner-workspace .mf3d-brand{pointer-events:none}
+body.mf-show-review #planner-workspace #mf-end-customer{display:inline-flex!important;margin-left:auto;white-space:nowrap;align-items:center}
+body.mf-show-review #planner-workspace #mf-show-overview{display:block!important;position:absolute;top:15px;right:15px;z-index:5;overflow:auto;max-height:calc(100% - 30px);width:min(310px,80%);padding:13px 15px;border:1px solid #dfe7df;border-radius:12px;background:#fffffff5;color:#214139;box-shadow:0 6px 26px #142b2412;font:14px/1.5 system-ui,sans-serif}
+#mf-show-overview summary{cursor:pointer;font-weight:650}
+body.mf-show-review #planner-workspace #mf-show-overview {top:65px;max-height:calc(100% - 78px)}
+#mf-show-overview strong{display:block;margin:16px 0 6px;font-size:12px;color:#526960}
+#mf-show-overview p{margin:4px 0;overflow-wrap:anywhere}
+@media(max-width:720px){
+ body.mf-show-review #planner-workspace .mf3d-top .mf3d-brand{display:none!important}
+ body.mf-show-review #planner-workspace #customer-project-price{white-space:normal;line-height:1.2}
+ body.mf-show-review #planner-workspace #mf-show-overview{top:62px;right:8px;width:min(290px,82%)}
+}

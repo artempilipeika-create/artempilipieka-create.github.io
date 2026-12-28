@@ -377,6 +377,8 @@ def router(settings):
     from .three_d_api import normalized_project_scene, projection
 
     api = APIRouter(prefix='/api/v2/3d-projects/{project_id}/sales')
+    from .project_card_files import register as register_card_files
+    register_card_files(api, settings, managed_project)
 
     @api.get('')
     def read(project_id: UUID, request: Request):

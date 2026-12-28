@@ -769,6 +769,13 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Обработка требует плиты с заданными размерами.')
             for op in self.blank_machining:
                 op.check_board(self.blank_width_mm,self.blank_length_mm,self.blank_thickness_mm)
+        if group and mount and mount.edges and key in mount.edges:
+            seat=mount.edges[key]
+            groove=next(iter(self.blank_machining or []),None)
+            if (not groove or groove.kind!=mount.kind or groove.edge!='x0' or groove.lightSystem or
+                    groove.face!=int(key in ('right','bottom')) or groove.width!=seat.width or
+                    groove.depth!=seat.depth or groove.offset!=seat.offset):
+                raise ValueError('Выборка под ХДФ не совпадает с размерами выбранной детали.')
         if group and (group.spec.lighting or any(c.lightSystem for c in self.blank_machining or ())):
             lines=(group.spec.lighting or {}).get(key,[])
             lit=[c for c in self.blank_machining or () if c.lightSystem]

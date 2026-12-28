@@ -663,6 +663,7 @@ export function buildCarcass(input={},options={}){
   if(s.lighting)applyLighting(parts,s.lighting);
   verifyProfileSupports(s,parts,runs,s.elevation+legHeight);
   installPanels(s,installedLevels,supports,parts,add);
+  if(s.nichePanels?.length&&s.lighting)applyLighting(parts.filter(p=>p.key.startsWith('custom-')),s.lighting);
   const items=resolveBlankBindings(parts.map(p=>p.item),mount,s.kitchenKB);
   const steppedNiches=s.nicheSplits?.some(zone=>zone.postRanges);
   if(s.partFits||steppedNiches){

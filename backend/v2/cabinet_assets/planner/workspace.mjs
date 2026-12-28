@@ -1,3 +1,30 @@
+import {cabinetPlacementItems} from './wardrobe-surround.mjs';
+
+// Keep the customer summary independent of internal item names, notes and the
+// project title. Only dimensions and catalogue descriptions reach this panel.
+export function customerOverview(items,material){
+  let units;
+  try{units=cabinetPlacementItems(items);}catch{units=items.filter(it=>!it.assistant_carcass);}
+  const rows=new Map();
+  for(const item of units){
+    if(!['width','height','depth'].every(k=>Number(item[k])>0))continue;
+    const text=[item.width,item.height,item.depth].map(v=>Number(v).toLocaleString('ru-RU')).join(' × ')+' мм';
+    rows.set(text,(rows.get(text)||0)+1);
+  }
+  const ids=new Set();
+  for(const item of items){
+    for(const key of ['body_variant_id','front_variant_id','back_variant_id','countertopMaterialId']){
+      if(item[key])ids.add(item[key]);
+    }
+  }
+  const materials=new Set();
+  for(const id of ids){
+    const m=material(id);
+    if(m?.name||m?.article)materials.add([m.name||m.article,m.thickness&&Number(m.thickness)+' мм'].filter(Boolean).join(' · '));
+  }
+  return {sizes:[...rows].map(([label,count])=>count>1?label+' · '+count+' шт.':label),materials:[...materials]};
+}
+
 /** Furniture-first workspace. Owns DOM layout only; never edits project data or meshes. */
 export class PlannerWorkspace {
   constructor(app) {
@@ -60,6 +87,63 @@ export class PlannerWorkspace {
       full.title=active?'Выйти из полного экрана':'На весь экран';full.setAttribute('aria-label',full.title);this.resize();
     });
     get('planner-client').onclick=()=>this.client();
+    const show=button('mf-show-customer','Показать клиенту','Показать клиенту');
+    const closeShow=button('mf-end-customer','К проекту','Вернуться к проекту');
+    const overview=document.createElement('details');overview.id='mf-show-overview';
+    const summary=document.createElement('summary');summary.textContent='Размеры и материалы';
+    const content=document.createElement('div');overview.append(summary,content);
+    this.root.querySelector('.studio-menu > .studio-menu-panel')?.prepend(show);
+    this.root.querySelector('.mf3d-top').append(closeShow);
+    this.root.querySelector('.mf3d-canvas-wrap').append(overview);
+    this.showElements=[show,closeShow,overview];
+    this.finishCustomer=()=>{
+      if(!this.customerShowing)return;
+      this.customerShowing=false;
+      document.body.classList.remove('mf-show-review');
+      Object.assign(this.get('reset-view'),this.reviewReset);
+      this.get('reset-view').setAttribute('aria-label',this.reviewReset.title);
+      overview.open=false;content.replaceChildren();
+      if(this.isClient()&&!this.reviewPrior)this.client(false);
+      else if(this.reviewPrior==='editable'){
+        document.body.classList.add('planner-client-edit');this.get('project-name').readOnly=false;
+        this.update();this.resize();
+      }
+      this.get('planner-client').focus({preventScroll:true});
+    };
+    closeShow.onclick=this.finishCustomer;
+    show.onclick=()=>{
+      if(this.customerShowing||!this.app.adapter.items.length){this.app.adapter.status('Сначала добавьте изделие.');return;}
+      const {sizes,materials}=customerOverview(this.app.adapter.items,id=>this.app.bridge.material(id));
+      content.replaceChildren();
+      for(const [caption,rows] of [['Ширина × высота × глубина',sizes],['Материалы',materials]]){
+        const title=document.createElement('strong');title.textContent=caption;content.append(title);
+        for(const text of rows.length?rows:['Данные уточняются']){
+          const row=document.createElement('p');row.textContent=text;content.append(row);
+        }
+      }
+      for(const menu of this.toolbarMenus??[])menu.open=false;
+      this.root.querySelector('.studio-menu').open=false;
+      this.reviewPrior=!this.isClient()?null:this.isReadOnlyClient()?'read':'editable';
+      if(!this.isClient())this.client(false);
+      else {
+        this.app.interaction?.cancel();document.body.classList.remove('planner-client-edit');
+        this.get('project-name').readOnly=true;this.update();this.app.estimate?.sync(true);
+        if(this.app.scene.mode!=='3d')this.app.setView('3d');
+      }
+      this.customerShowing=true;
+      document.body.classList.add('mf-show-review');
+      const reset=this.get('reset-view');
+      this.reviewReset={textContent:reset.textContent,title:reset.title};
+      reset.textContent=reset.title='Показать весь проект';
+      reset.setAttribute('aria-label',reset.title);
+      overview.open=innerWidth>900;closeShow.focus({preventScroll:true});this.resize();
+    };
+    on(window,'keydown',event=>{
+      if(!this.customerShowing)return;
+      if(event.key==='Escape'){event.preventDefault();this.finishCustomer();}
+      else if(!['Tab','Enter',' '].includes(event.key))event.preventDefault();
+      event.stopImmediatePropagation();
+    },{capture:true});
     for(const [id,view]of [['mode-3d','threeQuarter'],['planner-front','front']]){
       const technical=get(id).onclick;
       get(id).onclick=()=>{if(!this.isClient()||!this.app.scene.fitKitchenForClient)return technical();this.app.scene.clientView=view;this.app.setView('3d');};
@@ -77,6 +161,7 @@ export class PlannerWorkspace {
     on(this.root,'pointerdown',e=>{this.pickStart=e.target.id==='scene'&&e.button===0&&e.isPrimary!==false&&this.app.scene?.pick(e.clientX,e.clientY)?.id?{x:e.clientX,y:e.clientY,id:e.pointerId}:null;},{capture:true});
     on(this.root,'pointerup',e=>{
       const start=this.pickStart;this.pickStart=null;
+      if(this.customerShowing)return;
       if(!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5)return;
       const hit=this.app.scene.pick(e.clientX,e.clientY);
       queueMicrotask(()=>{
@@ -99,7 +184,7 @@ export class PlannerWorkspace {
       else if(this.cutlist.open){this.cutlist.open=false;e.preventDefault();e.stopImmediatePropagation();}
     },{capture:true});
     on(window,'resize',()=>{if(innerWidth<1700&&this.left&&this.right){this[this.lastPanel==='left'?'right':'left']=false;}this.update();this.resize();});
-    this.unsubscribe=this.app.bridge.subscribe(reason=>{if(reason==='project')this.closePanels();});
+    this.unsubscribe=this.app.bridge.subscribe(reason=>{if(reason==='project'){this.finishCustomer();this.closePanels();}});
     this.update();this.showHelp();
     this.root.dataset.workspaceReady='true';
   }
@@ -209,5 +294,5 @@ export class PlannerWorkspace {
   }
   showHelp(){clearTimeout(this.helpTimer);this.root.dataset.helpVisible='true';this.helpTimer=setTimeout(()=>{this.root.dataset.helpVisible='false';},6500);}
   toast(){clearTimeout(this.toastTimer);this.root.dataset.toastVisible='true';this.toastTimer=setTimeout(()=>{this.root.dataset.toastVisible='false';},6500);}
-  dispose(){this.unsubscribe?.();this.abort.abort();this.statusObserver.disconnect();clearTimeout(this.helpTimer);clearTimeout(this.toastTimer);cancelAnimationFrame(this.pendingResize);}
+  dispose(){document.body.classList.remove('mf-show-review');this.showElements?.forEach(e=>e.remove());this.unsubscribe?.();this.abort.abort();this.statusObserver.disconnect();clearTimeout(this.helpTimer);clearTimeout(this.toastTimer);cancelAnimationFrame(this.pendingResize);}
 }

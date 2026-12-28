@@ -13,11 +13,66 @@ const message=error=>error?.status===401?'Сессия завершена. Во�
   error?.status===409?'Проект изменён в другой вкладке. Ваши правки сохранены отдельным черновиком.':
   error?.status===422?'Проект сохранён на устройстве. '+(error.issues?.map(x=>x.message).join(' · ')||'Исправьте параметры проекта и сохраните ещё раз.'):'Связь с сервером прервана. Повторим сохранение при подключении.';
 
+// Advisory signal between tabs of the same authenticated browser. Never send
+// a scene, project name, file, client, price, or private note through this channel.
+export function tabWarning(local,peers){
+  if(!local.project)return '';
+  const active=peers.filter(p=>p.project===local.project);
+  if(active.some(p=>p.version>local.version))return 'В другой вкладке сохранена новая редакция. Проверьте версии перед изменениями.';
+  if(!local.unit)return '';
+  const same=active.filter(p=>p.unit===local.unit);
+  if(same.some(p=>p.editing))return 'Это изделие редактируется в другой вкладке. Дождитесь сохранения и сверьте версии.';
+  return same.length?'Это изделие открыто в другой вкладке.':'';
+}
+
+function watchProjectTabs(ui){
+  if(!globalThis.BroadcastChannel||!ui.bridge.userId())return;
+  let bus;
+  try{bus=new BroadcastChannel('mf.assembly.project.'+ui.bridge.userId());}catch{return;}
+  const tab=crypto.randomUUID(),peers=new Map(),note=el('div','','mf-project-warning');
+  note.id='mf-project-tabs';note.hidden=true;note.setAttribute('role','status');
+  ui.warning.after(note);
+  let last=0,previous='';
+  function current(){
+    const item=ui.app.adapter.selected,a=ui.app.assistant,meta=ui.engine?.meta;
+    const editing=a?.dialog?.open&&a?.mode?.value==='update';
+    const currentGroup=editing?a.current?.metadata?.group_id:null;
+    return {project:meta?.project_id,version:meta?.version,tab,
+      unit:currentGroup||item?.assistant_carcass?.group_id||item?.item_id,editing:!!(editing||ui.engine?.dirty)};
+  }
+  function draw(){
+    for(const [key,p] of peers)if(Date.now()-p.time>45000)peers.delete(key);
+    const caption=tabWarning(current(),[...peers.values()]);
+    if(note.textContent!==caption)note.textContent=caption;
+    note.hidden=!caption||!ui.warning.hidden||ui.app.workspace?.isClient()===true;
+  }
+  function notify(force=false){
+    const data=current(),value=JSON.stringify(data);
+    if(force||previous!==value||Date.now()-last>12000){
+      bus.postMessage(data);previous=value;last=Date.now();
+    }
+    draw();
+  }
+  bus.onmessage=({data})=>{
+    if(!data?.tab||data.tab===tab)return;
+    const fresh=!peers.has(data.tab);
+    if(data.leave)peers.delete(data.tab);
+    else peers.set(data.tab,{...data,time:Date.now()});
+    if(fresh&&!data.leave)notify(true);else draw();
+  };
+  const timer=setInterval(notify,1600);
+  const leave=()=>bus.postMessage({tab,leave:true});
+  ui.listen(window,'pagehide',leave);ui.listen(window,'pageshow',()=>notify(true));
+  ui.abort.signal.addEventListener('abort',()=>{clearInterval(timer);leave();bus.close();note.remove();},{once:true});
+  notify(true);
+}
+
 export class ProjectSafety {
   constructor(app){
     this.app=app;this.bridge=app.bridge;this.paused=0;this.switching=null;this.timer=null;this.abort=new AbortController();
     this.prefix='mf.project-draft.v1:'+this.bridge.userId()+':';this.lastKey=this.prefix+'last';
     window.MF_PROJECT_SAFETY=this;this.build();this.activate();
+    watchProjectTabs(this);
     this.unsubscribe=this.bridge.subscribe(reason=>{if(reason==='state')queueMicrotask(()=>this.capture());});
     const previous=app.history.onChange;app.history.onChange=()=>{previous();this.capture();};
     this.listen(document.getElementById('project-name'),'input',()=>this.capture());

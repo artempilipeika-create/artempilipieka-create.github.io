@@ -1,10 +1,10 @@
 import {lineEditor} from './panel-line-editor.mjs';
 import {throughControls} from './panel-openings-ui.mjs';
-import {fittedPanelKey,panelDepthSpan} from './wardrobe-layout.mjs';
+import {fittedPanelKey,panelDepthSpan,panelThickness} from './wardrobe-layout.mjs';
 import {wardrobeSpec,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
-import {backTrim,canMachine,cutTitles,defaultCut,edgeLabels,faceLabels,panelEdges,panelMachiningPlan,machiningError,checkBackMount} from './panel-machining.mjs';
+import {backTrim,canMachine,cutTitles,defaultCut,edgeLabels,faceLabels,panelEdges,panelMachiningPlan,machiningError,checkBackMount,edgeSeat,changeSeat,thinBack,rearFace,backEdges} from './panel-machining.mjs';
 
 function el(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node;}
 function button(label,click){const node=el('button',label);node.type='button';node.onclick=click;return node;}
@@ -14,25 +14,88 @@ function measurement(parent,label,value,change,step='any'){
  input.value=value;input.setAttribute('aria-label',label);input.oninput=()=>change(input.valueAsNumber);wrap.append(input);parent.append(wrap);
  return input;
 }
-function section(parent,op,item){
+export function dragSection(op,action,dx,dy,item,step=.1){
+ const T=item.blank_thickness_mm,across=op.edge[0]==='x'?item.blank_width_mm:item.blank_length_mm;
+ const bounded=(n,lo,hi)=>+(Math.min(hi,Math.max(lo,Math.round(n/step)*step))).toFixed(3);
+ const inset=op.offset??0;
+ if(action==='depth')return {depth:bounded(op.depth+dy*(op.face?1:-1),step,T-step)};
+ if(action==='land')return {land:bounded(op.land-dy*(op.face?1:-1),0,T-step)};
+ if(action==='offset'&&op.kind==='groove')return {offset:bounded(inset+dx,0,across-op.width-step)};
+ if(action==='width')return {width:bounded(op.width+dx,step,across-inset-step)};
+ return {};
+}
+function section(parent,op,item,commit,seat){
  parent.replaceChildren();
  let plan;
  try{plan=panelMachiningPlan(op,item.blank_width_mm,item.blank_length_mm,item.blank_thickness_mm);}
  catch(e){parent.append(el('small',e.message));return;}
  const T=item.blank_thickness_mm,extent=Math.max(T*2,Math.max(...plan.profile.map(p=>p[0]))+T*.75);
- const sx=268/extent,sy=Math.min(82/T,sx),height=T*sy;
+ const sx=268/extent,sy=82/T,height=T*sy;
  const point=([x,z])=>(20+x*sx)+','+(108-z*sy);
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 310 138');svg.setAttribute('role','img');svg.setAttribute('aria-label','Сечение выбранной обработки');
  const draw=(tag,attrs)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);return n;};
  draw('rect',{x:20,y:108-height,width:268,height,fill:'#d5bda1',stroke:'#6c5846'});
  if(op.kind==='groove'||op.kind==='rabbet')draw('rect',{x:20,y:108-height,width:item.blank_edge_thickness_mm*sx,height,fill:'#50806b'});
- draw('polygon',{points:plan.profile.map(point).join(' '),fill:'#d9edf5',stroke:'#236b8a','stroke-width':2});
+ const profile=draw('polygon',{points:plan.profile.map(point).join(' '),fill:'#d9edf5',stroke:'#236b8a','stroke-width':2});
+ if(seat)draw('rect',{x:20+sx*(rearFace(seat)-thinBack(seat)),y:op.face?108-height:108-sy*(op.depth-1),
+   width:thinBack(seat)*sx,height:Math.max(0,sy*(op.depth-1)),fill:'#398573','fill-opacity':.62,'pointer-events':'none'});
  draw('text',{x:20,y:Math.max(12,102-height),fill:'#334c40','font-size':12}).textContent=faceLabels[item.blank_axis][1]+' пласть';
  draw('text',{x:20,y:127,fill:'#334c40','font-size':12}).textContent=faceLabels[item.blank_axis][0]+' пласть';
  parent.append(svg);
  const description=op.kind==='miter'?'45° · остаток у края '+mm(op.land)+' мм':
   'Ширина '+mm(op.width)+' мм · глубина '+mm(op.depth)+' мм'+(op.kind==='groove'?' · от края до начала '+mm(op.offset)+' мм':'');
  parent.append(el('figcaption',op.kind==='miter'?description:description+' · ПВХ '+mm(item.blank_edge_thickness_mm)+' мм'));
+ if(!commit)return;
+ svg.setAttribute('role','group');
+ const caption=parent.querySelector('figcaption'),handles=[];
+ const step=seat ? .5 : .1;
+ const actions=op.kind==='miter'?['land']:op.kind==='groove'?['width','offset','depth']:['width','depth'];
+ const labels={offset:'Отступ',width:'Ширина',depth:'Глубина',land:'Остаток'};
+ for(const action of actions){
+  const horizontal=['offset','width'].includes(action);
+  const node=draw('circle',{r:5.2,stroke:'white',fill:action==='offset'?'#9b4b10':'#165e96','stroke-width':1.4,
+    tabindex:0,role:'slider','aria-label':labels[action]+' в сечении','data-cut-profile':action,cursor:horizontal?'ew-resize':'ns-resize'});
+  drawTitle(node,labels[action]+' · потяните мышью или используйте стрелки');
+  handles.push([node,action]);
+  node.onkeydown=e=>{
+   const dir={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(!dir)return;
+   e.preventDefault();e.stopPropagation();
+   const n=e.shiftKey?1:step;
+   commit(dragSection(op,action,dir[0]*n,dir[1]*n,item,step));
+   parent.querySelector('[data-cut-profile="'+action+'"]')?.focus({preventScroll:true});
+  };
+ }
+ function drawTitle(node,text){const t=document.createElementNS(ns,'title');t.textContent=text;node.append(t);}
+ function preview(draft){
+  const p=panelMachiningPlan(draft,item.blank_width_mm,item.blank_length_mm,T);
+  profile.setAttribute('points',p.profile.map(point).join(' '));
+  const x=20+(draft.offset??0)*sx,end=x+(draft.width??0)*sx,y=draft.face?108-height:108;
+  for(const [node,action] of handles){
+    const cx=action==='land'?20:action==='offset'?x:action==='depth'?(x+end)/2:end;
+    const cy=action==='land'?108-(draft.face?draft.land:T-draft.land)*sy:
+      y+(draft.face?1:-1)*(action==='depth'?draft.depth*sy:action==='offset'?-7:4);
+    node.setAttribute('cx',cx);node.setAttribute('cy',cy);node.setAttribute('aria-valuenow',draft[action]??0);
+  }
+ }
+ preview(op);
+ let drag;
+ svg.onpointerdown=e=>{
+  const action=e.target.dataset.cutProfile,m=svg.getScreenCTM();if(!action||!m||e.button!==0||drag)return;
+  e.preventDefault();svg.setPointerCapture(e.pointerId);
+  drag={action,id:e.pointerId,x:e.clientX,y:e.clientY,m};
+ };
+ svg.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const next=dragSection(op,drag.action,(e.clientX-drag.x)/(drag.m.a*sx),(e.clientY-drag.y)/(drag.m.d*sy),item,step);
+  const draft={...op,...next};
+  preview(draft);drag.next=next;
+  caption.textContent=labels[drag.action]+' '+mm(draft[drag.action])+' мм';
+ };
+ svg.onpointerup=svg.onlostpointercapture=svg.onpointercancel=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const {next}=drag;drag=null;commit(e.type==='pointerup'&&next?next:{});
+ };
+ parent.append(el('small','Тяните точки в сечении для изменения размера. Горизонтальный и вертикальный масштабы разные.'));
 }
 
 function rearAssembly(figure,fields,b){
@@ -42,29 +105,72 @@ function rearAssembly(figure,fields,b){
  const scale=Math.min(2.3,70/(inner+t)),rear=35,y=z=>rear+z*scale;
  const left=18,right=292,leftEnd=left+t*scale,rightEnd=right-t*scale;
  const leftCut=b.kind==='groove'||b.layout==='both'||b.layout==='left',rightCut=b.kind==='groove'||b.layout==='both'||b.layout==='right';
- const hdfLeft=leftCut?leftEnd-(b.depth-1)*scale:left+scale;
- const hdfRight=rightCut?rightEnd+(b.depth-1)*scale:right-scale;
+ const hdfLeft=leftCut?leftEnd-(edgeSeat(b,'left').depth-1)*scale:left+scale;
+ const hdfRight=rightCut?rightEnd+(edgeSeat(b,'right').depth-1)*scale:right-scale;
  const rect=(x,top,w,h,fill)=>'<rect x="'+x+'" y="'+top+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="#47594f" stroke-width="0.85"/>';
  const side=(x,cut,isLeft)=>{
   const start=b.kind==='rabbet'&&!cut?trim:0;
   let shape=rect(x,y(start),t*scale,120-y(start),'#dbc8aa');
-  if(cut)shape+=rect(isLeft?leftEnd-b.depth*scale:rightEnd,y(b.offset??0),b.depth*scale,b.width*scale,'#fafaf6');
+  const op=edgeSeat(b,isLeft?'left':'right');
+  if(cut)shape+=rect(isLeft?leftEnd-op.depth*scale:rightEnd,y(op.offset??0),op.depth*scale,op.width*scale,'#fafaf6');
   return shape;
  };
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  svg.setAttribute('viewBox','0 0 310 134');svg.setAttribute('role','img');svg.setAttribute('aria-label','Посадка ХДФ между боковинами, вид сверху со стороны заднего торца');
  svg.innerHTML='<text x="155" y="18" text-anchor="middle" font-size="12" fill="#35483e">Задний торец · вид сверху</text>'+
   rect(leftEnd,y(trim),rightEnd-leftEnd,120-y(trim),'#ede5d7')+side(left,leftCut,true)+side(rightEnd,rightCut,false)+
-  rect(hdfLeft,y(inner-3),hdfRight-hdfLeft,3*scale,'#6daba2')+
+  rect(hdfLeft,y(inner-thinBack(fields)),hdfRight-hdfLeft,thinBack(fields)*scale,'#6daba2')+
   '<text x="155" y="114" text-anchor="middle" font-size="12" fill="#35483e">'+(fields.bottomFit==='none'?'Крыша':'Дно и крыша')+'</text>';
  if(b.layout==='perimeter'){
   const a=y(0),c=y(b.offset);
   svg.insertAdjacentHTML('beforeend','<path d="M140 '+a+'h16m-8 0v'+(c-a)+'m-8 0h16" fill="none" stroke="#235c83" stroke-width="1.6"/><text x="164" y="'+(a+13)+'" font-size="11" fill="#235c83">'+mm(b.offset)+' мм</text>');
  }
  const label=fields.bottomFit==='none'?'Глубина крыши':'Глубина дна и крыши';
- figure.append(svg,el('figcaption',label+' '+mm(fields.depth-trim)+' мм · ХДФ 3 мм'));
+ figure.append(svg,el('figcaption',label+' '+mm(fields.depth-trim)+' мм · ХДФ '+thinBack(fields)+' мм'));
 }
 
+function individualBackCuts(ui,group){
+ const s=ui.fields,b=s.backMount;
+ if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161)return;
+ const holder=el('details');holder.className='mf-edge-seats';holder.open=!!ui.rearSeatKey;
+ const labels={left:'Левая боковина',right:'Правая боковина',top:'Крыша',bottom:'Дно'};
+ holder.append(el('summary','Отдельные размеры выборок'+(b.edges?' · '+Object.keys(b.edges).length:'')));
+ group.append(holder);
+ const keys=backEdges(s);
+ const key=keys.includes(ui.rearSeatKey)?ui.rearSeatKey:keys[0];
+ if(!key)return;
+ ui.select(holder,'Деталь с выборкой',keys.map(k=>[k,labels[k]+(b.edges?.[k]?' · свой размер':'')]),key,v=>{
+  ui.rearSeatKey=v;ui.render();
+ });
+ const side=key==='left'||key==='right';
+ const item={blank_axis:side?'side':'horizontal',blank_edge_thickness_mm:s.edgeThickness??1,
+  blank_thickness_mm:panelThickness(s,key),blank_length_mm:side?s.height:s.width,blank_width_mm:s.depth};
+ const draft={...edgeSeat(b,key),edge:'x0',kind:b.kind,face:key==='right'||key==='bottom'?1:0};
+ const fields={},figure=el('figure'),feedback=el('small');feedback.setAttribute('role','status');
+ figure.className='cut-section';
+ const render=()=>{
+   feedback.textContent='';
+   section(figure,draft,item,next=>{
+    for(const [k,v] of Object.entries(next)){draft[k]=v;fields[k].value=v;}
+    render();
+   },s);
+   try{changeSeat(s,key,draft);}catch(e){feedback.textContent=e.message;}
+ };
+ holder.append(el('small','Зелёным показана ХДФ. Её положение задают общие размеры. Отдельная выборка должна вмещать весь лист по толщине.'));
+ for(const [field,title] of [['width','Ширина'],['depth','Глубина'],...(b.kind==='groove'?[['offset','Отступ']]:[])])
+  fields[field]=measurement(holder,title+' · '+labels[key]+', мм',draft[field],v=>{draft[field]=v;render();},'.5');
+ const apply=seat=>{
+   try{
+    const backMount=seat==='reset'?{...b}:changeSeat(s,key,seat);
+    if(seat==='reset')delete backMount.edges;
+    wardrobeSpec({...s,backMount});
+    s.backMount=backMount;ui.rearSeatKey=key;ui.changed(true);
+   }catch(e){feedback.textContent=e.message;}
+ };
+ render();holder.append(figure,feedback,button('Применить к детали',()=>apply(draft)));
+ if(b.edges?.[key])holder.append(button('Вернуть общий размер детали',()=>apply(null)));
+ if(b.edges)holder.append(button('Снять все отдельные размеры выборок',()=>apply('reset')));
+}
 export function backMountControls(ui){
  const b=ui.fields.backMount;if(!b)return;
  const group=el('fieldset');group.append(el('legend','Посадка задней стенки'));
@@ -72,7 +178,10 @@ export function backMountControls(ui){
  const board={blank_axis:'side',blank_edge_thickness_mm:ui.fields.edgeThickness??1,blank_thickness_mm:ui.fields.thickness,blank_length_mm:ui.fields.height,blank_width_mm:ui.fields.depth};
  if(b.layout){
   const redraw=()=>{ui.changed();rearAssembly(figure,ui.fields,b);};
-  if(b.kind==='rabbet')ui.select(group,'Боковина с четвертью',[['left','Левая'],['right','Правая'],['both','С обеих сторон']],b.layout,v=>{b.layout=v;redraw();});
+  if(b.kind==='rabbet')ui.select(group,'Боковина с четвертью',[['left','Левая'],['right','Правая'],['both','С обеих сторон']],b.layout,v=>{
+   if(Object.keys(b.edges??{}).some(k=>v!=='both'&&k!==v)){ui.render();ui.output.textContent='Сначала снимите индивидуальную выборку с отключаемой боковины.';return;}
+   b.layout=v;ui.changed(true);
+  });
   let inset;
   if(b.layout==='sides'){
    inset=measurement(group,'Утопление задней стенки, мм',backTrim(b),v=>{b.offset=v-b.width;redraw();},'.5');
@@ -82,7 +191,7 @@ export function backMountControls(ui){
   measurement(settings,'Ширина выборки, мм',b.width,v=>{b.width=v;if(inset)b.offset=inset.valueAsNumber-v;redraw();},'.5');
   measurement(settings,'Глубина в плиту, мм',b.depth,v=>{b.depth=v;redraw();},'.5');
   if(b.layout==='perimeter')measurement(group,'От заднего торца до начала паза, мм',b.offset,v=>{b.offset=v;redraw();},'.5');
-  rearAssembly(figure,ui.fields,b);group.append(figure,settings);ui.form.append(group);return;
+  rearAssembly(figure,ui.fields,b);group.append(figure,settings);individualBackCuts(ui,group);ui.form.append(group);return;
  }
  const preview=()=>section(figure,{...b,edge:'x0',face:1},board);
  for(const [key,label] of [['width','Ширина выборки, мм'],['depth','Глубина в плиту, мм'],...(b.kind==='groove'?[['offset','От заднего торца до начала паза, мм']]:[])]){
@@ -259,7 +368,10 @@ export function machiningControls(ui){
  const feedback=el('small');feedback.setAttribute('role','status');
  const plan=el('div'),fields={};
  function redraw(){
-   feedback.textContent='';section(figure,op,item);plan.replaceChildren();
+   feedback.textContent='';section(figure,op,item,next=>{
+     for(const [field,value] of Object.entries(next)){op[field]=value;fields[field].value=value;}
+     redraw();
+   });plan.replaceChildren();
    if(op.kind==='miter')return;
    const along=op.edge.startsWith('x');
    const span=along?item.blank_length_mm:item.blank_width_mm,across=along?item.blank_width_mm:item.blank_length_mm;

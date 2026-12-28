@@ -72,6 +72,9 @@ def test_readiness_only_allows_a_confirmation_for_this_quotation():
     ]
     result = release.readiness_row(quote,project,workspace,scene,{'a':9},checks)
     assert not result['ready'] and result['project_version']==10
+    assert result['live_version']==12 and result['checked_modules']==1 and result['reviewer'] is None
+    assigned={**workspace,'card':{'responsible':'Менеджер','technologist_name':'Мастер'}}
+    assert release.readiness_row(quote,project,assigned,scene,{'a':9},checks)['reviewer']=='Мастер'
     soft, hard = result['issues']
     assert soft['module_mark']==hard['module_mark']=='M9'
     assert soft['confirmable'] and not hard['confirmable']

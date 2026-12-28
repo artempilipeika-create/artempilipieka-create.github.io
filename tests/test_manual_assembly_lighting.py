@@ -7,6 +7,14 @@ from backend.v2.manual_assembly_lighting import cabinet_frame, line_ends
 from tests.test_manual_assembly import manual, shelf_case
 
 
+def test_trim_light_uses_front_of_board_and_the_chosen_reference_edge():
+    panel = dict(blank_axis='back', blank_length_mm=300, blank_width_mm=140, depth=18)
+    cut = dict(edge='x1', face=1, width=17, offset=70, start=20, end=10)
+    assert line_ends(panel, cut, (0, 100, 25)) == ((-130, 178.5, 34), (140, 178.5, 34))
+    cut.update(edge='x0', face=0)
+    assert line_ends(panel, cut, (0, 100, 25)) == ((-130, 161.5, 16), (140, 161.5, 16))
+
+
 def lighting_scene(count=3, *, route=None, angle=0):
     scene = shelf_case()
     circuits = {
