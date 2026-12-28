@@ -691,7 +691,7 @@
   }
   function shelfMounting(it){
     if(it?.module_type!=='blank'||it.blank_axis!=='horizontal'||!it.blank_binding)return 'none';
-    if(it.blank_shelf==='board/confirmat'||it.blank_shelf==='board/cam_dowel')return 'none';
+    if(it.blank_shelf==='board/confirmat'||it.blank_shelf==='board/confirmat_dowel'||it.blank_shelf==='board/cam_dowel')return 'none';
     if(it.blank_shelf)return it.blank_shelf;
     if(it.blank_binding.mounting)return it.blank_binding.mounting;
     // Older scenes also bound the roof, bottom and rails to the uprights.

@@ -651,7 +651,7 @@ def wardrobe_photo_flow(page,projects,project_id,references=()):
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
     page.locator('#cabinet-edit').click()
     expect(form).to_be_visible()
-    button(form,'3. Наполнение').click()
+    button(form,'2. Наполнение').click()
     expect(form.locator('.rod-target')).to_have_count(3)
     print('PASS detailed wardrobe photos, edited dimensions without a second analysis, save, reopen and native export',flush=True)
 
@@ -732,7 +732,7 @@ def photo_cabinet_review(page,projects,project_id,reference=None):
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
     page.evaluate("id=>{MF_PLANNER.adapter.select(id+':left');MF_PLANNER.sync()}",main['group_id'])
     page.locator('#cabinet-edit').click()
-    button(form,'3. Наполнение').click()
+    button(form,'2. Наполнение').click()
     expect(form.locator('.rod-target')).to_have_count(1)
     button(form,'Закрыть').click()
 

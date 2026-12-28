@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newWardrobe} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {checkedBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-bank-move.mjs';
+import {nativeShelfSupports} from '../../backend/v2/cabinet_assets/planner/sekura.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {nicheOpenings} from '../../backend/v2/cabinet_assets/planner/wardrobe-niches.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
@@ -85,8 +86,11 @@ test('shelf override sends a 32 mm confirmat/dowel pair to each end in native ex
  assert.equal(spec.shelfChoices[0][0],'board/confirmat_dowel');
  assert.throws(()=>setSheetFixing(fields,cell,'holder'),/Опорная/);
  const parts=built.items.map(i=>({...i,assistant_carcass:{spec,group_id:'drawer-placement'}}));
+ const supports=nativeShelfSupports(parts);
+ assert.equal(supports.some(i=>i.shelf_blank_id.endsWith(':shelf-0-0')),false);
  const joints=nativeCarcassJoints(parts).filter(x=>x.joined_panel_id.endsWith(':shelf-0-0'));
  assert.equal(joints.length,8);
+ assert.equal(joints.filter(j=>j.joint_part==='confirmat').length,4);
  for(const screw of joints.filter(j=>j.joint_part==='confirmat')){
   const dowels=joints.filter(j=>j.host_blank_id===screw.host_blank_id&&j.joint_part==='dowel');
   assert.equal(dowels.length,2);
