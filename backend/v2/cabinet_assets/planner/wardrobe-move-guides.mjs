@@ -1,4 +1,4 @@
-import {sectionSpans} from './wardrobe-layout.mjs';
+import {sectionSpans,panelThickness} from './wardrobe-layout.mjs';
 import {handlePlacement} from './wardrobe-door-layout.mjs';
 import {shelfAddress,minimumClearWidth,widthLocked} from './wardrobe-cells.mjs';
 
@@ -17,7 +17,7 @@ export function openingBounds(fields,cell,geometry,width){
  return {current:values[i],other:values[j],low:min-values[i],high:max-values[i],locked:!!locked};
 }
 export function collectStops(built,cell,g,width,bounds){
- const {spec,parts}=built,t=spec.thickness,points=[],seen=new Set();
+ const {spec,parts}=built,t=spec.thickness,post=g.local?(g.zone?.postStock??18):t,points=[],seen=new Set();
  const offer=(n,label)=>{
   const delta=Math.round(n);
   if(!Number.isFinite(n)||Math.abs(n-delta)>.001||delta<bounds.low||delta>bounds.high||seen.has(delta))return;
@@ -29,7 +29,7 @@ export function collectStops(built,cell,g,width,bounds){
  let axis;
  if(width){
   const spans=sectionSpans(spec),s=spans[cell.section];
-  axis=g.local?s.left+(cell.section===0?t:t/2)+g.widths.slice(0,g.widthIndex+1).reduce((a,b)=>a+b,0)+(g.widthIndex+.5)*t:s.right;
+  axis=g.local?s.left+(cell.section===0?panelThickness(spec,'left'):t/2)+g.widths.slice(0,g.widthIndex+1).reduce((a,b)=>a+b,0)+(g.widthIndex+.5)*post:s.right;
   axis-=spec.width/2;
  }else if(source)axis=source.elevation_mm+source.height/2;
  const fromBoard=n=>n-axis;
@@ -45,7 +45,7 @@ export function collectStops(built,cell,g,width,bounds){
   }
   if(parallel)offer(fromBoard(mid),width?'Ось соседней перегородки':'Ось соседней полки');
   if(parallel||isFace||key.startsWith('custom-')){
-   const half=width?t/2:(source?.height??t)/2;
+   const half=width?post/2:(source?.height??t)/2;
    offer(fromBoard(start+half),'По ближней кромке детали');
    offer(fromBoard(end-half),'По дальней кромке детали');
   }
@@ -79,7 +79,7 @@ export function prepareMove(ui,drag,geometry){
  const points=drag.points=collectStops(ui.previewBuilt,cell,geometry,width,bounds);
  const box=target.getBBox(),k=Number(target.dataset.scale),v=svg.viewBox.baseVal;
  const x=box.x+box.width/2,y=box.y+box.height/2;
- const thick=Math.max(2,k*ui.fields.thickness);
+ const thick=Math.max(2,k*(width&&geometry.local?(geometry.zone?.postStock??18):ui.fields.thickness));
  const rect={x:width?x-thick/2:box.x,y:width?box.y:y-thick/2,width:width?thick:box.width,height:width?box.height:thick,rx:.5};
  const layer=node('g',{'pointer-events':'none','data-move-preview':'',visibility:'hidden'});
  const origin=node('rect',{...rect,'stroke-dasharray':'3 2',stroke:'#32463d',fill:'none'});

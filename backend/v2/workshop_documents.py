@@ -9,7 +9,7 @@ from pydantic import Field
 from .auth_api import StrictModel
 from .db import transaction
 from .events import record_event
-from .security import identity,verified,error
+from .security import DOCUMENT_TASKS,identity,verified,error
 from .project_card_files import Upload,validate_file,LIMIT
 
 
@@ -31,19 +31,23 @@ class Measurement(StrictModel):
 
 PATH='/3d-projects/{project_id}/sales/workshop-files'
 ELIGIBLE="""u.account_status='active' AND u.archived_at IS NULL AND u.email_verified_at IS NOT NULL
-    AND EXISTS (SELECT 1 FROM mf_user_roles r WHERE r.user_id=u.user_id AND r.role='production')
-    AND NOT EXISTS (SELECT 1 FROM mf_user_roles r WHERE r.user_id=u.user_id AND r.role<>'production')"""
+    AND r.role IN ('production','surveyor','fabricator','assembler','installer')
+    AND NOT EXISTS (SELECT 1 FROM mf_user_roles x WHERE x.user_id=u.user_id AND x.role<>r.role)"""
 VISIBLE=""" FROM mf_workshop_documents d JOIN mf_3d_projects p ON p.project_id=d.project_id
     JOIN mf_project_card_files f ON (f.project_id,f.file_id)=(d.project_id,d.file_id)
     JOIN mf_users u ON u.user_id=d.recipient_id
+    JOIN mf_user_roles r ON r.user_id=u.user_id
     WHERE d.recipient_id=%s AND p.archived_at IS NULL AND f.removed_at IS NULL
+    AND (r.role='production' OR (r.role,d.work_type) IN (('surveyor','measure'),
+         ('fabricator','factory'),('assembler','assembly'),('installer','install')))
     AND d.project_version=p.version AND """+ELIGIBLE
 
 
 def employee(c,request):
     actor=identity(c,request)
     verified(actor)
-    if actor['roles']!={'production'} or actor['account_status']!='active':
+    if (len(actor['roles'])!=1 or not actor['roles'].intersection({'production',*DOCUMENT_TASKS})
+            or actor['account_status']!='active'):
         error(403,'PRODUCTION_ACCOUNT_REQUIRED')
     return actor['user_id']
 
@@ -56,7 +60,11 @@ def register(api,settings,managed):
             records=c.execute("""SELECT d.assignment_id AS id,d.file_id,d.work_type,d.project_version AS version,
                           d.allow_measurement,u.email AS recipient FROM mf_workshop_documents d JOIN mf_users u ON u.user_id=d.recipient_id
                           WHERE d.project_id=%s ORDER BY d.assigned_at DESC""",(project_id,)).fetchall()
-            return dict(version=p['version'],items=records)
+            workers=c.execute("""SELECT u.user_id AS id,u.email AS name,r.role
+                  FROM mf_users u JOIN mf_user_roles r USING(user_id) WHERE """+ELIGIBLE+
+                  """ ORDER BY lower(u.email),u.user_id LIMIT 500""").fetchall()
+            return dict(version=p['version'],items=records,workers=[
+                dict(id=w['id'],name=w['name'],task=DOCUMENT_TASKS.get(w['role'])) for w in workers])
 
     @api.post(PATH,status_code=201)
     def assign(project_id:UUID,body:Assignment,request:Request):
@@ -64,11 +72,11 @@ def register(api,settings,managed):
             actor,p=managed(c,settings,request,project_id,lock=True)
             if p['version']!=body.version:
                 error(409,'PROJECT_CHANGED')
-            staff=c.execute('SELECT u.email FROM mf_users u WHERE u.user_id=%s AND '+ELIGIBLE,
+            staff=c.execute('SELECT u.email,r.role FROM mf_users u JOIN mf_user_roles r USING(user_id) WHERE u.user_id=%s AND '+ELIGIBLE+' FOR SHARE OF u,r',
                             (body.recipient,)).fetchone()
             file=c.execute("""SELECT media FROM mf_project_card_files
                     WHERE project_id=%s AND file_id=%s AND removed_at IS NULL""",(project_id,body.file_id)).fetchone()
-            if not staff or not file:
+            if not staff or not file or (staff['role']!='production' and DOCUMENT_TASKS.get(staff['role'])!=body.work_type):
                 error(404,'WORKSHOP_DOCUMENT_NOT_FOUND')
             if body.work_type!='measure' and file['media']!='application/pdf':
                 error(422,'WORKSHOP_PDF_REQUIRED')

@@ -1,4 +1,5 @@
 import {gripSelector,pullSetting} from './handle-groups.mjs';
+import {lockAlternatives,lockedUpperChoices,showLockChoice} from './wardrobe-lock-choice.mjs';
 import {snapPartField} from './part-size.mjs';
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
@@ -463,7 +464,12 @@ function liftSettings(ui,box,u){
   ui.changed(true);
  };
  angle.append(input);box.append(angle);
- liftDetails(box,u,ui.fields.width);
+ liftDetails(box,u,ui.fields.width,article=>{
+  if(upperLeaves(ui.fields.width,u).some(d=>!upperLiftPlan({...u,spring:article},d.width))){
+   ui.output.textContent='Размеры изменились. Проверьте подбор заново.';return;
+  }
+  u.spring=article;ui.changed(true);
+ });
 }
 export function upperFrontControls(ui){
  const own=!!ui.fields.liftFront||!ui.fields.surround?.upper,box=section(ui.form,'Фасады антресоли');
@@ -793,13 +799,21 @@ export function wireBodySizing(ui){
  const current=edge=>horizontal(edge)?ui.fields.width:ui.fields.height;
  const commit=(edge,value,anchor)=>{
   const max=ui.app?.adapter?.room?.height||5000;
-  const next=resizeBodyEdge(ui.fields,edge,value,max);
+  const propose=f=>resizeBodyEdge(f,edge,value,max);
   const widthAnchor=horizontal(edge)?anchor??(edge==='left'?'right':'left'):ui.widthAnchor;
-  if(ui.current?.metadata.row&&!ui.current.metadata.row.arranged&&ui.preparePlan){
-   ui.preparePlan('update',wardrobeSpec(next),next,{...ui.materialOptions(),widthAnchor});
-  }
-  if(horizontal(edge))ui.widthAnchor=widthAnchor;
-  ui.fields=next;ui.changed(true);
+  const check=next=>{
+   if(ui.current?.metadata.row&&!ui.current.metadata.row.arranged&&ui.preparePlan){
+    ui.preparePlan('update',wardrobeSpec(next),next,{...ui.materialOptions(),widthAnchor});
+   }
+  };
+  const apply=next=>{
+   check(next);
+   if(horizontal(edge))ui.widthAnchor=widthAnchor;
+   ui.fields=next;ui.changed(true);
+  };
+  const choices=lockAlternatives(ui.fields,propose,{width:horizontal(edge),body:true,check});
+  if(showLockChoice(ui,(horizontal(edge)?'Ширина':'Высота')+' корпуса '+value+' мм несовместима с фиксацией',choices,{commit:apply}))return;
+  apply(propose(ui.fields));
  };
  function manual(edge){
   root.parentElement.querySelector('[data-body-edit]')?.remove();
@@ -898,24 +912,40 @@ function wireSurroundDrag(ui){
   if(!edge||event.button!==0||ui.busy)return;
   const key=edge.dataset.surroundEdge,f=ui.fields,t=f.surround?.[key],up=key==='upper';
   if(!t||!up&&t.kind!=='filler')return;
-  if(up&&t.heightLock==='upper'){ui.description.textContent='Снимите фиксацию высоты антресоли.';return;}
+  const locked=up&&t.heightLock==='upper';
   const svg=edge.ownerSVGElement,transform=svg.getScreenCTM();
   const scale=Number(edge.dataset.scale)*(transform?Math.hypot(transform.a,transform.b):svg.getBoundingClientRect().width/svg.viewBox.baseVal.width);
   if(!scale)return;
   event.preventDefault();event.stopPropagation();
   const prop=up?'height':'width',before=t[prop],total=f.overallHeight,id=event.pointerId;
-  const point=up?event.clientY:event.clientX;
+  const point=up?event.clientY:event.clientX,previous=ui.description.textContent;
+  let proposed=before;
   const move=e=>{
    if(e.pointerId!==id)return;
    const delta=((up?e.clientY:e.clientX)-point)*(key==='right'?-1:1)/scale;
-   t[prop]=Math.min(up?1500:1200,Math.max(up?150:t.lap?58:40,Math.round(before+delta)));
+   proposed=Math.min(up?1500:1200,Math.max(up?150:t.lap?58:40,Math.round(before+delta)));
+   if(locked){
+    edge.setAttribute('transform','translate(0 '+((proposed-before)*Number(edge.dataset.scale))+')');
+    ui.description.textContent='Антресоль · '+proposed+' мм. Высота зафиксирована.';
+    return;
+   }
+   t[prop]=proposed;
    if(up&&t.heightLock==='body')f.overallHeight=total+t.height-before;
    ui.changed();
   };
   const finish=e=>{
    if(e.pointerId!==id)return;
-   if(e.type==='pointercancel'){t[prop]=before;f.overallHeight=total;}
    root.removeEventListener('pointermove',move);root.removeEventListener('pointerup',finish);root.removeEventListener('pointercancel',finish);
+   if(locked){
+    edge.removeAttribute('transform');ui.description.textContent=previous;
+    if(e.type!=='pointerup'||ui.busy||ui.fields!==f||proposed===before)return;
+    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
+    if(!showLockChoice(ui,'Высота антресоли зафиксирована. Общая высота останется прежней',lockedUpperChoices(f,proposed))){
+     ui.output.textContent='Высота антресоли '+proposed+' мм не подходит для текущего наполнения или размеров корпуса. Размеры сохранены.';
+    }
+    return;
+   }
+   if(e.type==='pointercancel'){t[prop]=before;f.overallHeight=total;}
    ui.changed(true);
   };
   root.setPointerCapture(id);root.addEventListener('pointermove',move);root.addEventListener('pointerup',finish);root.addEventListener('pointercancel',finish);

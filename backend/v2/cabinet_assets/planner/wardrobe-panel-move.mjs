@@ -1,3 +1,5 @@
+import {handlePlacement} from './wardrobe-door-layout.mjs';
+
 export function panelFrame(p,t){
  return {x:p.left,y:p.floor,w:p.axis==='side'?t:p.length,h:p.axis==='side'?p.length:p.axis==='back'?p.width:t,
   z:p.front,d:p.axis==='back'?t:p.width};
@@ -17,8 +19,49 @@ function axes(p,t,volume,others){
  }
  return {xs,ys,b};
 }
-export function snapPanel(p,t,volume,others,dx,dy,limit){
+// Convert installed datums to the origin of the selected niche. Deriving it
+// from its actual board includes feet, individual stock and local dividers.
+export function cabinetPanelStops(built,p,volume){
+ const result={xs:new Map(),ys:new Map()};
+ const source=built?.parts?.find(row=>row.key==='custom-'+p.id)?.item;
+ if(!source)return result;
+ const left=source.x-source.width/2-p.left,base=source.elevation_mm-p.floor;
+ const offer=(values,n,label,max)=>{
+  const pos=Math.round(n);
+  if(!Number.isFinite(n)||Math.abs(pos-n)>.001||pos<0||pos>max||values.has(pos))return;
+  values.set(pos,label);
+ };
+ const x=(value,label)=>offer(result.xs,value-left-source.width/2,label,volume.width-source.width);
+ const y=(value,label)=>offer(result.ys,value-base-source.height/2,label,volume.height-source.height);
+ for(const {item,key} of built.parts){
+  if(item===source)continue;
+  if(item.blank_axis==='front'){
+   x(item.x,'Центр фасада');y(item.elevation_mm+item.height/2,'Центр фасада');
+   const setting=built.spec.front?.handles?.[key]??(key.startsWith('mezz-door-')?built.spec.surround?.upper?.handle:null);
+   if(setting)try{
+    const handle=handlePlacement(item,setting,item.elevation_mm);
+    x(item.x-item.width/2+handle.x,'Ось ручки');y(item.elevation_mm+handle.y,'Ось ручки');
+   }catch{/* Profile pulls without a measured centre do not provide stops. */}
+  }
+  if(item.blank_axis==='side'||item.blank_axis==='front'){
+   if(item.blank_axis==='side')x(item.x,'Ось стойки');
+   x(item.x+(source.width-item.width)/2,'Левый торец');
+   x(item.x+(item.width-source.width)/2,'Правый торец');
+  }
+  if(item.blank_axis==='horizontal'||item.blank_axis==='front'){
+   if(item.blank_axis==='horizontal')y(item.elevation_mm+item.height/2,'Ось горизонтальной детали');
+   y(item.elevation_mm+source.height/2,'Нижний торец');
+   y(item.elevation_mm+item.height-source.height/2,'Верхний торец');
+  }
+ }
+ for(const axis of built.hingeLocations??[]){x(axis.x,'Ось петли');y(axis.y,'Ось петли');}
+ return result;
+}
+
+export function snapPanel(p,t,volume,others,dx,dy,limit,stops){
  const {xs,ys}=axes(p,t,volume,others);
+ for(const pos of stops?.xs.keys()??[])xs.add(pos);
+ for(const pos of stops?.ys.keys()??[])ys.add(pos);
  const adjust=(set,from,delta)=>{
    if(!delta)return 0;
    let best=limit,out=delta;

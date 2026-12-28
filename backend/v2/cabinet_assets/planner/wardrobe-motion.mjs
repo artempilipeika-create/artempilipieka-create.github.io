@@ -53,15 +53,30 @@ export class WardrobeMotion{
   setDegrees(id,degrees){
     this.angles.set(id,degrees);this.leaf=id;this.door=1;this.changed=true;
   }
-  setVento(id,angle){
+  setVento(id,angle,access){
     if(!this.open||!Number.isFinite(angle))return;
+    if(access)this.useTracks(access,'vento',id);
     this.vento.set(id,{target:Math.max(0,Math.min(90,angle)),current:this.vento.get(id)?.current??0});
     this.changed=true;
   }
-  setPullout(f,mm){
+  setPullout(f,mm,access){
     if(!this.open||!Number.isFinite(mm)||!Number.isFinite(f?.travelMm)||!f.box)return;
+    if(access)this.useTracks(access,'pullout',f.id);
     this.pullouts.set(f.id,{box:f.box,target:Math.max(0,Math.min(mm,f.travelMm)),current:this.pullouts.get(f.id)?.current??0});
     this.changed=true;
+  }
+  useTracks(access,mechanism,id){
+    if(this.coupeTarget||this.requested||this.shown)throw Error('Сначала верните двери и наполнение купе в исходное положение.');
+    this.coupeTarget={...access,mechanism,hardwareId:id};
+  }
+  returnHardware(id){
+    const row=this.coupeTarget;
+    if(!row)return false;
+    if(!row.mechanism||row.hardwareId!==id)throw Error('Сначала задвиньте открытый механизм или шуфляду купе.');
+    if(row.returning)throw Error('Дождитесь возврата дверей купе.');
+    const state=(row.mechanism==='vento'?this.vento:this.pullouts).get(id);
+    state.target=0;row.returning=true;this.changed=true;this.contact=null;this.message='';
+    return true;
   }
   close(){
     this.open=false;this.requested=null;this.contact=null;this.message='';this.changed=true;
@@ -75,6 +90,7 @@ export class WardrobeMotion{
   }
   step(time,reduced=false){
     const dt=this.lastTime==null?0:Math.min(80,Math.max(0,time-this.lastTime));
+    if(this.coupeTarget?.mechanism)return this.stepHardware(time,dt,reduced);
     if(this.coupeTarget)return this.stepCoupe(time,dt,reduced);
     const oldDoor=this.door,oldExtension=this.extension,oldShown=this.shown,oldInner=this.innerExtension;
     let deploying=false,lowered=false;
@@ -117,6 +133,30 @@ export class WardrobeMotion{
     this.dirty=this.changed||oldDoor!==this.door||oldExtension!==this.extension||oldShown!==this.shown||oldInner!==this.innerExtension;
     this.changed=false;
     const moving=deploying||this.door!==Number(this.open)||this.shown!==target||this.extension!==(target?limit:0)||this.innerExtension!==(inner?this.limit:0);
+    this.lastTime=moving?time:null;
+    return moving;
+  }
+  // The door pose stays fixed throughout the actual stroke. A request to
+  // close midway first returns the accessory, then sends both tracks home.
+  stepHardware(time,dt,reduced){
+    const row=this.coupeTarget,vento=row.mechanism==='vento';
+    const state=(vento?this.vento:this.pullouts).get(row.hardwareId);
+    const closing=!this.open||row.returning,shift=row.shift.map(v=>closing?0:v);
+    if(closing)state.target=0;
+    const amount=dt*(vento?90/950:.7);
+    if(reduced)state.current=state.target;
+    else if(closing)state.current=advance(state.current,0,amount);
+    if(!closing||!state.current){
+      const delta=shift.map((v,i)=>v-(this.coupePose[i]??0));
+      const distance=Math.max(0,...delta.map(Math.abs));
+      const progress=reduced||distance<.0001?1:Math.min(1,dt*2/distance);
+      this.coupePose=shift.map((v,i)=>progress===1?v:v-delta[i]*(1-progress));
+      this.coupeBlocked=closing?[]:row.contacts.map(c=>c.i);
+      if(!closing&&!reduced&&progress===1)state.current=advance(state.current,state.target,amount);
+    }
+    this.door=Number(this.open);this.dirty=true;this.changed=false;
+    const moving=state.current!==state.target||shift.some((n,i)=>n!==this.coupePose[i]);
+    if(!moving&&closing){this.coupeTarget=null;if(!this.open)this.id=null;}
     this.lastTime=moving?time:null;
     return moving;
   }
@@ -225,5 +265,5 @@ export class WardrobeMotion{
 function layoutKey(items,room){
   return JSON.stringify([room?.width,room?.depth,room?.height,room?.features,room?.measurements?.contour,
     items.map(it=>[it.item_id,it.width,it.depth,it.height,it.x,it.z,it.elevation_mm,it.rotation,it.blank_front_frame,
-      it.item_id?.endsWith(':top')?it.assistant_carcass?.spec?.fittings:null])]);
+      it.item_id?.endsWith(':top')?[it.assistant_carcass?.spec?.fittings,it.assistant_carcass?.spec?.coupeMS161]:null])]);
 }

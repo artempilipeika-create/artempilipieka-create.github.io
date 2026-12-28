@@ -3198,7 +3198,8 @@ class CarcassDesign(CarcassSpec):
             if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.gluedPanels
                     or not roof_only and (self.feet or self.bottomFit=='none')
                     or self.hanger or self.surround or self.liftFront or self.fittings
-                    or any(self.drawerBanks or []) or self.nichePanels or self.nicheSplits
+                    or any(b and (not roof_only or not b.layout or b.kind!='internal')
+                           for b in self.drawerBanks or []) or self.nichePanels
                     or self.front and (self.front.topProfile or self.front.edgeProfiles or self.front.division and self.front.division.gola)
                     or any(self.panel_thickness(key) not in (16,18,25) for key in ('left','right','top','bottom')
                            if not self.builtIn or key not in self.builtIn.omit)):

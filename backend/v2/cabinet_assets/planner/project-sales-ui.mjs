@@ -490,11 +490,20 @@ export class ProjectSalesUI{
           assigned.items=assigned.items.filter(it=>it.id!==grant.id);
         })));
       }
-      const worker=select([['','Выберите сотрудника'],...(this.technologists||[]).map(staff=>[staff.id,staff.name])],'');
+      const worker=select([['','Выберите сотрудника']],'');
       const duty=select(row.media==='application/pdf'?duties:duties.slice(0,1),'measure');
       const allow=node('input');allow.type='checkbox';
       const field=labeled('Принимать замер и фото',allow);
-      duty.onchange=()=>{field.hidden=duty.value!=='measure';allow.checked=false;};
+      const workers=()=>{
+        const role={measure:'Замерщик',assembly:'Сборщик',install:'Монтажник',factory:'Цех'};
+        const available=(assigned.workers||this.technologists||[]).filter(staff=>!staff.task||staff.task===duty.value);
+        const previous=worker.value;
+        worker.replaceChildren(new Option(available.length?'Выберите сотрудника':'Нет сотрудников для этой работы',''));
+        for(const person of available)worker.add(new Option(person.name+(person.task?' · '+role[person.task]:''),person.id));
+        if(available.some(p=>String(p.id)===previous))worker.value=previous;
+      };
+      duty.onchange=()=>{field.hidden=duty.value!=='measure';allow.checked=false;workers();};
+      workers();
       const send=button('Открыть доступ к файлу',()=>{
         if(!worker.value){status.textContent='Выберите сотрудника для этого документа.';return;}
         const recipient=worker.selectedOptions[0].textContent;
@@ -505,7 +514,7 @@ export class ProjectSalesUI{
           assigned.items.unshift(item);
         });
       });
-      entry.append(labeled('Сотрудник',worker),labeled('Работа',duty),field,send);
+      entry.append(labeled('Работа',duty),labeled('Сотрудник',worker),field,send);
     };
     const draw=()=>{
       const archive=node('details'),count=rows.filter(r=>r.removed_at).length;

@@ -155,6 +155,7 @@ export function rodControls(ui,parent,cell){
     edit({[reference==='floor'?'floorMm':reference==='roof'?'roofMm':'offset']:v}));
  field.dataset.rodOffset='';field.readOnly=!!rod.lockHeight;
  pos.append(button(rod.lockHeight?'Снять фиксацию высоты':'Зафиксировать высоту',()=>edit({lockHeight:rod.lockHeight?null:true})));
+ if(saved)pos.lastElementChild.dataset.rodAction='height';
  box.append(pos,el('small','До противоположной границы ниши · '+(height-rod.offset)+' мм'));
  const depth=el('details');depth.append(el('summary','Положение по глубине'));
  const auto=el('label'),check=el('input');check.type='checkbox';check.checked=rod.fromBack==null;
@@ -171,6 +172,7 @@ export function rodControls(ui,parent,cell){
      numeric(depth,'От заднего края внутри, мм',rod.fromBack,limit.near,limit.far,v=>edit({fromBack:v}));
    input.readOnly=!!rod.lockDepth;
    depth.append(button(rod.lockDepth?'Снять фиксацию глубины':'Зафиксировать глубину',()=>edit({lockDepth:rod.lockDepth?null:true})));
+   if(saved)depth.lastElementChild.dataset.rodAction='depth';
  }
  depthDiagram(depth,rod,room,datum,limit,edit);
  depth.open=!!ui.rodDepthExpanded;
@@ -194,11 +196,13 @@ export function rodControls(ui,parent,cell){
    try{checkPlacement(f,next,ui.previewBuilt?.installedLevels);}catch(e){message.textContent=e.message;return;}
    (f.rods??=[]).push(next);ui.rodId=next.id;ui.changed(true);
  }));
+ if(saved)actions.lastElementChild.dataset.rodAction='duplicate';
  if(saved)box.append(el('small','Перетяните штангу в другой проём. Удерживайте Ctrl в начале переноса для копирования.'));
  if(saved)actions.append(button('Убрать штангу',()=>{
    f.rods=f.rods.filter(r=>r.id!==rod.id);if(!f.rods.length)delete f.rods;
    ui.rodId=null;ui.rodDraft=null;ui.changed(true);
  }));
+ if(saved)actions.lastElementChild.dataset.rodAction='remove';
  box.append(el('small','В комплекте два держателя. Труба в размер · '+(room.width-rodCatalogue[rod.article].cutAllowance)+' мм.'),actions,message);
  const issues=el('p');issues.className='rod-warning';issues.dataset.rodIssues='';issues.hidden=true;box.append(issues);
 }

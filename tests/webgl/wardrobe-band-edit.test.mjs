@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reshapeDrawerBand} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
+import {reshapeDrawerBand,drawerBandLockChoice} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
 import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
@@ -60,6 +60,17 @@ test('a reduced row can receive a copy or keep either half empty without changin
  }
 });
 
+test('A selected drawer row can be freed while both remaining divider segments retain their lock',()=>{
+ const f=make();f.nicheSplits[0].lockedRight=350;f.gapLocks=[[0,1]];
+ const before=structuredClone(f);
+ const plan=drawerBandLockChoice(f,{section:0,level:0,column:0,index:1,mode:'wide'});
+ assert.deepEqual(f,before);
+ assert.match(plan.choice.note,/350/);
+ assert.deepEqual(plan.result.fields.nicheSplits.map(z=>z.lockedRight),[350,350]);
+ assert.deepEqual(plan.result.fields.gapLocks,[[3]]);
+ assert.equal(plan.result.built.drawerBanks[33].mountWidth,350);
+ assert.equal(plan.result.built.drawerBanks[39].mountWidth,350);
+});
 test('rejected edits preserve custom widths, locked openings and machining',()=>{
  for(const change of [
   f=>{f.drawerBanks[0].faces[1].width=320;},

@@ -1,4 +1,5 @@
 import {localOptions} from './cabinet-workspace.mjs';
+import {postAddress} from './wardrobe-drawing-layers.mjs';
 const commandLabels={
  shelf:'Добавить полку',split:'Перегородка',drawer:'Шуфляда',
  rod:'Выбор штанги',front:'Фасады',lighting:'Подсветка',fitting:'Фурнитура',custom:'Собственная деталь'
@@ -143,12 +144,13 @@ export function wireNicheCommands(ui,commands){
    const hit=e.target.closest('[data-shelf-index],.niche-target,[data-post-end],.divider-handle,[data-opening][data-niche]');
    if(!hit||hit.dataset.section==null||hit.dataset.rodId||hit.dataset.fittingId)return;
    const d=hit.dataset,post=d.postEnd!=null||d.dragMm==='width',shelf=d.shelfIndex!=null;
-   const cell={section:Number(d.section),level:Number(d.niche??d.shelfIndex),column:Number(d.column??0),opening:Number(d.opening??0)};
+   const address=post?postAddress(d):null;
+   const cell={section:Number(d.section),level:Number(d.niche??d.shelfIndex),column:Number(d.postIndex??d.column??0),opening:Number(d.opening??0)};
    if(!Number.isInteger(cell.level))return;
    if(!enabled()&&!quick&&!ui.isDesk&&!ui.isDresser&&!ui.isCoupe&&!ui.pending&&!ui.busy&&ui.step<=1){
-     commands.select(cell,shelf,post);
+     commands.select(cell,shelf,address);
    }
-   if(!enabled())return;
+   if(!enabled()||e.defaultPrevented)return;
    if(quick&&e.detail>=2){
      commands.run(post?(d.splitSection!=null||d.postEnd!=null?'editSplit':'editWidth'):'editHeight');return;
    }
@@ -165,11 +167,23 @@ export function wireNicheCommands(ui,commands){
    const add=(text,fn)=>menu.append(action(text,()=>{
      menu.hidePopover();
      if(!enabled()||ui.fields!==fields)return;
-     commands.select(cell,shelf,post);
+     ui.cabinetPreview?.toggleFields?.(true);
+     commands.select(cell,shelf,address);
      fn();
    }));
    if(post){
-     add('Настроить перегородку',()=>commands.run(d.splitSection!=null||d.postEnd!=null?'editSplit':'editWidth'));
+     add('Настроить перегородку',()=>commands.run(address.local?'editSplit':'editWidth'));
+     if(address.local)add('Переместить по ширине',()=>commands.run('editWidth'));
+     const widthCell={...cell,column:address.local?cell.column:null};
+     const locked=commands.widthLocked(widthCell);
+     if(locked!=null)add(locked?'Снять фиксацию ширины':'Зафиксировать ширину',()=>commands.lockWidth(widthCell));
+     const key=address.key;
+     add('Обработка детали',()=>ui.openBoardSettings?.(key,'machining'));
+     add('Подсветка перегородки',()=>ui.openBoardSettings?.(key,'lighting'));
+     ui.boardProcessingMenu?.(key,add);
+     add('Скрыть перегородку',()=>ui.shelfVisibility('hide',[key]));
+     add('Показать только выбранное',()=>ui.shelfVisibility('isolate',[key]));
+     if(!quick)menu.append(el('small',address.local?'Высота и удаление доступны в настройках перегородки с проверкой полок.':'Число основных перегородок меняется через деление корпуса.'));
    }else{
      if(!quick||shelf)add('Редактировать',()=>commands.run('editHeight'));
      if(shelf){

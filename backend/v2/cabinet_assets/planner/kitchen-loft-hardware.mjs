@@ -39,6 +39,8 @@ export function liftSides(u,leaf,choice){
  if(choice.count===2)return ['left','right'];
  return [u.springSide??leaf.side];
 }
+const perSpring=(mass,h,mount,count)=>Math.ceil(mass*9.81*h*1.1/(2*mount.movingDrop*count));
+const countsFor=u=>u.springSide?[u.springSide==='both'?2:1]:u.leaves===1?[2]:[1,2];
 export function upperLiftPlan(u,width){
  if(u.liftAngle!=null&&(!Number.isInteger(u.liftAngle)||u.liftAngle<1||u.liftAngle>90))throw Error('Для проверки подъёма задайте угол от 1 до 90°.');
  if(u.springSide!=null&&!['left','right','both'].includes(u.springSide))throw Error('Выберите сторону установки газлифта.');
@@ -46,15 +48,32 @@ export function upperLiftPlan(u,width){
  const allowed=Object.entries(kit.springs).filter(([id,s])=>u.height-36>=kit.mounts[s.mount].clearHeight&&
   (!u.spring||u.spring===id)).sort(([,a],[,b])=>a.mount.localeCompare(b.mount)||a.force-b.force);
  const choices=[];
- const counts=u.springSide?[u.springSide==='both'?2:1]:u.leaves===1?[2]:[1,2];
+ const counts=countsFor(u);
  for(const count of counts){
   for(const [article,spring] of allowed){
    const mount=kit.mounts[spring.mount];
-   const needed=Math.ceil(mass*9.81*h*1.1/(2*mount.movingDrop*count));
+   const needed=perSpring(mass,h,mount,count);
    if(spring.force>=needed)choices.push({article,spring,mount,count,mass,needed});
   }
  }
  return choices[0]??null;
+}
+// Compare the existing catalogue choices on each individual front. Keep the
+// established mounting and count preference; do not infer a catalogue load.
+export function upperLiftComparison(u,width){
+ const leaves=upperLeaves(width,u),clear=u.height-36;
+ return loftSpringOptions.map(([article])=>{
+  const spring=kit.springs[article],mount=kit.mounts[spring.mount];
+  const rows=leaves.map(leaf=>{
+   const choice=upperLiftPlan({...u,spring:article},leaf.width);
+   const mass=upperMass(u,leaf.width),count=choice?.count??Math.max(...countsFor(u));
+   const needed=perSpring(mass,u.height-3,mount,count);
+   const issue=clear<mount.clearHeight?'нужен проём от '+mount.clearHeight+' мм, не хватает '+(mount.clearHeight-clear)+' мм':
+     !choice?'не хватает '+(needed-spring.force)+' Н на газлифт':'';
+   return {index:leaf.index,width:leaf.width,mass,count,needed,issue,sides:choice?liftSides(u,leaf,choice):[]};
+  });
+  return {article,force:spring.force,short:spring.mount==='short',rows,valid:rows.every(r=>!r.issue)};
+ });
 }
 export function upperPosts(width,u){
  const posts=new Map();

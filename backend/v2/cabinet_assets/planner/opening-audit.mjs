@@ -4,6 +4,7 @@ import {installedPulls} from './project-checks.mjs';
 const number=n=>String(Math.round(n*10)/10).replace('.',',');
 import {straightModel,strokeName,strokeMessage} from './pullout-view.mjs';
 import {isVento} from './vento-preview.mjs';
+import {slidingNotice} from './coupe-travel.mjs';
 export const hasMotion=it=>viewingDoor(it)||slidingKey(it)||it.item_id?.endsWith(':top')&&
  it.assistant_carcass?.spec?.fittings?.some(f=>straightModel(f)||isVento(f));
 
@@ -33,17 +34,16 @@ export function testOpenings({group,items,entries,room,id,s,position,placed,buil
  const fullAngles=new Map(angles);
  for(const f of s.fittings??[]){
   if(!straightModel(f)&&!isVento(f))continue;
-  if(s.coupeMS161){issues.push(strokeName(f)+' · проверьте проход между створками купе вручную.');continue;}
   try{
    const base={id:id+':top',angles:new Map(angles)};
    if(isVento(f)){
-    const {degrees,contact}=session.vento(f.id,0,90);
-    rows.push({...base,vento:f.id,degrees,hit:contact,point:mark(contact),
-     text:'Пантограф VENTO '+f.variant+' · предварительно '+number(degrees)+'° из 90° · ось оценочная'+(contact?' · мешает '+contact.obstacle:'')});
+    const {degrees,contact,coupeTarget}=session.vento(f.id,0,90);
+    rows.push({...base,vento:f.id,degrees,coupeTarget,hit:contact,point:mark(contact),
+     text:'Пантограф VENTO '+f.variant+' · предварительно '+number(degrees)+'° из 90° · ось оценочная'+(contact?' · мешает '+contact.obstacle:'')+slidingNotice(coupeTarget)});
    }else{
     const result=session.pullout(f.id);
-    rows.push({...base,pullout:result.fit,travel:result.travel,hit:result.contact,point:mark(result.contact),
-     text:strokeMessage(result)+' · по габариту при открытых фасадах'});
+    rows.push({...base,pullout:result.fit,coupeTarget:result.coupeTarget,travel:result.travel,hit:result.contact,point:mark(result.contact),
+     text:strokeMessage(result)+(result.coupeTarget?slidingNotice(result.coupeTarget):' · по габариту при открытых фасадах')});
    }
   }catch(error){issues.push(strokeName(f)+' · '+error.message);}
  }
@@ -94,7 +94,7 @@ export function auditOpenings(scene,entries,template=()=>null){
    for(const r of result.rows){
     const itemId=r.id??first.item_id;
     rows.push({name,itemId,message:r.text,contact:!!r.hit,obstacleId:r.hit?.targetId});
-    if(r.hit)review(r.text,itemId);
+    if(r.hit||r.coupeTarget&&r.coupeTarget.status!=='ok')review(r.text,itemId);
    }
   }catch(error){review('Не удалось проверить траекторию. '+error.message);}
  }

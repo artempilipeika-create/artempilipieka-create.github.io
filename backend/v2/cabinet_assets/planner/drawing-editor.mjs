@@ -2,14 +2,14 @@ const element=(tag,text='')=>Object.assign(document.createElement(tag),{textCont
 const action=(text,onclick)=>Object.assign(element('button',text),{type:'button',onclick});
 
 // No mutation on input. Every edit is rebuilt against a clone before applying.
-export function editDimension(ui,rect,{value,width=false,locked=false,tools=true,preview,initial=value,title}){
+export function editDimension(ui,rect,{value,width=false,locked=false,tools=true,preview,resolve,initial=value,title}){
  const host=ui.dialog,source=ui.fields;
  ui.dismissMeasure?.();
  const panel=element('div');panel.className='mf-measure';panel.setAttribute('role','group');
  const label=title??((width?'Ширина':'Высота')+' в свету, мм');
  panel.setAttribute('aria-label','Правка на чертеже · '+label);
  const input=element('input');input.type='number';input.inputMode='decimal';input.step='any';
- input.setAttribute('aria-label','Новый размер, мм');input.value=String(initial);input.readOnly=locked;
+ input.setAttribute('aria-label','Новый размер, мм');input.value=String(initial);input.readOnly=locked&&!resolve;
  const feedback=element('div');feedback.setAttribute('aria-live','polite');
  const row=element('div'),choices=element('div');
  const events=new AbortController(),signal=events.signal;
@@ -21,17 +21,20 @@ export function editDimension(ui,rect,{value,width=false,locked=false,tools=true
  function check(type='resize',apply=false){
   if(ui.fields!==source){close();return;}
   try{
-   if(type==='resize'&&locked){feedback.textContent='Размер зафиксирован';return;}
+   if(type==='resize'&&locked&&(!resolve||input.valueAsNumber===initial)){feedback.textContent='Размер зафиксирован';return;}
    if(type==='resize'&&!Number.isFinite(input.valueAsNumber))throw Error('Введите размер в миллиметрах.');
    const candidate=structuredClone(source);
    const {message,commit}=preview(candidate,type,input.valueAsNumber);
    feedback.textContent=message;delete feedback.dataset.invalid;
    if(apply){close();commit();}
-  }catch(e){feedback.dataset.invalid='';feedback.textContent=e.message;}
+  }catch(e){
+   if(type==='resize'&&apply&&Number.isFinite(input.valueAsNumber)&&resolve?.(input.valueAsNumber)){close();return;}
+   feedback.dataset.invalid='';feedback.textContent=e.message;
+  }
  }
  const apply=action('✓',()=>check('resize',true)),cancel=action('×',close);
  apply.setAttribute('aria-label','Применить размер');cancel.setAttribute('aria-label','Отменить изменение');
- apply.disabled=locked;row.append(input,apply,cancel);
+ apply.disabled=input.readOnly;row.append(input,apply,cancel);
  if(tools&&!width)choices.append(action(locked?'Снять фиксацию':'Закрепить',()=>check('lock',true)),action('Поровну',()=>check('even',true)));
  panel.append(element('strong',label),row,feedback,choices);
  input.oninput=()=>check();

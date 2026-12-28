@@ -133,13 +133,14 @@ export class CabinetInspection{
   Object.assign(this.separate,{type:'range',min:'5',max:'85',value:'28'});
   this.separate.oninput=()=>this.useModel();spread.append(this.separate);panel.append(spread);
   this.fields=new Map();
-  const options=e('div');options.className='mf-inspection-layers';panel.append(e('strong','Показывать в 3D'),options);
+  const options=e('div');options.className='mf-inspection-layers';panel.append(e('strong','Показывать на чертеже и в 3D'),options);
   for(const [key,title] of Object.entries(titles)){
     const c=check(options,title,on=>{
      if(key==='front')this.p.facesHidden=!on;
-     else if(on)this.hidden.delete(key);else this.hidden.add(key);
+     if(on)this.hidden.delete(key);else this.hidden.add(key);
      this.stage.visuals.toggleAttribute('data-no-measures',this.hidden.has('dimensions'));
-     if(key!=='dimensions')this.useModel();
+     this.stage.ui?.refreshDrawingLayers?.();
+     if(key!=='dimensions')this.p.invalidate();
     });
     this.fields.set(key,c);
   }
@@ -179,7 +180,8 @@ export class CabinetInspection{
   for(const mat of this.beamMaterials.values())mat.dispose();
   this.beamMaterials.clear();
   this.mode='normal';this.axis='x';this.reverse.checked=false;this.p.facesHidden=false;
-  this.separate.value='28';this.hidden.clear();this.suppressed.clear();this.only=null;
+  this.separate.value='28';this.hidden.clear();this.suppressed.clear();this.only=null;this.onlyGroup=null;
+  this.stage.ui?.resetDrawingLayers?.();
   this.stage.visuals.removeAttribute('data-no-measures');this.refresh();this.offset=null;
   this.p.invalidate();
  }
@@ -201,7 +203,8 @@ export class CabinetInspection{
   this.stamp=p.stamp;
   const beam=this.beam?.value??'normal';
   const showLight=beam!=='normal'&&!this.hidden.has('light');
-  if(!showLight&&this.mode==='normal'&&!this.hidden.size&&!this.suppressed.size&&!this.only)return;
+  if(!showLight&&this.mode==='normal'&&!this.hidden.size&&!this.suppressed.size&&!this.only&&!this.onlyGroup)return;
+  const soloHardware=this.only&&/^(rod|fitting):/.test(this.only);
   const center=p.bounds.getCenter(new THREE.Vector3());
   if(this.mode==='cut'){
    const max=p.bounds.getSize(new THREE.Vector3())[this.axis]*1000;
@@ -212,7 +215,8 @@ export class CabinetInspection{
    const group=p.entries.get(it.item_id)?.group;
    if(!group?.visible)continue;
    const layer=boardLayer(it),key=it.item_id.slice(it.item_id.indexOf(':')+1);
-   if(this.hidden.has(layer)||this.suppressed.has(key)||this.only&&key!==this.only){hide(group);continue;}
+   if(this.hidden.has(layer)||this.suppressed.has(key)||this.only&&!soloHardware&&key!==this.only||
+      this.onlyGroup&&!this.onlyGroup.has(key)){hide(group);continue;}
    if(this.mode==='spread'){
     const original=group.position.clone();
     this.undo.push(()=>group.position.copy(original));
@@ -220,7 +224,7 @@ export class CabinetInspection{
     group.position.addScaledVector(offset,Number(this.separate.value)/100);
    }
    const translucent=this.mode==='ghost'&&['body','back','front'].includes(layer);
-   if(showLight&&it.blank_machining?.some(c=>c.lightSystem)){
+   if(showLight&&!soloHardware&&it.blank_machining?.some(c=>c.lightSystem)){
     group.traverse(node=>{
      if(!node.isMesh||!node.userData.wardrobeLight||!['led','liraScreen'].includes(node.userData.role))return;
      const original=node.material,key=original.uuid+'/'+beam;
@@ -246,9 +250,11 @@ export class CabinetInspection{
      if(lamp){group.add(lamp,lamp.target);this.beams.push(lamp);}
     }
    }
-   if(translucent||this.hidden.size)group.traverse(node=>{
+   if(translucent||this.hidden.size||this.suppressed.size||soloHardware)group.traverse(node=>{
     if(!node.isMesh)return;
     const type=attachedLayer(node.userData);
+    const data=node.userData,equipment=data.rodId?'rod:'+data.rodId:data.fittingId?'fitting:'+data.fittingId:null;
+    if(soloHardware&&this.only!==equipment||equipment&&this.suppressed.has(equipment)){hide(node);return;}
     if(type&&this.hidden.has(type))hide(node);
     if(!type&&translucent){
      const old=node.material,shadow=node.castShadow;

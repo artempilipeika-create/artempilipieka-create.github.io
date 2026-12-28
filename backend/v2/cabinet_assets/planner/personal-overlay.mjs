@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.js';
 import {WardrobeMotion} from './wardrobe-motion.mjs';
 import {trialBox} from './personal-trial.mjs';
 import {fittingSweep} from './swing-view.mjs';
+import {slidingNotice} from './coupe-travel.mjs';
 
 // Temporary, non-pickable outlines in the questionnaire's own preview scene.
 // They never enter its cabinet group, the project, renderer exports or parts.
@@ -60,10 +61,14 @@ export function privateOverlay(ui,bay,container){
    const id=preview.adapter.items[0].assistant_carcass.group_id;
    const pose=new WardrobeMotion();pose.show(id);pose.defaultDegrees=0;pose.door=1;
    for(const [key,degrees] of pass.angles)pose.angles.set(id+key.slice(key.indexOf(':')),degrees);
+   if(result.coupeTarget){
+    pose.coupeTarget=result.coupeTarget;pose.coupePose=result.coupeTarget.shift;
+    pose.coupeBlocked=result.coupeTarget.contacts.map(c=>c.i);
+   }
    layer.pose=pose;
   }
-  return {...result,label:pass.label};
+  return {...result,label:pass.label+slidingNotice(result.coupeTarget)};
  }
  function reset(){if(layer){layer.pose=null;preview.invalidate();}}
- return {dispose,paint,test,reset,get angle(){return angle;},set angle(value){angle=value;}};
+ return {dispose,paint,test,reset,coupe:!!built?.spec?.coupeMS161,get angle(){return angle;},set angle(value){angle=value;}};
 }

@@ -1,3 +1,5 @@
+import {canLight} from './wardrobe-lighting.mjs';
+import {equipmentKey} from './wardrobe-drawing-layers.mjs';
 // Local preferences only. Do not copy display choices into cabinet specifications.
 const key='mf.wardrobe.workspace.v1';
 const oldStepsKey='mf.wardrobe.compactSteps';
@@ -164,17 +166,32 @@ export function expandedControls(stage){
 
 export function wirePanelMenu(ui,edit){
  const enabled=()=>!ui.isDesk&&!ui.isDresser&&!ui.isCoupe&&!ui.pending&&!ui.busy;
- const open=(key,event,from3d)=>{
+ ui.openBoardSettings=(key,mode)=>{
+  const part=ui.previewBuilt?.parts.find(p=>p.key===key);
+  if(!enabled()||!part)return;
+  ui.cabinetPreview.toggleFields?.(true);
+  if(mode==='lighting'){
+   if(!canLight(part)){ui.output.textContent='У этой детали нет доступной стороны для подсветки.';return;}
+   ui.step=0;ui.view='lighting';ui.wardrobePanels.pickLightPart(ui,key,0);
+  }else{
+   ui.partFitOpen=key;
+   edit(key);
+  }
+ };
+ const open=(key,event,from3d,hardware)=>{
   if(!enabled()||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||ui.suppressDiagramClick)return false;
   const stage=ui.cabinetPreview,inspection=stage.inspection;
-  const item=ui.previewBuilt?.parts.find(p=>p.key===key)?.item;
+  const item=hardware??ui.previewBuilt?.parts.find(p=>p.key===key)?.item;
   if(!item||!inspection)return false;
   const mode=stage.mode,fields=ui.fields,stamp=ui.dialog;
   const show=()=>{
    if(!enabled()||fields!==ui.fields)return;
    stage.toggleFields?.(true);
-   if(item.blank_thickness_mm>=10){
-    edit(key);
+   if(hardware){
+    ui.pickShelf(event);
+    ui.form.querySelector('[data-rod-offset]')?.focus({preventScroll:true});
+   }else if(item.blank_thickness_mm>=10){
+    ui.openBoardSettings(key,'machining');
     if(from3d)stage.choose(mode==='both'?'both':mode==='front'?'front':'inside');
    }else if(key.startsWith('back')){
     ui.step=0;ui.view='back';ui.render();
@@ -191,29 +208,53 @@ export function wirePanelMenu(ui,edit){
   if(!context&&(event.detail===0||['machining','lighting'].includes(ui.view)&&!from3d&&event.target.closest('[data-cut-part]')))return false;
   if(!context&&from3d&&item.blank_axis==='front')return false;
   if(!context&&from3d)show();
+  if(!context&&!from3d){
+   stage.toggleFields?.(true);
+   if(!hardware&&!event.target.closest('[data-door-id],[data-body-part],[data-cut-part]')&&
+      item.blank_thickness_mm>=10&&!key.startsWith('drawer-'))show();
+  }
+  if(context&&hardware)show();
   if(typeof HTMLElement.prototype.showPopover!=='function')return false;
   event.preventDefault();
-  const menu=make('div');menu.popover='auto';menu.className='mf-niche-popup';menu.dataset.quick='';
+  const menu=make('div');menu.popover='manual';menu.className='mf-niche-popup';menu.dataset.quick='';
   menu.setAttribute('role','group');menu.setAttribute('aria-label','Действия с деталью');
   menu.append(make('strong',item.name));
   const close=()=>{if(menu.matches(':popover-open'))menu.hidePopover();};
   const add=(name,fn)=>menu.append(action(name,()=>{close();if(enabled()&&fields===ui.fields)fn();}));
   const visibility=kind=>{
-   if(kind==='hide')inspection.suppressed.add(key);
-   if(kind==='isolate'){inspection.only=key;inspection.suppressed.delete(key);}
-   if(kind==='showAll'){inspection.only=null;inspection.suppressed.clear();inspection.hidden.clear();ui.livePreview.facesHidden=false;stage.visuals.removeAttribute('data-no-measures');}
-   if(!from3d)ui.shelfVisibility?.(kind,[key]);
+   ui.shelfVisibility?.(kind,[key]);
    ui.livePreview.invalidate();
   };
-  add(item.blank_thickness_mm>=10?'Обработка детали':'Настроить',show);
+  if(hardware){
+   add('Редактировать',show);
+   if(hardware.rod&&ui.rodId===hardware.rod.id){
+    for(const node of ui.form.querySelectorAll('[data-rod-action]')){
+     const name=node.dataset.rodAction;
+     add(name==='duplicate'?'Дублировать в нише':node.textContent,()=>{
+      if(node.isConnected&&ui.rodId===hardware.rod.id)node.click();
+     });
+    }
+   }
+  }else{
+   add(item.blank_thickness_mm>=10?'Обработка детали':'Настроить',show);
+   if(canLight({key,item}))add('Подсветка детали',()=>ui.openBoardSettings(key,'lighting'));
+   ui.boardProcessingMenu?.(key,add);
+  }
   add('Скрыть',()=>visibility('hide'));
   add('Только выбранное',()=>visibility('isolate'));
   add('Показать всё',()=>visibility('showAll'));
   if(key.startsWith('door-')||key.startsWith('drawer-')&&key.endsWith('-face')){
-   add('Настроить фасад',()=>{ui.step=3;ui.view='fronts';ui.selectedDoor=key;ui.render();});
+   add('Настроить фасад',()=>{stage.toggleFields?.(true);ui.step=3;ui.view='fronts';ui.selectedDoor=key;ui.render();});
   }
   menu.append(action('Закрыть',close));
-  menu.ontoggle=e=>{if(e.newState==='closed')menu.remove();};
+  const dismiss=new AbortController();
+  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))close();},{capture:true,signal:dismiss.signal});
+  document.addEventListener('keydown',e=>{
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}
+   else if(!menu.contains(e.target))close();
+  },{capture:true,signal:dismiss.signal});
+  stamp.addEventListener('close',close,{signal:dismiss.signal});
+  menu.ontoggle=e=>{if(e.newState==='closed'){dismiss.abort();menu.remove();}};
   stamp.querySelectorAll('.mf-niche-popup:popover-open').forEach(p=>p.hidePopover());
   stamp.append(menu);menu.showPopover();
   const rect=menu.getBoundingClientRect();
@@ -225,9 +266,16 @@ export function wirePanelMenu(ui,edit){
  ui.livePreview.onInspect=(key,event)=>open(key,event,true);
  const panel=e=>{
   if(e.defaultPrevented||!enabled())return;
-  const part=e.target.closest('[data-layout-panel],[data-cut-part],[data-door-id]');
+  const part=e.target.closest('[data-layout-panel],[data-cut-part],[data-door-id],[data-rod-id],[data-fitting-id],[data-spacer]');
   if(!part)return;
-  const key=part.dataset.layoutPanel??part.dataset.cutPart??part.dataset.doorId;
+  const d=part.dataset,key=d.layoutPanel??d.cutPart??d.doorId??d.spacer;
+  const equipment=equipmentKey(d);
+  if(equipment){
+   const rod=d.rodId&&ui.fields.rods?.find(r=>r.id===d.rodId);
+   const fitting=d.fittingId&&ui.fields.fittings?.find(f=>f.id===d.fittingId);
+   if(rod||fitting)open(equipment,e,false,{name:rod?'Штанга AKS '+rod.article:part.getAttribute('aria-label')||'Фурнитура',rod});
+   return;
+  }
   open(key,e,false);
  };
  for(const name of ['contextmenu','click','dblclick'])ui.drawing.addEventListener(name,panel);

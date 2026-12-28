@@ -8,6 +8,7 @@ import {isLoftFront} from './kitchen-loft-hardware.mjs';
 import {liftSketch} from './opening-envelope.mjs';
 import {swingSketch} from './swing-view.mjs';
 import {straightModel,strokeName,strokeMessage} from './pullout-view.mjs';
+import {slidingNotice} from './coupe-travel.mjs';
 import {isVento} from './vento-preview.mjs';
 import {leafKey,maxOpening,slidingKey,viewingDoor,viewingDoorLabel,angleLimit} from './wardrobe-clearance.mjs';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
@@ -89,13 +90,15 @@ export class OpeningControls{
    if(!m.open)return;
    try{
     const state=m.pullouts.get(id);
-    if(state?.target){
+    if(m.returnHardware(id)){
+     scene.onWardrobeChanged?.();scene.invalidate();return;
+    }else if(state?.target){
      state.target=0;m.changed=true;m.message='';m.contact=null;
     }else{
      if([...m.vento.values(),...m.pullouts.values()].some(s=>s.target!==s.current)||m.requested!==m.shown||
         m.requested&&m.extension!==m.limit)throw Error('Дождитесь остановки механизма.');
      const result=scene.wardrobeChecks().pullout(id);
-     m.setPullout(result.fit,result.travel);m.contact=result.contact;m.message=strokeMessage(result);
+     m.setPullout(result.fit,result.travel,result.coupeTarget);m.contact=result.contact;m.message=strokeMessage(result)+slidingNotice(result.coupeTarget);
     }
    }catch(error){m.contact=null;m.message=error.message;}
    scene.onWardrobeChanged?.();scene.invalidate();
@@ -105,11 +108,13 @@ export class OpeningControls{
     if(!m.open)return;
     const from=m.vento.get(id)?.target??0;
     try{
+      if(m.returnHardware(id)){scene.onWardrobeChanged?.();scene.invalidate();return;}
       if([...m.vento.values(),...m.pullouts.values()].some(s=>s.target!==s.current))throw Error('Дождитесь остановки механизма.');
       if(m.requested!==m.shown)throw Error('Дождитесь остановки шуфляды.');
-      const {degrees,contact}=scene.wardrobeChecks().vento(id,from,from?0:90);
-      m.setVento(id,degrees);m.contact=contact;
+      const {degrees,contact,coupeTarget}=scene.wardrobeChecks().vento(id,from,from?0:90);
+      m.setVento(id,degrees,coupeTarget);m.contact=contact;
       m.message=contact?'VENTO · на '+degrees.toFixed(1)+'° мешает '+contact.obstacle+'. Проверьте угол двери или положение соседних деталей.':'';
+      if(coupeTarget)m.message=(m.message||'VENTO · '+degrees.toFixed(1)+'°')+slidingNotice(coupeTarget);
     }catch(error){m.contact=null;m.message=error.message;}
     scene.onWardrobeChanged?.();scene.invalidate();
   };
@@ -127,15 +132,16 @@ export class OpeningControls{
   document.getElementById('scene').parentElement.append(this.root);
  }
  sync(m,members,s){
-  this.pin.hidden=Boolean(s.coupeMS161||s.workshop?.magicCorner||s.kitchenBasket);
+  this.pin.hidden=Boolean(s.coupeMS161&&(!m.coupeTarget||m.coupeTarget.returning)||s.workshop?.magicCorner||s.kitchenBasket);
   const leaves=members.filter(viewingDoor),drawers=members.filter(it=>drawerFacadeKey(leafKey(it)));
-  const ventos=s.coupeMS161?[]:(s.fittings??[]).filter(isVento);
-  const pullouts=s.coupeMS161?[]:(s.fittings??[]).filter(straightModel);
+  const ventos=(s.fittings??[]).filter(isVento);
+  const pullouts=(s.fittings??[]).filter(straightModel);
+  const parked=id=>m.coupeTarget?.hardwareId===id&&!m.coupeTarget?.returning;
   this.pulloutList.hidden=!pullouts.length;
   if(pullouts.length){
    this.pulloutList.replaceChildren(...pullouts.map((f,i)=>{
     const target=m.pullouts?.get(f.id)?.target??0;
-    const b=button((target?'Задвинуть ':'Выдвинуть ')+strokeName(f)+' № '+(i+1)+' · '+
+    const b=button((target?'Задвинуть ':parked(f.id)?'Вернуть двери · ':'Выдвинуть ')+strokeName(f)+' № '+(i+1)+' · '+
      (f.travelMm?(target||f.travelMm).toLocaleString('ru-RU')+' мм':'Укажите ход по паспорту'),()=>this.pullClick(f.id));
     b.disabled=!f.travelMm;b.dataset.pullout=f.id;return b;
    }),node('small','Синий контур показывает ход по полному габариту. Сама модель с направляющими остаётся на месте.'));
@@ -144,7 +150,7 @@ export class OpeningControls{
   if(ventos.length){
    const controls=ventos.map((v,i)=>{
     const degrees=m.vento?.get(v.id)?.target??0;
-    const b=button((degrees?'Поднять':'Опустить')+' VENTO № '+(i+1)+' · '+v.variant+(degrees?' · '+degrees.toFixed(1)+'°':''),()=>this.ventoClick(v.id));
+    const b=button((degrees?'Поднять':parked(v.id)?'Вернуть двери ·':'Опустить')+' VENTO № '+(i+1)+' · '+v.variant+(degrees?' · '+degrees.toFixed(1)+'°':''),()=>this.ventoClick(v.id));
     b.dataset.vento=v.id;return b;
    });
    this.ventoList.replaceChildren(...controls,node('small','Предварительный ход до 90° по модели AKS. Ось внутри корпуса механизма оценочная. Проверьте ход по паспорту.'));
@@ -285,7 +291,8 @@ export class CabinetControls{
      this.drawers.textContent=open?'Закрыть шкаф':pinned?.has(id)?'Управлять открытым':hasDrawer?'Шуфляды':'Открывание';
      this.drawers.title=open?'Закрыть шкаф':'Изменить угол открывания дверей'+(hasDrawer?' и проверить ход шуфляды':'');
    }
-   this.opening.root.hidden=!open||this.drawers.hidden||(coupe&&!hasDrawer);
+   const canMove=it?.assistant_carcass?.spec?.fittings?.some(f=>isVento(f)||straightModel(f));
+   this.opening.root.hidden=!open||this.drawers.hidden||(coupe&&!hasDrawer&&!canMove);
    if(!this.opening.root.hidden)this.opening.sync(scene.wardrobeMotion,members,it.assistant_carcass.spec);
    document.getElementById('item-controls').classList.toggle('whole-cabinet',!this.panel.hidden);
    if(!this.panel.hidden){

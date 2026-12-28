@@ -7,7 +7,7 @@ from psycopg.errors import UniqueViolation
 from .auth_api import StrictModel, Credentials
 from .db import transaction
 from .events import record_event
-from .security import STAFF_ROLES, error, grant, identity, password_hash, verified
+from .security import DOCUMENT_TASKS, STAFF_ROLES, error, grant, identity, password_hash, verified
 from .rbac import allowed
 from .storage import VolumeStore
 from .files import read_verified
@@ -28,10 +28,10 @@ class Assignment(StrictModel):
     reason: str = Field(min_length=1,max_length=500)
 
 class Staff(Credentials):
-    role: Literal['manager','production','accounting','viewer','admin','service_agent']
+    role: Literal['manager','production','accounting','viewer','admin','service_agent','surveyor','fabricator','assembler','installer']
 
 class Role(StrictModel):
-    role: Literal['manager','production','accounting','viewer','admin','service_agent']
+    role: Literal['manager','production','accounting','viewer','admin','service_agent','surveyor','fabricator','assembler','installer']
 
 class AccessGrant(StrictModel):
     permission: str = Field(min_length=1,max_length=80)
@@ -413,6 +413,8 @@ def router(settings, policy):
         with transaction(settings) as conn:
             user = admin(conn,request,'users.roles.write')
             _, old_roles = staff_target(conn,user_id)
+            if old_roles!={body.role} and (old_roles.intersection(DOCUMENT_TASKS) or body.role in DOCUMENT_TASKS or 'production' in old_roles):
+                conn.execute('DELETE FROM mf_workshop_documents WHERE recipient_id=%s',(user_id,))
             conn.execute('DELETE FROM mf_user_roles WHERE user_id=%s',(user_id,))
             conn.execute('INSERT INTO mf_user_roles VALUES (%s,%s)',(user_id,body.role))
             # A role change must not carry old grants into a more privileged scope.
@@ -429,7 +431,7 @@ def router(settings, policy):
                 error(422,'INVALID_SCOPE')
             if '*' in body.permission or not conn.execute('SELECT 1 FROM mf_permissions WHERE permission=%s',(body.permission,)).fetchone():
                 error(422,'UNKNOWN_PERMISSION')
-            if (body.scope_type=='all' and roles != {'admin'}) or ('service_agent' in roles):
+            if (body.scope_type=='all' and roles != {'admin'}) or ('service_agent' in roles) or roles.intersection(DOCUMENT_TASKS):
                 error(422,'INVALID_SCOPE')
             if (body.scope_type in {'order','job'}) != (body.scope_id is not None):
                 error(422,'INVALID_SCOPE')

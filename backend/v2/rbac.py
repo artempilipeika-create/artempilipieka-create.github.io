@@ -14,7 +14,8 @@ def allowed(conn, user_id, permission, *, order_id=None, job_id=None, file_kind=
     if not user or user['account_status'] == 'disabled':
         return False
     roles = {r['role'] for r in conn.execute('SELECT role FROM mf_user_roles WHERE user_id=%s',(user_id,))}
-    if not roles or 'service_agent' in roles:
+    from .security import DOCUMENT_TASKS
+    if not roles or 'service_agent' in roles or roles.intersection(DOCUMENT_TASKS):
         # Agent v2 uses separate credentials and leased job scope, never browser permissions.
         return False
     if permission in ADMIN_ONLY and roles != {'admin'}:

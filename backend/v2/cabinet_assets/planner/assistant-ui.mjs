@@ -14,6 +14,7 @@ import {showAlignment} from './front-alignment.mjs';
 import {heightControl,updateHeights,toggleVisiblePost,surroundControls,upperFrontTabs,upperFrontControls,wireBodySizing} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
 import {wireHingeDrag} from './wardrobe-hinge-ui.mjs';
+import {wireBodyLockChoice} from './wardrobe-lock-choice.mjs';
 import {wireDrawerBand,wireDepthGuideChoice} from './wardrobe-interior-ui.mjs';
 import {selectFace} from './handle-groups.mjs';
 import {localToeChoices} from './furniture-placement-ui.mjs';
@@ -191,6 +192,18 @@ export class AssistantUI{
   this.output=el('p');this.output.setAttribute('role','status');this.output.setAttribute('aria-live','polite');this.summary=el('ul');this.summary.hidden=true;
   const footer=el('div');footer.className='assistant-footer';this.previous=button('Назад',()=>this.go(this.isDesk||this.compactSteps&&this.step===2?0:this.step-1));this.next=button('Далее',()=>this.go(this.isDesk?4:this.compactSteps&&this.step===0?2:this.step+1));
   this.manual=button('Проверить по размерам',()=>this.ask(false));this.manual.className='assistant-primary';
+  this.dialog.addEventListener('keydown',e=>{
+   if(e.code!=='KeyS'||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.defaultPrevented||e.isComposing)return;
+   e.preventDefault();e.stopPropagation();
+   if(e.repeat||this.busy||this.savingFromKeyboard||!this.dialog.open)return;
+   if(this.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.mf-own-panel,.mf-niche-popup:popover-open')){
+    this.output.textContent='Сначала завершите редактирование детали или закройте меню.';
+    return;
+   }
+   if(e.target.matches('input,textarea,select'))e.target.blur();
+   if(this.busy||!this.dialog.open||this.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.mf-own-panel,.mf-niche-popup:popover-open'))return;
+   void this.saveFromKeyboard();
+  });
   this.send=button('Проверить с ИИ',()=>this.ask());this.send.className='assistant-primary';this.apply=button('Добавить в проект',()=>this.commit());this.apply.className='assistant-primary';this.apply.hidden=true;
   footer.append(this.previous,this.next,this.manual,this.send,this.apply);this.remaining=el('p');this.remaining.className='assistant-hint';
   this.coupePanel=el('section');this.coupePanel.className='coupe-access';this.coupePanel.hidden=true;
@@ -655,7 +668,7 @@ export class AssistantUI{
     layout.push('widthLocks','backGrid','cutouts','partFits','feet','width','height','overallWidth','overallHeight','elevation','nichePanels','depth','thickness','backPanels','gluedPanels','glueLayers','builtIn');
     if(changed.length)this.layoutRedo=[];
     if(changed.includes('surround'))layout.push('width','height');
-    if(changed.includes('sectionShelves'))layout.push('front');
+    if(changed.includes('sectionShelves')||this.acceptingLockChoice)layout.push('front');
     if(changed.length&&this.step<=2&&changed.every(k=>layout.includes(k))){
       this.layoutUndo.push(old);if(this.layoutUndo.length>80)this.layoutUndo.shift();
     }else if(changed.length)this.layoutUndo=[];
@@ -678,6 +691,7 @@ export class AssistantUI{
    this.fields[key]=input.value===''?NaN:Number(input.value);this.changed();
   };wrap.append(input);this.form.append(wrap);
   if(key==='depth'&&!this.isDresser&&!this.isDesk)wireDepthGuideChoice(this,input,wrap);
+  if(!this.isDresser&&!this.isDesk)wireBodyLockChoice(this,input,key);
  }
  select(parent,label,choices,value,change){
   const wrap=el('label',label),s=el('select');s.setAttribute('aria-label',label);
@@ -1663,6 +1677,32 @@ export class AssistantUI{
    this.pending=pending;this.summary.replaceChildren(...pending.summary.map(s=>el('li',s)),el('li','Корпус: '+this.materials.body.name));this.summary.hidden=false;
   }catch(e){if(!this.disposed&&epoch===this.epoch)this.output.textContent=e.message;}
   finally{if(!this.disposed&&epoch===this.epoch){this.busy=false;this.controls();}}
+ }
+ async saveFromKeyboard(){
+  if(this.busy||this.savingFromKeyboard||!this.dialog.open)return;
+  const epoch=this.epoch;
+  this.savingFromKeyboard=true;
+  try{
+   const invalid=this.form.querySelector('input:invalid,select:invalid,textarea:invalid');
+   if(invalid){invalid.reportValidity();return;}
+   if(!this.pending){
+    if(this.step!==4)this.go(4);
+    if(this.step!==4||!this.dialog.open||this.busy||this.epoch!==epoch)return;
+    await this.ask(false);
+    if(!this.pending||!this.dialog.open||this.epoch!==epoch)return;
+   }
+   const draft=this.pending.draft;
+   const prompt=draft?'Применить изменения в черновике?':this.mode.value==='update'?
+    'Применить изменения к выбранному изделию и сохранить проект?':'Добавить изделие в проект и сохранить его?';
+   if(!confirm(prompt+'\n\n'+[...this.summary.children].slice(0,8).map(n=>n.textContent).join('\n'))){
+    this.apply.focus();return;
+   }
+   this.commit();
+   if(!draft&&!this.dialog.open&&!this.pending)await this.app.bridge.save();
+  }catch(error){
+   if(this.dialog.open)this.output.textContent=error.message;
+   else this.app.adapter.status('Проверьте сохранение проекта. '+error.message);
+  }finally{this.savingFromKeyboard=false;}
  }
  commit(){
   if(!this.pending)return;

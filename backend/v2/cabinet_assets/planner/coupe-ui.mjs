@@ -2,6 +2,8 @@ import {accessText,coupeReport,mmLabel,safeGap,returnMinimum} from './coupe-acce
 import {evaluateLayout,sectionAccess,setPads,installedPads,suggestions} from './coupe-options.mjs';
 import {levelOf,bankColumn} from './wardrobe-layout.mjs';
 import {msCabinetPlan} from './modus-ms161.mjs';
+import {isVento} from './vento-preview.mjs';
+import {straightModel} from './pullout-view.mjs';
 
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,action)=>Object.assign(node('button',text),{type:'button',onclick:action});
@@ -176,6 +178,21 @@ export function renderAccess(ui,built){
          ui.livePreview.showDrawer(row.key);ui.livePreview.root.scrollIntoView({block:'nearest'});
        }
      }));
+   }
+   if(row.slot==null){
+     const fitting=spec.fittings?.find(f=>f.id===row.key);
+     if(isVento(fitting)||straightModel(fitting)){
+       if(!isVento(fitting)&&!fitting.travelMm){
+         block.append(node('small','Для проверки в 3D укажите ход по паспорту в настройках механизма.'));
+       }else{
+         const check=button('Проверить механизм в 3D',()=>{
+          const p=ui.livePreview;
+          p.coupe?.choose('doors');p.tour.start(row.key);
+          p.root.scrollIntoView({block:'nearest'});
+         });
+         check.dataset.coupeHardware=row.key;block.append(check);
+       }
+     }
    }
    if(row.slot!=null||row.status!=='ok'){
      const more=node('div');more.hidden=true;

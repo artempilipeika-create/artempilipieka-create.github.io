@@ -345,7 +345,7 @@ export class WardrobePreview{
     this.toggleFaces.textContent=this.facesHidden?'Показать фасады':'Скрыть фасады';
     this.toggleFaces.setAttribute('aria-pressed',String(Boolean(this.facesHidden)));
     for(const id of this.frontIds)this.entries.get(id).group.visible=!this.facesHidden;
-    if(this.slidingKit)this.slidingKit.visible=this.coupe?this.coupe.mode==='doors':!this.facesHidden&&(this.slot==null||!!this.motion.coupeTarget);
+    if(this.slidingKit)this.slidingKit.visible=this.coupe?this.coupe.mode==='doors'||!!pose.coupeTarget:!this.facesHidden&&(this.slot==null||!!this.motion.coupeTarget);
     inspection?.apply();
     if(this.onPart){
       const selected=this.entries.get(groupId+':'+this.selectedPart);

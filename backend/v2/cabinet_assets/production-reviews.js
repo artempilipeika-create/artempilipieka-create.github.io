@@ -158,7 +158,8 @@ function surveyResponse(entry){
 
 request('/workshop-files').then(data=>{
   const box=byId('assigned-files');
-  if(!box||!data?.items?.length)return;
+  if(!box)return;
+  if(!data?.items?.length){box.dataset.empty='true';if(box.dataset.waiting)box.querySelector('ul').append(row('У вас пока нет назначенных документов.'));return;}
   const titles={measure:'Замер',factory:'Производство',assembly:'Сборка',install:'Монтаж'};
   for(const entry of data.items){
     const item=row(titles[entry.work_type]+' · версия '+entry.version+' · ');
@@ -175,6 +176,20 @@ request('/workshop-files').then(data=>{
   if(box){box.hidden=false;box.querySelector('ul').append(row('Не удалось проверить документы. Обновите страницу.'));}
 });
 request('/production-reviews').then(data=>{
+  if(data.document_task){
+    for(const a of document.querySelectorAll('header a[href="/staff"]'))a.href='/account';
+    document.querySelector('header nav a').textContent='Личный кабинет';
+    const titles={measure:'Замеры',factory:'Производство',assembly:'Сборка',install:'Монтаж'};
+    document.title=(titles[data.document_task]||'Документы')+' | Martin Forest';
+    document.querySelector('main h1').textContent=titles[data.document_task]||'Документы';
+    project.hidden=true;
+    document.querySelector('label[for="review-project"]').hidden=true;
+    status.textContent='Доступ к документам действует до смены редакции проекта или отзыва назначения.';
+    const box=byId('assigned-files');box.hidden=false;
+    if(box.dataset.empty)box.querySelector('ul').append(row('У вас пока нет назначенных документов.'));
+    box.dataset.waiting='true';
+    return;
+  }
   for(const item of data.items){
     const option=new Option(item.name,item.id);
     if(item.quote_id)option.dataset.quote=item.quote_id;

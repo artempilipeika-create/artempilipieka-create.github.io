@@ -573,6 +573,9 @@ def router(settings):
     def assigned_reviews(request:Request):
         with transaction(settings) as conn:
             user = identity(conn,request)
+            if user['roles'].intersection(workshop_documents.DOCUMENT_TASKS):
+                verified(user)
+                return {'items':[], 'document_task':workshop_documents.DOCUMENT_TASKS[next(iter(user['roles']))]}
             if user['roles'] != {'production'}:
                 error(403,'PRODUCTION_ACCOUNT_REQUIRED')
             verified(user)
@@ -666,7 +669,7 @@ def router(settings):
     def staff_page(request:Request):
         with transaction(settings) as conn:
             user = identity(conn,request)
-            if user['roles'] != {'production'}:
+            if user['roles'] != {'production'} and not user['roles'].intersection(workshop_documents.DOCUMENT_TASKS):
                 error(403,'PRODUCTION_ACCOUNT_REQUIRED')
             verified(user)
         return FileResponse(ASSETS/'production-reviews.html',headers={'Cache-Control':'no-store',

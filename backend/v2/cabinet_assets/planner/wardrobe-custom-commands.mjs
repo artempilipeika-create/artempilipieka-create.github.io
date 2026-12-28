@@ -1,6 +1,6 @@
 import {editingCommand,commandKey,drawingCommand} from './wardrobe-commands.mjs';
 import {localOptions} from './cabinet-workspace.mjs';
-import {snapPanel,moveOptions,panelClearance,panelDragChoices} from './wardrobe-panel-move.mjs';
+import {snapPanel,moveOptions,panelClearance,panelDragChoices,cabinetPanelStops} from './wardrobe-panel-move.mjs';
 import {quantize,readStep,enteredDistance} from './drawing-precision.mjs';
 
 const settings=['lighting','machining','cutouts','partFits'];
@@ -151,6 +151,7 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
   try{boxes=chosen().map(volume);}catch(error){ui.output.textContent=error.message;return;}
   const box=ids.length===1?boxes[0]:null;
   drag={target,size,edge:e.target.dataset.ownResize,scale,id:e.pointerId,x:e.clientX,y:e.clientY,copy:!size&&(e.ctrlKey||e.metaKey),text:'',dx:0,dy:0,box,boxes};
+  if(box&&!size)drag.stops=cabinetPanelStops(ui.previewBuilt,chosen()[0],box);
   target.setPointerCapture(e.pointerId);
  },true);
  const mutate=(f,d)=>{
@@ -227,6 +228,7 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
    r.style.stroke=error?'#b32c20':'#126c8d';r.style.fill=error?'#ef6a6280':'#439adb80';
   }
   ui.description.textContent=(d.copy?'Копия':d.size?'Изменение размера':'Перенос')+' · X '+d.dx+' мм · Y '+d.dy+' мм'+(error?' · '+error:'');
+  if(d.snapHint&&!d.text)ui.description.textContent+=' · '+d.snapHint;
   if(d.box)ui.description.textContent+=' · '+panelClearance(p,d.box,ui.fields.thickness,d.dx,d.dy,d.size,d.edge);
   if(d.size){
    const next={...p};adjustPanel(next,d.dx,d.dy,true,d.edge);
@@ -247,7 +249,12 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
   const step=e.altKey?1:readStep();
   drag.dx=quantize(x/drag.scale,step);drag.dy=quantize(y/drag.scale,step);
   drag.lastX=e.clientX;drag.lastY=e.clientY;
-  if(!e.altKey&&drag.box&&!drag.size)Object.assign(drag,snapPanel(chosen()[0],ui.fields.thickness,drag.box,parts(),drag.dx,drag.dy,Math.min(30,5/drag.scale)));
+  drag.snapHint='';
+  if(!e.altKey&&drag.box&&!drag.size){
+   const p=chosen()[0];
+   Object.assign(drag,snapPanel(p,ui.fields.thickness,drag.box,parts(),drag.dx,drag.dy,Math.min(30,5/drag.scale),drag.stops));
+   drag.snapHint=[drag.dx&&drag.stops.xs.get(p.left+drag.dx),drag.dy&&drag.stops.ys.get(p.floor+drag.dy)].filter(Boolean).join(' · ');
+  }
   preview();
  },true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(type,e=>{

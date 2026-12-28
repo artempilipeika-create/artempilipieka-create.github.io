@@ -70,11 +70,14 @@ export function checkFrameStock(s){
  if(!individualStock(s))return;
  // A different roof gauge has no effect on a plinth or a bottom brace.
  const roofOnly=['left','right','bottom'].every(k=>!s.partFits?.[k]?.stock||s.partFits[k].stock===s.thickness);
+ // An internal bank still ends at its fixed cover shelf. A different roof
+ // cannot change the spacing between the sides bearing its guides.
+ const bankConflict=s.drawerBanks?.some(bank=>bank&&(!roofOnly||!bank.layout||bank.kind!=='internal'));
  if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.workshop||s.gluedPanels?.length||
     !roofOnly&&(s.feet||s.bottomFit==='none')||s.hanger||s.surround||s.liftFront||s.fittings?.length||
-    s.drawerBanks?.some(Boolean)||s.nichePanels?.length||s.nicheSplits?.length||s.front?.topProfile||
+    bankConflict||s.nichePanels?.length||s.front?.topProfile||
     s.front?.edgeProfiles&&Object.keys(s.front.edgeProfiles).length||s.front?.division?.gola)
-  throw Error('Разная толщина деталей доступна для простого шкафа с полками и стойками, без обрамления, шуфляд, местных перегородок и механизмов. При наличии опор или заднего ребра можно менять только толщину крыши.');
+  throw Error('Разная толщина деталей доступна для шкафа с полками и перегородками без обрамления, наружных шуфляд и механизмов. При наличии опор, заднего ребра или внутренних шуфляд в нишах можно менять толщину крыши.');
  for(const key of GLUE_PARTS){
   if(omittedFrame(s,key))continue;
   if(![16,18,25].includes(panelThickness(s,key)))throw Error('Для деталей корпуса выберите плиту 16, 18 или 25 мм.');

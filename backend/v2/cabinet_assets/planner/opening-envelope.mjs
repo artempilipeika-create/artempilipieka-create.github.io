@@ -1,4 +1,4 @@
-import {upperLeaves,upperLiftPlan,liftSides} from './kitchen-loft-hardware.mjs';
+import {upperLeaves,upperLiftPlan,liftSides,upperLiftComparison} from './kitchen-loft-hardware.mjs';
 
 const r=v=>Math.round(v*100)/100;
 const display=n=>r(n).toLocaleString('ru-RU',{useGrouping:false});
@@ -45,7 +45,7 @@ export function springRows(u,width){
    text:'№ '+(leaf.index+1)+' · '+display(leaf.width)+' мм · '+sides.length+' × '+plan.article+' · '+plan.spring.force+' Н · '+title};
  });
 }
-export function liftDetails(parent,u,width){
+export function liftDetails(parent,u,width,select=null){
  const note=document.createElement('div');note.className='surround-section';note.dataset.liftDetails='';
  try{
   note.innerHTML=liftSketch(u.height-3,18,u.liftAngle??90);
@@ -57,6 +57,33 @@ export function liftDetails(parent,u,width){
   note.append(help);
  }catch(e){note.textContent=e.message;}
  parent.append(note);
+ const compare=document.createElement('details'),head=document.createElement('summary');
+ head.textContent='Сравнить газлифты по створкам';compare.append(head);
+ try{
+  const info=document.createElement('small');
+  info.textContent='Свободная высота '+(u.height-36)+' мм. Для каждой створки показаны масса и расчётное усилие на один газлифт. Сверьте выбор с паспортом изготовителя.';
+  compare.append(info);
+  for(const plan of upperLiftComparison(u,width)){
+   const block=document.createElement('div'),label=document.createElement('strong');
+   block.className='surround-section';block.dataset.liftOption=plan.article;
+   label.textContent='AKS '+plan.article+' · '+plan.force+' Н'+(plan.short?' · короткий':'');
+   block.append(label);
+   for(const r of plan.rows){
+    const text=document.createElement('small');
+    const kg=(Math.round(r.mass*1000)/1000).toLocaleString('ru-RU',{maximumFractionDigits:3});
+    const mount=r.sides.length===2?'с двух сторон':r.sides[0]==='left'?'слева':'справа';
+    text.textContent='№ '+(r.index+1)+' · '+display(r.width)+' мм · '+kg+' кг · '+r.count+' × минимум '+r.needed+' Н · '+(r.issue||mount);
+    block.append(text);
+   }
+   if(plan.valid&&select){
+    const use=document.createElement('button');use.type='button';use.disabled=u.spring===plan.article;
+    use.textContent=use.disabled?'Выбран AKS '+plan.article:'Выбрать AKS '+plan.article;
+    use.onclick=()=>select(plan.article);block.append(use);
+   }
+   compare.append(block);
+  }
+ }catch(error){compare.append(document.createTextNode(error.message));}
+ parent.append(compare);
 }
 export function liftDrawing(built,base){
  const s=built.spec,u=s.liftFront??s.surround?.upper;

@@ -80,6 +80,28 @@ def exercise():
         page.get_by_label('Зафиксировать высоту штанги').check()
         assert not rod.get_attribute('data-upper-drag')
         assert page.get_by_label('От верха проёма, мм').is_disabled()
+        page.evaluate('ui.fields.surround.upper.heightLock="upper";ui.render()')
+
+        def drag_joint():
+            edge = page.locator('[data-surround-edge="upper"]')
+            edge.scroll_into_view_if_needed()
+            box = edge.bounding_box()
+            x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x, y+10, steps=4)
+            page.mouse.up()
+            assert page.evaluate('ui.fields.surround.upper.height') == 600
+
+        drag_joint()
+        page.get_by_text('Оставить как было', exact=True).click()
+        assert page.evaluate('ui.fields.surround.upper.height') == 600
+        drag_joint()
+        page.get_by_text('Зафиксировать новую высоту', exact=True).click()
+        assert page.evaluate('ui.fields.surround.upper.height') > 600
+        assert page.evaluate('ui.fields.height + ui.fields.surround.upper.height') == 2500
+        assert page.evaluate('ui.fields.surround.upper.heightLock') == 'upper'
+        assert page.get_by_label('От верха проёма, мм').is_disabled()
         page.get_by_text('Удалить штангу 1',exact=True).click()
         assert rod.count() == 0
         assert not errors, errors

@@ -16,6 +16,7 @@ def test_wardrobe_body_edit(tmp_path):
     records = json.loads(target.read_text(encoding='utf-8'))
     assert len(records) >= 12
     mixed = rear = 0
+    with_niches = 0
     for record in records:
         scene = Scene.model_validate(record)
         loaded = normalized_project_scene(Scene.model_validate_json(scene.model_dump_json()).model_dump(mode='json'))
@@ -34,7 +35,12 @@ def test_wardrobe_body_edit(tmp_path):
             assert 'back-section-2' not in parts
             assert parts['back-section-1']['depth'] == s['thickness']
             assert parts['back-section-0']['depth'] == 3
-        if s.get('partFits'):
+        if s.get('partFits') and s.get('nicheSplits'):
+            with_niches += 1
+            assert parts['top']['height'] == 25
+            assert parts['left']['width'] == (18 if s.get('drawerBanks') else 16)
+            assert parts['niche-0-0-100-divider']['width'] == 18
+        elif s.get('partFits'):
             mixed += 1
             assert parts['left']['width'] == 16 and parts['right']['width'] == 25
             assert parts['bottom']['height'] == 16 and parts['top']['height'] == 25
@@ -42,3 +48,4 @@ def test_wardrobe_body_edit(tmp_path):
             with pytest.raises(ValidationError):
                 Scene.model_validate(loaded)
     assert mixed == 4 and rear == 2
+    assert with_niches == 2

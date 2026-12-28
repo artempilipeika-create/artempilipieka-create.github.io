@@ -60,7 +60,7 @@ export function hardwareReadiness(scene,entries=null){
    catch(error){add(parts[0],'application',error.message);}
   }
   const upper=s.liftFront??s.surround?.upper;
-  const pantographs=s.coupeMS161?[]:(s.fittings??[]).filter(isVento);
+  const pantographs=(s.fittings??[]).filter(isVento);
   if(pantographs.length){
    const top=parts.find(p=>p.item_id===id+':top')??parts[0];
    try{

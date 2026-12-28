@@ -48,13 +48,18 @@ export class OpeningTour{
   this.active=false;this.mark=null;this.report=null;
   this.status.textContent='';this.results.replaceChildren();this.button.textContent='Проверить открывание';
  }
- start(){
+ start(fittingId=null){
   const p=this.p;
   this.stop();this.active=true;this.button.textContent='Остановить';
   this.status.textContent='Проверяю траектории…';
   this.timer=setTimeout(()=>{
    try{
     const report=this.report=openingPass(this.built,p.entries,p.app.adapter,this.current?.metadata);
+    if(fittingId){
+     report.rows=report.rows.filter(row=>row.vento===fittingId||row.pullout?.id===fittingId);
+     if(!report.rows.length)throw Error(report.issues.join(' ')||'Проверьте выбранный механизм.');
+     report.focused=true;
+    }
     this.original={motion:p.motion,facesHidden:p.facesHidden,outline:p.outline.visible};
     p.motion=new WardrobeMotion();p.facesHidden=false;p.outline.visible=false;
     const problems=report.rows.filter(row=>row.hit);
@@ -67,7 +72,7 @@ export class OpeningTour{
     };
     add(scope,false);
     for(const issue of report.issues)add(issue,true);
-    for(const row of report.rows)add(row.text,!!row.hit,()=>this.review(row));
+    for(const row of report.rows)add(row.text,!!row.hit||!!row.coupeTarget&&row.coupeTarget.status!=='ok',()=>this.review(row));
     this.summary='Проверено движений · '+report.rows.length+' · препятствий '+problems.length+(report.issues.length?' · требуют внимания '+report.issues.length:'');
     this.next(0);
    }catch(e){this.stop();this.status.textContent='Проверка не завершена. '+e.message;}
@@ -82,12 +87,15 @@ export class OpeningTour{
   const m=this.p.motion,r=this.report;
   m.reset();m.show(r.id);m.bindHidden(r.hidden);m.defaultDegrees=0;m.door=1;
   m.angles=new Map(row.angles);
+  if(row.coupeTarget){
+   m.coupeTarget=row.coupeTarget;m.coupePose=row.coupeTarget.shift.map(v=>v*Math.min(1,progress*2));
+   m.coupeBlocked=row.coupeTarget.contacts.map(c=>c.i);progress=Math.max(0,progress*2-1);
+  }
   if(row.pullout){
    m.pullouts.set(row.pullout.id,{box:row.pullout.box,current:row.travel*progress,target:row.travel});
   }else if(row.vento){
    m.vento.set(row.vento,{current:row.degrees*progress,target:row.degrees});
   }else if(row.key){
-   if(row.coupeTarget){m.coupeTarget=row.coupeTarget;m.coupePose=row.coupeTarget.shift.map(v=>v*Math.min(1,progress*2));progress=Math.max(0,progress*2-1);}
    m.requested=row.key;m.limit=row.limit;
    if(m.hostKey&&row.key==='0-2'){
     m.shown=m.hostKey;m.hostLimit=row.hostLimit??1;m.extension=m.hostLimit*Math.min(1,progress*2);
@@ -110,8 +118,9 @@ export class OpeningTour{
   const animate=()=>{
    const elapsed=performance.now()-start,t=reduced?1:Math.min(1,elapsed/620);
    const interior=row.key||row.vento||row.pullout;
-   const back=interior&&!reduced?Math.min(1,Math.max(0,(elapsed-1040)/450)):0;
+   const back=interior&&!reduced&&!this.report.focused?Math.min(1,Math.max(0,(elapsed-1040)/450)):0;
    this.pose(row,t*t*(3-2*t)*(1-back));this.p.invalidate();
+   if(this.report.focused&&t===1){this.review(row);return;}
    if(reduced||elapsed>=(interior?1490:1040))this.timer=setTimeout(()=>this.next(index+1),reduced?160:60);
    else this.timer=setTimeout(animate,33);
   };

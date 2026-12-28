@@ -333,7 +333,8 @@ export async function hardwareFitting(parent,account,room,trial=null){
     const group=el('fieldset'),angle=el('input'),report=el('p'),slider=el('input'),readout=el('output');
     group.append(el('legend','Проверка прямого хода · '+b.card.travelMm+' мм'));
     Object.assign(angle,{type:'number',min:0,max:180,step:1,value:trial.angle,required:true});
-    labeled(group,'Угол для проверки, °',angle);
+    if(!trial.coupe)labeled(group,'Угол для проверки, °',angle);
+    else group.append(note('Двери займут доступное положение с учётом дорожек и ограничителей.'));
     Object.assign(slider,{type:'range',min:0,max:b.card.travelMm,step:.1,value:0,disabled:true});
     const project=()=>{
      distance=slider.valueAsNumber||0;readout.textContent=distance.toLocaleString('ru-RU')+' мм';

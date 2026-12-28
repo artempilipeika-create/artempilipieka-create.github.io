@@ -86,6 +86,7 @@ export class CoupePreview extends PreviewStage{
   }
   choose(mode){
     const p=this.live;
+    if(p.tour?.active)p.tour.stop();
     if(this.mode!==mode&&mode!=='doors'){
       this.sliding=false;p.motion.reset();p.motion.show('questionnaire-preview');
       p.updateTravel();
@@ -102,7 +103,9 @@ export class CoupePreview extends PreviewStage{
     this.shift.setAttribute('aria-pressed',String(this.sliding));
   }
   slide(open){
-    const p=this.live,m=p.motion;
+    const p=this.live;
+    if(p.tour?.active)p.tour.stop();
+    const m=p.motion;
     this.sliding=open;
     p.select.value='';
     if(open){

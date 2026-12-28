@@ -1,4 +1,5 @@
 import {availableRows,checkRail,railSetting} from './hardware-fit.mjs';
+import {showLockChoice} from './wardrobe-lock-choice.mjs';
 import {checkedBank,transferDrawerSettings,copyBoxOptions} from './wardrobe-bank-move.mjs';
 import {drawerGuide,guideCode,withGuide,customGuides,railDescription} from './drawer-guides.mjs';
 import {wireBankMoves,bankMoveDialog} from './wardrobe-bank-drag.mjs';
@@ -827,16 +828,18 @@ function nicheDrawerFit(bank,system){
 
 // Isolate a horizontal band using real fixed shelves and ordinary drawer
 // banks. Every intermediate operation is performed on a disposable draft.
-export function reshapeDrawerBand(fields,{section,level,column=0,index,mode,leftWidth=null},sourceKeys=null){
+export function reshapeDrawerBand(fields,{section,level,column=0,index,mode,leftWidth=null},sourceKeys=null,releaseRow=false){
  const f=structuredClone(fields),zone=splitAt(f,section,level),wide=mode==='wide';
  const slot=(at,side=0)=>nicheSlot(section,at,side);
  const banks=[0,1].map(side=>f.drawerBanks?.[slot(level,side)]),picked=banks[column];
  if(!picked||!Number.isInteger(index)||!picked.faces[index]||!['wide','pair','left','right'].includes(mode)||
     (wide?zone?.kind!=='drawers':!!zone)||f.kitchenModel||f.dresser||f.desk||f.coupeMS161)
   throw Error('Выберите шуфляду в обычном блоке шкафа.');
- if(zone?.lockedLeft||zone?.lockedRight!=null)throw Error('Снимите фиксацию ширины этой перегородки.');
+ if(!releaseRow&&(zone?.lockedLeft||zone?.lockedRight!=null))throw Error('Снимите фиксацию ширины этой перегородки.');
  const count=picked.faces.length;
  const cuts=Number(index>0)+Number(index<count-1);
+ if(releaseRow&&cuts&&f.gapLocks?.[section]?.includes(level))
+  f.gapLocks[section]=f.gapLocks[section].filter(i=>i!==level);
  if(f.bottomFit==='none'&&level===0&&(cuts||mode==='right'))throw Error('Для перестройки нижнего ряда без дна нужна отдельная опорная полка.');
  if(banks.some(b=>b&&(!b.layout||b.kind!==picked.kind||b.faces.length!==count||b.columnOpening!=null||
     b.faces.some(face=>face.width!=null))))throw Error('Нужны одинаковое число рядов, одинаковое исполнение и ширина по проёму. Ручные размеры сохранены.');
@@ -936,6 +939,21 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode,left
  return {fields:f,keys,level:target,column:mode==='right'?1:0,built};
 }
 
+// Removing a single divider segment may release a lock only for that row.
+// The surviving upper and lower pieces inherit the original locked width.
+export function drawerBandLockChoice(fields,request,keys){
+ const {section,level,column=0}=request,zone=splitAt(fields,section,level);
+ const bank=fields.drawerBanks?.[nicheSlot(section,level,column)];
+ const changes=[];
+ if(zone?.lockedLeft||zone?.lockedRight!=null)
+  changes.push('Ширина '+(zone.lockedLeft?'слева '+zone.leftWidth:'справа '+zone.lockedRight)+' мм. В других рядах ширина останется зафиксированной');
+ if(bank?.faces.length>1&&fields.gapLocks?.[section]?.includes(level))
+  changes.push('Фиксация высоты ниши '+(level+1)+' в секции '+(section+1)+'. Между рядами появятся полки');
+ if(!changes.length)return null;
+ const result=reshapeDrawerBand(fields,request,keys,true);
+ return {result,choice:{fields:result.fields,note:changes.join('. ')+'.',label:'Снять фиксацию для изменения ряда'}};
+}
+
 function resizeDrawerControls(ui,box,section,level,column,bank,shared){
  const panel=el('details');panel.dataset.drawerBandOptions='';panel.append(el('summary',shared?'Продлить шуфляду на всю ширину':'Разделить ряд шуфляд'));box.append(panel);
  const pending=ui.pendingDrawerBand;delete ui.pendingDrawerBand;
@@ -950,11 +968,19 @@ function resizeDrawerControls(ui,box,section,level,column,bank,shared){
  const neighbor=shared&&ui.fields.drawerBanks?.[nicheSlot(section,level,1-column)];
  panel.append(el('small',(bank.faces.length>1?'Новые полки займут часть высоты. ':'')+'Фасады и короба пересчитаются.'+(neighbor?' Вторая шуфляда выбранного ряда будет удалена.':'')),note);
  const confirm=action('Применить изменение ряда',()=>{
-  try{
-   if(width&&!width.reportValidity())return;
-   const result=reshapeDrawerBand(ui.fields,{section,level,column,index,mode,leftWidth},ui.sourceKeys);
+  const apply=result=>{
    ui.fields=result.fields;ui.sourceKeys=result.keys;ui.nicheIndex=result.level;ui.column=result.column;
    ui.shelfScopes={};ui.shelfDrafts={};ui.changed(true);
+  };
+  try{
+   if(width&&!width.reportValidity())return;
+   const request={section,level,column,index,mode,leftWidth};
+   const plan=drawerBandLockChoice(ui.fields,request,ui.sourceKeys);
+   if(plan){
+    showLockChoice(ui,'Изменение ряда '+(index+1)+' затронет фиксацию'+(neighbor?' и удалит соседнюю шуфляду этого ряда':''),[plan.choice],{host:panel,commit:()=>apply(plan.result)});
+    return;
+   }
+   apply(reshapeDrawerBand(ui.fields,request,ui.sourceKeys));
   }catch(e){note.textContent=e.message;ui.output.textContent=e.message;}
  });
  panel.append(confirm);

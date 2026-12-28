@@ -14,6 +14,8 @@ import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 import {editPartition} from '../../backend/v2/cabinet_assets/planner/wardrobe-partition.mjs';
+import {installBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
+import {wardrobeHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-aks-native.mjs';
 
 const scenes=[],ids={16:crypto.randomUUID(),18:DEFAULT_MATERIALS.body_variant_id,25:crypto.randomUUID()};
 function adapter(){
@@ -163,6 +165,31 @@ test('A 16 mm row with a locked right opening can be restored to standalone 18 m
  assert.equal(post().width,18);
  assert.equal(post().body_variant_id,ids[18]);
  assert.equal(get(a,'right').x-8-post().x-9,370);
+});
+for(const drawers of [false,true])test('Independent frame gauges with branches and internal drawers · '+drawers,()=>{
+ const ui={fields:{...newWardrobe(),width:1350,height:2100,depth:600,clearLayout:true,
+  nicheSplits:[{section:0,level:0,kind:'shelves',postRanges:[{top:1200},{bottom:300}],
+   columns:[{gaps:[440,null]},{gaps:[480,null]},{gaps:[530,null]}],
+   branches:[{id:0,column:2,opening:1,fixing:'confirmat',columns:[{gaps:[310,null]},{gaps:[null]}]}]}]},output:{},changed(){}};
+ if(drawers)installBank(ui,0,0,null,false,'internal',{column:1,opening:0,count:2});
+ const prior=model(ui.fields);
+ let f=updatePanelFit(ui.fields,'top',{stock:25,material:ids[25]});
+ if(!drawers){
+  for(const [key,stock] of Object.entries({left:16,right:25,bottom:16}))f=updatePanelFit(f,key,{stock,material:ids[stock]});
+ }else{
+  assert.ok(f.drawerBanks?.[33],ui.output.textContent);
+  assert.throws(()=>updatePanelFit(f,'left',{stock:16,material:ids[16]}),/толщина/);
+ }
+ const a=adapter();save(a,f,270);capture(a);
+ const branch=get(a,'niche-0-0-100-divider');
+ assert.equal(branch.elevation_mm+branch.height,get(a,'top').elevation_mm);
+ const joints=nativeCarcassJoints(a.items);
+ assert.ok(joints.some(j=>j.joined_panel_id===branch.item_id&&j.host_blank_id===get(a,'top').item_id&&j.source_file.includes('side_25')));
+ assert.equal(get(a,'top').height,25);
+ if(drawers){
+  assert.equal(wardrobeHardware(a.items).filter(h=>h.aks_kind==='rail').length,4);
+  assert.equal(get(a,'drawer-33-0-side-left').elevation_mm,get(prior,'drawer-33-0-side-left').elevation_mm);
+ }
 });
 test('Local divider stays on its own 18 mm stock after changing carcass material',()=>{
  const f=editPartition({...basic(),sections:1,sectionShelves:[1]},{section:0,level:0}).fields;

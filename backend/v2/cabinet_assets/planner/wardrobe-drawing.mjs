@@ -153,7 +153,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      const dir=key==='left'||key==='right'?'ew-resize':'ns-resize';
      const attrs=drag?' data-body-drag="'+key+'" data-scale="'+k+'"':'';
      drawing+='<g data-layout-panel="'+key+'" data-body-part="'+key+'"'+attrs+' tabindex="0" role="button" aria-label="Настроить деталь '+item.name.replace(/[&<>"']/g,' ')+'" cursor="'+(drag?dir:'pointer')+'"><title>'+(drag?'Потяните для изменения размера. Щелчок откроет настройки детали.':'Глубина, материал, кромка и обработка')+'</title>'+piece+'</g>';
-   }else drawing+=view==='sections'&&/^[a-z0-9:-]+$/.test(key)?'<g data-layout-panel="'+key+'">'+piece+'</g>':piece;
+   }else drawing+=['sections','fronts'].includes(view)&&/^[a-z0-9:-]+$/.test(key)?'<g data-layout-panel="'+key+'">'+piece+'</g>':piece;
  }
  if(facade)for(const face of drawerFacades(s,built.drawerBanks??[])){
    const title=face.label,x=X(face.left-W/2),y=Y(footHeight(s)+face.bottom+face.height);
@@ -426,7 +426,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
        dimensions+='<g pointer-events="none" data-fame-dimension="'+f.id+'"><path d="M'+num(px)+' '+num(edge)+'V'+num(axis)+'m-3 0h6M'+num(px-3)+' '+num(edge)+'h6" stroke="'+ink+'" fill="none"/>'+
         '<text x="'+num(px+5)+'" y="'+num((edge+axis)/2+3)+'" font-size="10" fill="'+ink+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+mmText(value)+'</text></g>';
      }
-     drawing+='<g pointer-events="none" data-fitted-article="'+f.p.article+'"><title>'+f.p.name+' · AKS '+f.p.article+'</title><rect x="'+num(x)+'" y="'+num(y)+'" width="'+num(w)+'" height="'+num(h)+'" rx="1" fill="'+(isRod?'#746c61':'#719d8a')+'" fill-opacity="'+(isRod?'.85':'.20')+'" stroke="#3c7565" stroke-width=".8"/>'+
+     drawing+='<g pointer-events="none" data-fitted-article="'+f.p.article+'" data-fitting-key="'+f.id+'"><title>'+f.p.name+' · AKS '+f.p.article+'</title><rect x="'+num(x)+'" y="'+num(y)+'" width="'+num(w)+'" height="'+num(h)+'" rx="1" fill="'+(isRod?'#746c61':'#719d8a')+'" fill-opacity="'+(isRod?'.85':'.20')+'" stroke="#3c7565" stroke-width=".8"/>'+
        (w>33&&h>10?'<text x="'+num(x+w/2)+'" y="'+num(y+h/2+3)+'" text-anchor="middle" font-size="9" fill="#244e45">'+f.p.article+'</text>':'')+'</g>';
      if(editor){
        const hitHeight=Math.min(14,Math.max(h,6));
@@ -533,9 +533,11 @@ function underside(s,envelope,selection){
  const X=x=>200+(x-envelope.centerX)*k,Y=z=>162+z*k;
  let d=rect(L,T,s.width*k,s.depth*k,wood),t=s.thickness*k;
  for(const edgeX of [L,L+s.width*k-t])d+=rect(edgeX,T,t,s.depth*k,end);
+ d='<g data-assembly-layer="body">'+d+'</g><g data-assembly-layer="plinth">';
  for(const board of [...plinthBoards(s),...plinthRear(s)])d+=rect(X(board.x-board.width/2),Y(board.z-s.thickness/2),board.width*k,t,'#c2d2c8');
  for(const panel of plinthReturns(s))d+=rect(X(panel.x-panel.width/2),Y(panel.z-panel.depth/2),panel.width*k,panel.depth*k,'#bb8251');
  const fitting=feetCatalogue.find(f=>f.article===s.feet?.article);
+ d+='</g><g data-assembly-layer="feet">';
  const editable=selection?.editFeet&&customFeetAllowed(s),keys=editable?footKeys(s):[];
  const selected=keys.includes(selection?.footKey)?selection.footKey:keys[0];
  for(const [i,f] of footPlan(s).entries()){
@@ -545,27 +547,28 @@ function underside(s,envelope,selection){
    d+=circle(x,y,r,'#d3e6dc')+circle(x,y,Math.max(2,r*.42),accent);
    if(editable)d+='<circle cx="'+num(x)+'" cy="'+num(y)+'" r="'+num(Math.max(8,r+1))+'" fill="transparent" stroke="'+(keys[i]===selected?'#aa4b18':'transparent')+'" stroke-width="2"/></g>';
  }
- return d+label(200,T-12,'Задний край')+label(200,T+s.depth*k+22,'Передний край');
+ return d+'</g>'+label(200,T-12,'Задний край')+label(200,T+s.depth*k+22,'Передний край');
 }
 function rear(built){
  const s=built.spec,W=s.width,H=s.height+footHeight(s),k=Math.min(320/W,263/H);
  const X=x=>200-x*k,Y=y=>294-y*k;
- let d=rect(X(W/2),Y(H),W*k,s.height*k,wood);
+ let d='<g data-assembly-layer="body">'+rect(X(W/2),Y(H),W*k,s.height*k,wood)+'</g>';
  const rearParts=built.parts.filter(p=>/^back(?:-grid-[0-5]-[0-5]|-section-[0-3]|-right)?$/.test(p.key));
  function contours(){
   return rearParts.map(({item:i})=>(i.blank_cutouts??[]).map(op=>{
    const y=i.elevation_mm-s.elevation+deferredFootLift(s);
    const pts=openingPoints(op,i.blank_width_mm,i.blank_length_mm).map(([a,b])=>
     num(X(i.x-i.width/2+b))+','+num(Y(y+i.height-a))).join(' ');
-   return '<polygon points="'+pts+'" fill="#fff" stroke="'+accent+'" stroke-width="1"/>';
+   return '<g data-assembly-layer="back"><polygon points="'+pts+'" fill="#fff" stroke="'+accent+'" stroke-width="1"/></g>';
   }).join('')).join('');
  }
  if(s.backGrid||s.backPanels){
   if(s.backPanels)d=openBack();
-  for(const {item:i} of rearParts){
+  for(const {item:i,key} of rearParts){
    const y=i.elevation_mm-s.elevation+deferredFootLift(s);
-   d+=rect(X(i.x+i.width/2),Y(y+i.height),i.width*k,i.height*k,i.blank_thickness_mm<10?'#f5f4ee':'#ede3cf');
+   d+='<g data-layout-panel="'+key+'">'+rect(X(i.x+i.width/2),Y(y+i.height),i.width*k,i.height*k,i.blank_thickness_mm<10?'#f5f4ee':'#ede3cf');
    if(i.width*k>=52&&i.height*k>=14)d+='<text x="'+num(X(i.x))+'" y="'+num(Y(y+i.height/2))+'" text-anchor="middle" fill="'+edge+'" font-size="8">'+i.width+' × '+i.height+'</text>';
+   d+='</g>';
   }
   if(s.backPanels){
    for(const [i,span] of sectionSpans(s).entries()){
@@ -583,25 +586,25 @@ function rear(built){
  const p=built.parts.find(p=>p.key==='back')?.item;
  if(!p)return openBack();
  const y=p.elevation_mm-s.elevation+deferredFootLift(s);
- d+=rect(X(p.x+p.width/2),Y(y+p.height),p.width*k,p.height*k,s.backThickness?'#ede3cf':'#f5f4ee');
+ d+='<g data-layout-panel="back">'+rect(X(p.x+p.width/2),Y(y+p.height),p.width*k,p.height*k,s.backThickness?'#ede3cf':'#f5f4ee')+'</g>';
  const second=built.parts.find(p=>p.key==='back-right')?.item;
  if(second){
-  d+=rect(X(second.x+second.width/2),Y(y+second.height),second.width*k,second.height*k,'#f5f4ee');
+  d+='<g data-layout-panel="back-right">'+rect(X(second.x+second.width/2),Y(y+second.height),second.width*k,second.height*k,'#f5f4ee')+'</g>';
   const seam=p.x+p.width/2;
   for(const [side,levels] of seamNails(s).entries())for(const h of levels)
-   d+=circle(X(seam+(side?1:-1)*s.thickness/4),Y(h+footHeight(s)),1.1,accent);
+   d+='<g data-assembly-layer="fixing">'+circle(X(seam+(side?1:-1)*s.thickness/4),Y(h+footHeight(s)),1.1,accent)+'</g>';
  }
  const meta={spec:s,group_id:p.item_id.slice(0,-5)};
  const rows=backRows({...p,assistant_carcass:meta});
  for(const r of rows){
    const cam=r.kind==='cam',inset=cam?34:14;
-   d+=circle(X(r.x+r.dx*inset),Y(y+r.y+r.dy*inset),cam?2.9:1.75,cam?accent:'#fff');
+   d+='<g data-assembly-layer="fixing">'+circle(X(r.x+r.dx*inset),Y(y+r.y+r.dy*inset),cam?2.9:1.75,cam?accent:'#fff')+'</g>';
  }
  return d+contours();
  function openBack(){
-   return built.parts.filter(({item:i})=>i.blank_axis!=='front').map(({item:i})=>{
+   return built.parts.filter(({item:i})=>i.blank_axis!=='front'&& !/^back($|-)/.test(i.item_id.split(':').at(-1))).map(({item:i,key})=>{
      const y=i.elevation_mm-s.elevation+deferredFootLift(s);
-     return rect(X(i.x+i.width/2),Y(y+i.height),i.width*k,i.height*k,wood);
+     return '<g data-layout-panel="'+key+'">'+rect(X(i.x+i.width/2),Y(y+i.height),i.width*k,i.height*k,wood)+'</g>';
    }).join('');
  }
 }

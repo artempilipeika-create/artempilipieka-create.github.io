@@ -10,6 +10,7 @@ import {bridgeTarget,cellLabel,freeSlots,chooseHardwareSlot} from './wardrobe-ha
 import {horizontalLimits,slidesStraight,travelCheck} from './wardrobe-fittings.mjs';
 import {footHeight} from './plinth-options.mjs';
 import {fittingSweep} from './swing-view.mjs';
+import {slidingNotice} from './coupe-travel.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(el('button',text),{type:'button',onclick});
@@ -57,9 +58,10 @@ export function fittingControls(ui,parent,cell,fame=false){
   if(plan.travelMm&&ui.previewBuilt?.items?.length){
    try{
     sweep??=fittingSweep(ui,ui.checkDoorAngle??90);
-    const {travel,contact}=sweep.session.pullout(plan);
-    check.summary=sweep.label+' · доступно '+travel.toLocaleString('ru-RU')+' мм';
-    if(contact)check.warnings.push('На пути '+contact.obstacle+'. Проверьте угол и положение механизма.');
+    const {travel,contact,coupeTarget}=sweep.session.pullout(plan);
+    check.summary=sweep.label+' · доступно '+travel.toLocaleString('ru-RU')+' мм'+slidingNotice(coupeTarget);
+    if(contact)check.warnings.push('На пути '+contact.obstacle+'. Проверьте '+(coupeTarget?'ход створок':'угол')+' и положение механизма.');
+    if(coupeTarget&&coupeTarget.status!=='ok'&&!contact)check.warnings.push('Проверьте запас между дверями купе и механизмом.');
    }catch(error){check.warnings.push('Ход не проверен. '+error.message);}
   }
   return check;
@@ -73,10 +75,10 @@ export function fittingControls(ui,parent,cell,fame=false){
   row.append(input);parent.append(row,el('small','Укажите свободное место перед открытой нишей. Проверка по полному габариту учитывает заданный угол, соседние модели и проекции осей петель. Ручки и петли уточните в проверке открывания после загрузки 3D.'));
   const strokes=ui.fittingStrokes??=new Map(),check=el('details');
   check.append(el('summary','Проверить выдвижение перед установкой'));
-  number(check,'Угол распашных дверей, °',ui.checkDoorAngle??90,180,n=>{
+  if(!f.coupeMS161)number(check,'Угол распашных дверей, °',ui.checkDoorAngle??90,180,n=>{
    ui.checkDoorAngle=n;ui.strokeExpanded=true;ui.render();
   });
-  check.append(el('small','Только для проверки. Каждая дверь откроется до указанного угла или раньше остановится у препятствия или ограничителя.'));
+  check.append(el('small',f.coupeMS161?'Для купе проверяется лучший доступный проём с учётом дорожек и ограничителей.':'Только для проверки. Каждая дверь откроется до указанного угла или раньше остановится у препятствия или ограничителя.'));
   const models=Object.entries(fittingCatalogue).filter(([,p])=>slidesStraight(p)&&p.mount!=='door');
   if(!models.some(([key])=>key===ui.strokeVariant))ui.strokeVariant=models[0]?.[0];
   const variant=ui.strokeVariant;

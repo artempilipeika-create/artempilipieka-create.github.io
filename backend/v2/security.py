@@ -18,7 +18,8 @@ CLIENT_ACTIVITY_INTERVAL = timedelta(minutes=1)
 CLIENT_PERMISSIONS = ('orders.read','orders.draft.write','orders.submit','orders.revision.create',
                       'orders.approve','files.source.read','files.preliminary_pdf.read','customers.pii.read',
                       'orders.prices.read','catalogue.read','templates.own.manage','calculations.create','documents.generate','calculations.read')
-STAFF_ROLES = {'manager','production','accounting','viewer','admin','service_agent'}
+DOCUMENT_TASKS = {'surveyor':'measure','fabricator':'factory','assembler':'assembly','installer':'install'}
+STAFF_ROLES = {'manager','production','accounting','viewer','admin','service_agent'} | set(DOCUMENT_TASKS)
 
 @dataclass(frozen=True, repr=False)
 class WebPolicy:
@@ -120,6 +121,14 @@ def identity(conn, request, *, allow_admin_setup=False):
     if not row['roles'] or 'service_agent' in row['roles']:
         # No browser credential can become an Agent identity. Leased job transport is out of scope.
         error(403,'PERMISSION_DENIED')
+    if row['roles'].intersection(DOCUMENT_TASKS):
+        # A document-only account cannot inherit an employee's order or project routes.
+        path=request.url.path
+        if len(row['roles'])!=1 or not (
+            path.startswith('/api/v2/auth/') or
+            path in ('/production-reviews','/api/v2/production-reviews','/api/v2/workshop-files') or
+            path.startswith('/api/v2/workshop-files/')):
+            error(403,'PERMISSION_DENIED')
     if 'admin' in row['roles']:
         if row['admin_mfa_enrolled'] and not row['admin_mfa_verified']:
             error(401,'AUTH_REQUIRED')

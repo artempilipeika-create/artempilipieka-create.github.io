@@ -1,5 +1,6 @@
 import {sinkPlan} from './sink-drawer.mjs';
 import {groupAccess,accessText} from './coupe-access.mjs';
+import {slidingLayout,fittingAccess,slidingParts} from './coupe-travel.mjs';
 // The drawing, the moving meshes and the clearance test share one hinge pivot.
 // All dimensions below are millimetres. Operating poses never alter saved parts.
 import * as THREE from './vendor/three.module.js';
@@ -446,6 +447,44 @@ export function clearanceSession(items,entries,room,motion){
   }
  }
  const lowered=installedFittings.flatMap(row=>row.state?.target?row.pose(row.state.target):row.travel?[row.stock]:[]);
+ const sliding=new Map(),parked=[];
+ function layoutFor(top){
+  if(!sliding.has(top))sliding.set(top,slidingLayout(top));
+  return sliding.get(top);
+ }
+ function slidingShapes(layout,shift){
+  const {top,plan}=layout,yaw=-(top.rotation||0)*rad;
+  const origin=[top.x,top.elevation_mm-plan.T,top.z];
+  return slidingParts(layout,shift).map(p=>({...placed(p.name,p,yaw,origin),door:p.i,itemId:top.item_id}));
+ }
+ // The top panel is the host, not the sliding front. Include the real door
+ // positions of adjacent cabinets, including a parked open preview.
+ if(audit)for(const it of items){
+  if(own(it)||!it.item_id.endsWith(':top')||!it.assistant_carcass?.spec?.coupeMS161)continue;
+  try{parked.push(...slidingShapes(layoutFor(it),held(it)?.coupePose));}
+  catch(error){fittingErrors.push(error);}
+ }
+ function parkedOpening(top,fit,target=null){
+  if(!top.assistant_carcass.spec.coupeMS161)return {panels:parked};
+  const layout=layoutFor(top),row=target??fittingAccess(layout,fit);
+  const yaw=-(top.rotation||0)*rad;
+  const obstacles=[...walls,...outsideDrawers,...doors(),...parked,...lowered];
+  let stop=null,door;
+  // Both tracks move by the same fraction, preserving order and user stops.
+  // Sweep each moving component against objects outside the cabinet before
+  // releasing the selected fitting or drawer.
+  for(const piece of slidingShapes(layout,[])){
+   const dx=row.shift[piece.door];
+   if(!dx)continue;
+   const hit=first([piece],obstacles,rotate([dx,0,0],Math.cos(yaw),Math.sin(yaw)));
+   if(hit&&(!stop||hit.time<stop.time)){stop=hit;door=piece.door;}
+  }
+  if(stop){
+   const interrupted={...row,interrupted:true,status:'error',contacts:[{i:door}],shift:row.shift.map(x=>x*stop.time)};
+   return {panels:parked,coupeTarget:interrupted,blocked:{...stop,time:0}};
+  }
+  return {panels:[...parked,...slidingShapes(layout,row.shift)],coupeTarget:row};
+ }
  // One conservative straight-line envelope, directly in the cabinet's
  // installed axes. A stroke is never inferred from the closed model depth.
  function pullout(candidate){
@@ -462,15 +501,16 @@ export function clearanceSession(items,entries,room,motion){
   const top=items.find(it=>own(it)&&it.item_id===motion.id+':top');
   if(!top||!Array.isArray(box)||box.length!==2||!box.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||
    !box[1].every((v,k)=>v>box[0][k]))throw Error('Проверьте габариты модели в нише.');
-  const {stroke,travel,contact}=sweepStroke(top,{p:{name:'Примерка фурнитуры'},box,travelMm});
-  return {stroke,travel,contact};
+  const {stroke,travel,contact,coupeTarget}=sweepStroke(top,{p:{name:'Примерка фурнитуры'},box,travelMm});
+  return {stroke,travel,contact,coupeTarget};
  }
  function sweepStroke(top,f){
   const id=f.id;
-  if(top.assistant_carcass.spec.coupeMS161)throw Error('Для купе проверьте свободный проём между створками вручную.');
   const stroke=f.travelMm;
   if(!Number.isInteger(stroke)||stroke<1||stroke>3000)throw Error('Задайте ход по паспорту в настройках механизма.');
-  const obstacles=[...doors(),...trims,...walls,...rails];
+  const {panels,coupeTarget,blocked}=parkedOpening(top,f);
+  if(blocked)return {fit:f,stroke,travel:0,contact:blocked,coupeTarget};
+  const obstacles=[...doors(),...trims,...walls,...rails,...panels];
   for(const it of items){
    if(viewingDoor(it)||leafKey(it).startsWith('trim-')||![it.width,it.height,it.depth].every(n=>n>0))continue;
    const key=slidingKey(it),fraction=key===motion.shown?motion.extension:key==='0-2'?motion.innerExtension:0;
@@ -491,13 +531,15 @@ export function clearanceSession(items,entries,room,motion){
   const yaw=-(top.rotation||0)*rad;
   const hit=first([fittingBox(top,f)],obstacles,rotate([0,0,stroke],Math.cos(yaw),Math.sin(yaw)));
   const travel=hit?Math.max(0,Math.floor(stroke*hit.time*10+1e-7)/10):stroke;
-  return {fit:f,stroke,travel,contact:hit};
+  return {fit:f,stroke,travel,contact:hit,coupeTarget};
  }
  function vento(id,from,to){
   if(fittingErrors.length)throw Error('Проверьте установку механизмов. '+fittingErrors[0].message);
   const model=installedFittings.find(v=>v.f.id===id&&own(v.top)&&isVento(v.f));
   if(!model||![from,to].every(n=>Number.isFinite(n)&&n>=0&&n<=90))throw Error('Для проверки выберите установленный пантограф VENTO и угол до 90°.');
-  const obstacles=[...doors(),...trims,...walls,...rails];
+  const {panels,coupeTarget,blocked}=parkedOpening(model.top,model.f);
+  if(blocked)return {degrees:from,contact:blocked,coupeTarget};
+  const obstacles=[...doors(),...trims,...walls,...rails,...panels];
   for(const it of items){
    if(viewingDoor(it)||leafKey(it).startsWith('trim-')||![it.width,it.height,it.depth].every(n=>n>0))continue;
    const key=slidingKey(it),slide=!own(it)?heldDistance(it):key&&key===motion.shown?drawerStroke(items,motion.id,key)*motion.extension:0;
@@ -515,10 +557,10 @@ export function clearanceSession(items,entries,room,motion){
   const steps=Math.max(1,Math.ceil(Math.abs(to-from)*10));
   for(let i=0;i<=steps;i++){
    const degrees=from+(to-from)*i/steps,contact=first(model.pose(degrees),obstacles,zero);
-   if(contact)return {degrees:clear,contact};
+   if(contact)return {degrees:clear,contact,coupeTarget};
    clear=degrees;
   }
-  return {degrees:to,contact:null};
+  return {degrees:to,contact:null,coupeTarget};
  }
  // Sweep the actual four basket envelopes and their frames. Use the same
  // piecewise path as WardrobeMotion, including the transverse middle stage.
@@ -575,7 +617,10 @@ export function clearanceSession(items,entries,room,motion){
   if(face.assistant_carcass?.spec?.coupeMS161){
    const row=groupAccess(items.filter(own)).find(r=>r.key===key);
    if(!row)throw Error('Не удалось проверить шуфляду купе Modus.');
-   motion.coupeTarget=row;
+   const top=items.find(it=>own(it)&&it.item_id.endsWith(':top'));
+   const access=parkedOpening(top,null,row);
+   motion.coupeTarget=access.coupeTarget;
+   if(access.blocked)return access.blocked;
    if(row.status==='error'&&row.travel<=travel){
     const top=items.find(it=>own(it)&&it.item_id.endsWith(':top'));
     const edge=row.contacts.reduce((a,b)=>a.lane<=b.lane?a:b);
@@ -594,7 +639,7 @@ export function clearanceSession(items,entries,room,motion){
   const neighbors=faces.filter(it=>own(it)&&slidingKey(it)!==key&&
    !(motion.hostKey&&(key==='0-2'||key===motion.hostKey)&&[motion.hostKey,'0-2'].includes(slidingKey(it))))
    .flatMap(it=>movableShapes(it));
-  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...spacers,...walls,...outsideDrawers,...lowered,...posts,...neighbors],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
+  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...spacers,...walls,...outsideDrawers,...lowered,...posts,...neighbors,...parked],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
   return blocked&&(!hit||blocked.time<=hit.time)?blocked:hit;
  }
  function wallAllowance(leaf,obstacle,target){
@@ -618,7 +663,7 @@ export function clearanceSession(items,entries,room,motion){
   const closedFaces=faces.filter(it=>own(it)?slidingKey(it)!==motion.shown||!motion.extension:!audit);
   let obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...adjacentSlides,...closedFaces.flatMap(it=>movableShapes(it)),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
   if(!frames.has(leaf)&&external.length)obstacles.push(...external);
-  obstacles.push(...lowered);
+  obstacles.push(...lowered,...parked);
   if(downward(leaf)){
    obstacles.push(placed('Пол',{lo:[-30000,-2000,-30000],hi:[30000,0,30000]},0,zero));
    to=Math.min(90,Math.max(0,to));

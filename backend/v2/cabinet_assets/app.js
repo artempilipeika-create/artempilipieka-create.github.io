@@ -27,7 +27,10 @@ function warmPlanner(account){
  if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:3500});
  else setTimeout(warm,1000);
 }
+let restoreFieldNav;
 async function start(){
+ restoreFieldNav?.();
+ restoreFieldNav=null;
  try{currentUser=await api('/auth/me');}catch(e){$('auth').hidden=false;$('account').hidden=true;$('logout').hidden=true;if(e.status!==401)message(e.message,true);return;}
  await globalThis.MF_I18N?.applyAccount(currentUser);
  const needsMfa=currentUser.admin_mfa==='required';
@@ -60,6 +63,31 @@ async function start(){
    (staff?design&&currentUser.roles.some(r=>r==='manager'||r==='admin'):currentUser.email_verified);
  $('estimate-settings').hidden=!pricing;
  $('material-prices').hidden=!pricing;
+ if(currentUser.roles.some(role=>['surveyor','fabricator','assembler','installer'].includes(role))){
+  const constructorLink=document.querySelector('header a[href="/constructor"]');
+  const original={orders:$('orders').hidden,href:$('staff-link').href,title:$('staff-link').textContent,constructorHidden:constructorLink?.hidden};
+  restoreFieldNav=()=>{
+   $('orders').hidden=original.orders;
+   $('staff-link').href=original.href;
+   $('staff-link').textContent=original.title;
+   $('staff-link').hidden=true;
+   if(constructorLink)constructorLink.hidden=original.constructorHidden;
+   $('assigned-docs-link')?.remove();
+  };
+  $('orders').hidden=true;
+  $('staff-link').href='/production-reviews';
+  $('staff-link').textContent='Документы для моей работы';
+  document.querySelector('header a[href="/constructor"]')?.setAttribute('hidden','');
+  $('staff-link').hidden=!currentUser.email_verified;
+  if(currentUser.email_verified&&['/login','/login.html','/staff','/admin.html'].includes(location.pathname)){
+    location.replace('/production-reviews');
+  }
+  if(currentUser.email_verified){
+   const link=document.createElement('a');link.className='button';link.textContent='Открыть назначенные документы';
+   link.id='assigned-docs-link';link.href='/production-reviews';$('account').append(link);
+  }
+  return;
+ }
  if(productionAccess&&/^#production(?:-|$)/.test(location.hash)){
   await openMyProduction(location.hash.slice('#production-'.length));
   return;
