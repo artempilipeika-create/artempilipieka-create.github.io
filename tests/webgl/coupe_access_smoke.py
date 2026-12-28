@@ -135,7 +135,7 @@ def scenario(page, projects, pid):
     page.reload(wait_until='domcontentloaded')
     page.locator('#planner-assistant').wait_for(state='attached',timeout=45000)
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',key)
-    page.evaluate('id=>{const a=MF_PLANNER;a.adapter.select(id+":left");a.assistant.open("update")}',group)
+    page.evaluate('id=>{const a=MF_PLANNER;a.adapter.select(id+":left");return a.assistant.open("update")}',group)
     expect(panel).to_contain_text('50 / 50 мм')
     q.button(panel,'Проставки').click()
     expect(panel).to_contain_text('опора 18 мм')
