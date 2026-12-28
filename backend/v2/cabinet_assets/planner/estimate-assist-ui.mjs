@@ -72,6 +72,10 @@ function bazisCheck(ui){
   };
 }
 
+export function reviewOne(ui,row){
+  if(!ui.app.bridge.quickEstimateAccess?.()||ui.app.workspace?.isClient()||!ui.dialog.open||!row.review?.editable)return;
+  review(ui,new Map([[row.review.kind,[row]]]),null,true);
+}
 export function assistActions(ui){
   const actions=el('div','','assist-actions');
   const groups=reviewGroups(ui.quote);
@@ -131,7 +135,7 @@ function worktopPicker(ui,plan,{current,close,quote,busy}){
   return box;
 }
 
-function review(ui,groups,variant=null){
+function review(ui,groups,variant=null,one=false){
   const {app}=ui;
   const panelTitle=variant?'Уточнения комплектации':'Уточнения сметы';
   const {body,footer,status,close,current,quote:original,source:initial,money}=panel(ui,'estimate-review',panelTitle);
@@ -209,7 +213,10 @@ function review(ui,groups,variant=null){
       const line=el('div','','assist-row'),check=checkbox(),info=el('div'),target=el('div','','assist-links');
       const title=el('label','','assist-pick');title.append(check,el('strong',row.name));
       check.disabled=!row.review?.editable;
-      if(!check.disabled){boxes.push({input:check,row});check.onchange=()=>set(check,row);}
+      if(!check.disabled){
+        boxes.push({input:check,row});check.onchange=()=>set(check,row);
+        if(one){section.open=true;check.checked=true;set(check,row);}
+      }
       const detail=[row.article,row.qty==null?'':row.qty+' '+row.unit,row.review?.reason??row.reason];
       if(row.review?.confirmed)detail.push(row.source,estimateMoney(row.base,quote.currency));
       const plan=!variant&&quote.stockConflicts?.find(c=>c.key===row.key&&c.worktop)?.worktop;
@@ -226,12 +233,17 @@ function review(ui,groups,variant=null){
           close();ui.dialog.close();app.adapter.select(id);app.scene.fit('selected');
         }));
       }
-      if(!variant&&row.price_edit)target.append(button(row.price_edit.key.startsWith('hardware:')?'Цена фурнитуры':'Цена материала',()=>{close();ui.editMaterial(row);}));
+      if(!variant&&row.price_edit){
+        const key=row.price_edit.key;
+        const kind=key.startsWith('hardware:')?'hardware':key.startsWith('service:')?'work':'materials';
+        target.append(button(({hardware:'Цена фурнитуры',work:'Цена обработки',materials:'Цена материала'})[kind],
+          ()=>{close();ui.editMaterial(row,kind);}));
+      }
       if(!variant&&!target.children.length&&check.disabled)target.append(button('Проверить проект',()=>{close();ui.dialog.close();app.safety.showChecks();}));
       if(target.children.length)info.append(target);
       line.append(info);section.append(line);
     }
-    toggle.hidden=!boxes.length;
+    toggle.hidden=one||!boxes.length;
     body.append(section);
   }
 }
@@ -242,7 +254,7 @@ function budget(ui){
   const form=el('form'),fields=el('div','','assist-fields'),search=el('details'),filters=el('div','','assist-fields');
   const total=quote.project_prices?.with_hardware;
   body.append(el('p',(quote.complete?'Мебель с фурнитурой':'Предварительно за мебель с фурнитурой')+' · '+
-    (total==null?'уточняется':estimateMoney(total,quote.currency))+'. Монтаж считается отдельно.','assist-summary'));
+    (total==null?'уточняется':estimateMoney(total,quote.currency))+'. Сборка, доставка и монтаж считаются отдельно.','assist-summary'));
   const target=field(fields,'Бюджет, '+quote.currency,'0,00'),floor=field(fields,'Минимальная маржа, %','0–100');
   const run=button('Подобрать');run.type='submit';fields.append(run);
   const front=field(filters,'Фасады 18 мм','Название или артикул',false);

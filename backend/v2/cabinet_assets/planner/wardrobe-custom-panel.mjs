@@ -1,6 +1,7 @@
 import {columnWidths,splitAt,nicheSlot,sectionWidths} from './wardrobe-layout.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {rearClearance} from './panel-machining.mjs';
+import {removePanels} from './wardrobe-custom-commands.mjs';
 
 export function nicheVolume(s,p,levels){
  const all=sectionWidths(s),zone=splitAt(s,p.section,p.level),index=p.column??0;
@@ -39,7 +40,7 @@ export function installPanels(s,levels,supports,parts,add){
 
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,run)=>Object.assign(node('button',text),{type:'button',onclick:run});
-export function panelEditor(ui,cell,spec,apply){
+export function panelEditor(ui,cell,spec,apply,selected=null){
  ui.form.querySelector('.mf-own-panel')?.remove();
  const box=node('fieldset'),title=node('legend','Собственная деталь'),form=node('div'),info=node('small');
  box.className='cell-editor mf-own-panel';box.append(title);
@@ -49,7 +50,7 @@ export function panelEditor(ui,cell,spec,apply){
    const index=items.findIndex(i=>i.id===p.id);
    if(remove){
     if(index<0)throw Error('Деталь уже удалена.');
-    items.splice(index,1);if(!items.length)delete fields.nichePanels;
+    removePanels(fields,[p.id]);
    }else if(index<0)items.push(p);else items[index]=p;
  });
  function edit(existing=null){
@@ -99,6 +100,7 @@ export function panelEditor(ui,cell,spec,apply){
  }));
  box.append(info,form,status,button('Закрыть',()=>box.remove()));
  ui.form.prepend(box);
- try{edit();}catch(e){status.textContent=e.message;}
+ try{edit(selected);}catch(e){status.textContent=e.message;}
+ if(selected)form.querySelector('input')?.select();
  box.scrollIntoView({block:'nearest'});form.querySelector('input')?.focus({preventScroll:true});
 }

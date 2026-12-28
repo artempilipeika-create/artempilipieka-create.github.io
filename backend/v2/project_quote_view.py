@@ -82,6 +82,7 @@ def projection(name, brand, number, variant, final, terms, scene, price, materia
         'currency': price.get('currency', 'BYN'), 'status': 'final' if final else 'preliminary',
         'total': customer['total'], 'missing': customer['missing'],
         'installation': (price['groups'].get('installation') or {}).get('total'),
+        **{key: price['groups'][key]['total'] for key in ('assembly','delivery') if key in price['groups']},
         'installation_terms': terms, 'modules': modules, 'unpriced': unpriced,
     } | customer_currency(price)
     return client, material_ids
@@ -116,6 +117,8 @@ def differences(previous, published):
     return {
         'previous_number': a['number'], 'total_delta': money_delta(a['total'], b['total']) if comparable else None,
         'installation_delta': money_delta(a.get('installation') or 0, b.get('installation') or 0) if comparable else None,
+        **{key+'_delta': money_delta(a.get(key) or 0, b.get(key) or 0) if comparable else None
+           for key in ('assembly','delivery') if key in a or key in b},
         'currency_before': currency_before, 'currency_after': currency_after,
         'modules': changed,
     }

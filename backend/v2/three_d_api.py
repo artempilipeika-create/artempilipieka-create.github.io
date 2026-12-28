@@ -869,7 +869,8 @@ class FurnitureItem(StrictModel):
         # whole-millimetre cabinet. Do not quantize thickness, XYZ or boring.
         half_board=self.module_type=='blank' and (
             not group and not self.kitchen_trim or
-            group and (drawer_face is not None or key.startswith('drawer-') and '-spacer-' in key))
+            group and (drawer_face is not None or key.startswith('drawer-') and '-spacer-' in key or
+                       key in ('plinth-return-left','plinth-return-right')))
         panel_step=2 if half_board else 1
         length_step=4 if self.blank_plinth_joint else panel_step
         if not upper_turn and not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height*panel_step%1 or (self.body_height or 0)*panel_step%1 or (self.blank_length_mm or 0)*length_step%1 or ((self.elevation_mm or 0)*2)%1):
@@ -938,7 +939,7 @@ class FurnitureItem(StrictModel):
             expected_edges='1111' if edging and edging.mode=='premium' else ''.join('1' if i in required_edges else '0' for i in range(4))
             if self.blank_axis!='back' or self.blank_edge_code!=expected_edges or self.blank_thickness_mm!=self.assistant_carcass.spec.backThickness:
                 raise ValueError('Проверьте толщину вкладной задней стенки и кромку вдоль выборки.')
-        if group and key in ('plinth','plinth-left','plinth-right'):
+        if group and key in ('plinth','plinth-left','plinth-right','plinth-rear'):
             if self.blank_axis!='back' or self.blank_edge_code!='1111':
                 raise ValueError('Цоколь шкафа должен иметь ПВХ по четырём торцам.')
         if self.blank_plinth_run and (not self.assistant_carcass or self.blank_plinth_run[0]!=self.assistant_carcass.group_id or
@@ -1052,20 +1053,30 @@ class FurnitureItem(StrictModel):
                     raise ValueError('Проверьте лицевую планку Г-образной проставки.')
             toe_end = group and key in ('plinth-left','plinth-right')
             toe_return = group and key in ('plinth-return-left','plinth-return-right')
+            if group and key=='plinth-rear':
+                spec=group.spec
+                leg=spec.feet
+                if (not leg or not leg.toeRear or t!=spec.thickness or w!=leg.height-(leg.toeGap or 3)
+                        or l!=spec.width-t*(int(bool(leg.left))+int(bool(leg.right)))):
+                    raise ValueError('Проверьте высоту и размер заднего цоколя.')
+            if group and group.spec.feet and (key=='plinth' or key.startswith('plinth-section-') or toe_end):
+                leg=group.spec.feet
+                if leg.toeSkipFront or leg.toeGap and w!=leg.height-leg.toeGap:
+                    raise ValueError('Проверьте высоту и расположение переднего цоколя.')
             if toe_return:
                 spec = group.spec
                 leg = spec.feet
                 end = key.split('-')[-1]
                 if (not leg or leg.toeReturns not in ('both',end) or self.blank_axis!='side' or
-                        self.blank_edge_code!='1111' or t!=spec.thickness or l!=leg.height-3 or
-                        w!=spec.depth-leg.front+30+(t if leg.toeJoint=='sides' else 0)):
+                        self.blank_edge_code!='1111' or t!=spec.thickness or l!=leg.height-(leg.toeGap or 3) or
+                        w!=spec.depth-(t if leg.toeRear else 0)-(0 if leg.toeSkipFront else leg.front-30-(t if leg.toeJoint=='sides' else 0))):
                     raise ValueError('Проверьте стык, кромку и размер бокового цоколя.')
             if toe_end:
                 side = key.split('-')[1]
                 spec = group.spec
                 trim = spec.surround and getattr(spec.surround, side)
                 if (not trim or trim.start != 'plinth' or not spec.feet or getattr(spec.feet,side) != 'side'
-                        or l != (18 if trim.kind == 'end' else trim.width) or t != 18 or w != spec.feet.height-3):
+                        or l != (18 if trim.kind == 'end' else trim.width) or t != 18 or w != spec.feet.height-(spec.feet.toeGap or 3)):
                     raise ValueError('Проверьте дополнительную секцию цоколя под боковой планкой.')
             if l<40 and not toe_end:
                 raise ValueError('Длина заготовки от 40 мм.')
@@ -1512,6 +1523,20 @@ class EstimateDecision(StrictModel):
         return self
 
 
+class VerifiedSheetCount(StrictModel):
+    planHash: str = Field(pattern=r'^[a-f0-9]{64}$')
+    count: int = Field(strict=True,ge=1,le=10000)
+
+
+class EstimateOffcut(StrictModel):
+    length: float = Field(ge=1,le=20000,multiple_of=.1,allow_inf_nan=False,strict=True)
+    width: float = Field(ge=1,le=20000,multiple_of=.1,allow_inf_nan=False,strict=True)
+
+
+OffcutKey = Annotated[str, Field(pattern=r'^sheet:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}:[0-9]{1,3}(\.[0-9]{1,6})?$')]
+OffcutList = Annotated[list[EstimateOffcut], Field(min_length=1,max_length=100)]
+
+
 class Scene(StrictModel):
     rtsSchedule: dict[Literal['RTS 01 A00','RTS 01 A21','RTS 01 A26','RTS 02 A21','RTS 02 A26','RTS 03 A26','RTS 04 A26'],
                       Annotated[int,Field(strict=True,ge=1,le=100)]] | None = Field(default=None,min_length=1,exclude_if=lambda v:v is None)
@@ -1544,6 +1569,10 @@ class Scene(StrictModel):
     selected_item_id: str|None=Field(default=None,max_length=80)
     production_note: str=Field(default='',max_length=2500)
     installationCents: int = Field(default=0, ge=0, le=99999999, strict=True, exclude_if=lambda v: v == 0)
+    assemblyCents: int = Field(default=0, ge=0, le=99999999, strict=True, exclude_if=lambda v: v == 0)
+    deliveryCents: int = Field(default=0, ge=0, le=99999999, strict=True, exclude_if=lambda v: v == 0)
+    estimateOffcuts: dict[OffcutKey, OffcutList] = Field(default_factory=dict,max_length=100,exclude_if=lambda v:not v)
+    estimateSheetCounts: dict[OffcutKey, VerifiedSheetCount] = Field(default_factory=dict,max_length=100,exclude_if=lambda v:not v)
     countertopSettings: CountertopSettings=Field(default_factory=CountertopSettings)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     plinths: list[RowPlinth]=Field(default_factory=list,max_length=100)
@@ -1552,6 +1581,13 @@ class Scene(StrictModel):
     presentationViews: list[PresentationView]=Field(default_factory=list,max_length=6)
     albumSettings: AlbumSettings=Field(default_factory=AlbumSettings)
     upperMountingRule: Literal['worktop600']|None=None
+
+    @field_validator('estimateOffcuts')
+    @classmethod
+    def offcut_count(cls, value):
+        if sum(map(len, value.values())) > 1000:
+            raise ValueError('В одном проекте можно указать до 1000 остатков плит.')
+        return value
 
     @field_validator('estimateDecisions')
     @classmethod

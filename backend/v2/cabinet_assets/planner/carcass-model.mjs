@@ -41,7 +41,7 @@ import {deskHutchSpec} from './desk-layout.mjs';
 
 // Exact master.u2 catalogue identity: ЛХДФ 3ММ Белый, 2800х2070 мм.
 // Used only when adding new carcasses; saved/manual assignments stay unchanged.
-import {footHeight,deferredFootLift,plinthPanel,plinthBoards,plinthReturns,floorSide,isToe,plinthMaterial} from './plinth-options.mjs';
+import {footHeight,deferredFootLift,plinthPanel,plinthBoards,plinthRear,plinthReturns,floorSide,isToe,plinthMaterial} from './plinth-options.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,SHELF_SETBACK,shelfSideGap} from './shelf-choices.mjs';
 export const CARCASS_BACK_MATERIAL_ID='fb7b270e-66ad-5411-affc-5717b1adf0d6';
 
@@ -630,7 +630,7 @@ export function buildCarcass(input={},options={}){
     }
     buildDrawerBoards(s,banks,add);
   }
-  for(const p of plinthBoards(s,plinth))add(p.key,p.label,'back',p.width,p.height,t,p.x,0,p.z,'1111');
+  for(const p of [...plinthBoards(s,plinth),...plinthRear(s)])add(p.key,p.label,'back',p.width,p.height,t,p.x,0,p.z,'1111');
   for(const p of plinthReturns(s,plinth))add(p.key,p.label,'side',p.height,p.depth,t,p.x,0,p.z,'1111');
   if(!s.kitchenVent)addBack();
   const extras=surroundParts(s,envelope,prefix,options);

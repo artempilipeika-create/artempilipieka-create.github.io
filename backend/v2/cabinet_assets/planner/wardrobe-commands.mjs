@@ -6,6 +6,31 @@ const commandLabels={
 const names=Object.keys(commandLabels);
 const storeKey='mf.wardrobe.niche.shortcuts.v1';
 const keyStore='mf.wardrobe.drawing.keys.v1';
+const editingStore='mf.wardrobe.edit.keys.v1';
+const editDefaults={copy:'Ctrl+KeyC',paste:'Ctrl+KeyV',duplicate:'Ctrl+KeyD',all:'Ctrl+KeyA',remove:'Delete',rename:'F2',undo:'Ctrl+KeyZ',redo:'Ctrl+KeyY'};
+const editNames={copy:'Копировать',paste:'Вставить',duplicate:'Дублировать',all:'Выделить все',remove:'Удалить выделенное',rename:'Переименовать собственную деталь',undo:'Отменить действие',redo:'Повторить действие'};
+const editCodes=[...Object.values(editDefaults),'F4','F7','F8','F9','Shift+F2','Shift+F4','Shift+F7','Shift+F8','Shift+F9'];
+let sessionEdit;
+export function editKeys(data){
+ const result={},used=new Set();
+ for(const name of Object.keys(editDefaults)){
+  const code=data?.[name];
+  if(used.has(code)||!editCodes.includes(code))return {...editDefaults};
+  used.add(code);result[name]=code;
+ }
+ return result;
+}
+function readEdit(){
+ if(sessionEdit)return sessionEdit;
+ try{return editKeys(JSON.parse(localStorage.getItem(editingStore)));}catch{return editKeys();}
+}
+export function editingCommand(event,bindings=readEdit()){
+ if(event.defaultPrevented||event.isComposing||event.altKey)return;
+ const code=(event.ctrlKey||event.metaKey?'Ctrl+':'')+(event.shiftKey?'Shift+':'')+(event.code||event.key);
+ if(code==='Ctrl+Shift+KeyZ'&&bindings.undo==='Ctrl+KeyZ')return 'redo';
+ return Object.keys(bindings).find(key=>bindings[key]===code);
+}
+export const commandKey=(key,bindings=readEdit())=>bindings[key]?.replace('Key','')??'';
 const defaults={fit:'KeyF',hide:'KeyH',mirror:'KeyM',lock:'KeyL',view:'Space'};
 const labels={fit:'Показать шкаф целиком',hide:'Скрыть полку · Shift показывает все',mirror:'Отзеркалить обработку полки',lock:'Фиксация высоты ниши',view:'Чертёж или 3D'};
 const available=['Space',...Array.from({length:26},(_,i)=>'Key'+String.fromCharCode(i+65))];
@@ -28,11 +53,12 @@ export function drawingCommand(e,bindings=readKeys()){
 export function keySettings(parent){
  const dialog=el('dialog'),grid=el('div'),fields=new Map(),status=el('small');
  dialog.className='case-picker';dialog.setAttribute('aria-label','Мои настройки · Клавиши');
- const settings={...readKeys()};
+ const settings={...readKeys()},editing={...readEdit()},editFields=new Map();
  function save(){
-  sessionKeys={...settings};
+  sessionKeys={...settings};sessionEdit={...editing};
   for(const [key,field]of fields)field.value=settings[key];
-  try{localStorage.setItem(keyStore,JSON.stringify(settings));status.textContent='Клавиши сохранены в этом браузере.';}
+  for(const [key,field]of editFields)field.value=editing[key];
+  try{localStorage.setItem(keyStore,JSON.stringify(settings));localStorage.setItem(editingStore,JSON.stringify(editing));status.textContent='Клавиши сохранены в этом браузере.';}
   catch{status.textContent='Клавиши действуют до закрытия страницы.';}
  }
  for(const [key,title] of Object.entries(labels)){
@@ -44,8 +70,18 @@ export function keySettings(parent){
    if(other)settings[other]=settings[key];settings[key]=select.value;save();
   };
  }
+ const editGrid=el('div'),detail=el('details');detail.append(el('summary','Редактирование и история'),editGrid);
+ for(const [key,title] of Object.entries(editNames)){
+  const label=el('label',title),select=el('select');select.setAttribute('aria-label','Клавиша · '+title);
+  for(const code of editCodes)select.add(new Option(code.replace('Key',''),code));
+  select.value=editing[key];editFields.set(key,select);label.append(select);editGrid.append(label);
+  select.onchange=()=>{
+   const other=Object.keys(editing).find(id=>editing[id]===select.value);
+   if(other)editing[other]=editing[key];editing[key]=select.value;save();
+  };
+ }
  dialog.append(el('h2','Клавиши чертежа'),el('p','Работают на этапе наполнения вне полей ввода. При совпадении клавиши меняются местами.'),
-   grid,status,action('Вернуть исходные клавиши',()=>{Object.assign(settings,defaults);save();}));
+   grid,detail,status,action('Вернуть исходные клавиши',()=>{Object.assign(settings,defaults);Object.assign(editing,editDefaults);save();}));
  nicheKeySettings({nicheKeys:sessionNumbers??read()},dialog);
  dialog.append(action('Закрыть',()=>dialog.close()));dialog.onclose=()=>dialog.remove();
  parent.append(dialog);dialog.showModal();

@@ -118,7 +118,7 @@ export function joinPlinths(items,include=autoPlinth){
  for(const it of items){
   if(!include(it)||it.blank_plinth_run||rowToeMode(it)||it.assistant_carcass.spec.feet?.toeMode)continue;
   const p=localPoint(it,it.rotation);
-  const row=JSON.stringify([it.rotation,p.z,it.elevation_mm,it.height,it.depth,it.body_variant_id,it.blank_edge_thickness_mm]);
+  const row=JSON.stringify([it.rotation,p.z,it.elevation_mm,it.height,it.depth,it.body_variant_id,it.blank_edge_thickness_mm,it.blank_grain?.axis??'length']);
   if(!rows.has(row))rows.set(row,[]);
   rows.get(row).push({it,start:p.x-it.width/2});
  }

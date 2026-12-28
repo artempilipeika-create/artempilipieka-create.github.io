@@ -115,8 +115,11 @@ def public_page(offer, url, *, nonce, accepted, has_render):
     fx_date = (offer.get('fx') or {}).get('date')
     exchange = f'<p class="status">Курс НБРБ · {safe(fx_date)}</p>' if fx_date else ''
     installation = ''
+    for key, title in (('assembly','Сборка'), ('delivery','Доставка')):
+        if offer.get(key) is not None:
+            installation += f'<p>{title} · {safe(amount(offer[key], currency))}</p>'
     if offer['installation'] is not None:
-        installation = f'<p>Монтаж · {safe(amount(offer["installation"], currency))}</p>'
+        installation += f'<p>Монтаж · {safe(amount(offer["installation"], currency))}</p>'
     if offer['installation_terms']:
         installation += f'<p>{safe(offer["installation_terms"])}</p>'
     missing = ''

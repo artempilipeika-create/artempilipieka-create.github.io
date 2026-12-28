@@ -16,7 +16,7 @@ from reportlab.lib.utils import ImageReader
 from .localized_pdf import Canvas, stringWidth
 from .album_wardrobe import profile
 from .sales_album import fonts
-from .wardrobe_estimate import GROUPS, customer_totals
+from .wardrobe_estimate import GROUPS, AGREED_SERVICES, customer_totals
 from .estimate_photos import pdf_image
 
 W, H = landscape(A3)
@@ -83,7 +83,7 @@ def render(name, scene, quote, hero=None):
     groups = quote['groups']
     columns = W-2*M
     limit = 12 if quote.get('modules') else 11
-    page_counts = {k:1 for k in groups if k != 'installation'}
+    page_counts = {k:1 for k in groups if k not in AGREED_SERVICES}
     module_rows=[]
     for m in quote.get('modules',[]):
         caption=m['name']+(f" · {m['width']:g} × {m['height']:g} × {m['depth']:g} мм" if m['width'] else '')
@@ -189,7 +189,7 @@ def render(name, scene, quote, hero=None):
     for group in groups.values():
         text(x,y,group['title'],16)
         text(W-M,y,money(group['total']),18,bold=True,right=True)
-        rect(x,y-17,W-M-x,1,BORDER); y-=58
+        rect(x,y-17,W-M-x,1,BORDER); y-=min(58,(top-192-bottom-18)/len(groups))
     if quote['missing']:
         text(x,bottom+4,'Требуют уточнения: '+str(quote['missing'])+' поз.',13,GRAY)
     c.showPage()

@@ -35,6 +35,16 @@ export function notchOutline(outline,width,cut){
   {line:[width,h,...front.line.slice(2)],edge:0},...rest];
 }
 
+// Stock dimensions are panel coordinates. An explicit cross-grain blank
+// consumes the short dimension along the run. Both sheet edges lose 10 mm.
+export function toeStockLimit(material,axis='length',height=0){
+ const across=axis==='width';
+ const along=Number(material?.[across?'width':'length']),cross=Number(material?.[across?'length':'width']);
+ if(cross>0&&height>cross-20)throw Error('Высота цоколя не помещается на лист после обрезки по 10 мм.');
+ if(along>0&&along<120)throw Error('Недостаточная длина листа для общей планки цоколя.');
+ if(across&&!(along>0))throw Error('Для поперечного направления текстуры укажите материал с шириной листа.');
+ return along>0?Math.min(2780,Math.floor(along)-20):2780;
+}
 export function linkSegments(segments,limit=2780,strict=false,breaks=new Set()){
  // Each interval comes from an individual, uncut board. Extend only through touching, internal posts.
  const cuts=new Map(),pieces=[],links=[];
@@ -43,6 +53,7 @@ export function linkSegments(segments,limit=2780,strict=false,breaks=new Set()){
   if(a.rotation!==b.rotation||!exact(a.floor,b.floor)||a.height!==b.height)return 'Разные уровни или высоты цоколя.';
   if(!exact(a.z,b.z)||a.thickness!==b.thickness)return 'Не совпадает линия цоколя. Проверьте глубину шкафов и отступ передних опор.';
   if(a.material!==b.material||a.pvc!==b.pvc)return 'У планок разный материал или толщина кромки.';
+  if((a.grain??'length')!==(b.grain??'length'))return 'У планок разное направление текстуры.';
   if(a.spec.surround?.right||b.spec.surround?.left)return 'На стыке есть боковая планка. Для прохода цоколя оставьте доборы только снаружи ряда.';
   if(!exact(a.hi+a.right,b.lo-b.left))return 'Между шкафами есть зазор или наложение.';
   return '';
@@ -68,12 +79,13 @@ export function linkSegments(segments,limit=2780,strict=false,breaks=new Set()){
   if(prev&&links[i-1]&&!breaks.has(sorted[i-1].id)&&hi-prev.lo<=limit+.001){prev.hi=hi;prev.ids.push(s.id);}
   else pieces.push({lo,hi,ids:[s.id]});
  }
- return {cuts,pieces,segments:sorted,links};
+ return {cuts,pieces,segments:sorted,links,limit};
 }
-export function toeSegment(id,s,lo,z,rotation,floor,material,pvc){
+export function toeSegment(id,s,lo,z,rotation,floor,material,pvc,grain='length'){
  const p=plinthPanel(s);
  if(!rowWardrobe(s)||!p)throw Error('Для всех шкафов ряда выберите накладные опоры под цоколь.');
- return {id,spec:s,lo,hi:lo+p.width,z,rotation,floor,height:p.height,thickness:s.thickness,material,pvc,
+ if(s.feet.toeMode==='sections')throw Error('Для общего цоколя сначала выберите сплошную переднюю планку у каждого шкафа.');
+ return {id,spec:s,lo,hi:lo+p.width,z,rotation,floor,height:p.height,thickness:s.thickness,material,pvc,grain,
   left:floorSide(s,'left')?s.thickness:0,right:floorSide(s,'right')?s.thickness:0};
 }
 
@@ -94,7 +106,7 @@ export function mergeRowToes(items,span,automatic){
   const key=row.plinthGroup;
   if(!key)throw Error('Откройте ряд и выберите общий цоколь заново.');
   if(!groups.has(key))groups.set(key,[]);
-  groups.get(key).push(toeSegment(id,s,lo,local.z,it.rotation,it.elevation_mm,it.body_variant_id,it.blank_edge_thickness_mm));
+  groups.get(key).push(toeSegment(id,s,lo,local.z,it.rotation,it.elevation_mm,it.body_variant_id,it.blank_edge_thickness_mm,it.blank_grain?.axis));
  }
  for(const segments of groups.values()){
   const limit=Math.min(...segments.map(s=>byId.get(s.id+':plinth').assistant_carcass.row.plinthLimit??2780));

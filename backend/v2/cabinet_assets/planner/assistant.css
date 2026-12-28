@@ -919,3 +919,13 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 #planner-assistant-dialog .wardrobe-figure :is([data-front-height-seam],[data-front-cut]):is(:focus,:hover) rect{fill:#d6eafa;stroke-width:1.3}
 #planner-assistant-dialog [data-front-height] label{flex:1;min-width:0}
 #planner-assistant-dialog [data-front-height] input{width:100%;min-width:0}
+#planner-assistant-dialog .mf-toe-editor svg{display:block;width:100%;max-height:300px;overflow:visible}
+#planner-assistant-dialog [data-toe-depth]{touch-action:none;cursor:ns-resize}
+#planner-assistant-dialog [data-own-panel]{touch-action:none}
+#planner-assistant-dialog [data-own-panel]:is([aria-pressed=true],:hover,:focus-visible) rect{stroke:#136582;stroke-width:1.2;fill:#34b5ed44}
+#planner-assistant-dialog [data-own-panel] [data-own-resize]{opacity:.55}
+#planner-assistant-dialog [data-own-panel]:is([aria-pressed=true],:hover,:focus-visible) [data-own-resize]{opacity:1;stroke:#fff;stroke-width:.4}
+#planner-assistant-dialog [data-toe-depth=side]{cursor:ew-resize}
+#planner-assistant-dialog [data-toe-depth]:focus rect:first-child{stroke:#f08d13;stroke-width:2}
+[data-toe-break]{touch-action:none;cursor:ew-resize}
+[data-toe-break]:is(:focus,:hover) rect{fill:#fff0d4;stroke:#c27419}

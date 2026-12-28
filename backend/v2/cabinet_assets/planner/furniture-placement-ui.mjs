@@ -5,7 +5,7 @@ import {PlacementView} from './furniture-placement-view.mjs';
 import {upperDrawing} from './upper-placement-drawing.mjs';
 import {upperLiftNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
 import {placementIds,linkPlacement} from './furniture-placement.mjs';
-import {rowToeDiagram,toeSection} from './wardrobe-row-toe-ui.mjs';
+import {rowToeDiagram,toeSection,wireToeBreaks} from './wardrobe-row-toe-ui.mjs';
 import {plinthFoot} from './plinth-options.mjs';
 import {rotateShortcut,quarterTurn} from './mobility.mjs';
 import {cabinetEnvelope} from './wardrobe-surround.mjs';
@@ -38,6 +38,7 @@ export function localToeChoices(wizard,host){
  const s=wizard.fields,feet=s.feet;
  if(!plinthFoot(s)||s.kitchenModel||s.coupeMS161||s.desk)return;
  const modes=choices([['whole','Сплошной'],['sections','По секциям'],['none','Без цоколя']],feet.toeMode??'whole',v=>{
+  if(v!=='none'&&feet.toeMode==='none')delete feet.toeSkipFront;
   feet.toeMode=v;wizard.changed();wizard.render();
  },'Цоколь изделия');
  modes.classList.add('fp-local');host.append(modes);
@@ -475,12 +476,13 @@ export class PlacementUI{
   const art=el('div','fp-art'),diagram=el('div','fp-diagram');
   if(plan){
    const data={cabinets:plan.prepared.map(o=>({id:o.id,fields:o.spec}))};
-   const drawn=plan.plan?{...plan.plan,pieces:plan.plan.pieces.map(p=>({lo:p.lo-plan.prepared[0].left,hi:p.hi-plan.prepared[0].left}))}:null;
+   const drawn=plan.plan?{...plan.plan,pieces:plan.plan.pieces.map(p=>({...p,lo:p.lo-plan.prepared[0].left,hi:p.hi-plan.prepared[0].left}))}:null;
    diagram.innerHTML=rowToeDiagram(data,drawn);
+   if(plan.plan)wireToeBreaks(diagram,plan.plan,setup.breaks,values=>{setup.breaks=values;this.updateToe();});
    const n=plan.cuts[0]?.blank_plinth_notch;
    diagram.append(small(n?'Вырезов · '+plan.cuts.length+'  /  '+n.depth+' × '+n.height+' мм, R5 · за планкой 1 мм':plan.boards.length?'Без вырезов · ПВХ по четырём торцам':'Опоры сохраняются'));
    art.append(diagram);
-   if(n){const section=el('div','fp-section');section.innerHTML=toeSection(n,plan.cuts[0].width);art.append(section)}
+   if(n){const section=el('div','fp-section');section.innerHTML=toeSection(n,plan.cuts[0].width,n.height-plan.plan.segments[0].height);art.append(section)}
    options.append(art);
   }
   if(setup.mode==='shared'&&many){

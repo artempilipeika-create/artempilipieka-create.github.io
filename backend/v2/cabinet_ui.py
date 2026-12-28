@@ -76,6 +76,7 @@ def router(*,track_usage=False,planner_build=None):
         'showroom.css','finish-catalogue.mjs','execution-artwork.mjs','execution-image-index.mjs','hardware-photos.mjs','execution-ui.mjs','execution-options.mjs','execution-previews.mjs','execution-cards.css','choice-card-ui.js','catalogue-artwork.js','surface-cards.css','appliance-assets.mjs','appliance-finish.mjs','shaft-editor.mjs','room-equipment.mjs','room-equipment-mesh.mjs','equipment-controls.mjs','equipment-placement.mjs','window-preview.svg','socket-editor.mjs','socket-asset.mjs','socket-native.mjs',
         'room-assets/socket-tripo.json','room-assets/socket-tripo.bin','room-assets/socket-tripo-color.webp','room-assets/socket-tripo-rm.webp','room-assets/socket-tripo-normal.webp','room-assets/socket-tripo-preview.webp',
         'wardrobe-partition.mjs','wardrobe-partition-ui.mjs','wardrobe-commands.mjs','panel-line-editor.mjs',
+        'drawing-precision.mjs','wardrobe-move-guides.mjs','wardrobe-custom-commands.mjs',
         'part-register.mjs','part-register-ui.mjs',
         'panel-tapes.mjs','panel-tapes-ui.mjs','panel-material-scope.mjs',
         'part-grain.mjs','part-grain-ui.mjs',
@@ -162,6 +163,7 @@ def router(*,track_usage=False,planner_build=None):
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8')).values())
     planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs','upper-placement-drawing.mjs'})
     planner_files.update({'voice-kitchen-intent.mjs','voice-kitchen-project.mjs','voice-kitchen-ui.mjs','voice-kitchen.css'})
+    planner_files.update({'estimate-sheets.mjs'})
     planner_files.update({'estimate-decisions.mjs','project-proposal.mjs','estimate-assist-ui.mjs','estimate-details.mjs',
                           'technology-preview.mjs','planner-assist.css'})
     fitting_cards=json.loads((ASSETS/'wardrobe-fittings.json').read_text()).values()

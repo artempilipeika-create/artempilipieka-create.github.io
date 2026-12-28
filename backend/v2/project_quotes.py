@@ -133,7 +133,7 @@ def manager_price(quote, client):
     return {'base': quote['base'], 'markup': quote['markup'],
             'discount_percent': quote.get('discount_percent', 0),
             'discount': quote.get('discount_amount', 0), 'margin': quote.get('margin',
-                round(quote['total'] - (client['installation'] or 0) - quote['base'], 2)),
+                round(quote['total'] - sum(client.get(k) or 0 for k in ('assembly','delivery','installation')) - quote['base'], 2)),
             **({'currency':currency} if currency != 'BYN' or quote.get('fx') else {}),
             **({'fx':quote['fx']} if quote.get('fx') else {})}
 

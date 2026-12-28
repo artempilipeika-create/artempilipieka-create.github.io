@@ -521,6 +521,12 @@ class PlannerApplication {
     }
     this.scene.onVisualChanged=()=>this.roomPricing?.syncVisualNotice();
     this.interaction=new Interaction(this.scene,this.adapter,this.history,()=>this.options);this.interaction.equipment=this.equipment;
+    this.interaction.saveShortcut=()=>document.getElementById('save-project')?.click();
+    this.interaction.renameSelected=()=>{
+      this.workspace.panel('right',true,{focus:true});
+      const field=document.getElementById('studio-item-name');
+      if(field&&!field.disabled){field.focus();field.select();}
+    };
     this.interaction.onDryerIssue=message=>this.aiKitchen.showDryerIssue(message);
     this.interaction.onTrimSelect=()=>this.workspace.panel('right',true);
     this.dimensions?.attach();

@@ -8,6 +8,7 @@ from .manual_assembly_views import Page, BLUE, INK, LINE, MUTED, ORANGE, PALE, T
 from .production_drawing_assembly import centered_explosion
 from .production_drawing_layout import fitted, project_iso, project_solids, projection_bounds
 from .workshop_pdf import number
+from .customer_hardware import module_rows
 
 # The sequence is guidance. Do not infer drill depths, fixtures or purchased quantities from solids.
 TITLES = {
@@ -38,7 +39,7 @@ def stage(solid):
         return 'pad'
     if solid.drawer is not None or solid.kind == 'drawer' or key.startswith('drawer-'):
         return 'drawer'
-    if key.startswith(('loft-', 'mezzanine-', 'trim-cap-')) or 'закладн' in name:
+    if key.startswith(('loft-', 'mezz-', 'mezzanine-', 'trim-cap-')) or 'закладн' in name:
         return 'top'
     if solid.kind == 'plinth' or key.startswith(('trim-', 'plinth', 'filler')):
         return 'finish'
@@ -111,6 +112,48 @@ def illustration(page, view, fixed, moving, shifts):
             last = cy+8
 
 
+def step_fasteners(module, selected):
+    """Only show a per-step quantity for a uniquely matched source panel.
+
+    A native module may generate several dozen solids under a single item_id.
+    Its BOM must never be multiplied by the number of panels or drawer groups.
+    """
+    parts = module.view.data['parts']
+    owners = defaultdict(list)
+    for p in parts:
+        if p.get('source_item_id'):
+            owners[p['source_item_id']].append(p['mark'])
+    matched = {s.part['id'] for s in selected if s.part.get('id')
+               and s.part.get('source_item_id') == s.part['id']
+               and owners[s.part['id']] == [s.part['mark']]}
+    if not matched:
+        return []
+    rows = module_rows(module.view.data['items'], source_ids=matched)
+    assigned = []
+    for row in rows:
+        name = row['name'] + (' · '+row['article'] if row.get('article') else '')
+        pos = [p for p, label, _ in module.hardware if label == name]
+        assigned.append((pos[0] if len(pos)==1 else '—', name, row['installed']))
+    return assigned
+
+
+def fastener_continuation(canvas, module, label, title, reference, rows):
+    for start in range(6, len(rows), 17):
+        page = Page(canvas, wide=True)
+        sheet(page, module.mark, label+' · крепёж', title+' · '+module.name, reference,
+              'Номер фурнитуры приведён по ведомости модуля. Количество относится к деталям предыдущего разнесённого вида.')
+        for x, name in [(10,'№'), (33,'Фурнитура и крепёж по деталям шага'), (246,'Количество')]:
+            page.text(x, 29, name, 3.65, True, TEAL)
+        for i, (pos, desc, qty) in enumerate(rows[start:start+17]):
+            y = 39+i*8.7
+            if not i%2:
+                page.rect(9, y-5.3, 279, 8.6, PALE)
+            page.text(10,y,pos,3.2,True,MUTED,limit=20)
+            page.text(33,y,desc,3.3,True,INK,limit=210)
+            page.text(246,y,qty,3.3,True,INK,limit=40)
+        canvas.showPage()
+
+
 def build_pages(canvas, module, title, reference):
     view = module.view
     solids = [s for s in view.solids if s.part.get('mark')]
@@ -155,23 +198,61 @@ def build_pages(canvas, module, title, reference):
                 page.text(190, y+.6, p['name'], 3.15, True, INK, limit=95)
                 dims = ' × '.join(number(p[k]) for k in ('length','width','thickness'))
                 page.text(190, y+4.5, dims+' мм', 2.9, False, MUTED, limit=95)
-            options = hardware.get(key, [])
-            if key=='drawer' and 'pad' in hardware:
+            linked = step_fasteners(module, selected)
+            options = linked or hardware.get(key, [])
+            if not linked and key=='drawer' and 'pad' in hardware:
                 options = hardware['pad'] + options
             page.line(167, 126, 288, 126)
-            page.text(167, 132, 'Проверить по ведомости модуля', 3.55, True, TEAL)
+            page.text(167, 132, 'Крепёж и фурнитура по деталям шага' if linked else
+                      'Проверить по ведомости модуля', 3.55, True, TEAL)
             if options:
                 for i, (pos, name, amount) in enumerate(options[:6]):
                     y = 140+i*6
                     page.text(167, y, pos, 3, True, MUTED, limit=10)
                     page.text(178, y, name, 3, True, INK, limit=85)
                     page.text(288, y, str(amount), 3, True, INK, 'right', 23)
-                page.text(167, 181, 'Количество на весь модуль. Полная ведомость на листе сборки.',
-                          2.75, False, MUTED, limit=121)
+                legend = ('Остальные позиции шага на следующем листе.' if len(linked)>6 else
+                          'Количество по деталям листа. Общий крепёж см. в ведомости модуля.' if linked else
+                          'Количество на весь модуль. Полная ведомость на листе сборки.')
+                page.text(167, 181, legend, 2.75, False, MUTED, limit=121)
             else:
                 page.text(167, 141, 'Крепёж уточнить по спецификации и карте присадки.', 3, False, MUTED, limit=120)
             canvas.showPage()
+            fastener_continuation(canvas, module, label, title, reference, linked)
         fixed.extend(chosen)
+
+
+def machining_pages(canvas, module, title, reference, label):
+    """Include actual shop views for contour cuts and stopped operations."""
+    from .assembly_documents import machining_jobs
+    from .workshop_pdf import W, H, draw_sheet
+    for part in module.view.data['parts']:
+        try:
+            jobs = machining_jobs([{'parts': [part]}])
+        except ValueError as exc:
+            page = Page(canvas, wide=True)
+            sheet(page, module.mark, 'Проверить обработку · '+part['mark'], title, reference,
+                  'Чертёж этой детали не построен. Уточните размеры в анкете.')
+            page.text(10,44,str(exc),4,True,ORANGE,limit=274)
+            canvas.showPage()
+            continue
+        for job in jobs:
+            ops = job['operations']
+            if not (job['shape'].get('outline') or len(ops)>1 or
+                    any('outline' in op or op.get('start') or op.get('end') for op in ops)):
+                continue
+            for start in range(0, max(1,len(ops)), 2):
+                page = Page(canvas, wide=True)
+                sheet(page, module.mark, 'Узлы обработки · '+part['mark']+(' · продолжение' if start else ''),
+                      title+' · '+module.name, reference,
+                      'Размеры в мм. Уточните пласть, ориентацию детали, радиусы и кромление в цехе. Для разметки используйте размеры.')
+                canvas.saveState()
+                # Keep the workshop diagram proportional and clear of the A4 footer.
+                canvas.translate(8.91*mm, 6.3*mm)
+                canvas.scale(.94*297*mm/W, .94*210*mm/H)
+                draw_sheet(canvas, [job], ops[start:start+2], {}, lambda *_: label(part))
+                canvas.restoreState()
+                canvas.showPage()
 
 
 def install_pages(canvas, title, reference, source, modules):

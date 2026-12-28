@@ -10,7 +10,8 @@
 .estimate-settings{display:flex;flex-wrap:wrap;align-items:end;gap:12px 24px;margin-top:16px}
 .estimate-settings>label,#estimate-installation-form label{display:grid;gap:4px}
 #estimate-installation-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
-#estimate-installation{width:160px}
+#estimate-installation-form input{width:136px;max-width:100%}
+#estimate-installation-form small{flex-basis:100%;font-size:12px;line-height:1.45;color:#52695d}
 #estimate-dialog footer{margin-top:15px;flex-wrap:wrap}
 #estimate-dialog footer a,#estimate-history a,.estimate-row a{color:#176346;text-underline-offset:3px}
 .estimate-amounts{display:grid;grid-template-columns:1fr .65fr 1.2fr;margin:22px 0 16px;background:#f0f4ef;border-radius:10px;overflow:hidden}
@@ -43,6 +44,12 @@
 .estimate-offcuts{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:8px 0}
 .estimate-offcuts label{display:grid;gap:3px;font-size:12px}
 .estimate-offcuts input{width:125px}
+.estimate-map{margin:8px 0;padding:5px 10px;border:1px solid #dfe9e1;border-radius:10px}
+.estimate-map select{margin:8px 0;width:100%;min-width:0}
+.estimate-map svg{display:block;max-height:300px}
+.estimate-map rect[role="button"]{cursor:pointer}
+.estimate-map rect[role="button"]:is(:hover,:focus){fill:#e9ba60}
+#estimate-dialog .estimate-missing .estimate-explain-line b{display:flex;flex-flow:column;gap:6px;max-width:100%}
 #estimate-dialog .estimate-explain button{font-size:12px;padding:5px 8px;min-height:32px}
 @media(max-width:520px){.estimate-explain-line{flex-wrap:wrap}.estimate-explain .estimate-explain{padding-left:5px}}
 .estimate-row .estimate-edit-price{font-size:12px;padding:4px 8px;min-height:32px}

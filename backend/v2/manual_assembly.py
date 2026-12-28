@@ -375,9 +375,10 @@ def render(title, reference, source, views, labels, finishes, native_report=None
         module_pages(canvas, module, title, reference, bool(panels), len(modules) > 1, missing)
     lighting_pages(canvas, title, reference, source, modules, lights)
     if steps:
-        from .manual_assembly_steps import build_pages, install_pages
+        from .manual_assembly_steps import build_pages, install_pages, machining_pages
         install_pages(canvas, title, reference, source, modules)
         for module in modules:
             build_pages(canvas, module, title, reference)
+            machining_pages(canvas, module, title, reference, labels)
     canvas.save()
     return stream.getvalue()

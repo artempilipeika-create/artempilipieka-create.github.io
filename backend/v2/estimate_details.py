@@ -46,19 +46,27 @@ class EstimateDetails:
         # Keep a continuous grain set in one fixed rectangle. The plan already
         # contains the actual kerf between the members of each such set.
         choices = {p['detail_id'] for p in parts if p['rotation'] and p['grain']=='none'}
-        blocks = []
+        blocks, members, positions = [], [], []
         for sheet in plan['sheets']:
             sets = defaultdict(list)
+            rectangles = []
             for p in sheet['placements']:
                 if p.get('grain_group'):
                     sets[p['grain_group']].append(p)
                 else:
+                    rectangles.append([float(p['x']),float(p['y']),len(blocks)])
+                    members.append([p['detail_id']])
                     blocks.append([float(p['length']), float(p['width']), p['detail_id'] in choices])
             for group in sets.values():
                 def span(axis, dim):
                     return max(float(i[axis])+float(i[dim]) for i in group)-min(float(i[axis]) for i in group)
+                rectangles.append([min(float(i['x']) for i in group),min(float(i['y']) for i in group),len(blocks)])
+                members.append([i['detail_id'] for i in group])
                 blocks.append([round(span('x','length'),6),round(span('y','width'),6),False])
+            positions.append(rectangles)
         self.layouts.append(dict(key=key, count=plan['estimated_sheet_count'], blocks=blocks,
+            positions=positions, members=members, planHash=plan['plan_hash'], lowerBound=plan['area_lower_bound'],
+            cutMetres=float(plan['cut_metres']),
             length=float(plan['sheet']['length']),width=float(plan['sheet']['width']),
             usableLength=float(plan['usable_length']),usableWidth=float(plan['usable_width']),
             kerf=float(plan['kerf_mm']),trim={k:float(v) for k,v in plan['trim'].items()}))

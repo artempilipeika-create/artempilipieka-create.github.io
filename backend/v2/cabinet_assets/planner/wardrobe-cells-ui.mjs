@@ -1,7 +1,9 @@
 import {sameRodCell} from './wardrobe-rods.mjs';
+import {prepareMove,moveConflict} from './wardrobe-move-guides.mjs';
 import {changePartition} from './wardrobe-partition-ui.mjs';
-import {nicheKeySettings,wireNicheCommands,drawingCommand} from './wardrobe-commands.mjs';
+import {nicheKeySettings,wireNicheCommands,drawingCommand,editingCommand,commandKey} from './wardrobe-commands.mjs';
 import {panelEditor} from './wardrobe-custom-panel.mjs';
+import {wireOwnPanels} from './wardrobe-custom-commands.mjs';
 import {mirrorOpening} from './panel-openings.mjs';
 import {toggleWidthLock,widthLocked,copyShelf,pasteShelf,deleteShelf,shelfAddress,distributeShelves} from './wardrobe-cells.mjs';
 import {extendShelf,wirePartition,preciseDrag} from './wardrobe-partition-ui.mjs';
@@ -219,7 +221,8 @@ function shelfAction(ui,action,cell,source=ui.shelfClip){
  if(action==='copy'){
    try{
     ui.shelfClip=copyShelf(ui.fields,cell,ui.sourceKeys);
-    ui.output.textContent='Полка скопирована. Выберите нишу и нажмите Ctrl+V.';
+    ui.ownClip=null;
+    ui.output.textContent='Полка скопирована. Выберите нишу и нажмите '+commandKey('paste')+'.';
     const b=ui.form.querySelector('[data-paste-shelf]');if(b)b.disabled=false;
    }catch(e){ui.output.textContent=e.message;}
    return;
@@ -329,14 +332,19 @@ function multiSelection(ui){
    try{
      if(key==='copy'){
        ui.shelfClip=clips();
-       ui.output.textContent='Скопировано полок · '+selected.size+'. Выберите нишу и нажмите Ctrl+V.';
+       ui.ownClip=null;
+       ui.output.textContent='Скопировано полок · '+selected.size+'. Выберите нишу и нажмите '+commandKey('paste')+'.';
        const paste=ui.form.querySelector('[data-paste-shelf]');if(paste)paste.disabled=false;
        clear();return;
      }
      let keys=ui.sourceKeys;
      const group=cells();
      change(ui,next=>{
-       if(key==='remove')for(const c of group.slice().reverse())keys=deleteShelf(next,c,keys);
+       if(key==='duplicate'){
+        const copies=clips();
+        for(let i=group.length-1;i>=0;i--)keys=pasteShelf(next,group[i],copies[i],keys);
+       }
+       else if(key==='remove')for(const c of group.slice().reverse())keys=deleteShelf(next,c,keys);
        else distributeShelves(next,group);
        validateDrawing(next);
      },()=>{
@@ -366,7 +374,8 @@ function multiSelection(ui){
    if(!toolbar){
      toolbar=el('fieldset');toolbar.className='cell-editor';toolbar.tabIndex=-1;
      toolbar.append(el('legend'),button('Распределить равномерно',()=>act('even')),
-       button('Скопировать выделенные полки',()=>act('copy')),button('Удалить выделенные полки',()=>act('remove')),button('Снять выделение',clear));
+       button('Скопировать выделенные полки',()=>act('copy')),button('Дублировать в нижней выбранной нише',()=>act('duplicate')),
+       button('Удалить выделенные полки',()=>act('remove')),button('Снять выделение',clear));
      ui.form.prepend(toolbar);
    }
    toolbar.firstChild.textContent='Выбрано полок · '+selected.size;
@@ -386,12 +395,17 @@ export function wireCellDrag(ui){
    run:key=>executeNicheAction(ui,key)
  });
  const root=ui.drawing,group=multiSelection(ui);let drag=null;
+ const ownApply=fn=>change(ui,next=>{fn(next);validateDrawing(next);});
+ wireOwnPanels(ui,{apply:ownApply,validate:validateDrawing,active:()=>activeCell(ui),
+   clearShelves:()=>{group.clear();ui.chosenShelf=null;},
+   edit:p=>{if(p)panelEditor(ui,p,wardrobeSpec(ui.fields),ownApply,p);}
+ });
  let hidden=new Set(),isolated=null,owner;
  function visibility(){
    if(owner!==ui.fields){hidden.clear();isolated=null;owner=ui.fields;}
    if(!owner)return;
-   for(const node of root.querySelectorAll('[data-layout-panel],[data-shelf-index]')){
-    const key=node.dataset.layoutPanel??shelfAddress(ui.fields,drawingShelf(node.dataset));
+   for(const node of root.querySelectorAll('[data-layout-panel],[data-shelf-index],[data-own-panel]')){
+    const key=node.dataset.ownPanel?'custom-'+node.dataset.ownPanel:node.dataset.layoutPanel??shelfAddress(ui.fields,drawingShelf(node.dataset));
     if(hidden.has(key)||isolated&&!isolated.has(key))node.setAttribute('visibility','hidden');
     else node.removeAttribute('visibility');
    }
@@ -457,13 +471,13 @@ export function wireCellDrag(ui){
  ui.dialog.addEventListener('keydown',e=>{
    if(ui.busy||ui.isDesk||ui.isDresser||ui.step!==2||ui.view!=='sections'||e.altKey||e.defaultPrevented||
        e.target.closest('.mf-niche-popup'))return;
-   const cmd=e.ctrlKey||e.metaKey;
+   const cmd=e.ctrlKey||e.metaKey,edit=editingCommand(e);
    const selected=ui.chosenShelf&&ui.chosenShelf===shelfAddress(ui.fields,activeCell(ui));
    const typing=e.target.closest('input,textarea,select,[contenteditable=true]');
    if(!typing&&!drag&&!ui.pending&&!ui.isCoupe&&!e.isComposing&&!ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.drawing-editor')){
      const command=drawingCommand(e);
      const take=()=>{e.preventDefault();e.stopPropagation();};
-     if(cmd&&e.code==='KeyA'&&!e.shiftKey&&targets().length){take();mark(targets());return;}
+     if(edit==='all'&&targets().length){take();mark(targets());return;}
      if(command==='fit'||command==='view'){
        if(e.code==='Space'&&e.target.closest('button,summary,[role=button]'))return;
        take();if(e.repeat)return;
@@ -485,21 +499,20 @@ export function wireCellDrag(ui){
      }
    }
    if(!typing&&group.active()){
-     const command=e.key==='Escape'?'clear':cmd&&e.code==='KeyC'?'copy':!cmd&&e.key==='Delete'?'remove':null;
+     const command=e.key==='Escape'?'clear':['copy','duplicate','remove'].includes(edit)?edit:null;
      if(command){
        e.preventDefault();e.stopPropagation();
        if(!e.repeat){if(command==='clear')group.clear();else group.act(command);}
        return;
      }
    }
-   if(selected&&cmd&&e.code==='KeyD'&&!ui.isCoupe&&!e.shiftKey&&(!typing||typing.dataset.cellSize==='height')){
+   if(selected&&edit==='duplicate'&&!ui.isCoupe&&(!typing||typing.dataset.cellSize==='height'&&e.code==='KeyD')){
      e.preventDefault();e.stopPropagation();
      if(!e.repeat)executeNicheAction(ui,'duplicate');
      return;
    }
    if(typing)return;
-   const action=cmd&&e.code==='KeyV'&&ui.shelfClip?'paste':
-     selected&&cmd&&e.code==='KeyC'?'copy':selected&&!cmd&&e.key==='Delete'?'remove':null;
+   const action=edit==='paste'&&ui.shelfClip?'paste':selected&&['copy','remove'].includes(edit)?edit:null;
    if(!action)return;
    e.preventDefault();e.stopPropagation();
    if(!e.repeat)shelfAction(ui,action,activeCell(ui));
@@ -520,22 +533,14 @@ export function wireCellDrag(ui){
      target.setPointerCapture(event.pointerId);
      const shown=width?value:cellGeometry(ui.fields,cell,ui.previewBuilt?.installedLevels).sizes[g.index];
      drag={cell,width,value,shown,scale,start:width?event.clientX:event.clientY,id:event.pointerId,target,moved:false,delta:0,startX:event.clientX,rect:target.getBoundingClientRect()};
-     if(copy){drag.clip=group.clip(cell);return;}
+     if(copy){drag.clip=group.clip(cell);drag.through=true;}
+     else prepareMove(ui,drag,g);
      preciseDrag(ui,drag,preview,finish);
-     if(!width){
-       const cy=r=>r.y+r.height/2;
-       const origin=cy(drag.rect);
-       drag.snap=[...svg.querySelectorAll('[data-drag-mm="height"]')].filter(s=>{
-         const other=s.dataset;
-         return other.section!==d.section||other.column!==d.column&&other.niche===d.niche;
-       }).map(s=>Math.round((origin-cy(s.getBoundingClientRect()))/scale)).filter(n=>value+n>=g.min&&value+n<=g.max);
-       drag.guide=document.createElementNS(svg.namespaceURI,'line');
-       const y=(origin-matrix.f)/matrix.d;
-       for(const [k,v] of Object.entries({x1:svg.viewBox.baseVal.x,x2:svg.viewBox.baseVal.x+svg.viewBox.baseVal.width,y1:y,y2:y,
-          stroke:'#1769b5','stroke-dasharray':'4 3','pointer-events':'none',visibility:'hidden'}))drag.guide.setAttribute(k,v);
-       svg.append(drag.guide);
-     }
-   }catch{return;}
+   }catch(error){
+     drag?.cleanup?.();drag=null;
+     if(target.hasPointerCapture(event.pointerId))target.releasePointerCapture(event.pointerId);
+     ui.output.textContent=error.message;
+   }
  });
  root.addEventListener('pointermove',event=>{
    if(!drag||event.pointerId!==drag.id)return;
@@ -543,6 +548,8 @@ export function wireCellDrag(ui){
    const dx=event.clientX-drag.startX,c=drag.cell.column;
    if(drag.clip){
      if(Math.hypot(dx,delta)<4)return;
+     const k=Number(drag.target.dataset.scale)/drag.scale;
+     drag.target.setAttribute('transform','translate('+(dx*k)+' '+(delta*k)+')');
      drag.moved=true;drag.target.classList.add('moving');ui.description.textContent='Отпустите над нишей, чтобы вставить копию полки.';return;
    }
    if(!drag.width&&c!=null&&Math.abs(dx)>Math.max(Math.abs(delta),6)){
@@ -558,28 +565,32 @@ export function wireCellDrag(ui){
    drag.move((drag.width?delta:-delta)/drag.scale,event.altKey);
  });
  function preview(delta,free){
-   drag.delta=delta;
-   if(drag.guide){
-     const closest=drag.snap.reduce((a,b)=>Math.abs(a-drag.delta)<Math.abs(b-drag.delta)?a:b,Infinity);
-     const align=!free&&Math.abs(closest-drag.delta)*drag.scale<=5;
-     drag.guide.setAttribute('visibility',align?'visible':'hidden');
-     if(align){drag.delta=closest;drag.guide.setAttribute('transform','translate(0 '+(-closest*Number(drag.target.dataset.scale))+')');}
+   const current=drag;
+   return current.update(delta,free,d=>trial(structuredClone(ui.fields),current,d));
+ }
+ function trial(f,{width,cell,value,typed},delta){
+   (width?setClearWidth:setClearHeight)(f,cell,value+delta);
+   const built=validateDrawing(f);
+   if(typed){
+     const position=(fields,levels)=>{
+       const g=cellGeometry(fields,cell,levels);
+       return width?g.widths[g.widthIndex]:g.rooms[g.index].top;
+     };
+     const moved=position(f,built.installedLevels)-position(ui.fields,ui.previewBuilt?.installedLevels);
+     if(Math.abs(moved-delta)>.01)throw Error('Фурнитура не позволяет переместить деталь точно на заданное расстояние.');
    }
-   drag.target.setAttribute('transform','translate('+(drag.width?drag.delta*Number(drag.target.dataset.scale):0)+' '+(drag.width?0:-drag.delta*Number(drag.target.dataset.scale))+')');
-   drag.target.classList.add('moving');
-   ui.description.textContent=(drag.width?'Ширина':'Высота')+' в свету · '+(drag.shown+drag.delta)+' мм';
-   return drag.delta;
  }
  function finish(event,cancel){
    if(!drag||event.pointerId!==drag.id)return;
-   const {cell,width,value,delta,moved,target,through,clip,stop,invalid,typed}=drag;drag.guide?.remove();drag=null;
+   const current=drag,{cell,width,delta,moved,target,through,clip,stop,invalid}=current;
+   current.cleanup?.();drag=null;
    stop?.();
    if(!moved)return;
    target.removeAttribute('transform');target.classList.remove('moving');
    if(root.hasPointerCapture(event.pointerId))root.releasePointerCapture(event.pointerId);
    if(cancel||invalid){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
-   if(through){extendShelf(ui,cell);return;}
+   if(through&&!clip){extendShelf(ui,cell);return;}
    if(clip){
      const hit=document.elementsFromPoint(event.clientX,event.clientY).map(n=>n.closest('.niche-target')).find(n=>n&&root.contains(n));
      if(!hit){ui.draw();return;}
@@ -587,20 +598,16 @@ export function wireCellDrag(ui){
      shelfAction(ui,'paste',{section:Number(d.section),level:Number(d.niche),column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)},clip);
      return;
    }
-   if(change(ui,f=>{
-     (width?setClearWidth:setClearHeight)(f,cell,value+delta);
-     const built=validateDrawing(f);
-     if(typed){
-       const position=(fields,levels)=>{
-         const g=cellGeometry(fields,cell,levels);
-         return width?g.widths[g.widthIndex]:g.rooms[g.index].top;
-       };
-       const moved=position(f,built.installedLevels)-position(ui.fields,ui.previewBuilt?.installedLevels);
-       if(Math.abs(moved-delta)>.01)throw Error('Фурнитура не позволяет переместить деталь точно на заданное расстояние.');
-     }
-   })){
-     selectCell(ui,{...cell,column:cell.column??0},width?'width':'height',width&&cell.column==null);
-   }else ui.draw();
+   const apply=d=>{
+    if(change(ui,f=>trial(f,current,d))){
+     selectCell(ui,{...cell,column:cell.column??0},width?'width':'height',width&&cell.column==null);return true;
+    }
+    return false;
+   };
+   if(!apply(delta)){
+    const reason=ui.output.textContent;
+    ui.draw();moveConflict(ui,current,reason,d=>trial(structuredClone(ui.fields),current,d),apply);
+   }
  }
  root.addEventListener('pointerup',e=>finish(e,false));root.addEventListener('pointercancel',e=>finish(e,true));
 }

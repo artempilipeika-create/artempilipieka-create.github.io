@@ -230,9 +230,14 @@ export function wardrobeSpec(f){
  if(f.feet?.positions)spec.feet.positions=structuredClone(f.feet.positions);
  if(spec.front&&f.feet?.floorGap!=null&&!f.desk&&!f.dresser&&!f.coupeMS161)spec.feet.floorGap=f.feet.floorGap;
  if(f.feet?.toeMode&&!f.desk&&!f.coupeMS161)spec.feet.toeMode=f.feet.toeMode;
+ if(f.feet&&spec.feet.toeMode!=='none'&&!f.desk&&!f.coupeMS161&&!f.dresser&&!f.kitchenModel){
+  if(f.feet.toeGap!=null&&f.feet.toeGap!==3)spec.feet.toeGap=f.feet.toeGap;
+  if(f.feet.toeRear)spec.feet.toeRear=true;
+  if(f.feet.toeSkipFront)spec.feet.toeSkipFront=true;
+ }
  if(f.feet?.toeReturns&&spec.feet.toeMode!=='none'&&!f.desk&&!f.coupeMS161&&!f.dresser){
   spec.feet.toeReturns=f.feet.toeReturns;
-  if(f.feet.toeJoint==='sides')spec.feet.toeJoint='sides';
+  if(f.feet.toeJoint==='sides'&&!spec.feet.toeSkipFront)spec.feet.toeJoint='sides';
  }
  if(f.feet?.plinthMaterial)spec.feet.plinthMaterial=f.feet.plinthMaterial;
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];

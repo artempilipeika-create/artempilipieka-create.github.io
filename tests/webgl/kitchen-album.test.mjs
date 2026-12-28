@@ -189,6 +189,8 @@ test('The approved five-page client layout accepts the free 3D view without a pa
   const h=harness();await h.open();
   assert.equal(h.q('[data-assembly-book]').hidden,true);
   assert.equal(h.q('[data-manual-book]').hidden,true);
+  assert.equal(h.q('[data-steps-book]').hidden,true);
+  await h.q('[data-steps-book]').onclick();
   await h.q('[data-manual-book]').onclick();
   assert.equal(h.gets.length,0);
   assert.equal(h.q('[data-xray-book]').hidden,true);
@@ -220,6 +222,18 @@ test('Four A3 documents and manual assembly A4 share a revision without requesti
   assert.equal(h.downloads.at(-1),'MF_05_Manual_Assembly_A4.pdf');
   h.state.version++;await h.q('[data-xray-book]').onclick();await manual.onclick();
   assert.equal(h.gets.length,4);assert.equal(h.paid,0);
+});
+
+test('A4 step book retains version and does not request another render',async()=>{
+  const h=harness({workshopAllowed:true});
+  await h.open();
+  const b=h.q('[data-steps-book]');
+  assert.equal(b.hidden,false);assert.equal(b.disabled,false);
+  await b.onclick();
+  assert.equal(h.downloads.at(-1),'MF_06_Step_by_step_A4.pdf');
+  assert.equal(h.gets.at(-1),'/api/v2/3d-projects/project/assembly-steps.pdf?version='+h.state.version);
+  h.state.version++;await b.onclick();
+  assert.equal(h.gets.length,1);assert.equal(h.paid,0);
 });
 
 test('The A4 book also opens after a confirmed wardrobe render, without a second charge',async()=>{

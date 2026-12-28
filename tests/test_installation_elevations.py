@@ -3,6 +3,7 @@ from io import BytesIO
 from pypdf import PdfReader
 
 from backend.v2.installation_elevations import position, wall_objects
+from backend.v2.installation_elevations import contour_edges, contour_view
 from backend.v2.production_drawing_pack import render
 from tests.test_manual_assembly import shelf_case
 
@@ -38,6 +39,28 @@ def test_service_not_projected_twice_on_a_column():
     assert not list(wall_objects(room,'d'))
     row=list(wall_objects(room,'b'))[1]
     assert row[2]==(900,330,0,80,0) and '55' in row[4]
+
+
+def test_separate_projections_follow_the_measured_outline_and_keep_socket_offsets():
+    scene=mounted_case()
+    room=scene['room']
+    contour=dict(points=[[0,0],[4500,0],[4500,2250],[4000,3100],[0,3100]],closed=True)
+    room['measurements']['contour']=contour
+    edges=list(contour_edges(room))
+    assert len(edges)==5 and edges[2][3] is None
+    _,data=contour_view(room,edges[3],[],{}, {})
+    assert data[0][1]=='Вода' and data[0][2][0]==4000-840-60
+    data=render('Пример',scene,{},version=1,edition=True,book='steps')
+    pages=[page.extract_text() for page in PdfReader(BytesIO(data)).pages]
+    assert sum('Стена контура' in p for p in pages)==5
+    assert 'Розетка' in next(p for p in pages if 'Стена контура 1' in p)
+    assert 'От точки (4500 / 2250) к (4000 / 3100)' in next(p for p in pages if 'Стена контура 3' in p)
+    contour['points'].reverse()
+    reverse=list(contour_edges(room))
+    assert {tuple(tuple(point) for point in edge[1:3]) for edge in reverse}=={
+        tuple(tuple(point) for point in edge[1:3]) for edge in edges}
+    room['measurements']['contour']=dict(points=[[0,0],[4500,0],[4500,3000]],closed=False)
+    assert len(list(contour_edges(room)))==2
 
 
 def test_room_sheets_keep_installation_distinct_from_drill_maps():

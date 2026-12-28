@@ -34,6 +34,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       <button type="button" class="secondary" data-xray-book disabled hidden><strong>03 · Прозрачные 2D</strong><small>Виды и размеры в свету</small></button>
       <button type="button" class="secondary" data-purchase-book disabled><strong>04 · Закупка</strong><small>Артикулы, фасовки и цены</small></button>
       <button type="button" class="secondary" data-manual-book disabled hidden><strong>05 · Ручная сборка · А4</strong><small>Уровни, выборки и крепёж</small></button>
+      <button type="button" class="secondary" data-steps-book disabled hidden><strong>06 · Сборка по шагам · А4</strong><small>Монтаж, разнесённые виды и вырезы</small></button>
     </nav>
     <p class="mf-docs-help">Документы для одной версии. Выгрузка PDF не запускает платную генерацию.</p>
     <div class="mf-photo-stage">
@@ -100,7 +101,8 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     ['[data-assembly-book]','assembly-book.pdf','02_Assembly',true],
     ['[data-xray-book]','xray-2d.pdf','03_Xray_2D',true],
     ['[data-purchase-book]','purchase.pdf','04_Purchase',false],
-    ['[data-manual-book]','manual-assembly.pdf','05_Manual_Assembly',true,'A4']
+    ['[data-manual-book]','manual-assembly.pdf','05_Manual_Assembly',true,'A4'],
+    ['[data-steps-book]','assembly-steps.pdf','06_Step_by_step',true,'A4']
   ];
   const refresh=()=>{
     for(const [key,,,restricted] of books){

@@ -16,6 +16,8 @@ const names={
  article:'Артикул',offset:'Отступ',system:'Система',mode:'Режим',mm:'мм',variant:'Вариант',color:'Цвет',
  locked:'Фиксация',production_note:'Примечание',plinths:'Цоколи',wallPanels:'Стеновые панели',
  kitchenParameters:'Параметры кухни',displaySettings:'Вид',installationCents:'Монтаж, коп.',layout:'Схема',
+ assemblyCents:'Сборка, коп.',deliveryCents:'Доставка, коп.',estimateOffcuts:'Остатки плит',
+ estimateSheetCounts:'Листы по карте цеха',
 };
 const priceText=price=>price?.with_hardware==null?'Нет расчёта':
  price.with_hardware.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(price.currency||'BYN')+

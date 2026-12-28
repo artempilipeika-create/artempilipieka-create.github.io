@@ -294,6 +294,15 @@ export class Interaction {
     if(e.key==='Escape'&&(this.gesture||this.catalogueDraft||this.equipment?.gesture||this.equipment?.catalogueDraft)){this.consume(e);this.cancel();return;}
     if(!this.editable()||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;
     let k=e.key.toLowerCase();
+    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.code==='KeyS'&&this.saveShortcut){
+      this.consume(e);
+      if(!e.repeat&&!this.gesture&&!this.catalogueDraft&&!this.equipment?.gesture&&!this.equipment?.catalogueDraft)this.saveShortcut();
+      return;
+    }
+    if(e.key==='F2'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&this.adapter.selected&&this.renameSelected&&!this.equipment?.selected){
+      this.consume(e);if(!e.repeat&&!this.gesture&&!this.catalogueDraft)this.renameSelected();
+      return;
+    }
     if(!['z','y'].includes(k)&&['KeyZ','KeyY'].includes(e.code))k=e.code.slice(3).toLowerCase();
     if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')){this.consume(e);this.cancel();(k==='y'||e.shiftKey)?this.history.redo():this.history.undo();return;}
     if(e.target.closest?.('button,summary,a,[role="tab"]'))return;

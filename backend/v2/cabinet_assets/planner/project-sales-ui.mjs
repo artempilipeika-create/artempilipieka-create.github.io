@@ -520,9 +520,11 @@ export class ProjectSalesUI{
     const totals=slots.map(slot=>comparison?.variants?.[slot]);
     const money=(value,options)=>estimateMoney(value,comparison?.currency,options);
     if(totals.some(Boolean)){
-      result.push(table(['Комплектация','Расчёт','Монтаж','Цена для клиента'],totals.flatMap((variant,index)=>variant?
+      const services=[['assembly','Сборка'],['delivery','Доставка'],['installation','Монтаж']]
+        .filter(([key])=>key==='installation'||totals.some(v=>v?.[key]!=null));
+      result.push(table(['Комплектация','Расчёт',...services.map(([,label])=>label),'Цена для клиента'],totals.flatMap((variant,index)=>variant?
         [[slotName(slots[index]),variant.complete===false||variant.status==='preliminary'?'Предварительно':'Полный',
-          money(variant.installation),money(variant.total??variant.project_prices?.with_hardware)]]:[])));
+          ...services.map(([key])=>money(variant[key]??0)),money(variant.total??variant.project_prices?.with_hardware)]]:[])));
       const costs=node('details');
       costs.append(node('summary','Себестоимость, скидка, наценка и маржа'),table(
         ['Комплектация','Себестоимость','Скидка','Наценка','Маржа'],

@@ -147,6 +147,9 @@ class FootPosition(StrictModel):
     z: float | None = Field(default=None, ge=0, le=1200, multiple_of=.5, strict=True, exclude_if=lambda v:v is None)
 
 class WardrobeFeet(StrictModel):
+    toeGap: int | None = Field(default=None,ge=3,le=260,strict=True,exclude_if=lambda v:v is None)
+    toeRear: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    toeSkipFront: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     positions: dict[FootKey, FootPosition] | None = Field(default=None, min_length=1, max_length=38, exclude_if=lambda v:v is None)
     toeReturns: Literal['left','right','both'] | None = Field(default=None, exclude_if=lambda v:v is None)
     toeJoint: Literal['sides'] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -168,6 +171,13 @@ class WardrobeFeet(StrictModel):
             raise ValueError('Боковой цоколь не должен пересекать стойку в пол.')
         if self.toeJoint and not self.toeReturns:
             raise ValueError('Сначала добавьте боковой цоколь.')
+        if self.toeGap or self.toeRear or self.toeSkipFront:
+            if self.article not in PLINTH_FEET or self.heightMm is not None or self.toeMode=='none':
+                raise ValueError('Для независимых цоколей выберите накладные опоры.')
+            if self.toeSkipFront and (self.toeJoint or not (self.toeRear or self.toeReturns)):
+                raise ValueError('Проверьте выбранные планки и стык переднего цоколя.')
+            if self.height-(self.toeGap or 3)<(57 if self.toeReturns else 40):
+                raise ValueError('Уменьшите зазор над цоколем или выберите опоры выше.')
         if self.heightMm is not None and self.article not in PLINTH_FEET:
             raise ValueError('Своя высота доступна для опор под цоколь.')
         if self.positions:
@@ -208,7 +218,7 @@ def manual_foot_boxes(s):
     margin=0 if s.bottomFit=='overlay' else s.thickness
     plinth=PLINTH_FEET.get(feet.article)
     decor=DECOR_FEET.get(feet.article)
-    clip=plinth and feet.toeMode!='none'
+    clip=plinth and feet.toeMode!='none' and not feet.toeSkipFront
     keys=['lf','lr','rf','rr']
     if w>800:
         keys.extend(['c'] if decor else ['mf','mr'])
@@ -260,6 +270,7 @@ def manual_foot_boxes(s):
         l,r,b,f=x+x0,x+x1,z+z0,z+z1
         limit=w/2-margin if plinth or decor else w/2+10
         if (l< -limit-.001 or r>limit+.001 or b< -d/2+trim+edge-.001 or f>d/2-edge+.001 or
+                feet.toeRear and b< -d/2+s.thickness-.001 or
                 plinth and d/2-z<(feet.front if clip else 30+s.thickness) or clip and front and d/2-z!=feet.front):
             raise ValueError('Опора заходит на цоколь или выходит за край панели.')
         if (corner and (l<0 if right else r>0) or front and b<trim/2 or rear and f>trim/2):
@@ -2006,10 +2017,10 @@ class CarcassDesign(CarcassSpec):
         a=self.surround
         if side.start=='facade' and facade_floor is None:
             return None  # The manufactured door or external drawer face establishes this level.
-        if side.start=='plinthEdge' and (not self.feet or self.feet.article not in PLINTH_FEET):
+        if side.start=='plinthEdge' and (not self.feet or self.feet.article not in PLINTH_FEET or self.feet.toeSkipFront):
             raise ValueError('Для отсчёта от верхней кромки цоколя выберите опоры с цокольной планкой.')
         starts={None:self.elevation+side.bottom,'floor':0,'custom':side.bottom,'plinth':self.body_floor,
-                'plinthEdge':self.body_floor-3,'facade':facade_floor}
+                'plinthEdge':self.body_floor-((self.feet.toeGap if self.feet else None) or 3),'facade':facade_floor}
         low=starts[side.start]
         body_top=self.body_floor+self.height
         upper_top=body_top+(a.upper.height if a.upper else 0)
@@ -3443,6 +3454,16 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Опоры и конструкция панелей задаются для шкафа.')
         cap_depth=self.depth-(self.backMount.board_trim if self.backMount else 0)
         if self.feet:
+            if self.feet.toeRear or self.feet.toeSkipFront or self.feet.toeGap:
+                if self.kitchenModel or self.coupeMS161 or self.desk or self.dresser:
+                    raise ValueError('Независимые планки доступны для шкафа на опорах.')
+                if self.feet.toeReturns and self.bottomFit=='overlay':
+                    raise ValueError('Для бокового цоколя выберите дно между стойками.')
+                if self.feet.toeRear and not self.feet.positions:
+                    radius=max(30,PLINTH_FEET[self.feet.article]['radius'])
+                    if (self.depth-cap_depth+self.feet.rear<self.thickness+radius or
+                            cap_depth-self.feet.front-self.feet.rear<2*radius):
+                        raise ValueError('Проверьте отступ задних опор и диаметр монтажной площадки.')
             if cap_depth-self.feet.front-self.feet.rear<20:
                 raise ValueError('Не помещаются два ряда опор.')
             if self.feet.article in PLINTH_FEET:

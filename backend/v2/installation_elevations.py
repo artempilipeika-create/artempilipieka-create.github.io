@@ -1,4 +1,5 @@
 """Orthogonal site sheets. All coordinates come from the room and the project, in mm."""
+from math import hypot
 from .manual_assembly_views import Page, BLUE, INK, LINE, MUTED, ORANGE, PALE, TEAL, WHITE
 from .workshop_pdf import number as fmt
 
@@ -50,8 +51,21 @@ def wall_objects(room, wall):
         yield 'Т'+str(i), label, (offset, f['elevation'], width, f['height'], 0), ORANGE, extra
 
 
+def end_contacts(segments):
+    """Mark measured end contacts, never infer a tenon, fastener or trimming gap."""
+    starts = {}
+    for kind, mark, (a, lo, width, height, gap, depth) in segments:
+        starts.setdefault((kind,round(a,2)),[]).append((mark,lo,height,gap,depth,width))
+    for kind, mark, (a, lo, width, height, gap, depth) in segments:
+        for right, low, h, near, d, length in starts.get((kind,round(a+width,2)),[]):
+            if mark == right or max(abs(lo-low),abs(h-height),abs(near-gap),abs(d-depth))>.01:
+                continue
+            yield (mark, right, kind, (a+width,lo,0,height,gap),width,length)
+
+
 def wall_records(room, wall, boxes, parts):
     from .manual_assembly_steps import stage
+    segments=[]
     for module, box in boxes:
         rect, gaps = position(room, wall, box)
         # Show corner products on both adjoining walls. A freestanding unit is
@@ -77,6 +91,18 @@ def wall_records(room, wall, boxes, parts):
                 note = ('По месту '+fmt(a)+' × '+fmt(b)+' · заготовка '+
                         fmt(a+trim.get('length_mm',0))+' × '+fmt(b+trim.get('width_mm',0)))
             yield key, title, box2, BLUE, note
+            token = str(part.get('id') or '').rsplit(':',1)[-1].lower()
+            role = ('Цоколь' if solid.kind=='plinth' or token.startswith(('plinth','toe-')) else
+                    'Столешница' if solid.kind=='counter' else
+                    'Закладная' if 'закладн' in title.lower() or token.startswith('trim-cap-') else
+                    'Фальшпланка' if 'фальш' in title.lower() else '')
+            axis = 2 if wall in 'ac' else 0
+            start,end = bounds(solid)[axis]
+            if role and key and box2[2]>end-start and not ((part.get('drawing') or {}).get('workshop') or {}).get('outline'):
+                segments.append((role,key,(*box2,end-start)))
+    for n,(left,right,kind,rect,l,r) in enumerate(end_contacts(segments),1):
+        yield 'С'+str(n), 'Стык · '+kind+' · '+left+' / '+right, rect, ORANGE, (
+            'Длины '+fmt(l)+' + '+fmt(r)+' · от стены '+fmt(rect[4])+' · проверить торцы')
     yield from wall_objects(room, wall)
 
 
@@ -85,10 +111,10 @@ def outline(p, pts, color, weight=.3):
         p.line(*a, *b, color, weight)
 
 
-def elevation(p, wall, length, height, survey, records, focus):
+def elevation(p, wall, length, height, survey, records, focus, origin=None):
     # The survey always uses the floor-plan origin, even on reversed elevations.
     # The left/right wall distances below are measured by an observer in the room.
-    reverse = wall in 'cd'
+    reverse = not origin and wall in 'cd'
     scale = min(141/length, 111/height)
     left, top = 88-length*scale/2, 102-height*scale/2
     bottom, right = top+height*scale, left+length*scale
@@ -123,14 +149,15 @@ def elevation(p, wall, length, height, survey, records, focus):
         p.rect(166,line-2.7,18,5.5,color)
         p.text(175,line,mark,3.05,True,WHITE,'center',16)
         p.text(187,line,title,3.24,True,color,limit=101)
-        p.text(187,line+4.6,'X '+fmt(along)+'   Y '+fmt(low)+'      '+fmt(w)+' × '+fmt(h),3.12,True,INK,limit=100)
+        size = 'Высота '+fmt(h) if not w and title.startswith('Стык · ') else fmt(w)+' × '+fmt(h)
+        p.text(187,line+4.6,'X '+fmt(along)+'   Y '+fmt(low)+'      '+size,3.12,True,INK,limit=100)
         p.text(187,line+8.8,note if inside else 'За габаритом помещения · проверьте замер',2.92,False,
                MUTED if inside else ORANGE,limit=100)
     if not focus:
         p.text(169,43,'У этой стены нет отмеченных изделий и коммуникаций.',3.1,False,MUTED,limit=118)
     p.text(x(0), bottom+5, '0', 3.2, True, BLUE,'center')
-    p.text(10,169,'По горизонтали от угла '+WALLS[wall][1]+(' справа налево' if reverse else ' слева направо')+
-           ' · высоты от пола.',3,True,MUTED,limit=150)
+    datum = origin or ('От угла '+WALLS[wall][1]+(' справа налево' if reverse else ' слева направо'))
+    p.text(10,169,datum+' · высоты от пола.',3,True,MUTED,limit=150)
     if n:=survey.get('niche'):
         g = n['gaps']
         p.text(10,175,'Ниша · ширина снизу вверх '+' / '.join(map(fmt,n['widths_mm']))+
@@ -143,14 +170,87 @@ def elevation(p, wall, length, height, survey, records, focus):
                3,True,TEAL,limit=150)
 
 
+def contour_edges(room):
+    contour=(room.get('measurements') or {}).get('contour') or {}
+    pts=contour.get('points') or []
+    pairs=list(zip(pts,pts[1:]+(pts[:1] if contour.get('closed') else [])))
+    flip=bool(contour.get('closed') and sum(x*v-z*u for (x,z),(u,v) in pairs)<0)
+    for i,(a,b) in enumerate(pairs,1):
+        x,z=a
+        u,v=b
+        wall=('a' if z==v==0 else 'b' if x==u==room['width'] else
+              'c' if z==v==room['depth'] else 'd' if x==u==0 else None)
+        length=hypot(u-x,v-z)
+        if length<.001:
+            continue
+        reverse=((u-x+v-z)*(1 if wall in 'ab' else -1)<0) if wall else flip
+        yield i, *( (b,a) if reverse else (a,b) ), wall, length
+
+
+def contour_view(room, edge, boxes, parts, surveys):
+    from .manual_assembly_steps import stage
+    _,(x,z),(u,v),wall,length=edge
+    dx,dz=(u-x)/length,(v-z)/length
+    data,rows={},[]
+    if wall:
+        # Wall offsets in the original survey are always from A-D, including C and D.
+        start=x if wall in 'ac' else z
+        def distance(t):
+            return (t-start)*(1 if wall in 'ab' else -1)
+        def local(a,w):
+            return min(distance(a),distance(a+w))
+        guide=surveys.get(wall,{})
+        data['levels']=sorted(({**r,'offset_mm':distance(r['offset_mm'])} for r in guide.get('levels',[])
+                              if 0<=distance(r['offset_mm'])<=length),key=lambda r:r['offset_mm'])
+        niche=guide.get('niche')
+        if niche:
+            span=max(niche['widths_mm'])
+            if 0<=local(niche['offset_mm'],span)<=length-span:
+                data['niche']=niche
+        for mark,title,(a,low,w,h,gap),color,note in wall_records(room,wall,boxes,parts):
+            offset=local(a,w)
+            if (w and (offset+w<=0 or offset>=length)) or (not w and not 0<=offset<=length):
+                continue
+            if note.startswith('Начало '):
+                note='Начало '+fmt(offset)+' · конец '+fmt(offset+w)+' · от стены '+fmt(gap)
+            rows.append((mark,title,(offset,low,w,h,gap),color,note))
+    else:
+        # Orthogonal projection onto this measured segment. Local X runs along
+        # the wall and the normal points towards the interior of a closed room.
+        def project(box):
+            (x0,x1),(lo,hi),(z0,z1)=box
+            corners=[(i+room['width']/2-x,j+room['depth']/2-z) for i in (x0,x1) for j in (z0,z1)]
+            along=[dx*i+dz*j for i,j in corners]
+            stand=[dx*j-dz*i for i,j in corners]
+            if max(along)<=0 or min(along)>=length or max(stand)<0:
+                return None
+            return (min(along),lo,max(along)-min(along),hi-lo,min(stand))
+        for module,box in boxes:
+            rect=project(box)
+            if rect is None:
+                continue
+            note='До плоскости '+fmt(rect[4]) if rect[4]>=0 else 'Проверьте пересечение плоскости стены'
+            rows.append((module.mark,module.name,rect,TEAL,note))
+            for solid in module.view.solids:
+                part=solid.part
+                item=parts.get(part.get('source_item_id'),{})
+                if not solid.points or not (stage(solid) in ('top','finish','counter') or item.get('blank_cutouts')):
+                    continue
+                if p:=project(bounds(solid)):
+                    rows.append((part['mark'],part['name'],p,BLUE,'До плоскости '+fmt(p[4])))
+    return data,rows
+
+
 def plan_lines(p,room,x,y,s):
     contour=(room.get('measurements') or {}).get('contour') or {}
     width,depth=room['width']*s,room['depth']*s
     points=[(x+u*s,y+v*s) for u,v in contour.get('points',[])]
     if points:
         outline(p,points+(points[:1] if contour.get('closed') else []),TEAL,.6)
-    for label,px,py in [('A',x+width/2,y+3),('B',x+width-2.5,y+depth/2),
-                        ('C',x+width/2,y+depth+4),('D',x+2.5,y+depth/2)]:
+    labels=[('A',x+width/2,y+3),('B',x+width-2.5,y+depth/2),('C',x+width/2,y+depth+4),('D',x+2.5,y+depth/2)]
+    if points:
+        labels=[(str(i),x+(a[0]+b[0])*s/2,y+(a[1]+b[1])*s/2) for i,a,b,_,_ in contour_edges(room)]
+    for label,px,py in labels:
         p.rect(px-2.2,py-2.3,4.4,4.6,TEAL)
         p.text(px,py,label,3.1,True,WHITE,'center')
     for f in room.get('features',[]):
@@ -171,7 +271,21 @@ def pages(canvas, title, reference, source, boxes):
     room=source.scene['room']
     surveys = {r['wall']:r for r in (room.get('measurements') or {}).get('walls',[])}
     parts = {p['item_id']:p for p in source.scene.get('items',[])}
-    for wall,(name,origin) in WALLS.items():
+    edges=list(contour_edges(room))
+    for edge in edges:
+        i,(x,z),(a,b),wall,length=edge
+        guide,records=contour_view(room,edge,boxes,parts,surveys)
+        datum='От точки ('+fmt(x)+' / '+fmt(z)+') к ('+fmt(a)+' / '+fmt(b)+')'
+        for start in range(0,max(1,len(records)),10):
+            page=Page(canvas,wide=True)
+            section='Стена контура '+str(i)+(' · '+wall.upper() if wall else '')
+            sheet(page,'МОНТАЖ',section+(' · продолжение' if start else ''),title,reference,
+                  'X вдоль стены от начала участка. Ширина на развёртке дана в проекции. Сверьте основание и крепления на месте.')
+            page.text(10,27,'Развёртка участка · длина '+fmt(length)+' мм',3.65,True)
+            page.text(166,27,'Позиция  /  привязка X, Y  /  ширина × высота',3.5,True)
+            elevation(page,wall,length,room['height'],guide,records,records[start:start+10],datum)
+            canvas.showPage()
+    for wall,(name,origin) in ([] if edges else WALLS.items()):
         records = list(wall_records(room,wall,boxes,parts))
         for start in range(0,max(1,len(records)),10):
             page = Page(canvas,wide=True)

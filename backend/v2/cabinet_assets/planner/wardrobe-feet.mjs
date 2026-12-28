@@ -4,7 +4,7 @@ import {endMethod} from './case-fasteners.mjs';
 import {jointRows,dividerScheme} from './carcass-joints.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 
-import {plinthFeet,plinthFoot,plinthBoards,plinthReturns,trimAllowance,trimWidth} from './plinth-options.mjs';
+import {plinthFeet,plinthFoot,plinthBoards,plinthReturns,plinthRear,plinthGap,maxPlinthGap,frontPlinth,rearPlinth,trimAllowance,trimWidth} from './plinth-options.mjs';
 import {KITCHEN_FOOT_SIDE_MM,cornerSpec} from './furniture-core.mjs';
 import footMeshes from './plinth-foot-meshes.json' with {type:'json'};
 
@@ -48,9 +48,27 @@ export function fitsFoot(fields,leg){
 export function footPlan(spec){
  if(!spec?.feet||spec.feet.heightMm!=null)return [];
  const trim=backTrim(spec.backMount);
+ const {feet}=spec;
+ if(feet.toeMode!=='none'&&(feet.toeRear||feet.toeSkipFront||feet.toeGap!=null)){
+  if(!plinthFoot(spec)||spec.dresser||spec.desk||spec.kitchenModel||spec.coupeMS161)
+   throw Error('Независимые планки доступны для шкафа на накладных опорах под цоколь.');
+  if(!Number.isInteger(plinthGap(spec))||plinthGap(spec)<3||plinthGap(spec)>maxPlinthGap(spec))
+   throw Error('Зазор над цоколем от 3 до '+maxPlinthGap(spec)+' мм с учётом выступа опоры и высоты детали.');
+  if(feet.toeSkipFront&&!feet.toeReturns&&!feet.toeRear)throw Error('Выберите планки или вариант «Без цоколя».');
+  if(feet.toeSkipFront&&['left','right'].some(side=>spec.surround?.[side]?.start==='plinthEdge'))
+   throw Error('Привязанная боковая планка требует переднего цоколя.');
+ }
  const rows=planAtDepth(spec, spec.depth-trim);
  const auto=trim?rows.map(row=>({...row,z:row.z+trim/2})):rows;
- return spec.feet.positions?positionedFeet(spec,auto,trim):auto;
+ const placed=spec.feet.positions?positionedFeet(spec,auto,trim):auto;
+ if(rearPlinth(spec)){
+  const radius=Math.max(30,plinthFoot(spec).radius),min=spec.thickness+radius;
+  if(placed.some(p=>p.z+spec.depth/2<min-.001))
+   throw Error('Под задний цоколь от заднего края до оси опор нужно не менее '+min+' мм.');
+  if(!feet.positions&&spec.depth-trim-feet.front-feet.rear<2*radius)
+   throw Error('Для этой серии нужно не менее '+(2*radius)+' мм между рядами опор.');
+ }
+ return placed;
 }
 
 // Keys refer to the original corner rather than an array index. When the cabinet
@@ -91,7 +109,7 @@ export function footPositions(spec){
   const key=keys[i],{rx,rz,sx,sz}=reference(spec,key,p,leg);
   return {key,p,sx,sz,x:Math.round((p.x-rx)*sx*1000)/1000,z:Math.round((p.z-rz)*sz*1000)/1000,
    lockX:leg.category==='end'||anchoredSide(spec,key),
-   lockZ:!!leg.plinth&&spec.feet.toeMode!=='none'&&isFront(key),decor:leg.category==='decor'&&!p.centre};
+   lockZ:frontPlinth(spec)&&isFront(key),decor:leg.category==='decor'&&!p.centre};
  });
 }
 function positionedFeet(s,auto,trim){
@@ -100,7 +118,7 @@ function positionedFeet(s,auto,trim){
  if(!customFeetAllowed(s))throw Error('Ручные координаты доступны в обычном шкафу с опорами по ширине.');
  const keys=footKeys(s),byKey={},boxes=[];
  const margin=s.bottomFit==='overlay'?0:s.thickness;
- const clip=leg.plinth&&feet.toeMode!=='none';
+ const clip=frontPlinth(s);
  for(const [k,v] of Object.entries(settings)){
    if(!/^(?:[lrm][fr]|c|extra(?:[1-9]|[12]\d|3[0-2]))$/.test(k)||!v||!Object.keys(v).length||
     Object.entries(v).some(([a,n])=>!['x','z'].includes(a)||typeof n!=='number'||!Number.isInteger(2*n)||n<0||n>(a==='x'?2400:1200))||
@@ -325,7 +343,7 @@ export function feetDrawing(spec){
   const [x,z]=turn(leg.sole,p.yaw);
   return '<polygon points="'+outline+'" fill="#bfd8c9" stroke="#43755e"/><circle cx="'+(left+(p.x+x+w/2)*scale)+'" cy="'+(y+(p.z+z+d/2)*scale)+'" r="3" fill="#205a42"/>';
  }).join(''):'';
- const frontPanel=[...plinthBoards(spec),...plinthReturns(spec)].map(panel=>{
+ const frontPanel=[...plinthBoards(spec),...plinthRear(spec),...plinthReturns(spec)].map(panel=>{
   const thick=panel.depth??t;
   return rect(left+(w/2+panel.x-panel.width/2)*scale,y+(panel.z+d/2-thick/2)*scale,panel.width*scale,thick*scale,panel.depth?'#bb8251':'#28755d');
  }).join('');

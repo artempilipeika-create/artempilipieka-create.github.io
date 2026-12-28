@@ -21,6 +21,9 @@ HARDWARE_UNITS = {'шт.':'pcs', 'пар':'pair', 'компл.':'set', 'хлыс
 def service_price_key(code, unit):
     """Only unambiguous measured tariffs. No private prices for construction warnings."""
     from .edging import EDGE_OPERATIONS
+    if unit == 'pcs' and (code in ('manualOpening','drill:z1:6:blind') or re.fullmatch(
+            r'drill:[1-9][0-9]?(?:\.[0-9]{1,3})?:(?:blind|through|end)',code)):
+        return 'service:pcs:'+code
     if unit == 'm2' and code in ('pack','glue18x18'):
         return 'service:m2:'+code
     if unit == 'm' and (code in EDGE_OPERATIONS.values() or code in (
@@ -84,8 +87,10 @@ def material_price_key(value: str) -> str:
 
 
 def material_price_unit(key, unit):
-    if key.startswith('service:') and unit!=key.split(':',2)[1]:
-        raise ValueError('Проверьте единицу тарифа обработки')
+    if key.startswith('service:'):
+        if unit!=key.split(':',2)[1]:
+            raise ValueError('Проверьте единицу тарифа обработки')
+        return unit
     if key.startswith('hardware:'):
         if unit!=key.split(':',2)[1]:
             raise ValueError('Единица цены не совпадает с единицей закупки фурнитуры')
@@ -136,6 +141,10 @@ class MaterialPriceEdit(MaterialPriceValue):
     @model_validator(mode='after')
     def matching_unit(self):
         material_price_unit(self.key, self.unit)
+        # Account prices accept piece units for hardware only. A per-hole
+        # service rate stays in the project's validated material overrides.
+        if self.key.startswith('service:pcs:'):
+            raise ValueError('Поштучный тариф обработки можно указать для текущего проекта.')
         return self
 
 
@@ -146,7 +155,8 @@ def load_prices(conn, user_id) -> dict:
 
 
 def without_private_prices(scene):
-    return {key: value for key, value in scene.items() if key not in ('materialPriceOverrides', 'estimateDecisions')}
+    private = ('materialPriceOverrides','estimateDecisions','estimateOffcuts','estimateSheetCounts')
+    return {key: value for key, value in scene.items() if key not in private}
 
 
 def _catalogue_materials(conn):

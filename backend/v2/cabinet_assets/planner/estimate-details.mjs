@@ -108,7 +108,7 @@ export function deltaSection(q,d){
 
 export function category(group,row){
  const key=row.key||'',label=row.name??'';
- if(group==='installation')return 'Сборка, доставка и монтаж';
+ if(['installation','assembly','delivery'].includes(group))return 'Сборка, доставка и монтаж';
  if(group==='materials'){
    if(key.startsWith('edge:')||key.startsWith('edge-plan:'))return 'Кромка';
    if(/стекл|зеркал/i.test(label)||key.startsWith('glass:'))return 'Стекло, зеркала и профили';
@@ -226,106 +226,19 @@ export function outstanding(ui){
  box.classList.add('estimate-missing');
  for(const [key,group] of Object.entries(ui.quote.groups))for(const row of group.rows){
    if(row.amount!=null)continue;
-   const why=row.price_edit?'Цена на проект или в свой прайс':row.review?.editable?'Согласовать строку через «Уточнения сметы»':'Проверьте конструкцию и исходные размеры';
+   const why=row.price_edit?.key.startsWith('service:pcs:')?'Цена за штуку для этого проекта':row.price_edit?'Цена на проект или в свой прайс':row.review?.editable?'Согласовать строку через «Уточнения сметы»':'Проверьте конструкцию и исходные размеры';
    const e=line(row.name,'',[row.reason,why].filter(Boolean).join(' · '));
    if(row.price_edit)e.lastChild.append(button('Указать цену',()=>ui.editMaterial(row,key)));
+   if(row.review?.editable)e.lastChild.append(button('Согласовать сумму строки',()=>ui.reviewMissing(row)));
+   if(!row.review?.editable&&!row.price_edit){
+     const id=row.review?.itemIds?.find(id=>ui.app.adapter.items.some(it=>it.item_id===id));
+     if(id)e.lastChild.append(button('Показать деталь',()=>{
+       ui.dialog.close();ui.app.adapter.select(id);ui.app.scene.fit('selected');
+     }));
+   }
    box.append(e);
  }
  return box;
 }
 
-// Guillotine simulation of owned stock. The first scenario is always the
-// server plan. Its grain groups are fixed blocks, including the internal kerf.
-export function remainingSheets(plan,stock){
- if(!stock.length)return {count:plan.count,used:0,placements:0};
- const mm=n=>Math.round(n*1e6),kerf=mm(plan.kerf);
- const marginL=mm(plan.length)-mm(plan.usableLength),marginW=mm(plan.width)-mm(plan.usableWidth);
- const bins=stock.map(({length,width})=>{
-   const l=mm(length)-marginL,w=mm(width)-marginW;
-   if(!Number.isFinite(l)||!Number.isFinite(w)||Math.min(l,w)<=0)throw Error('Размер остатка меньше припуска на обрезку.');
-   return {old:true,used:0,free:[[l,w]]};
- });
- const details=plan.blocks.map(([l,w,turn])=>[mm(l),mm(w),turn])
-   .sort((a,b)=>b[0]*b[1]-a[0]*a[1]||Math.max(...b.slice(0,2))-Math.max(...a.slice(0,2)));
- for(const [length,width,turn] of details){
-   let best;
-   for(const bin of bins){
-    for(const [index,[a,b]] of bin.free.entries()){
-     for(const [l,w] of (turn?[[length,width],[width,length]]:[[length,width]])){
-       if(l>a||w>b)continue;
-       if(!best||a*b<best.area)best={bin,index,l,w,area:a*b};
-     }
-    }
-    if(best)break;
-   }
-   if(!best){
-    const l=mm(plan.usableLength),w=mm(plan.usableWidth);
-    const bin={used:0,free:[[l,w]]};bins.push(bin);
-    if(length>l||width>w)throw Error('Нужна проверка формата листа.');
-    best={bin,index:0,l:length,w:width};
-   }
-   const {bin,index,l,w}=best;
-   const [[a,b]]=bin.free.splice(index,1);
-   if(a-l>kerf)bin.free.push([a-l-kerf,b]);
-   if(b-w>kerf)bin.free.push([l,b-w-kerf]);
-   bin.used++;
- }
- const count=bins.length-stock.length;
- // Buying more than the no-remnants plan is never an improvement.
- if(count>plan.count)return {count:plan.count,used:0,placements:0};
- return {count,used:bins.filter(b=>b.old&&b.used).length,
-  placements:bins.reduce((sum,b)=>sum+(b.old?b.used:0),0)};
-}
-
-export function sheetCosts(ui){
- const q=ui.quote,plans=q.estimateDetails.sheets,materials=q.groups.materials?.rows??[];
- const rows=materials.filter(row=>row.key.startsWith('sheet:')&&row.unit==='м²');
- if(!rows.length)return null;
- const box=section('Площадь, раскрой и остатки');
- box.append(element('p','Сравнение закупки плит по себестоимости. По площади действует текущая формула сметы. Расчёт по листам использует предварительную карту. Работы и наценка сюда не входят. Смета и склад не меняются.'));
- for(const row of rows){
-   const current=plans.filter(plan=>plan.key===row.key);
-   const child=section(row.name,money(q,row.base==null?null:cents(row.base)));
-   child.append(line('По площади деталей · '+format(row.qty)+' м²',money(q,row.base==null?null:cents(row.base))));
-   box.append(child);
-   if(current.length!==1){
-    child.append(element('p','Сверьте формат и карту раскроя. Количество листов неизвестно.'));continue;
-   }
-   const plan=current[0],sheetPrice=row.baseUnit==null||row.base==null?null:row.baseUnit*plan.length*plan.width/1e6;
-   const price=n=>money(q,n===0?0:sheetPrice==null?null:cents(sheetPrice*n));
-   child.append(line('По раскрою · '+plan.count+' лист.',price(plan.count),
-     plan.length+' × '+plan.width+' мм · рабочее поле '+plan.usableLength+' × '+plan.usableWidth+' мм · пропил '+format(plan.kerf)+' мм'));
-   const fields=element('div','','estimate-offcuts'),buttons=element('div','','estimate-offcuts'),result=element('div');
-   const stock=ui.stockForEstimate.get(plan.key)??[];
-   function field(title,max){
-    const label=element('label',title),node=element('input');
-    Object.assign(node,{type:'number',step:'0.1',min:'1',max:String(max)});
-    label.append(node);fields.append(label);return node;
-   }
-   const length=field('Длина вдоль листа, мм',plan.length),width=field('Ширина, мм',plan.width);
-   const draw=()=>{
-    buttons.replaceChildren();result.replaceChildren();
-    for(const [i,p] of stock.entries())buttons.append(button(p.length+' × '+p.width+' мм ×',()=>{
-     stock.splice(i,1);draw();
-    }));
-    try{
-     const s=remainingSheets(plan,stock);
-     result.append(line('Докупить с остатками · '+s.count+' лист.',price(s.count),
-      'Использовано остатков '+s.used+' из '+stock.length+' · размещено заготовок '+s.placements));
-    }catch(error){result.append(element('small',error.message));}
-   };
-   fields.append(button('Добавить остаток',()=>{
-    for(const node of [length,width]){
-     if(!node.value||!node.validity.valid||node.valueAsNumber<=Number(node.max)-(node===length?plan.usableLength:plan.usableWidth)){
-      result.textContent='Укажите размер до '+node.max+' мм с учётом припуска на обрезку.';node.focus();return;
-     }
-    }
-    if(stock.length>=100){result.textContent='Для одного сравнения доступно до 100 остатков.';return;}
-    stock.push({length:length.valueAsNumber,width:width.valueAsNumber});
-    ui.stockForEstimate.set(plan.key,stock);draw();
-   }));
-   child.append(element('p','Укажите имеющиеся остатки этого декора и толщины до обрезки. Направление рисунка как на листе. Для уже купленных остатков считаем только дополнительные закупки. Размеры хранятся до смены проекта.'),fields,buttons,result);
-   draw();
- }
- return box;
-}
+export {remainingSheets,sheetCosts} from './estimate-sheets.mjs';

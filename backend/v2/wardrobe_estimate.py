@@ -33,6 +33,7 @@ from .wardrobe_lighting_kit import project_lighting_kits, pack_lengths
 DATA = Path(__file__).with_name('estimate_data')
 GROUPS = {'hardware': 'Фурнитура', 'materials': 'Материалы', 'work': 'Работы'}
 INSTALLATION_TITLE = 'Монтаж'
+AGREED_SERVICES = {'assembly': 'Сборка', 'delivery': 'Доставка', 'installation': INSTALLATION_TITLE}
 UNITS = {'m': 'м', 'm2': 'м²', 'pcs': 'шт.', 'pair': 'пар', 'set': 'компл.'}
 CUT = dict(kerf_mm='4.4', trim_left_mm=10, trim_right_mm=10, trim_top_mm=10, trim_bottom_mm=10)
 CENT = Decimal('0.01')
@@ -189,7 +190,7 @@ class Lines:
         if group=='work' and self.market is not None and rate is None and qty is not None and (
                 not reason or reason=='Требуется тариф на оклейку'):
             from .material_prices import service_price_key
-            price_key = service_price_key(key, {'м':'m','м²':'m2'}.get(unit))
+            price_key = service_price_key(key, {'м':'m','м²':'m2','шт.':'pcs'}.get(unit))
         if self.market is not None and price_key:
             rows[key]['priceable'] = {'key': price_key, 'sheet_area': sheet_area}
 
@@ -242,10 +243,14 @@ class Lines:
                 key, record = 'ms-body:'+key, fallback
         self.add('work', key, record.get('name') or label or key, qty, record.get('unit', unit), record.get('price'), record=record)
 
-    def finish(self, markup, date, installation_cents=0, overrides=None, decisions=None):
+    def finish(self, markup, date, installation_cents=0, overrides=None, decisions=None, *,
+               assembly_cents=0, delivery_cents=0):
         groups = {}
         currency = self.market.currency if self.market is not None else 'BYN'
-        fx = self.market.apply(self.groups, overrides or {}, installation=installation_cents) if self.market is not None else None
+        # All three are independently agreed selling amounts in BYN. Include
+        # BYN in the shared exchange snapshot even for an otherwise foreign quote.
+        services = {'assembly':assembly_cents, 'delivery':delivery_cents, 'installation':installation_cents}
+        fx = self.market.apply(self.groups, overrides or {}, installation=sum(services.values())) if self.market is not None else None
         factor = 1 + decimal(markup) / 100
         base_total = Decimal(0)
         customer_total = Decimal(0)
@@ -288,15 +293,17 @@ class Lines:
             result['stockConflicts'] = self.stock_conflicts
         if self.glue_widths:
             result['glue_widths'] = self.glue_widths
-        if installation_cents:
-            installation = Decimal(installation_cents) / 100
+        for key, title in AGREED_SERVICES.items():
+            if not services[key]:
+                continue
+            agreed = Decimal(services[key]) / 100
             if self.market is not None:
-                installation = cents(self.market.convert(installation, 'BYN'))
-            row = dict(name=INSTALLATION_TITLE, qty=1, unit='услуга', unitPrice=float(installation),
-                       amount=float(installation), article=None)
-            groups['installation'] = dict(title=INSTALLATION_TITLE, rows=[row], missing=0,
-                                          base=0, total=float(installation))
-            result['total'] = float(customer_total + installation)
+                agreed = cents(self.market.convert(agreed, 'BYN'))
+            row = dict(name=title, qty=1, unit='услуга', unitPrice=float(agreed),
+                       amount=float(agreed), article=None)
+            groups[key] = dict(title=title, rows=[row], missing=0, base=0, total=float(agreed))
+            customer_total += agreed
+            result['total'] = float(customer_total)
         result['fingerprint'] = hashlib.sha256(json.dumps(result, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         return result
 
@@ -579,8 +586,10 @@ def panel_costs(scene, book, lines):
                 edge_id += ':' + article
             if manual_id:
                 edge_id += ':' + str(manual_id)
-                if not laminated:
-                    edit_key = None
+                # The catalogue ID separates two tapes with the same gauge,
+                # width and SKU. Never borrow the automatic board-colour rate.
+                edit_key = stock_price_key('edge', variant, thickness, edge_t, match['width'],
+                    article='id-'+str(manual_id)) if lines.market and match else None
                 if not match:
                     tape = 'Кромка ПВХ '+article+' · проверьте артикул в каталоге'
             elif not match and 'bazis' in board:
@@ -1066,7 +1075,8 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
         from .modus_kitchen import estimate as estimate_kitchen_profiles
         estimate_kitchen_profiles(scene,lines,(geometry or {}).get('upperKB',[]))
     result = lines.finish(markup, date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat(),
-                          scene.get('installationCents', 0), scene.get('materialPriceOverrides'), scene.get('estimateDecisions'))
+                          scene.get('installationCents', 0), scene.get('materialPriceOverrides'), scene.get('estimateDecisions'),
+                          assembly_cents=scene.get('assemblyCents', 0), delivery_cents=scene.get('deliveryCents', 0))
     if lines.details is not None:
         result['estimateDetails'] = lines.details.projection(result,lines.sources)
     return result
@@ -1094,14 +1104,15 @@ def customer_totals(quote):
 
 
 def project_prices(price):
-    """Only selling amounts. Installation is agreed outside the project price."""
+    """Only selling amounts. Separately agreed services are outside the furniture price."""
     price = price or {}
     groups = price.get('groups', {})
     board, work = (groups.get(GROUPS[key]) for key in ('materials', 'work'))
     hardware = groups.get(GROUPS['hardware'])
     without = cents(decimal(board) + decimal(work)) if board is not None and work is not None else None
     amount = price.get('total')
-    total = cents(decimal(amount) - decimal(groups.get(INSTALLATION_TITLE) or 0)) if amount is not None else None
+    services = sum(decimal(groups.get(title) or 0) for title in AGREED_SERVICES.values())
+    total = cents(decimal(amount) - services) if amount is not None else None
     return {
         'with_hardware': float(total) if total is not None else None,
         'without_hardware': float(without) if without is not None else None,

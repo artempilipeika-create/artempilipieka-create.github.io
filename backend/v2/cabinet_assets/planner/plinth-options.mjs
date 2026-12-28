@@ -15,7 +15,9 @@ export const supportsFloorDoor=s=>!s.kitchenModel&&!s.desk&&!s.dresser&&!s.coupe
 // in the local model too, to keep drawing, drilling and blank elevations positive.
 export const deferredFootLift=s=>s.feet?.article==='118779'&&s.feet.floorGap==null?10:0;
 export const plinthInset=s=>s.feet.front-30-Number(s.thickness);
-export const isToe=key=>/^plinth(?:-left|-right|-section-[1-9]|-return-(?:left|right))?$/.test(key);
+export const isToe=key=>/^plinth(?:-left|-right|-rear|-section-[1-9]|-return-(?:left|right))?$/.test(key);
+export const frontPlinth=s=>!!plinthFoot(s)&&s.feet.toeMode!=='none'&&!s.feet.toeSkipFront;
+export const rearPlinth=s=>!!plinthFoot(s)&&s.feet.toeMode!=='none'&&!!s.feet.toeRear;
 export const hasToeReturn=(s,side)=>s.feet?.toeReturns==='both'||s.feet?.toeReturns===side;
 export function plinthMaterial(s,options){
  const choice=s.feet?.plinthMaterial;
@@ -25,10 +27,20 @@ export const trimWidth=t=>t?.kind==='end'?18:t?.width??0;
 export const trimAllowance=s=>trimWidth(s.surround?.left)+trimWidth(s.surround?.right);
 export const floorSide=(spec,key)=>Boolean(plinthFoot(spec)&&spec.feet[key]==='side');
 export const plinthClearanceMm=3;
+export const plinthGap=s=>s.feet?.toeGap??plinthClearanceMm;
+export const plinthHeight=s=>footHeight(s)-plinthGap(s);
+export const maxPlinthGap=s=>footHeight(s)-(s.feet?.toeReturns?57:40);
+export function plinthRear(s){
+ if(!rearPlinth(s))return [];
+ const t=s.thickness,left=floorSide(s,'left')?t:0,right=floorSide(s,'right')?t:0;
+ // A rear rail always spans between the floor posts. The side returns
+ // stop at its inner face, independent of the front corner choice.
+ return [{key:'plinth-rear',label:'Цоколь задний',width:s.width-left-right,height:plinthHeight(s),
+  x:(left-right)/2,z:(t-s.depth)/2}];
+}
 export function plinthPanel(spec){
- const leg=plinthFoot(spec);
- if(!leg||spec.feet.toeMode==='none')return null;
- const height=leg.height-plinthClearanceMm;
+ if(!frontPlinth(spec))return null;
+ const height=plinthHeight(spec);
  // A floor-standing side interrupts the run. Its outer segment is a
  // separate blank, otherwise the continuous board reaches the wall.
  const inset=side=>floorSide(spec,side)||hasToeReturn(spec,side)&&spec.feet.toeJoint==='sides'?spec.thickness:-plinthExtension(spec,side);
@@ -43,10 +55,11 @@ export function plinthExtension(s,side){
 // A return stands below the body and ends at the rear edge. Its depth
 // comes from the same front plane as the front plinth, even after a move.
 export function plinthReturns(s,panel=plinthPanel(s)){
- if(!panel||!s.feet?.toeReturns)return [];
+ if(!plinthFoot(s)||!s.feet.toeReturns||s.feet.toeMode==='none')return [];
  const t=s.thickness,returns=[];
  if(s.bottomFit==='overlay')throw Error('Для бокового цоколя выберите дно между стойками. Накладное дно переносит опоры на линию бокового цоколя.');
- const depth=s.depth-plinthInset(s)-(s.feet.toeJoint==='sides'?0:t);
+ const rear=rearPlinth(s)?t:0;
+ const depth=s.depth-rear-(panel?plinthInset(s)+(s.feet.toeJoint==='sides'?0:t):0);
  if(depth<40||depth>1200)throw Error('Проверьте длину бокового цоколя.');
  for(const side of ['left','right']){
   if(!hasToeReturn(s,side))continue;
@@ -54,7 +67,7 @@ export function plinthReturns(s,panel=plinthPanel(s)){
    throw Error('Боковой цоколь '+(side==='left'?'слева':'справа')+' пересекает стойку или продолжение под планкой. Проверьте примыкание.');
   const left=side==='left';
   returns.push({key:'plinth-return-'+side,label:'Цоколь боковой '+(left?'слева':'справа'),
-    x:(left?-1:1)*(s.width-t)/2,z:(depth-s.depth)/2,height:panel.height,width:t,depth});
+    x:(left?-1:1)*(s.width-t)/2,z:rear+(depth-s.depth)/2,height:plinthHeight(s),width:t,depth});
  }
  return returns;
 }

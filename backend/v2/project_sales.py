@@ -19,7 +19,7 @@ from .events import record_event
 from .kitchen_estimate import SHARED, source_owner
 from .sales_album import image_bytes
 from .security import error, identity
-from .wardrobe_estimate import cents, customer_currency, customer_totals, project_prices
+from .wardrobe_estimate import AGREED_SERVICES, cents, customer_currency, customer_totals, project_prices
 from .wardrobe_estimate_api import calculate_for_user, can_price, pricing_market
 
 
@@ -211,14 +211,14 @@ def public_workspace(sales, scene):
 
 
 def apply_discount(quote, percent):
-    # Installation is a separately agreed selling amount. Allocate the discount
+    # Service prices are separately agreed selling amounts. Allocate the discount
     # over priced furniture lines cumulatively to keep displayed sums to the kopeck.
-    installation = Decimal(str(quote['groups'].get('installation', {}).get('total', 0)))
-    before = Decimal(str(quote['total'])) - installation
+    services = sum(Decimal(str(quote['groups'].get(key, {}).get('total', 0))) for key in AGREED_SERVICES)
+    before = Decimal(str(quote['total'])) - services
     factor = 1 - Decimal(str(percent)) / 100
     cumulative = Decimal(0)
     for key, group in quote['groups'].items():
-        if key == 'installation':
+        if key in AGREED_SERVICES:
             continue
         start = cents(cumulative * factor)
         for row in group['rows']:
@@ -238,7 +238,7 @@ def apply_discount(quote, percent):
         for drawer in row['drawers']:
             drawer['total'] = float(cents(Decimal(str(drawer['total'])) * factor))
     total = cents(cumulative * factor)
-    quote.update(total=float(total + installation), discount_percent=float(percent),
+    quote.update(total=float(total + services), discount_percent=float(percent),
                  discount_amount=float(before - total), margin=float(total - Decimal(str(quote['base']))))
     quote.pop('fingerprint', None)
     quote['fingerprint'] = hashlib.sha256(json.dumps(quote, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
@@ -288,6 +288,7 @@ def financial_summary(quote):
                                         'missing', 'complete', 'date', 'currency')} | {
         'total': customer_totals(quote)['total'],
         'installation': quote['groups'].get('installation', {}).get('total', 0),
+        **{key: quote['groups'][key]['total'] for key in ('assembly','delivery') if key in quote['groups']},
         'status': 'complete' if quote['complete'] else 'preliminary',
         'missing_rows': [{'name': row['name'], 'reason': row.get('reason') or 'Требуется цена',
                           'article': row.get('article')}

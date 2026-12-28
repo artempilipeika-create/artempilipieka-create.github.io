@@ -17,6 +17,7 @@ import {wireHingeDrag} from './wardrobe-hinge-ui.mjs';
 import {wireDrawerBand} from './wardrobe-interior-ui.mjs';
 import {selectFace} from './handle-groups.mjs';
 import {localToeChoices} from './furniture-placement-ui.mjs';
+import {editingCommand} from './wardrobe-commands.mjs';
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
 import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs?v=20261211-corner-plinth';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
@@ -36,7 +37,7 @@ import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.m
 import {keysAfterInsertion,minimumClearWidth,setClearWidth,setSectionShelfCount} from './wardrobe-cells.mjs';
 import {GLUE_PARTS,nicheSlot,splitAt} from './wardrobe-layout.mjs';
 import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
-import {footHeight,plinthFoot,plinthPanel,plinthClearanceMm} from './plinth-options.mjs';
+import {footHeight,plinthFoot,plinthPanel,plinthGap,plinthHeight} from './plinth-options.mjs';
 import {floorControls,plinthSettings,colorSetting,drawFloor,drawFootEditor,changeFootRow} from './wardrobe-floor-ui.mjs';
 import {feetCatalogue,fitsFoot,wardrobeFootChoice} from './wardrobe-feet.mjs';
 import {productControls} from './case-controls.mjs';
@@ -155,9 +156,10 @@ export class AssistantUI{
   wireDrawerBand(this);
   this.drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();this.pickShelf(e);}};this.dimensions=el('p');this.description=el('p');const figureHead=el('div');figureHead.className='cell-figure-head';
   this.dialog.addEventListener('keydown',e=>{
-   if(this.busy||this.step>2||e.defaultPrevented||e.altKey||!(e.ctrlKey||e.metaKey)||this.dialog.querySelector('dialog[open],.partition-choice,.mf-measure')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
-   if(!['KeyZ','KeyY'].includes(e.code))return;
-   e.preventDefault();e.stopPropagation();if(!e.repeat)this.undoLayout(e.code==='KeyY'||e.shiftKey);
+   if(this.busy||this.step>2||e.defaultPrevented||e.altKey||this.dialog.querySelector('dialog[open],.partition-choice,.mf-measure')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
+   const command=editingCommand(e);
+   if(command!=='undo'&&command!=='redo')return;
+   e.preventDefault();e.stopPropagation();if(!e.repeat)this.undoLayout(command==='redo');
   });
   this.railNotice=el('div');this.railNotice.dataset.railChange='';this.railNotice.className='wardrobe-rail-notice';this.railNotice.setAttribute('role','status');this.railNotice.setAttribute('aria-live','polite');this.railNotice.hidden=true;
   this.zoom=button('Развернуть схему',()=>this.zoomDiagram(!this.diagramExpanded));this.zoom.className='cell-zoom';
@@ -995,7 +997,7 @@ export class AssistantUI{
     localToeChoices(this,box);
     plinthSettings(this,box);
     floorControls(this);
-    if(plinthPanel(this.fields))box.append(el('small','Опора '+current.height+' мм · цоколь с кромкой '+plinthPanel(this.fields).height+' мм · зазор сверху '+plinthClearanceMm+' мм · ПВХ по четырём торцам · '+current.screws+' самореза на опору'));
+    if(plinthPanel(this.fields)||this.fields.feet.toeMode!=='none'&&this.fields.feet.toeSkipFront)box.append(el('small','Опора '+current.height+' мм · цоколь с кромкой '+plinthHeight(this.fields)+' мм · зазор сверху '+plinthGap(this.fields)+' мм · ПВХ по четырём торцам · '+current.screws+' самореза на опору'));
  }
  decorChoices(group,models,selected,refresh){
   const choose=(leg,focus)=>{

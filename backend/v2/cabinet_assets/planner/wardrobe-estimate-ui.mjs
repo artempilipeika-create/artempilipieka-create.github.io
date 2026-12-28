@@ -1,6 +1,6 @@
 import {currencyOptions,estimateMoney,purchaseAmount,purchasePrice,purchaseUnits} from './pricing-currency.mjs';
 
-import {assistActions} from './estimate-assist-ui.mjs';
+import {assistActions,reviewOne} from './estimate-assist-ui.mjs';
 import {priceChange,deltaCaption,deltaSection,outstanding,categoryCosts,partCosts,sheetCosts} from './estimate-details.mjs';
 
 const byId=id=>document.getElementById(id);
@@ -46,13 +46,22 @@ export function showModuleCost(card, module, message='Считаем по дет
 export class WardrobeEstimateUI{
   constructor(app){
     this.app=app;
-    this.stockForEstimate=new Map();
     this.button=byId('estimate-open');this.dialog=byId('estimate-dialog');this.clientPrice=byId('customer-project-price');this.revision=0;
     this.button.onclick=()=>this.open();
     byId('estimate-close').onclick=()=>this.dialog.close();
     byId('estimate-pdf').onclick=()=>this.issue();
     byId('estimate-retry').onclick=()=>this.sync(true);
     this.installation=byId('estimate-installation');
+    this.serviceInputs=[['installationCents',this.installation]];
+    const form=byId('estimate-installation-form');
+    const submit=form.querySelector('button[type="submit"]');
+    for(const [key,name] of [['assembly','Сборка'],['delivery','Доставка']]){
+      const field=element('label',name+', BYN '),input=this.installation.cloneNode(false);
+      input.id='estimate-'+key;input.placeholder='Не задано';
+      field.append(input);form.insertBefore(field,submit);
+      this.serviceInputs.push([key+'Cents',input]);
+    }
+    form.append(element('small','Согласованные суммы на весь проект. Добавляются к цене мебели без наценки и скидки. Пустое поле исключает услугу.'));
     this.currency=byId('estimate-currency');
     currencyOptions(this.currency);
     this.currency.onchange=()=>{
@@ -64,14 +73,31 @@ export class WardrobeEstimateUI{
     };
     this.openGroups=new Set(['materials']);
     this.setupPriceEditor();
-    this.installation.oninput=()=>{byId('estimate-pdf').disabled=true;};
-    byId('estimate-installation-form').onsubmit=event=>{
+    form.oninput=()=>{byId('estimate-pdf').disabled=this.issuing||!this.quote||this.pendingServices();};
+    form.onsubmit=event=>{
       event.preventDefault();
-      if(!this.changePricing('Монтаж',scene=>{scene.installationCents=Math.round((this.installation.valueAsNumber||0)*100);}))return;
+      if(!form.reportValidity()||!this.changePricing('Сборка, доставка и монтаж',scene=>{
+        for(const [key,input] of this.serviceInputs){
+          const value=Math.round((input.valueAsNumber||0)*100);
+          if(value||key==='installationCents')scene[key]=value;
+          else delete scene[key];
+        }
+      }))return;
       this.sync(true);
     };
     this.onFocus=()=>{if(this.app.adapter.items.length)this.sync(true);};
     window.addEventListener('focus',this.onFocus);
+  }
+  reviewMissing(row){
+    if(this.pendingServices()){
+      byId('estimate-status').textContent='Примените введённые суммы услуг перед уточнением строк.';
+      return;
+    }
+    reviewOne(this,row);
+  }
+  pendingServices(){
+    const state=this.app.bridge.state();
+    return this.serviceInputs.some(([key,input])=>!input.validity.valid||Math.round((input.valueAsNumber||0)*100)!==(state[key]||0));
   }
   changePricing(label,change){
     if(!this.app.bridge.estimateAccess()||this.app.workspace?.isClient())return false;
@@ -95,7 +121,7 @@ export class WardrobeEstimateUI{
     this.priceDialog.addEventListener('cancel',event=>{if(this.priceBusy)event.preventDefault();});
     this.priceForm.onsubmit=event=>{
       event.preventDefault();
-      this.saveMaterialPrice(event.submitter?.value??'account');
+      this.saveMaterialPrice(this.priceEdit?.projectOnly?'project':event.submitter?.value??'account');
     };
     this.priceReset.onclick=()=>this.saveMaterialPrice(this.priceEdit.source,true);
     this.priceDialog.addEventListener('close',()=>{if(!this.priceDialog.open)this.priceEdit=null;});
@@ -113,6 +139,9 @@ export class WardrobeEstimateUI{
     if(this.priceBusy||!this.dialog.open)return;
     const title=group==='work'?'Стоимость обработки':group==='hardware'?'Цена фурнитуры':'Цена материала';
     const edit=this.priceEdit={...row.price_edit,group,title,name:row.name,article:row.article,scene:this.app.bridge.state()};
+    edit.projectOnly=edit.key.startsWith('service:pcs:');
+    const account=this.priceForm.querySelector('button[value="account"]');
+    account.hidden=account.disabled=edit.projectOnly;
     byId('estimate-material-price-title').textContent=title;
     byId('estimate-material-name').textContent=[row.name,row.article&&'арт. '+row.article].filter(Boolean).join(' · ');
     this.priceAmount.value=edit.amount??'';
@@ -128,6 +157,7 @@ export class WardrobeEstimateUI{
       catalogue:row.reference?'Сейчас используется ориентировочная цена.':'Сейчас используется общий прайс.',
       missing:'Для этой позиции ещё нет цены.',
     }[edit.source]??'';
+    if(edit.projectOnly)byId('estimate-material-source').append(' Поштучная стоимость обработки сохраняется только в текущем проекте.');
     this.priceStatus.textContent='';
     if(!this.priceDialog.open)this.priceDialog.showModal();
     this.priceAmount.focus();
@@ -177,7 +207,6 @@ export class WardrobeEstimateUI{
   }
   resetComparison(){
     this.previous=null;this.delta=null;this.focusCostIds=null;
-    this.stockForEstimate.clear();
   }
   sync(force=false){
     const hasPanels=this.app.bridge.estimateAccess()&&this.app.adapter.items.length;
@@ -202,7 +231,7 @@ export class WardrobeEstimateUI{
     const scene=this.app.bridge.payload();
     this.currency.value=scene.estimateCurrency??'';
     this.currency.options[0].textContent='По профилю · '+(this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN');
-    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.kitchenParameters,scene.kitchenModus,scene.room,scene.installationCents,scene.estimateCurrency,scene.materialPriceOverrides,scene.estimateDecisions]);
+    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.kitchenParameters,scene.kitchenModus,scene.room,scene.installationCents,scene.assemblyCents,scene.deliveryCents,scene.estimateCurrency,scene.materialPriceOverrides,scene.estimateDecisions]);
     if(!force&&key===this.key)return;
     this.key=key;this.quote=null;
     const id=++this.revision;
@@ -242,8 +271,8 @@ export class WardrobeEstimateUI{
   open(focusIds=null){
     if(this.app.workspace?.isClient()||!this.app.bridge.estimateAccess())return;
     this.focusCostIds=Array.isArray(focusIds)&&this.app.bridge.quickEstimateAccess?.()?focusIds:null;
-    const cents=this.app.bridge.state().installationCents;
-    this.installation.value=cents?String(cents/100):'';
+    const state=this.app.bridge.state();
+    for(const [key,input] of this.serviceInputs)input.value=state[key]?String(state[key]/100):'';
     if(!this.dialog.open)this.dialog.showModal();
     this.sync(true);this.history();
   }
@@ -268,9 +297,8 @@ export class WardrobeEstimateUI{
   render(error=''){
     this.app.roomPricing?.syncEstimate(error);
     const quote=this.quote, box=byId('estimate-result'), status=byId('estimate-status');
-    const applied=(this.app.bridge.state().installationCents||0);
-    const pending=Math.round((this.installation.valueAsNumber||0)*100)!==applied;
-    box.replaceChildren();byId('estimate-pdf').disabled=this.issuing||!quote||pending||!this.installation.validity.valid;
+    const pending=this.pendingServices();
+    box.replaceChildren();byId('estimate-pdf').disabled=this.issuing||!quote||pending;
     byId('estimate-date').textContent='';
     if(this.app.workspace?.isClient()){status.textContent='';return;}
     byId('estimate-retry').hidden=!error;
@@ -282,12 +310,19 @@ export class WardrobeEstimateUI{
     byId('estimate-date').textContent='Расчёт на '+date(quote.date)+exchange;
     const amounts=element('div',undefined,'estimate-amounts');
     const projectTotal=quote.project_prices?.with_hardware;
+    const services=['assembly','delivery','installation'].map(key=>quote.groups[key]).filter(Boolean);
     const margin=projectTotal==null?'': ' · '+money(projectTotal-quote.base);
     const percent=quote.markup.toLocaleString('ru-BY')+' %';
-    for(const [label,value] of [['Себестоимость',money(quote.base)],['Моя наценка',percent+margin],[quote.complete?'Цена для клиента':'Рассчитано для клиента',priceText(projectTotal)]]){
+    for(const [label,value] of [['Себестоимость',money(quote.base)],['Моя наценка',percent+margin],[services.length?'Мебель с фурнитурой':quote.complete?'Цена для клиента':'Рассчитано для клиента',priceText(projectTotal)]]){
       const group=element('div');group.append(element('span',label),element('strong',value));amounts.append(group);
     }
     box.append(amounts);
+    if(services.length){
+      const total=element('div','','estimate-explain-line');
+      const label=element('div',quote.complete?'Итого с услугами':'По известным ценам с услугами');
+      label.append(element('small',services.map(g=>g.title+' '+money(g.total)).join(' · ')));
+      total.append(label,element('b',priceText(quote.total)));box.append(total);
+    }
     if(this.app.bridge.quickEstimateAccess?.()){
       if(this.delta)box.append(deltaSection(quote,this.delta));
       if(quote.missing)box.append(outstanding(this));
@@ -301,7 +336,7 @@ export class WardrobeEstimateUI{
         });
       }
     }
-    if(!pending&&this.installation.validity.valid&&this.app.bridge.quickEstimateAccess?.()&&!this.app.workspace?.isClient()){
+    if(!pending&&this.app.bridge.quickEstimateAccess?.()&&!this.app.workspace?.isClient()){
       box.append(assistActions(this));
     }
     if(quote.project_prices)box.append(element('p','С фурнитурой — '+priceText(quote.project_prices.with_hardware)+
@@ -375,7 +410,7 @@ export class WardrobeEstimateUI{
     }
   }
   async issue(){
-    if(this.issuing||!this.quote)return;
+    if(this.issuing||!this.quote||this.pendingServices())return;
     const expected=this.quote.fingerprint;
     this.issuing=true;byId('estimate-pdf').disabled=true;
     byId('estimate-status').textContent='Готовим PDF…';
@@ -392,7 +427,7 @@ export class WardrobeEstimateUI{
     }catch(error){
       if(error.status===409){this.sync(true);byId('estimate-status').textContent='Данные изменились. Проверьте пересчитанный итог перед выпуском.';}
       else byId('estimate-status').textContent='Не удалось выпустить смету. '+(error.issues?.[0]?.message||'Попробуйте ещё раз.');
-    }finally{this.issuing=false;byId('estimate-pdf').disabled=!this.quote;}
+    }finally{this.issuing=false;byId('estimate-pdf').disabled=!this.quote||this.pendingServices();}
   }
   dispose(){
     clearTimeout(this.timer);this.revision++;

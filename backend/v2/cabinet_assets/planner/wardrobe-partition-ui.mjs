@@ -5,6 +5,7 @@ import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {verifyOpening} from './cabinet-openings.mjs';
 import {footHeight} from './plinth-options.mjs';
+import {enteredDistance,quantize,stepPicker} from './drawing-precision.mjs';
 
 const element=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
 function choose(ui,title,options){
@@ -72,16 +73,11 @@ export function extendShelf(ui,cell){
 }
 // Dimensions in the existing production model are whole millimetres. Keep the
 // step a property of the drawing tool, outside serialized wardrobe settings.
-const increments=[1,5,10];
 export function stepDistance(raw,step){
- const n=increments.includes(step)?step:1;
- return Math.round(raw/n)*n;
+ return quantize(raw,step);
 }
 export function distanceInput(text,direction){
- if(!/^[+-]?\d+(?:[.,]\d+)?$/.test(text))return null;
- const value=Number(text.replace(',','.'));
- if(!Number.isSafeInteger(value))return null;
- return /^[+-]/.test(text)?value:value*(direction<0?-1:1);
+ return enteredDistance(text,direction);
 }
 export function preciseDrag(ui,drag,preview,finish){
  const doc=ui.drawing.ownerDocument;
@@ -148,13 +144,13 @@ export function zoomAt(box,x,y,ratio){
 }
 function drawingNavigation(ui){
  const root=ui.drawing;
- const controls=element('div'),label=element('label','Шаг '),step=element('select'),reset=element('button');
+ const controls=element('div'),label=element('label','Шаг '),step=stepPicker(1,n=>{ui.moveStep=n;help();}),reset=element('button');
  controls.className='drawing-navigation';
- step.setAttribute('aria-label','Шаг перемещения мышью, мм');
- for(const mm of increments)step.append(new Option(mm+' мм',String(mm)));
- step.onchange=()=>{ui.moveStep=Number(step.value);};
- label.title='При движении введите смещение в мм и нажмите Enter. Alt отключает привязку, Esc отменяет перенос.';
- label.append(step);
+ ui.moveStep=Number(step.value);
+ const precisionNote=element('small','Полки и стойки · от 1 мм');
+ function help(){precisionNote.hidden=ui.moveStep>=1;}
+ label.title='При движении введите смещение в мм и нажмите Enter. Alt отключает привязку, Esc отменяет перенос. Дробный шаг для пазов и подсветки.';
+ label.append(step,precisionNote);help();
  reset.type='button';reset.title='Вписать чертёж. Колесо меняет масштаб, зажатое колесо перемещает чертёж.';
  reset.setAttribute('aria-label','Вписать чертёж');
  const output=ui.moveReadout=element('output');output.hidden=true;
@@ -249,7 +245,7 @@ export function wirePartition(ui){
      const guide=drag.guide=document.createElementNS('http://www.w3.org/2000/svg','path');
      const c=target.querySelector('circle'),x=Number(c.getAttribute('cx'));
      guide.setAttribute('d','M'+(x-60)+' '+c.getAttribute('cy')+'h120');
-     guide.setAttribute('stroke','#1769b5');guide.setAttribute('stroke-dasharray','4 2');guide.setAttribute('pointer-events','none');target.prepend(guide);
+     guide.setAttribute('stroke','#68796f');guide.setAttribute('stroke-dasharray','4 2');guide.setAttribute('pointer-events','none');target.before(guide);
    }
    const tolerance=Math.min(70,7/scale);
    if(drag.postIndex!=null){
@@ -259,7 +255,8 @@ export function wirePartition(ui){
    }else drag.mm=free?y+delta:snapPartition(ui.fields,section,level,end,y+delta,tolerance);
    target.setAttribute('transform','translate(0 '+((y-drag.mm)*Number(target.dataset.scale))+')');
    target.classList.add('moving');
-   ui.description.textContent=(end==='top'?'Верх':'Низ')+' перегородки · '+(drag.mm+footHeight(ui.fields)+(ui.fields.elevation??0))+' мм от пола';
+   const base=footHeight(ui.fields)+(ui.fields.elevation??0);
+   ui.description.textContent=(end==='top'?'Верх':'Низ')+' перегородки · '+(y+base)+' → '+(drag.mm+base)+' мм от пола';
    return drag.mm-y;
  }
  function finish(e,cancel=false){

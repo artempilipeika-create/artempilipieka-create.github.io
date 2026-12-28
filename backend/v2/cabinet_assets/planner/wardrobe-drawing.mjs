@@ -18,7 +18,7 @@ import {backRows} from './carcass-joints.mjs';
 import {footPlan,feetCatalogue,footKeys,customFeetAllowed} from './wardrobe-feet.mjs';
 import {surroundDrawing} from './wardrobe-surround-drawing.mjs';
 import {surroundPart} from './wardrobe-surround.mjs';
-import {footHeight,deferredFootLift,plinthPanel,plinthBoards,plinthReturns,floorSide,plinthExtension} from './plinth-options.mjs';
+import {footHeight,deferredFootLift,plinthPanel,plinthBoards,plinthReturns,plinthRear,plinthGap,plinthHeight,floorSide,plinthExtension} from './plinth-options.mjs';
 import {turn} from './decor-feet.mjs';
 import {doorLeaves,swingNames} from './door-swing.mjs';
 import {widthBands} from './wardrobe-row-fronts.mjs';
@@ -458,6 +458,14 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    ends+=grip('top',mid+Math.min(18,W*k/4),top+1,true,s.height,'Высота корпуса · крыша');
    if(s.bottomFit!=='none')ends+=grip('bottom',mid,low+4,true,s.height,'Высота корпуса · дно');
  }
+ if(editor)for(const p of s.nichePanels??[]){
+   const item=built.parts.find(part=>part.key==='custom-'+p.id)?.item;
+   if(!item||!/^[a-f0-9]{10}$/.test(p.id))continue;
+   const q=panel(item),x=X(q.x),y=Y(q.y+q.h),w=q.w*k,h=q.h*k;
+   handles+='<g role="button" aria-label="Собственная деталь '+p.length+' × '+p.width+' мм" aria-pressed="false" tabindex="0" data-own-panel="'+p.id+'" data-scale="'+k+'" style="cursor:move"><title>Двойной щелчок для размеров. Потяните за угол для изменения размера</title>'+
+    '<rect x="'+num(x)+'" y="'+num(y)+'" width="'+num(w)+'" height="'+num(h)+'" fill="transparent" pointer-events="all"/>'+
+    '<circle data-own-resize="" cx="'+num(x+w)+'" cy="'+num(y)+'" r="2" fill="#326e89" pointer-events="all" style="cursor:'+(p.axis==='side'?'ns':p.axis==='horizontal'?'ew':'nesw')+'-resize"/></g>';
+ }
  return view==='sections'?'<g data-cabinet-art="">'+drawing+'<g data-measurements="">'+dimensions+'</g>'+handles+ends+'</g>'+selectedOutline:drawing;
 }
 function underside(s,envelope,selection){
@@ -465,7 +473,7 @@ function underside(s,envelope,selection){
  const X=x=>200+(x-envelope.centerX)*k,Y=z=>162+z*k;
  let d=rect(L,T,s.width*k,s.depth*k,wood),t=s.thickness*k;
  for(const edgeX of [L,L+s.width*k-t])d+=rect(edgeX,T,t,s.depth*k,end);
- for(const board of plinthBoards(s))d+=rect(X(board.x-board.width/2),Y(board.z-s.thickness/2),board.width*k,t,'#c2d2c8');
+ for(const board of [...plinthBoards(s),...plinthRear(s)])d+=rect(X(board.x-board.width/2),Y(board.z-s.thickness/2),board.width*k,t,'#c2d2c8');
  for(const panel of plinthReturns(s))d+=rect(X(panel.x-panel.width/2),Y(panel.z-panel.depth/2),panel.width*k,panel.depth*k,'#bb8251');
  const fitting=feetCatalogue.find(f=>f.article===s.feet?.article);
  const editable=selection?.editFeet&&customFeetAllowed(s),keys=editable?footKeys(s):[];
@@ -532,7 +540,7 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
  const art=view==='machining'||view==='lighting'?openCabinet(built,selection??{}):view==='body'?openCabinet(built):view==='back'?rear(built):view==='feet'?underside(s,built.envelope,selection):elevationView(built,view,section,front,selectedShelf,selection);
  const notes={lighting:'Выберите деталь или линию подсветки. Стрелка показывает направление света.',machining:'Нажмите на деталь шкафа или выберите её в списке.',body:s.sections+' секц. · полок '+shelves+' · плита '+s.thickness+' мм',sections:'Вид спереди · чистая ширина выделенной секции',
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
-   plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · верхний зазор 3 мм':'Цоколь для этого исполнения отсутствует',
+   plinth:plinthPanel(s)||s.feet?.toeSkipFront&&s.feet.toeMode!=='none'?'Планка '+plinthHeight(s)+' мм · верхний зазор '+plinthGap(s)+' мм':'Цоколь для этого исполнения отсутствует',
    back:s.backThickness?'ЛДСП '+s.backThickness+' мм · ● эксцентрик   ○ шкант':s.backMount?backMountLabel(s.backMount):s.back?'Накладная ЛХДФ 3 мм':'Открытый корпус без задней стенки',
    fronts:s.liftFront?'Подъёмные фасады антресоли. Открывание вверх на газлифтах AKS.':s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+(Object.values(front.hinges??{}).some(s=>s.modusFrame)?
     'Выберите дверь на схеме. Ручка Modus настраивается в параметрах рамки.':'Выберите дверь на схеме. Ручку можно перетащить.'):'Открытый шкаф'};

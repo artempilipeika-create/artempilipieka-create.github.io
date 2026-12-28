@@ -1,4 +1,7 @@
-import {deferredFootLift,supportsFloorDoor,plinthInset,footHeight,plinthFoot,plinthClearanceMm} from './plinth-options.mjs';
+import {deferredFootLift,supportsFloorDoor,plinthInset,footHeight,plinthFoot,frontPlinth,rearPlinth,plinthGap,plinthHeight,maxPlinthGap,plinthBoards,plinthReturns,plinthRear} from './plinth-options.mjs';
+import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {buildCarcass} from './carcass-model.mjs';
+import {footPlan} from './wardrobe-feet.mjs';
 import {glass as glassTypes,isReeded} from './modus-options.mjs';
 import {materialVisual} from './material-visuals.mjs';
 import {footPositions,customFeetAllowed,editFoot,addFoot} from './wardrobe-feet.mjs';
@@ -151,25 +154,142 @@ export function drawFootEditor(ui,spec,issue){
  box.append(el('small','Основные опоры ('+rows.filter(r=>!r.key.startsWith('extra')).length+') обязательны. Общие отступы выше заменяют индивидуальные по глубине в выбранном ряду.'));
 }
 
+function normalizeFaces(feet){
+ if(feet.toeSkipFront&&!feet.toeRear&&!feet.toeReturns){
+  delete feet.toeSkipFront;feet.toeMode='none';
+ }
+}
+function enableRear(s,feet){
+ const minimum=s.thickness+Math.max(30,plinthFoot(s).radius);
+ // Keep manually placed feet. A conflict at one of their pads rejects the change.
+ feet.toeRear=true;feet.rear=Math.max(feet.rear,minimum);
+}
+function checkPlinth(f){
+ const built=buildCarcass(wardrobeSpec(f),{idPrefix:'toe-edit'});
+ const issue=built.drawerIssues?.[0]||built.rodIssues?.[0];
+ if(issue)throw Error(issue);
+}
+export function positionedToe(fields,inset){
+ if(!frontPlinth(fields)||!Number.isFinite(inset)||inset<0||!Number.isInteger(2*inset))
+  throw Error('Введите неотрицательный отступ с шагом 0,5 мм.');
+ const draft=structuredClone(fields);
+ changeFootRow(draft.feet,'front',Number(draft.thickness)+30+inset);
+ checkPlinth(draft);
+ return draft;
+}
+export function toeDepthSvg(s){
+ const leg=plinthFoot(s);if(!leg||s.feet.toeMode==='none')return '';
+ const {depth:d,width:w,thickness:t}=s;
+ const k=Math.min(302/w,132/d),left=(340-w*k)/2,y=24,bottom=y+d*k;
+ const side=Math.min(292/d,58/leg.height),x=(340-d*side)/2,base=bottom+94;
+ const feet=footPlan(s),inset=plinthInset(s),height=plinthHeight(s),top=base-side*height;
+ const rect=(x,y,w,h,fill,stroke='#426655')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width=".7"/>';
+ const text=(x,y,label)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="#204839" font-size="12">'+label+'</text>';
+ const control=(view,scale,art)=>'<g data-toe-depth="'+view+'" data-scale="'+scale+'" role="slider" tabindex="0" aria-label="Отступ цоколя · '+(view==='top'?'вид сверху':'вид сбоку')+'" aria-valuenow="'+inset+'" aria-valuemin="0" aria-valuemax="'+(d-s.feet.rear-90-t)+'" aria-orientation="'+(view==='top'?'vertical':'horizontal')+'"><title>Отступ '+inset+' мм · потяните планку или нажмите стрелку</title>'+art+'</g>';
+ const board=b=>rect(left+k*((w-b.width)/2+b.x),y+k*((d-(b.depth??t))/2+b.z),k*b.width,k*(b.depth??t),b.depth?'#ce965a':b.key==='plinth-rear'?'#47759b':'#28755d');
+ let art=text(170,14,'Сверху · задний край')+rect(left,y,w*k,d*k,'#ebf2ed');
+ for(const p of feet)art+='<circle cx="'+(left+(w/2+p.x)*k)+'" cy="'+(y+(p.z+d/2)*k)+'" r="'+(leg.radius*k)+'" fill="#d2c8a9" stroke="#766444" stroke-width=".7"/>';
+ art+=[...plinthRear(s),...plinthReturns(s)].map(board).join('');
+ if(frontPlinth(s))art+=control('top',k,plinthBoards(s).map(board).join('')+rect(left,bottom-(inset+t/2)*k-7,w*k,14,'transparent','none'));
+ art+=text(170,bottom+16,frontPlinth(s)?'Передний край · отступ '+inset+' мм':'Без передней планки');
+ art+=rect(x,base-leg.height*side-t*side,d*side,t*side,'#d7c6a9');
+ for(const p of feet)art+=rect(x+(d/2-p.z-12)*side,base-leg.height*side,24*side,leg.height*side,'#afbcc6');
+ if(rearPlinth(s))art+=rect(x+(d-t)*side,top,t*side,height*side,'#47759b');
+ if(frontPlinth(s))art+=control('side',side,rect(x+inset*side,top,t*side,height*side,'#28755d')+rect(x+(inset+t/2)*side-8,top,16,height*side,'transparent','none'));
+ art+=text(170,base+17,'Сбоку · перед слева · планка '+height+' мм');
+ return '<svg viewBox="0 0 340 '+(base+23)+'" xmlns="http://www.w3.org/2000/svg" aria-label="Цоколи и опоры">'+art+'</svg>';
+}
+function wireToeDepth(ui,host){
+ const update=(v,view)=>{
+  try{
+   ui.fields=positionedToe(ui.fields,v);ui.changed(true);
+   ui.form.querySelector('[data-toe-depth="'+view+'"]')?.focus({preventScroll:true});
+  }catch(e){ui.output.textContent=e.message;}
+ };
+ host.addEventListener('keydown',e=>{
+  const hit=e.target.closest?.('[data-toe-depth]');if(!hit||ui.busy)return;
+  const dir={ArrowUp:1,ArrowRight:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(!dir)return;
+  e.preventDefault();e.stopPropagation();
+  update(plinthInset(ui.fields)+dir*(e.shiftKey?10:e.altKey?.5:1),hit.dataset.toeDepth);
+ });
+ host.addEventListener('pointerdown',e=>{
+  const hit=e.target.closest?.('[data-toe-depth]'),spec=ui.previewBuilt?.spec;
+  if(!hit||ui.busy||!spec||e.button!==0)return;
+  const view=hit.dataset.toeDepth,k=Number(hit.dataset.scale),inv=hit.ownerSVGElement.getScreenCTM().inverse();
+  const at=p=>{const a=new DOMPoint(p.clientX,p.clientY).matrixTransform(inv);return view==='top'?-a.y:a.x;};
+  const origin=at(e),old=plinthInset(spec);
+  let value=old,issue='';
+  e.preventDefault();e.stopPropagation();host.setPointerCapture(e.pointerId);
+  const move=p=>{
+   if(p.pointerId!==e.pointerId)return;
+   value=Math.max(0,old+Math.round(2*(at(p)-origin)/k)/2);
+   const preview={...spec,feet:structuredClone(spec.feet)};
+   changeFootRow(preview.feet,'front',spec.thickness+30+value);
+   try{host.innerHTML=toeDepthSvg(preview);issue='';}catch(err){issue=err.message;}
+   ui.output.textContent=issue||'Отступ цоколя '+value+' мм · до оси опор '+preview.feet.front+' мм';
+  };
+  const end=p=>{
+   if(p.pointerId!==e.pointerId)return;
+   host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',end);
+   host.removeEventListener('pointercancel',end);host.removeEventListener('lostpointercapture',end);
+   host.innerHTML=toeDepthSvg(spec);ui.output.textContent='';
+   if(p.type==='pointerup'&&value!==old)update(value,view);
+  };
+  host.addEventListener('pointermove',move);host.addEventListener('pointerup',end);
+  host.addEventListener('pointercancel',end);host.addEventListener('lostpointercapture',end);
+ });
+}
+
 export function plinthSettings(ui,parent){
  const s=ui.fields,feet=s.feet;
  if(!plinthFoot(s)||ui.isDresser||ui.isDesk)return;
  const pair=el('div');pair.className='mf-floor-inputs';parent.append(pair);
  const inset=number(pair,'Отступ цоколя от корпуса, мм',0,Math.max(0,Number(s.depth)-feet.rear-90-s.thickness),.5,plinthInset(s),v=>{
-   feet.front=Number(s.thickness)+30+v;ui.changed();
+   changeFootRow(feet,'front',Number(s.thickness)+30+v);ui.changed();
  });
  pair.append(action('Заподлицо',()=>{
    inset.value='0';inset.oninput();
  }));
  const axis=el('small');axis.dataset.floorAxis='';parent.append(axis);
  if(!s.kitchenModel&&!s.coupeMS161&&feet.toeMode!=='none'){
+  const editor=el('div');editor.className='mf-toe-editor';editor.dataset.toePlan='';
+  parent.append(editor);wireToeDepth(ui,editor);
+  const controls=el('div');controls.className='mf-floor-inputs';parent.append(controls);
+  const apply=change=>{
+    try{
+     const clone=structuredClone(s);change(clone.feet);
+     checkPlinth(clone);ui.fields=clone;ui.changed(true);
+    }catch(error){ui.render();ui.output.textContent=error.message;}
+  };
+  const check=(name,key,on,modify)=>{
+   const label=el('label'),input=el('input');input.type='checkbox';input.checked=on;input.dataset.toeFace=key;
+   input.onchange=()=>apply(values=>modify(values,input.checked));label.append(input,el('span',name));controls.append(label);
+  };
+  check('Передний','front',frontPlinth(s),(f,on)=>{
+   if(on)delete f.toeSkipFront;else f.toeSkipFront=true;
+   normalizeFaces(f);
+  });
+  check('Задний','rear',rearPlinth(s),(f,on)=>{
+   if(on)enableRear(s,f);else delete f.toeRear;
+   normalizeFaces(f);
+  });
+  const all=action('По всему периметру',()=>apply(f=>{delete f.toeSkipFront;f.toeReturns='both';enableRear(s,f);}));
+  all.dataset.toePerimeter='';parent.append(all);
+  const gapRow=el('div');gapRow.className='mf-floor-inputs';parent.append(gapRow);
+  const gap=number(gapRow,'Зазор над цоколем, мм',3,maxPlinthGap(s),1,plinthGap(s),()=>{});
+  const setGap=(f,v)=>{if(v===3)delete f.toeGap;else f.toeGap=v;};
+  gap.onchange=()=>{if(gap.reportValidity())apply(f=>setGap(f,gap.valueAsNumber));};
+  gapRow.append(action('Вернуть 3 мм',()=>apply(f=>setGap(f,3))));
+  parent.append(el('small','Минимум 3 мм под выступ опоры. Зазор меняет высоту планок и не поднимает корпус.'));
   ui.select(parent,'Боковые цоколи',[['none','Нет'],['left','Слева'],['right','Справа'],['both','С двух сторон']],
    feet.toeReturns??'none',value=>{
-    if(value==='none'){delete feet.toeReturns;delete feet.toeJoint;}
-    else feet.toeReturns=value;
-    ui.changed(true);
+    apply(f=>{
+     if(value==='none'){delete f.toeReturns;delete f.toeJoint;}
+     else f.toeReturns=value;
+     normalizeFaces(f);
+    });
    });
-  if(feet.toeReturns){
+  if(feet.toeReturns&&frontPlinth(s)){
    const group=el('div');group.className='mf-floor-inputs';group.setAttribute('role','group');group.setAttribute('aria-label','Стык цоколей');
    for(const sides of [false,true]){
     const b=action('',()=>{if(sides)feet.toeJoint='sides';else delete feet.toeJoint;ui.changed(true);});
@@ -250,15 +370,17 @@ export function floorControls(ui){
  box.append(sheet,summary);
 }
 export function drawFloor(ui,built){
+ const plan=ui.form.querySelector('[data-toe-plan]');
+ if(plan&&built?.spec?.feet)plan.innerHTML=toeDepthSvg(built.spec);
  const root=ui.form.querySelector('[data-floor-diagram]');
  if(!root?.dataset||root.dataset.floorDiagram===undefined)return;
  const s=ui.fields;
  if(!supportsFloorDoor(s))return;
  const leg=plinthFoot(s),p=footHeight(s),g=s.front&&s.feet.floorGap!=null?s.feet.floorGap:suggestion(s);
- const inset=leg?plinthInset(s):s.feet.front,showToe=!!leg&&s.feet.toeMode!=='none';
+ const inset=leg?plinthInset(s):s.feet.front,showToe=frontPlinth(s);
  const text=ui.form.querySelector('[data-floor-summary]');
  const axis=ui.form.querySelector('[data-floor-axis]');
- if(axis)axis.textContent='От края корпуса до оси передних ножек '+mm(s.feet.front)+'. При изменении отступа ножки и присадка смещаются вместе.';
+ if(axis)axis.textContent='От края корпуса до оси передних ножек '+mm(s.feet.front)+'. '+(showToe?'Перетяните зелёную планку сверху или сбоку. Опоры и присадка сместятся вместе.':'Передняя планка отключена.');
  const surface=ui.form.querySelector('[data-toe-caption]');
  const choice=s.feet.plinthMaterial;
  const mat=choice==='front'?ui.materials.front:choice?ui.materials.plinth:ui.materials.body;
@@ -282,8 +404,8 @@ export function drawFloor(ui,built){
  if(toe)root.style.setProperty('--toe',toe);else root.style.removeProperty('--toe');
  const svg=(w,h,caption,art)=>'<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+caption+'" xmlns="http://www.w3.org/2000/svg">'+art+'</svg>';
  root.innerHTML=svg(306,358,'Сравнение нижнего края распашных дверей',elevation(306,358,p,g,normal,showToe,s,built,body))+
-   svg(358,358,'Разрез сбоку для варианта в пол',leg?section(358,358,p,g,material,inset,Number(s.thickness),showToe):regulator(358,358,g,inset,s.bottomFit));
- const detail=leg&&!showToe?'Без цоколя · опоры '+mm(p):leg?'Цоколь '+mm(p-plinthClearanceMm)+' · зазор сверху '+mm(plinthClearanceMm)+' · '+(inset?'отступ '+mm(inset):'заподлицо'):labelEnd+' · 10 мм · без цоколя';
+   svg(358,358,'Разрез сбоку для варианта в пол',leg?section(358,358,p,g,material,inset,Number(s.thickness),showToe,plinthGap(s)):regulator(358,358,g,inset,s.bottomFit));
+ const detail=leg&&!showToe?'Без передней планки · опоры '+mm(p):leg?'Цоколь '+mm(plinthHeight(s))+' · зазор сверху '+mm(plinthGap(s))+' · '+(inset?'отступ '+mm(inset):'заподлицо'):labelEnd+' · 10 мм · без цоколя';
  text.textContent=(s.front?'Выбрано «'+(mode?'В пол':'По корпусу')+'» · от пола '+mm(active)+(mode?' · ниже дна на '+mm(p-g):'')+'. ':'Пример для распашных дверей. ')+detail+(id&&showToe?' · Через стекло может быть виден цоколь.':'');
 }
   const mm=n=>String(+Number(n).toFixed(1)).replace('.',',')+' мм';
@@ -371,7 +493,7 @@ function elevation(w,h,p,g,normal,leg,s,built,boardColor){
  }
  return out;
 }
-  function section(w,h,p,g,material,inset,thickness,showToe){
+  function section(w,h,p,g,material,inset,thickness,showToe,clearance){
     const glass=material!=='solid';
     const y=h-41,scale=Math.min((h-157)/p,(w-157)/(103+Math.min(inset,72)),1.83);
     const s=scale,base=y-s*p,end=y-s*g,left=75+(w-310)*.045,th=18*s;
@@ -392,7 +514,7 @@ function elevation(w,h,p,g,normal,leg,s,built,boardColor){
     z+=box(ax-18*s,y-11*s,36*s,6*s,'--edge','--al',.9,1);
     z+=box(ax-23*s,y-5*s,46*s,5*s,'--al','--al',.9,1);
     if(showToe)z+=box(pl+thickness*s,base+.5*p*s,17*s,6*s,'--rule','--edge',.8);
-    if(showToe)z+=box(pl,base+plinthClearanceMm*s,thickness*s,(p-plinthClearanceMm)*s,'url(#mfDoorChat)','--base',1.2);
+    if(showToe)z+=box(pl,base+clearance*s,thickness*s,(p-clearance)*s,'url(#mfDoorChat)','--base',1.2);
     const jump=glass?glassX:left+th/2;
     if(glass){
       const bot=end-22*s;

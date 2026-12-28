@@ -28,7 +28,48 @@ def require(test):
         raise ValueError('Проверьте общий цоколь ряда, внутренние вырезы R5 и положение соседних шкафов.')
 
 
+def validate_perimeter(items):
+    """Local reference is the outside left edge and the front face of the post."""
+    groups={}
+    for it in items:
+        m=it.assistant_carcass
+        feet=m.spec.feet if m else None
+        if feet and (feet.toeRear or feet.toeSkipFront or feet.toeGap):
+            groups.setdefault(m.group_id,{})[it.item_id.split(':')[-1]]=it
+    for parts in groups.values():
+        left=parts.get('left')
+        if not left:
+            raise ValueError('Для проверки цоколя нужна левая боковина.')
+        m=left.assistant_carcass
+        s=m.spec
+        t=s.thickness
+        feet=s.feet
+        x,z=local(left)
+        edge=x-left.width/2
+        front=z+left.depth/2
+        back=front-s.depth
+        def verify(key,xc,zc):
+            part=parts.get(key)
+            if not part or part.assistant_carcass!=m or part.rotation!=m.position.rotation:
+                raise ValueError('Проверьте состав цоколя и поворот шкафа.')
+            px,pz=local(part)
+            if (abs(px-xc)>.001 or abs(pz-zc)>.001 or part.elevation_mm!=m.position.elevation_mm
+                    or part.height!=feet.height-(feet.toeGap or TOP_GAP) or part.blank_edge_code!='1111'):
+                raise ValueError('Проверьте положение планок и зазор над цоколем.')
+        if feet.toeRear:
+            lo=t if feet.left else 0
+            hi=s.width-(t if feet.right else 0)
+            verify('plinth-rear',edge+(lo+hi)/2,back+t/2)
+        for side in ('left','right'):
+            if feet.toeReturns not in (side,'both'):
+                continue
+            start=back+(t if feet.toeRear else 0)
+            end=front if feet.toeSkipFront else front-feet.front+30+(t if feet.toeJoint=='sides' else 0)
+            verify('plinth-return-'+side,edge+(t/2 if side=='left' else s.width-t/2),(start+end)/2)
+
+
 def validate_row_plinths(items):
+    validate_perimeter(items)
     if not any(it.blank_plinth_notch or (it.assistant_carcass and it.assistant_carcass.row
                                          and it.assistant_carcass.row.plinth) for it in items):
         return
@@ -50,7 +91,7 @@ def validate_row_plinths(items):
         if mode=='separate':
             require(not it.blank_plinth_run)
             continue
-        require(s.feet and s.feet.article in PLINTH_FEET and not it.blank_plinth_joint
+        require(s.feet and s.feet.article in PLINTH_FEET and not it.blank_plinth_joint and not s.feet.toeSkipFront
                 and s.feet.toeMode not in ('sections','none'))
         require(groups.setdefault(m.group_id,m)==m)
         if it.item_id==str(m.group_id)+':plinth':
@@ -75,7 +116,8 @@ def validate_row_plinths(items):
             s=group.spec
             t=s.thickness
             height=s.feet.height
-            require(board.depth==t and board.height==height-TOP_GAP and
+            gap=s.feet.toeGap or TOP_GAP
+            require(board.depth==t and board.height==height-gap and
                     board.elevation_mm==group.position.elevation_mm and board.rotation==group.position.rotation)
             start=cursor
             for sign,key in ((1,'left'),(-1,'right')):
@@ -92,14 +134,15 @@ def validate_row_plinths(items):
                     require(post.elevation_mm==board.elevation_mm)
                 extra=(18 if side.kind=='end' else side.width) if (
                     not floor and side and side.start=='plinth' and s.overallWidth is not None) else 0
-                offset=t if floor else -extra
+                side_return=s.feet.toeJoint=='sides' and s.feet.toeReturns in ('both',key)
+                offset=t if floor or side_return else -extra
                 if post.blank_plinth_notch:
                     n=post.blank_plinth_notch
                     require(floor and not side and not post.blank_ceiling_step and not post.blank_lamination and
                             not post.blank_vent and n.depth==s.feet.front-30+REAR_GAP and n.depth<post.depth and
                             n.height==height and n.height<post.height and n.radius==RADIUS and post.width==t)
                     # The rear top corner must clear the concave arc, including the 1 mm and 3 mm allowances.
-                    require((RADIUS-REAR_GAP)**2+(RADIUS-TOP_GAP)**2<=RADIUS**2)
+                    require((RADIUS-REAR_GAP)**2+max(0,RADIUS-gap)**2<=RADIUS**2)
                     require(all(op.edge=='x0' and (op.offset or 0)+op.width<=post.depth-n.depth
                                 for op in post.blank_machining or ()))
                     offset=0

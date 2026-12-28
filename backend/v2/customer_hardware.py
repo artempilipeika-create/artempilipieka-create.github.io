@@ -100,9 +100,13 @@ def module_components(item):
             yield row, row['qty'], row['unit'], None
 
 
-def module_rows(parts):
+def module_rows(parts, *, source_ids=None):
     counts = {}
     for item in with_installed_drawer_depths(parts):
+        # Determine slide and Gola lengths in the complete assembly before
+        # selecting a subset for a step of the manual.
+        if source_ids is not None and item.get('item_id') not in source_ids:
+            continue
         for row, qty, unit, pack in module_components(item):
             key = (row['name'], str(row['article'] or ''), unit, pack)
             fitted, purchase = counts.get(key, (0, 0))

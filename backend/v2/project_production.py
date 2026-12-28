@@ -46,7 +46,7 @@ def cut_summary(calc, warnings):
 
 def drilling_summary(project, hardware_supply):
     try:
-        quote = wardrobe_estimate.calculate({**project['scene'], 'installationCents': 0})
+        quote = wardrobe_estimate.calculate({**project['scene'], 'installationCents': 0, 'assemblyCents': 0, 'deliveryCents': 0})
     except (SubprocessError,OSError):
         error(503,'Предварительный расчёт временно недоступен. Повторите попытку.')
     sections = ['materials','work']

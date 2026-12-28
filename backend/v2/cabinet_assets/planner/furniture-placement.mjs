@@ -4,7 +4,7 @@ import {placementError,rotateXZ} from './furniture-core.mjs';
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {sceneCapacity} from './kitchen-workshop.mjs';
 import {plinthPanel,plinthFoot,plinthBoards} from './plinth-options.mjs';
-import {rowWardrobe,toeSegment,linkSegments} from './wardrobe-plinth-link.mjs';
+import {rowWardrobe,toeSegment,linkSegments,toeStockLimit} from './wardrobe-plinth-link.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {footPlan} from './wardrobe-feet.mjs';
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -463,13 +463,14 @@ export function toePlan(adapter,items,ids,settings={}){
   if(settings.align)feet.front=first.spec.feet.front+u.base-first.base;
   if(shared)delete feet.toeMode;
   else feet.toeMode=mode==='separate'?'whole':mode;
+  if(mode==='none')for(const key of ['toeRear','toeSkipFront','toeReturns','toeGap','toeJoint'])delete feet[key];
   footPlan(s);
   const parts=rebuild(adapter,u,s),board=parts.find(b=>b.item_id===u.id+':plinth');
   if(shared){
    if(!board)fail('Не найдена планка изделия '+u.n+'.');
-   const p=localPoint(board,u.r),len=adapter.material?.(board.body_variant_id)?.length;
-   if(Number.isInteger(len)&&len>120)limit=Math.min(limit,len-20);
-   segments.push(toeSegment(u.id,s,p.x-board.width/2,p.z,u.r,board.elevation_mm,board.body_variant_id,board.blank_edge_thickness_mm));
+   const p=localPoint(board,u.r),grain=board.blank_grain?.axis;
+   limit=Math.min(limit,toeStockLimit(adapter.material?.(board.body_variant_id),grain,board.height));
+   segments.push(toeSegment(u.id,s,p.x-board.width/2,p.z,u.r,board.elevation_mm,board.body_variant_id,board.blank_edge_thickness_mm,grain));
   }
   prepared.push({...u,spec:s,parts});
  }

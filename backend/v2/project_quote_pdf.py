@@ -88,6 +88,9 @@ def render(offer, images):
                   style=[('ALIGN', (0, 0), (-1, 0), 'CENTER'),
                          ('VALIGN', (0, 0), (-1, 0), 'MIDDLE')])
     story = [summary, Spacer(1, 13), views, Spacer(1, 13)]
+    for key, title in (('assembly','Сборка'), ('delivery','Доставка')):
+        if offer.get(key) is not None:
+            story.extend([paragraph(title+' · '+amount(offer[key], currency), bold=True), Spacer(1, 4)])
     if offer['installation'] is not None:
         story.extend([paragraph('Монтаж · ' + amount(offer['installation'], currency), bold=True), Spacer(1, 4)])
     if fx_date := (offer.get('fx') or {}).get('date'):
