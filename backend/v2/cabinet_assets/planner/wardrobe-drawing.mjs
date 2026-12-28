@@ -537,7 +537,10 @@ function underside(s,envelope,selection){
  const k=Math.min(318/envelope.width,222/s.depth),L=200-(s.width/2+envelope.centerX)*k,T=162-s.depth*k/2;
  const X=x=>200+(x-envelope.centerX)*k,Y=z=>162+z*k;
  let d=rect(L,T,s.width*k,s.depth*k,wood),t=s.thickness*k;
- for(const edgeX of [L,L+s.width*k-t])d+=rect(edgeX,T,t,s.depth*k,end);
+ for(const side of ['left','right']){
+  const stock=(s.partFits?.[side]?.stock??s.thickness)*k;
+  d+=rect(side==='left'?L:L+s.width*k-stock,T,stock,s.depth*k,end);
+ }
  d='<g data-assembly-layer="body">'+d+'</g><g data-assembly-layer="plinth">';
  for(const board of [...plinthBoards(s),...plinthRear(s)])d+=rect(X(board.x-board.width/2),Y(board.z-s.thickness/2),board.width*k,t,'#c2d2c8');
  for(const panel of plinthReturns(s))d+=rect(X(panel.x-panel.width/2),Y(panel.z-panel.depth/2),panel.width*k,panel.depth*k,'#bb8251');

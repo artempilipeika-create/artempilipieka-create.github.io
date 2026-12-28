@@ -1,6 +1,8 @@
-import {rearClearance} from './panel-machining.mjs';
+import {rearClearance,backTrim} from './panel-machining.mjs';
+import {individualStock} from './wardrobe-layout.mjs';
 import {verifiedRod,mountRows} from './rod-mounts.mjs';
 import {mezzanineGeometry,upperLayout,upperShelfLevels} from './wardrobe-surround.mjs';
+import {upperLeaves,upperLiftPlan,upperLiftNote,planLoftHardware} from './kitchen-loft-hardware.mjs';
 import {bridgeTag,supportBay,nestedBay} from './wardrobe-hardware-bays.mjs';
 import catalogue from './wardrobe-rods.json' with {type:'json'};
 import {columnWidths,nicheSlot,sectionWidths,splitAt,dividerKey,panelThickness} from './wardrobe-layout.mjs';
@@ -80,8 +82,14 @@ export function upperRodRoom(s,cell){
  const u=s.surround?.upper;
  if(s.gluedPanels?.length||s.partFits?.top||s.partFits?.left||s.partFits?.right)
   throw Error('Для штанги антресоли нужны штатные боковины и крыша без склейки и индивидуальных отступов.');
- if(!u||s.kitchenModel||(!u.openFront&&(u.opening==='lift'||u.projection!=null)))
-  throw Error('Для штанги выберите открытую антресоль или распашной фасад без выноса.');
+ if(!u||s.kitchenModel||(!u.openFront&&u.projection!=null))
+  throw Error('Для штанги выберите открытую антресоль или фасад без выноса.');
+ if(!u.openFront&&u.opening==='lift'){
+   if(!u.push||u.frame||u.handle)throw Error('Для штанги нужна подъёмная антресоль с типоном и фасадом ЛДСП.');
+   for(const leaf of upperLeaves(s.width,u))
+    if(leaf.width<160||leaf.width>1200||!upperLiftPlan(u,leaf.width))
+     throw Error('Подъёмная антресоль · '+(leaf.width<160||leaf.width>1200?'ширина створки 160–1200 мм.':upperLiftNote(u,s.width)));
+ }
  const b=upperLayout(s).bays[cell.section],levels=upperShelfLevels(u,cell.section),i=cell.level;
  if(b&&!Number.isInteger(b.width))throw Error('Для штанги нужна целая ширина в мм. Задайте ось стойки антресоли вручную.');
  if(!b||b.width<100||!Number.isInteger(i)||i<0||i>levels.length||!Number.isInteger(cell.section))
@@ -103,7 +111,14 @@ export function planRods(spec,levels,upper=false){
    const limit=rodLimits(room,rod.article,rod.anchor);
    if(!Number.isInteger(rod.offset)||rod.offset<limit.min||rod.offset>limit.max)throw Error('Штанга в секции '+(rod.section+1)+': до оси допустимо '+limit.min+'–'+limit.max+' мм.');
    const at=rod.fromBack??room.usableDepth/2;
-   if(!Number.isFinite(at)||at<limit.near||at>limit.far)throw Error('Штанга выходит за глубину стойки. Проверьте отступ от заднего края.');
+   if(!Number.isFinite(at)||at<limit.near||at>limit.far){
+    if(upper&&!spec.surround.upper.openFront&&spec.surround.upper.opening==='lift'){
+     const issue=limit.far<limit.near?'Увеличьте глубину минимум на '+(limit.near-limit.far)+' мм.':
+      'Допустимый отступ оси от задней стенки '+limit.near+'–'+limit.far+' мм.';
+     throw Error('Штанга выходит за глубину стойки. Оставьте 120 мм перед держателем для газлифта и петель. '+issue);
+    }
+    throw Error('Штанга выходит за глубину стойки. Проверьте отступ от заднего края.');
+   }
    return {...rod,...room,product,y:rod.anchor==='top'?room.high-rod.offset:room.low+rod.offset,z:room.rear+at,cut:room.width-product.cutAllowance};
  });
 }
@@ -160,7 +175,8 @@ export function rodHostKey(s){
 export function rodDatum(it){
  const s=it.assistant_carcass.spec,k=rodHostKey(s);
  const left=panelThickness(s,'left'),right=panelThickness(s,'right');
- if(k==='top')return {x:s.topFit==='overlay'?0:(left-right)/2,y:s.height-panelThickness(s,'top'),z:0};
+ if(k==='top')return {x:s.topFit==='overlay'?0:(left-right)/2,y:s.height-panelThickness(s,'top'),
+   z:s.fittings?.length&&individualStock(s)?backTrim(s.backMount)/2:0};
  const x=k==='left'?(left-s.width)/2:k==='right'?(s.width-right)/2:-s.width/2+left+sectionWidths(s)[0]+s.thickness/2;
  return {x,y:k==='divider-0'?panelThickness(s,'bottom'):0,z:(it.depth-s.depth)/2};
 }
@@ -175,6 +191,46 @@ export function nativeRods(items){
    const s=meta.spec,rods=assembledRods(s,installedShelfLevels(items,id)),issues=rodWarnings(rods,s.thickness);if(issues.length)throw Error(issues.join(' '));
    const rotation=host.rotation??0,center=localPoint(host,rotation),datum=rodDatum(host);
    center.x-=datum.x;center.z-=datum.z;
+   const upper=s.surround?.upper;
+   if(upper?.rods?.length&&!upper.openFront&&upper.opening==='lift'){
+    const d=mezzanineGeometry(s),front=center.z+d.front-d.door,base=host.elevation_mm-datum.y+s.height;
+    const same=(a,b)=>Math.abs(a-b)<.001;
+    const upperPanel=(name,axis,x,setback=0)=>{
+      const p=byId.get(id+':'+name);
+      if(!p||p.blank_axis!==axis||p.rotation!==rotation||p.assistant_carcass?.group_id!==id||
+         !same(localPoint(p,rotation).x,center.x+x)||!same(localPoint(p,rotation).z+p.depth/2,front-2-setback))
+       throw Error('Проверьте положение опор антресоли перед установкой штанги и газлифтов.');
+      return p;
+    };
+    for(const [name,y] of [['mezz-bottom',base],['mezz-top',base+upper.height-18]]){
+      const p=upperPanel(name,'horizontal',0);
+      if(!same(p.elevation_mm,y)||p.height!==18||p.width!==s.width-36)
+       throw Error('Проверьте стык 18 + 18 мм, дно и крышу антресоли.');
+    }
+    for(const [section,{leftId,rightId,x,width}] of upperLayout(s).bays.entries()){
+      for(const [index,y] of upperShelfLevels(upper,section).entries()){
+        const p=upperPanel('mezz-shelf-'+section+'-'+index,'horizontal',x,52);
+        if(!same(p.elevation_mm,base+18+y)||p.height!==18||!same(p.width,width-2))
+          throw Error('Проверьте полку антресоли. Штанга и газлифт рассчитаны по положению полки в конструкторе.');
+      }
+      for(const [name,axis] of [[leftId,x-width/2-9],[rightId,x+width/2+9]]){
+        const p=upperPanel(name,'side',axis);
+        if(p.width!==18||p.elevation_mm>base+18||p.elevation_mm+p.height<base+upper.height-18)
+         throw Error('Проверьте высоту и толщину опор антресоли для штанги и газлифтов.');
+      }
+    }
+    for(const leaf of upperLeaves(s.width,upper)){
+     const door=byId.get(id+':'+leaf.key);
+     if(!door||door.rotation!==rotation||door.depth!==18||door.height!==upper.height-3||
+         !same(door.elevation_mm,base+1.5)||Math.abs(door.width-leaf.width)>.001||
+         Math.abs(localPoint(door,rotation).z-door.depth/2-front)>.001||
+         Math.abs(localPoint(door,rotation).x-center.x-leaf.x)>.001)
+      throw Error('Проверьте положение подъёмного фасада антресоли перед установкой штанги.');
+     const result=planLoftHardware(door,items),expected=upperLiftPlan(upper,leaf.width);
+     if(result.issue||result.parts.filter(p=>p.kitchen_loft_hardware==='spring').length!==expected.count)
+      throw Error(result.issue||'Сверьте опоры газлифтов антресоли и обе стойки штанги.');
+    }
+   }
    for(const r of rods){
      const source=verifiedRod(r);
      const left=byId.get(meta.group_id+':'+r.lhs),right=byId.get(meta.group_id+':'+r.rhs);

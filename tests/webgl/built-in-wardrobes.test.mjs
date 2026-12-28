@@ -80,7 +80,10 @@ for(const mode of ['braced','feet'])test('Roof thickness above a lower support �
  assert.ok(nativeCarcassJoints(a.items).length);
  dump(a,'roof-'+mode);
  f.partFits.left=f.partFits.top;
- assert.throws(()=>wardrobeSpec(f),/толщина/);
+ const mixed=create(wardrobeSpec(f));
+ const lower=mode==='feet'?'bottom':'rear-brace';
+ assert.equal(mixed.items.find(i=>i.item_id.endsWith(':'+lower)).width,700-16-18);
+ assert.ok(nativeCarcassJoints(mixed.items).length);
 });
 for(const [i,omit] of [['top'],['bottom','top'],['left'],['top','left'],keys].entries())test('Rails use real posts and the actual opening height · '+i,()=>{
  const interior=omit.includes('left');

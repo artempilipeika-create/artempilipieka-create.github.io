@@ -57,8 +57,8 @@ def validate_perimeter(items):
                     or part.height!=feet.height-(feet.toeGap or TOP_GAP) or part.blank_edge_code!='1111'):
                 raise ValueError('Проверьте положение планок и зазор над цоколем.')
         if feet.toeRear:
-            lo=t if feet.left else 0
-            hi=s.width-(t if feet.right else 0)
+            lo=s.panel_thickness('left') if feet.left else 0
+            hi=s.width-(s.panel_thickness('right') if feet.right else 0)
             verify('plinth-rear',edge+(lo+hi)/2,back+t/2)
         for side in ('left','right'):
             if feet.toeReturns not in (side,'both'):

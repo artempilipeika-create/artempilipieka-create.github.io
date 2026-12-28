@@ -11,6 +11,8 @@ import {surroundDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-
 import {moveUpperRod,moveUpperShelf,moveUpperPost} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-ui.mjs';
 import {separateUpperPlan,furniture} from '../../backend/v2/cabinet_assets/planner/furniture-placement.mjs';
 import {installBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
+import {planLoftHardware,loftFragmentIssue} from '../../backend/v2/cabinet_assets/planner/kitchen-loft-hardware.mjs';
+import {rodLimits,upperRodRoom} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods.mjs';
 const body='71118e45-0ce3-534b-ad68-db1238304f18',front='389a2abc-c6e2-5214-a41b-60054320d0ff';
 const rod={id:'axis-1',level:1,section:0,offset:90,anchor:'top',article:'72536'};
 const fields=(options={})=>({...newWardrobe(),width:1000,height:1900,depth:580,clearLayout:true,
@@ -56,15 +58,69 @@ test('Upper rail movement, locks and collisions are transactional',()=>{
  assert.equal(assembledRods(next)[0].y,1900+18+316);
  assert.throws(()=>moveUpperShelf(next,0,0,310),/до оси/);
  assert.throws(()=>moveUpperRod(fields({rods:[{...rod,lockHeight:true}]}),rod.id,316),/замок/);
- assert.throws(()=>scenario({opening:'lift'}),/антресоль/);
+ assert.throws(()=>scenario({opening:'lift',projection:20,sharedSides:undefined}),/антресоль/);
  assert.throws(()=>assembledRods(fields({rods:[{...rod,fromBack:555}]})),/глубину/);
  assert.throws(()=>assembledRods(fields({rods:[{...rod,section:2}]})),/проём/);
  assert.throws(()=>moveUpperRod(fields({rods:[rod,{...rod,id:'axis-2'}]}),rod.id,414),/пересекаются/);
+});
+for(const [rotation,settings,cut,host,joined,count] of [
+ [0,{},472,'left','mezz-divider',4],
+ [90,{springSide:'left',leaves:3},305,'left','mezz-divider-1',3],
+ [180,{postOffsets:undefined,springSide:'both',leaves:4},222,'left','mezz-divider-1',8],
+ [270,{sharedSides:undefined,bodyDepth:450},472,'mezz-left','mezz-divider',4]
+])test('Upper rods behind gas springs use actual door supports · '+rotation,()=>{
+ const {state,spec}=scenario({opening:'lift',...settings},rotation);
+ const items=JSON.parse(JSON.stringify(state.items)),part=k=>items.find(p=>p.item_id.endsWith(':'+k));
+ const [r]=nativeRods(items);
+ assert.equal(r.cut_mm,cut);
+ assert.equal(r.host_blank_id,part(host).item_id);
+ assert.equal(r.joined_panel_id,part(joined).item_id);
+ assert.equal(part('mezz-bottom').elevation_mm,part('top').elevation_mm+18);
+ const hardware=items.filter(p=>p.item_id.includes(':mezz-door-')).flatMap(p=>{
+   const result=planLoftHardware(p,items);
+   assert.equal(result.issue,'');return result.parts;
+ });
+ assert.equal(loftFragmentIssue(hardware),'');
+ assert.equal(hardware.filter(p=>p.kitchen_loft_hardware==='spring').length,count);
+ assert.equal(hardware.filter(p=>p.kitchen_loft_hardware==='hinge').length,2*spec.surround.upper.leaves);
+ assert.equal(panelRods(part('top'),items)[0].cut,cut);
+ dump('lift-rod-'+rotation,state);
+ part(joined).elevation_mm+=2;
+ assert.throws(()=>nativeRods(items),/опор антресоли/);
+ part(joined).elevation_mm-=2;
+ part('mezz-top').elevation_mm-=2;
+ assert.throws(()=>nativeRods(items),/18 \+ 18/);
+ part('mezz-top').elevation_mm+=2;
+ part('mezz-shelf-0-0').elevation_mm+=2;
+ assert.throws(()=>nativeRods(items),/полку антресоли/);
+ part('mezz-shelf-0-0').elevation_mm-=2;
+ part('mezz-door-left').z+=15;
+ assert.throws(()=>nativeRods(items),/фасада/);
+});
+test('A single lifting door can span the full width over the same pair of shared sides',()=>{
+ const {state}=scenario({opening:'lift',leaves:1,side:'right',postOffsets:undefined,shelfCounts:[1],massKg:3},0);
+ const items=state.items,[r]=nativeRods(items);
+ assert.equal(r.cut_mm,963);
+ assert.match(r.host_blank_id,/:left$/);
+ assert.match(r.joined_panel_id,/:right$/);
+ const {parts,issue}=planLoftHardware(items.find(p=>p.item_id.endsWith(':mezz-door-right')),items);
+ assert.equal(issue,'');
+ assert.equal(parts.filter(p=>p.kitchen_loft_hardware==='spring').length,2);
+ dump('lift-single',state);
+});
+test('Front keepout protects the entire holder, insufficient lift force blocks the addition',()=>{
+ const upper={opening:'lift'},f=fields(upper);
+ const limit=rodLimits(upperRodRoom(f,rod),rod.article,rod.anchor);
+ assert.ok(scenario({...upper,rods:[{...rod,fromBack:limit.far}]}));
+ assert.throws(()=>scenario({...upper,rods:[{...rod,fromBack:limit.far+1}]}),/120 мм/);
+ assert.throws(()=>scenario({...upper,springSide:'left',massKg:22}),/газлифт/);
+ assert.throws(()=>assembledRods(fields({...upper,bodyDepth:140,sharedSides:undefined})),/120 мм/);
 });
 for(const [label,opts] of Object.entries({
  open:{openFront:true,postOffsets:[410]},
  swing:{},
  lift:{opening:'lift',rods:undefined,shelfCounts:undefined,shelfHeights:undefined},
+ 'lift-rod':{opening:'lift'},
  custom:{sharedSides:undefined,openFront:true,bodyDepth:450,groove:{kind:'groove',layout:'perimeter',width:4,offset:10,depth:5}}
 }))test('Separate upper into full questionnaire · '+label,()=>{
  const {state,adapter,id}=scenario(opts),old=structuredClone(state.items);

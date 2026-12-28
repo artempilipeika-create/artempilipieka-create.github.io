@@ -1,5 +1,6 @@
 import models from './decor-feet.json' with {type:'json'};
 import centres from './decor-centres.json' with {type:'json'};
+import {footInset} from './wardrobe-layout.mjs';
 export const decorativeFeet=models;
 export const decorFoot=spec=>models.find(f=>f.article===spec?.feet?.article);
 export const centralFoot=height=>centres[height];
@@ -11,7 +12,7 @@ export function turn([x,z],angle){
 }
 export function decorativePlan(spec,leg,sideInset=null){
  if(leg.issue)throw Error(leg.issue);
- const bottomWidth=spec.width-(spec.bottomFit==='overlay'?0:2*spec.thickness);
+ const left=spec.width/2-footInset(spec,'left'),right=spec.width/2-footInset(spec,'right');
  const direction=Math.round(Math.atan2(leg.toe[1],leg.toe[0])*4/Math.PI)*45;
  const plan=[];
  for(const side of [-1,1])for(const end of [-1,1]){
@@ -20,10 +21,10 @@ export function decorativePlan(spec,leg,sideInset=null){
   const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   const edge=end===1?spec.feet.front:spec.feet.rear;
   // A decorative fitting's local origin can be offset from the centre of its shoe.
-  const x=sideInset==null?side*(bottomWidth/2-5)-(side===1?Math.max(...xs):Math.min(...xs)):
+  const x=sideInset==null?side*((side===1?right:left)-5)-(side===1?Math.max(...xs):Math.min(...xs)):
     side*(spec.width/2-sideInset)-turn(leg.sole,yaw)[0];
   const z=end*(spec.depth/2-edge)-(end===1?Math.max(...zs):Math.min(...zs));
-  if(xs.some(v=>side*(x+v)<0||Math.abs(x+v)>bottomWidth/2)||zs.some(v=>end*(z+v)<0))
+  if(xs.some(v=>side*(x+v)<0||x+v< -left||x+v>right)||zs.some(v=>end*(z+v)<0))
    throw Error('Для этой серии недостаточно места под дном. Проверьте ширину, глубину и отступы.');
   plan.push({host:'bottom',article:leg.article,x,z,yaw});
  }

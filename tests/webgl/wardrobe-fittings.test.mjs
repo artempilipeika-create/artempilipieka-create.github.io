@@ -5,10 +5,31 @@ import fs from 'node:fs';
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {buildFittingMeshes} from '../../backend/v2/cabinet_assets/planner/wardrobe-fitting-mesh.mjs';
-import {defaultFitting,fittingCatalogue,nativeFittings,planFittings} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
+import {defaultFitting,fittingCatalogue,nativeFittings,planFittings,panelFittings} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
+import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 
 const cell={section:0,level:0},position={x:800,z:600,elevation_mm:0,rotation:90};
 const fields=(width=600)=>({width,height:2200,depth:580,thickness:18,sections:1,sectionShelves:[0],back:true,clearLayout:true});
+for(const overlay of [false,true])test('mixed stock moves original AKS and FAME fittings with their true reference faces · overlay '+overlay,()=>{
+ const thin={stock:16,material:crypto.randomUUID()},thick={stock:25,material:crypto.randomUUID()};
+ for(const [variant,p] of Object.entries(fittingCatalogue)){
+  if(p.mount==='door')continue;
+  const width=p.span?Math.min(p.span[1],Math.max(564,p.span[0]+12))+41:Math.ceil(p.bounds[1][0]-p.bounds[0][0])+400;
+  const f={...fields(width),fittings:[defaultFitting(variant,cell)],partFits:{left:thin,right:thick,top:thick,bottom:thin}};
+  if(overlay)Object.assign(f,{topFit:'overlay',bottomFit:'overlay'});
+  const spec=wardrobeSpec(f),built=buildCarcass(spec,{idPrefix:'qa'});
+  const items=placeCarcass(built,position).map(it=>({...it,assistant_carcass:{group_id:'qa',spec,position}}));
+  const top=items.find(n=>n.item_id==='qa:top'),[native]=nativeFittings(items);
+  const [view]=panelFittings(top,items),[plan]=planFittings(spec);
+  const world=localPoint(native.position,90),centre=localPoint(top,90);
+  assert.ok(Math.abs(world.x-centre.x-view.x)<.001,variant);
+  assert.ok(Math.abs(world.z-centre.z-view.z)<.001,variant);
+  assert.equal(view.x,plan.x+(overlay?0:4.5));
+  assert.equal(view.room.left,overlay?16-width/2:-(width-41)/2);
+  assert.equal(native.position.y,view.y);
+  assert.equal(native.source_sha256,(p.installation??p).sha);
+ }
+});
 test('every AKS variant has a distinct source, a supplier photo and a usable installation or door setup',()=>{
  const records=Object.entries(fittingCatalogue);
  assert.equal(records.length,49);assert.equal(new Set(records.map(([,p])=>p.sha)).size,49);

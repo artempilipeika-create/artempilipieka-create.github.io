@@ -5,6 +5,7 @@ import {poseDishwasher} from './kitchen-machines.mjs';
 import {poseLoftHardware} from './kitchen-loft-mesh.mjs';
 import {poseVento} from './vento-preview.mjs';
 import {posePullouts} from './pullout-view.mjs';
+import {jointValue} from './joint-path.mjs';
 export {slidingKey as drawerKey};
 const rad=Math.PI/180,unit=.001;
 const advance=(value,target,amount)=>value<target?Math.min(target,value+amount):Math.max(target,value-amount);
@@ -20,6 +21,7 @@ export class WardrobeMotion{
     this.requested=null;this.shown=null;this.lastTime=null;this.changed=true;
     this.hostKey=null;this.hostLimit=1;this.innerExtension=0;
     this.coupeTarget=null;this.coupePose=[];this.coupeBlocked=[];
+    this.joint=null;
   }
   bindHidden(hidden){
     const key=hidden?'0-'+hidden.behind:null;
@@ -48,19 +50,65 @@ export class WardrobeMotion{
   }
   reconcile(items,room){
     if(this.pinned.size&&this.signature!==layoutKey(items,room))this.reset();
+    else if(this.joint&&this.joint.signature!==layoutKey(items,room))this.reset(true);
   }
-  degrees(id){return this.angles.get(id)??this.defaultDegrees;}
+  degrees(id){
+    const row=this.joint?.byKey.get('door:'+id);
+    return row?jointValue(row,this.joint.current):this.angles.get(id)??this.defaultDegrees;
+  }
+  jointTravel(key){
+    const row=this.joint?.byKey.get('drawer:'+key);
+    return row?jointValue(row,this.joint.current):0;
+  }
+  beginJoint(plan,items,room){
+    if(!this.open||this.joint||this.door!==1||this.coupeTarget||this.requested||this.shown)
+      throw Error('Дождитесь остановки фасадов и задвиньте шуфляды.');
+    if(!plan?.moves?.length||!(plan.limit>=0&&plan.limit<=1))throw Error('Проверьте выбранные движения.');
+    this.joint={...plan,signature:layoutKey(items,room),current:0,target:plan.limit,byKey:new Map(plan.moves.map(row=>[row.token,row]))};
+    for(const {kind,key,end,box} of plan.moves){
+      const state={current:0,target:end*plan.limit};
+      if(kind==='vento')this.vento.set(key,state);
+      if(kind==='pullout')this.pullouts.set(key,{...state,box});
+    }
+    this.lastTime=null;this.message='';this.contact=null;this.changed=true;
+  }
+  seekJoint(value,instant=false){
+    if(!this.joint||this.joint.finishing||!Number.isFinite(value))return;
+    this.joint.target=Math.min(this.joint.limit,Math.max(0,value));
+    if(instant)this.stepJoint(0,0,true);
+    this.changed=true;
+  }
+  finishJoint(){
+    if(!this.joint)return;
+    this.joint.finishing=true;this.joint.target=0;this.contact=null;this.changed=true;
+  }
+  stepJoint(time,dt,reduced){
+    const state=this.joint;
+    state.current=reduced?state.target:advance(state.current,state.target,dt/1400);
+    const moving=state.current!==state.target;
+    this.contact=!state.finishing&&state.current===state.limit?state.contact:null;
+    for(const r of state.moves){
+      const group=r.kind==='pullout'?this.pullouts:r.kind==='vento'?this.vento:null;
+      if(!group)continue;
+      const entry=group.get(r.key);
+      entry.current=jointValue(r,state.current);entry.target=jointValue(r,state.target);
+      if(!moving&&state.finishing)group.delete(r.key);
+    }
+    if(!moving&&state.finishing)this.joint=null;
+    this.lastTime=moving?time:null;this.changed=false;this.dirty=true;
+    return moving;
+  }
   setDegrees(id,degrees){
     this.angles.set(id,degrees);this.leaf=id;this.door=1;this.changed=true;
   }
   setVento(id,angle,access){
-    if(!this.open||!Number.isFinite(angle))return;
+    if(!this.open||this.joint||!Number.isFinite(angle))return;
     if(access)this.useTracks(access,'vento',id);
     this.vento.set(id,{target:Math.max(0,Math.min(90,angle)),current:this.vento.get(id)?.current??0});
     this.changed=true;
   }
   setPullout(f,mm,access){
-    if(!this.open||!Number.isFinite(mm)||!Number.isFinite(f?.travelMm)||!f.box)return;
+    if(!this.open||this.joint||!Number.isFinite(mm)||!Number.isFinite(f?.travelMm)||!f.box)return;
     if(access)this.useTracks(access,'pullout',f.id);
     this.pullouts.set(f.id,{box:f.box,target:Math.max(0,Math.min(mm,f.travelMm)),current:this.pullouts.get(f.id)?.current??0});
     this.changed=true;
@@ -79,17 +127,23 @@ export class WardrobeMotion{
     return true;
   }
   close(){
+    this.finishJoint();
     this.open=false;this.requested=null;this.contact=null;this.message='';this.changed=true;
     for(const state of this.vento.values())state.target=0;
     for(const state of this.pullouts.values())state.target=0;
   }
   toggleDrawer(key,limit=1){
-    if(!this.open||!key)return;
+    if(!this.open||this.joint||!key)return;
     this.requested=this.requested===key||this.requested==='0-2'&&key===this.hostKey?null:key;
     this.limit=Math.max(0,Math.min(1,limit));this.drawer=key;this.changed=true;
   }
   step(time,reduced=false){
     const dt=this.lastTime==null?0:Math.min(80,Math.max(0,time-this.lastTime));
+    if(this.joint){
+      const moving=this.stepJoint(time,dt,reduced);
+      if(this.open||moving)return moving;
+      this.changed=true;
+    }
     if(this.coupeTarget?.mechanism)return this.stepHardware(time,dt,reduced);
     if(this.coupeTarget)return this.stepCoupe(time,dt,reduced);
     const oldDoor=this.door,oldExtension=this.extension,oldShown=this.shown,oldInner=this.innerExtension;
@@ -206,7 +260,7 @@ export class WardrobeMotion{
       if(it.item_id.endsWith(':top')&&it.assistant_carcass?.spec?.fittings?.length){
         poseVento(g,active?this.vento:null);g.userData.wardrobePosed=active;
         const spec=it.assistant_carcass.spec;
-        posePullouts(g,active?this.pullouts:null,spec.height-spec.thickness);
+        posePullouts(g,active?this.pullouts:null,spec.height-(it.height??spec.thickness));
       }
       if(g.slidingKit){
         const kit=g.slidingKit;
@@ -242,7 +296,8 @@ export class WardrobeMotion{
         const p=main?foldPose(main,it.depth,this.degrees(main.item_id)*smooth(this.door)):hingePose(it,this.degrees(it.item_id)*smooth(this.door),this.downward.has(it.item_id));
         angle=p.a;pitch=p.pitch??0;dx=p.dx*unit;dy=(p.dy??0)*unit;dz=p.dz*unit;
       }
-      const slide=active&&key&&key===this.shown?travel:active&&key==='0-2'?innerTravel:0;
+      const slide=active&&key&&this.joint?this.jointTravel(key)*unit:
+        active&&key&&key===this.shown?travel:active&&key==='0-2'?innerTravel:0;
       if(key){
         dz+=slide;
         for(const part of g.children)if(part.userData.drawerRail)part.position.z=(part.userData.railClosedZ??0)+(part.userData.railTravel-1)*slide;

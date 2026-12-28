@@ -1,4 +1,4 @@
-import {angleLimit,clearanceSession,hingePose,leafKey,viewingDoor} from './wardrobe-clearance.mjs';
+import {angleLimit,clearanceSession,hingePose,leafKey,viewingDoor,jointOptions} from './wardrobe-clearance.mjs';
 import {hingeFace} from './modus-swing.mjs';
 import {placeCarcass} from './carcass-model.mjs';
 import {installedPulls} from './project-checks.mjs';
@@ -50,7 +50,7 @@ export function fittingSweep(ui,requested){
  const meta={group_id:id,spec:s,position};
  const group=placeCarcass(built,position).map(it=>({...it,assistant_carcass:meta}));
  const others=placed?adapter.items.filter(it=>it.assistant_carcass?.group_id!==saved.group_id):[],room=placed?adapter.room:null;
- const angles=new Map(),motion={id,audit:true,degrees:key=>angles.get(key)??0};
+ const angles=new Map(),motion={id,audit:true,open:true,vento:new Map(),pullouts:new Map(),degrees:key=>angles.get(key)??0};
  if(placed)motion.externalPulls=installedPulls(others,room,it=>it.module_type==='blank'?null:adapter.template(it));
  // The UI can rebuild before the previous preview's meshes are released.
  // Use its hardware meshes only when they belong to the same geometry.
@@ -62,5 +62,21 @@ export function fittingSweep(ui,requested){
   angles.set(leaf.item_id,session.swing(leaf,0,Math.min(angleLimit(leaf),target)).degrees);
  }
  const opened=[...new Set([...angles.values()].map(n=>Number(n.toFixed(1)).toLocaleString('ru-RU')+'°'))];
- return {session,angles,label:(placed?'В помещении':'В модуле')+(opened.length?' · фасады '+opened.join(', '):'')};
+ const options=jointOptions(group,motion);
+ function together(candidate,companion){
+  if(!candidate?.id||!candidate.travelMm||!options.some(row=>row.token===companion))
+   throw Error('Выберите установленный механизм или дверь и задайте ход выдвижения.');
+  const key='pullout:'+candidate.id;
+  if(key===companion)throw Error('Для совместной проверки выберите другой механизм.');
+  if((s.fittings??[]).some(row=>row.id===candidate.id))return session.joint([key,companion]);
+  // Temporary copy of the active module only. The questionnaire, stored
+  // cabinet, export metadata and installed neighbours are never modified.
+  const row={};
+  for(const field of ['id','variant','section','level','column','opening','bridge','nested','offset','frontInset','axisX','travelMm'])
+   if(candidate[field]!=null)row[field]=candidate[field];
+  const trial={...meta,spec:{...s,fittings:[...(s.fittings??[]),row]}};
+  const parts=group.map(it=>({...it,assistant_carcass:trial}));
+  return clearanceSession([...parts,...others],entries,room,motion).joint([key,companion]);
+ }
+ return {session,angles,options,together,label:(placed?'В помещении':'В модуле')+(opened.length?' · фасады '+opened.join(', '):'')};
 }

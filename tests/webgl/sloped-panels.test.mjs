@@ -44,6 +44,60 @@ function exportPanels(plan,label){
  if(process.env.MF_SLOPE_OUTPUT)writeFileSync(process.env.MF_SLOPE_OUTPUT+'/'+label+'.json',JSON.stringify({
   schema_version:2,room:{...room,setup_complete:true},items:plan.items}));
 }
+test('One or several front leaves follow the same flat summit without posts forced at the eaves',()=>{
+ for(const columns of [1,2,3,5,7]){
+  const profile=parseProfile('0 1600\n480 2400\n730 2400\n1200 1840');
+  const plan=slopedPanels({...slopeDefaults,columns,frontProfile:profile},room,DEFAULT_MATERIALS.body_variant_id);
+  const faces=plan.items.filter(i=>i.blank_axis==='front');
+  assert.equal(faces.length,columns);
+  assert.equal(plan.items.filter(i=>i.blank_axis==='side').length,columns+1);
+  for(const leaf of faces){
+   assert.equal(openingError(leaf),'');
+   const W=leaf.blank_width_mm,start=leaf.x+room.width/2-slopeDefaults.offset-W/2;
+   for(const dx of [0,W/2,W,...profile.map(p=>p.x-start).filter(v=>v>0&&v<W)]){
+    let h=leaf.elevation_mm+leaf.height;
+    for(const c of leaf.blank_cutouts??[]){
+     const dist=c.fromX?W-dx:dx;
+     if(dist<c.w)h-=c.h*(1-dist/c.w);
+    }
+    assert.ok(h<=plan.height(start+dx)-3+1e-6&&h>=plan.height(start+dx)-4.1);
+   }
+  }
+  if(columns===1){
+   assert.equal(faces[0].blank_cutouts.length,2);
+   assert.deepEqual(faces[0].blank_cutouts.map(c=>c.w),[478.5,468.5]);
+   exportPanels(plan,'summit');
+  }
+ }
+});
+test('Opposing depth slopes use the body depth at the front, distinct PVC diagonals and a shared level top',()=>{
+ const params={...slopeDefaults,axis:'along',depth:600,columns:3,depthProfile:[
+   {x:0,height:1800},{x:120,height:2450},{x:380,height:2450},{x:600,height:1900}]};
+ const plan=slopedPanels(params,room,DEFAULT_MATERIALS.body_variant_id);
+ const sides=plan.items.filter(i=>i.blank_axis==='side');
+ assert.equal(sides.length,4);
+ assert.equal(plan.maxHeight,2420);
+ for(const side of sides){
+  assert.equal(side.blank_width_mm,580);
+  assert.equal(side.elevation_mm+side.height,2420);
+  assert.equal(openingError(side),'');
+  assert.deepEqual(side.blank_cutouts.map(c=>[c.fromX,c.w,c.h,c.bands.slope]),
+    [[false,120,650,1],[true,200,500,1]]);
+  assert.equal(side.elevation_mm+side.height-side.blank_cutouts[1].h,plan.height(580));
+ }
+ assert.equal(plan.openings.length,3);
+ assert.ok(plan.openings.every(b=>b.ceiling===1770));
+ assert.ok(plan.items.filter(i=>i.blank_axis==='front').every(p=>p.height===1864&&!p.blank_cutouts));
+ assert.notEqual(sides[0].blank_cutouts,sides[1].blank_cutouts);
+ const bare=slopedPanels({...params,doors:false},room,'stock');
+ assert.equal(bare.items[0].blank_cutouts[1].h,550);
+ assert.equal(bare.items[0].blank_cutouts[1].w,220);
+ exportPanels(plan,'crown');
+ for(const text of ['0 1800\n320 2300\n600 1900','0 1800\n130 1700\n330 1700\n600 1900',
+   '0 1800\n100 2450\n350 2440\n600 1900','0 1800\n100 2450\n590 2450\n600 1900']){
+  assert.throws(()=>slopedPanels({...params,depthProfile:parseProfile(text)},room,'stock'));
+ }
+});
 test('A measured roof profile is cropped to the cabinet and levelled from the highest floor mark',()=>{
  const previous=structuredClone(survey);
  assert.deepEqual(measuredProfile(survey,250,1200),{rise:8,profile:[

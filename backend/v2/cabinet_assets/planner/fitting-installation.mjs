@@ -1,4 +1,5 @@
 import catalogue from './wardrobe-fittings.json' with {type:'json'};
+import {panelThickness} from './wardrobe-layout.mjs';
 
 // Only the original installation table may select a source file. In particular
 // two short FAME profiles have a separate, catalogue-approved mounting model.
@@ -20,7 +21,7 @@ export function fittingSupport(placed,parts,spec){
   const {p,box,x,y,host,joined,room}=placed;
   const roof=parts.find(row=>row.key==='top')?.item;
   if(!roof)throw Error('Проверьте опорные детали для '+p.name+'.');
-  const base=roof.elevation_mm-spec.height+spec.thickness,flat=['top','bottom'].includes(p.mount);
+  const base=roof.elevation_mm-spec.height+panelThickness(spec,'top'),flat=['top','bottom'].includes(p.mount);
   return [...new Set([host,joined])].map(key=>{
    const row=parts.find(v=>v.key===key),q=row?.item;
    const label=row?.label??q?.name??key;
@@ -61,7 +62,7 @@ export function fittingSupport(placed,parts,spec){
     throw Error(name+' не перекрывает все опоры комплекта FAME.');
   }else{
    const roof=parts.find(row=>row.key==='top')?.item;
-   const base=roof&&spec?roof.elevation_mm-spec.height+spec.thickness:null;
+   const base=roof&&spec?roof.elevation_mm-spec.height+panelThickness(spec,'top'):null;
    if(base!=null&&q.elevation_mm-base>box[0][1]+.05)
     throw Error('Держатель ниже опоры «'+name+'». Измените высоту.');
    if(base!=null&&q.elevation_mm+q.height-base<box[1][1]-.05)

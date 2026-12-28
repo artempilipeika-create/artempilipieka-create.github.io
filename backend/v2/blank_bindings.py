@@ -1,6 +1,9 @@
 """Validate persisted shelf relationships independently of the browser."""
 
+from math import ceil
+
 from .assistant_model import ROD_CATALOGUE
+from .upper_lift import rod_lift_mounts
 
 
 def local_point(item, rotation):
@@ -123,9 +126,94 @@ def _validate_builtin_rods(cabinet, by_id):
                 raise ValueError('Положение держателя штанги выходит за границы стойки.')
 
 
+def _validate_upper_rod_lift(cabinet, by_id):
+    """Verify the actual supports, including spring mounts shared by two leaves."""
+    spec=cabinet.spec
+    u=spec.surround.upper
+    prefix=str(cabinet.group_id)+':'
+    roof=by_id.get(prefix+'mezz-top')
+    if not roof or roof.blank_axis!='horizontal' or roof.height!=18:
+        raise ValueError('Для антресоли со штангой нужна крыша 18 мм.')
+    x,z=local_point(roof,roof.rotation)
+    left=x-spec.width/2
+    front=z+roof.depth/2
+    base=roof.elevation_mm-u.height+36
+
+    def support(key,axis):
+        p=by_id.get(prefix+key)
+        if (not p or p.rotation!=roof.rotation or p.blank_axis!=axis or not p.assistant_carcass
+                or p.assistant_carcass.group_id!=cabinet.group_id or p.assistant_carcass.spec!=spec):
+            raise ValueError('Не найдена деталь антресоли со штангой. Проверьте опоры и фасады.')
+        return p
+
+    bottom=support('mezz-bottom','horizontal')
+    bx,bz=local_point(bottom,roof.rotation)
+    top=support('top','horizontal')
+    tx,tz=local_point(top,roof.rotation)
+    if (bottom.height!=18 or bottom.elevation_mm+18!=base or top.elevation_mm+18!=bottom.elevation_mm
+            or abs(bx-x)>.001 or abs(tx-x)>.001 or abs(bz+bottom.depth/2-front)>.001
+            or abs(tz+top.depth/2+(u.bodyDepth or spec.depth)-spec.depth-front)>.001
+            or bottom.width!=spec.width-36 or roof.width!=spec.width-36):
+        raise ValueError('Проверьте стык 18 + 18 мм, дно и крышу антресоли.')
+    posts=spec.upper_rod_posts()
+    for key,axis in posts:
+        p=support(key,'side')
+        px,pz=local_point(p,roof.rotation)
+        if (p.width!=18 or abs(px-left-axis)>.001 or abs(pz+p.depth/2-front)>.001
+                or p.elevation_mm>base or p.elevation_mm+p.height<roof.elevation_mm):
+            raise ValueError('Стойка антресоли не совпадает с опорой штанги или газлифта.')
+    for name,side,host,_,a,b,mount in rod_lift_mounts(u,spec.width):
+        door=support(name,'front')
+        dx,dz=local_point(door,roof.rotation)
+        if (abs(dx-left-(a+b)/2)>.001 or abs(dz-front-11)>.001 or door.depth!=18
+                or door.width!=b-a-3 or door.height!=u.height-3 or abs(door.elevation_mm-base+16.5)>.001):
+            raise ValueError('Проверьте положение подъёмной створки антресоли.')
+        p=support(host,'side')
+        px,pz=local_point(p,roof.rotation)
+        fixed_z=front+2-mount['setback']
+        fixed_y=roof.elevation_mm-mount['fixedDrop']
+        if (abs(fixed_z-pz)+12>p.depth/2+.001 or fixed_y-12<p.elevation_mm or fixed_y+12>p.elevation_mm+p.height
+                or abs(px+(24 if side=='left' else -24)-dx)+8>door.width/2
+                or roof.elevation_mm-mount['movingDrop']-16<door.elevation_mm):
+            raise ValueError('Крепление газлифта выходит за опорную деталь.')
+    rear=ceil(u.groove.offset+u.groove.width) if u.groove else spec.rear_clearance if spec.back else 18
+    depth=(u.bodyDepth or spec.depth)-rear
+    openings=[]
+    for section,((lhs,a),(rhs,b)) in enumerate(zip(posts,posts[1:])):
+        count=(u.shelfCounts or [])[section] if section<len(u.shelfCounts or []) else 0
+        levels=(u.shelfHeights or {}).get(str(section)) or [
+            18*j+int((u.height-36-18*count)*(j+1)/(count+1)+.5) for j in range(count)]
+        for index,h in enumerate(levels):
+            shelf=support(f'mezz-shelf-{section}-{index}','horizontal')
+            sx,sz=local_point(shelf,roof.rotation)
+            binding=shelf.blank_binding
+            if (not binding or binding.left_id!=prefix+lhs or binding.right_id!=prefix+rhs
+                    or abs(sx-left-(a+b)/2)>.001 or abs(sz+shelf.depth/2-front+52)>.001
+                    or shelf.height!=18 or shelf.width!=b-a-20 or shelf.elevation_mm!=base+h):
+                raise ValueError('Проверьте полки антресоли. Штанга и газлифт зависят от положения полок.')
+        openings.append(levels)
+    for r in u.rods:
+        levels=openings[r.section]
+        low=levels[r.level-1]+18 if r.level else 0
+        high=levels[r.level] if r.level<len(levels) else u.height-36
+        y=base+(high-r.offset if r.anchor=='top' else low+r.offset)
+        z=front-depth+(r.fromBack if r.fromBack is not None else depth/2)
+        y0,y1,z0,z1=ROD_CATALOGUE[r.article]['bounds']
+        if z+z1>front-120+.001:
+            raise ValueError('Оставьте перед штангой 120 мм для газлифта и петель.')
+        for key,_ in posts[r.section:r.section+2]:
+            p=support(key,'side')
+            _,pz=local_point(p,roof.rotation)
+            if (z+z0<pz-p.depth/2-.001 or z+z1>pz+p.depth/2+.001
+                    or y+y0<p.elevation_mm or y+y1>p.elevation_mm+p.height):
+                raise ValueError('Держатель штанги антресоли выходит за границы стойки.')
+
+
 def validate_bindings(items):
     fitted = {c.group_id:c for item in items if (c:=item.assistant_carcass) and c.spec.builtIn and c.spec.rods}
-    if not fitted and not any(item.blank_binding or item.assistant_carcass and item.item_id.endswith(':top') and
+    lifts = {c.group_id:c for item in items if (c:=item.assistant_carcass) and c.spec.surround and
+             (u:=c.spec.surround.upper) and u.rods and not u.openFront and u.opening=='lift'}
+    if not fitted and not lifts and not any(item.blank_binding or item.assistant_carcass and item.item_id.endswith(':top') and
                               any(z.branches or z.postStock for z in item.assistant_carcass.spec.nicheSplits or []) for item in items):
         return
     by_id = {item.item_id: item for item in items}
@@ -133,6 +221,8 @@ def validate_bindings(items):
         raise ValueError('Идентификаторы деталей с привязками должны быть уникальны.')
     for cabinet in fitted.values():
         _validate_builtin_rods(cabinet, by_id)
+    for cabinet in lifts.values():
+        _validate_upper_rod_lift(cabinet, by_id)
     for item in items:
         binding = item.blank_binding
         if not binding:

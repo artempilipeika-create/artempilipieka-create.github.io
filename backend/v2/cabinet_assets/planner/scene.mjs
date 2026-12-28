@@ -84,10 +84,15 @@ export class PlannerScene{
     const paletteView=Boolean(this.renderRooms.id)&&this.mode==='3d';
     this.scene.background=this.mode==='3d'?this.renderRooms.background:this.planBackground;
     this.roomBounce.visible=paletteView;
-    const contact=this.wardrobeMotion.contact;
-    this.wardrobeContact.visible=Boolean(!this.exportSize&&!this.client&&this.mode==='3d'&&this.wardrobeMotion.open&&contact);
-    if(this.wardrobeContact.visible)this.wardrobeContact.position.fromArray(contact.point).multiplyScalar(S);
+    const previous=this.wardrobeMotion.joint;
     const moving=!this.exportSize&&this.wardrobeMotion.step(started,this.reducedMotion?.matches);
+    const contact=this.wardrobeMotion.contact;
+    this.wardrobeContact.visible=Boolean(!this.exportSize&&!this.client&&this.mode==='3d'&&this.wardrobeMotion.open&&contact?.point);
+    if(this.wardrobeContact.visible)this.wardrobeContact.position.fromArray(contact.point).multiplyScalar(S);
+    if(previous&&!this.exportSize){
+      if(this.wardrobeMotion.joint)this.onJointProgress?.(this.wardrobeMotion);
+      else if(this.wardrobeMotion.open)this.onWardrobeChanged?.();
+    }
     if(!this.exportSize&&this.wardrobeMotion.dirty){
       this.wardrobeMotion.pose(this.entries,this.adapter.items);
       this.renderer.shadowMap.needsUpdate=true;
@@ -368,6 +373,7 @@ export class PlannerScene{
   }
   setWardrobeAngle(value){
     const m=this.wardrobeMotion,item=this.adapter.items.find(it=>it.item_id===m.leaf);
+    if(m.joint)return;
     if(!m.open||!item||!Number.isFinite(value))return;
     if(m.requested==='magic'||m.shown==='magic'&&m.extension>0){
       m.message='Сначала задвиньте корзины.';this.onWardrobeChanged?.();return;
@@ -395,6 +401,7 @@ export class PlannerScene{
   }
   clickDrawer(item){
     const m=this.wardrobeMotion,key=drawerKey(item);
+    if(m.joint)return false;
     if(m.coupeTarget?.mechanism){
       m.message='Сначала верните механизм купе и дождитесь остановки дверей.';
       this.onWardrobeChanged?.();return false;

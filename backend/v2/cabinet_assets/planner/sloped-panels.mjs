@@ -42,9 +42,12 @@ export function slopedPanels(draft,room,materialId,makeId=()=>crypto.randomUUID(
  }
  const transverse=axis==='across';
  const span=transverse?w:d;
- if(!transverse&&(draft.measured||draft.profile||steps))throw Error('Переломы и ступени доступны по ширине шкафа.');
+ const crown=!!draft.depthProfile,frontCrown=!!draft.frontProfile;
+ if(!transverse&&(draft.measured||draft.profile||steps||frontCrown)||transverse&&crown||
+    frontCrown&&(draft.measured||draft.profile||steps))
+  throw Error('Проверьте выбранное направление скоса и профиль.');
  const {profile,rise}=draft.measured?measuredProfile(room,offset,w):
-  {profile:draft.profile??[{x:0,height:low},{x:span,height:high}],rise:0};
+  {profile:draft.depthProfile??draft.frontProfile??draft.profile??[{x:0,height:low},{x:span,height:high}],rise:0};
  const custom=!!(draft.profile||draft.measured);
  const columns=custom?profile.length-1:draft.columns;
  if(!Number.isInteger(columns)||columns<1||columns>8||profile[0]?.x!==0||profile.at(-1)?.x!==span||
@@ -59,23 +62,39 @@ export function slopedPanels(draft,room,materialId,makeId=()=>crypto.randomUUID(
   return a.height-clearance+(b.height-a.height)*(pos-a.x)/(b.x-a.x);
  };
  const maxHeight=Math.max(...profile.map(p=>p.height))-clearance,depth=d-(doors?20:0),t=18;
+ if(crown||frontCrown){
+  if(profile.length!==4||profile[1].height!==profile[2].height||
+    profile[1].height<Math.max(profile[0].height,profile[3].height)||crown&&profile[2].x>depth)
+   throw Error('Укажите четыре точки. Две средние точки на одной высоте задают горизонтальную часть над корпусом.');
+ }
+ function clippedTop(start,end){
+  const left=Math.max(start,Math.min(end,profile[1].x)),right=Math.min(end,Math.max(start,profile[2].x));
+  const top=Math.max(height(left),height(right)),cuts=[];
+  for(const [fromX,width,drop] of [[false,left-start,top-height(start)],[true,end-right,top-height(end)]]){
+   if(drop>1e-7&&width>0)cuts.push({kind:'slope',fromX,fromY:true,x:0,y:0,w:width,h:Math.ceil(drop*10-1e-7)/10,bands:{slope:1}});
+  }
+  return {top:Math.floor(top),cuts};
+ }
  const parts=[],openings=[];
  const X=offset-room.width/2,Z=rear-room.depth/2;
- function panel(name,axis,length,partWidth,x,y,z,edges,drop=0){
+ function panel(name,axis,length,partWidth,x,y,z,edges,drop=0,trim=null){
   const h=round(Math.abs(drop));
   const op=h?{kind:'slope',fromX:drop<0,fromY:true,x:0,y:0,w:partWidth,h,bands:{slope:1}}:null;
+  const cuts=trim??(op?[op]:[]);
   const item=blankItem({item_id:makeId(),name:'Под скос · '+name,axis,length,partWidth,thickness:t,edges,
-   x:x+X,z:z+Z,elevation:y+rise,body_variant_id:materialId,...(op?{blank_cutouts:[op]}:{})});
+   x:x+X,z:z+Z,elevation:y+rise,body_variant_id:materialId,...(cuts.length?{blank_cutouts:cuts}:{})});
   item.production_note=(steps?'Ступенчатый шкаф. ':'Встроенный шкаф без крыши. ')+
    (rise?'Выровнять основание до отметки '+rise+' мм. ':'')+'Подрезка и крепление по месту. Присадку согласовать в цехе.'+
-   (op?' Снять верхний угол '+(op.fromX?'X1':'X0')+', перепад '+fmt(h)+' мм.':'');
+   (trim?cuts.map(c=>' Снять верхний угол '+(c.fromX?'X1':'X0')+' · '+fmt(c.w)+' × '+fmt(c.h)+' мм.').join(''):
+    op?' Снять верхний угол '+(op.fromX?'X1':'X0')+', перепад '+fmt(h)+' мм.':'');
   const error=validateBlank(item,room);
   if(error)throw Error(name+' · '+error);
   parts.push(item);return item;
  }
  const inner=w-t*(columns+1);
  if(inner<columns*120)throw Error('Для выбранного числа секций оставьте не менее 120 мм в свету.');
- // Each change of slope sits on a post. A single leaf always has at most one diagonal.
+ // The regular measured profile keeps its posts on the breaks. A flat summit
+ // permits two separate corner cuts on one leaf without an extra post.
  const sides=Array.from({length:columns+1},(_,i)=>custom&&i&&i<columns?profile[i].x-t/2:i*t+Math.floor(i*inner/columns));
  if(sides.some((x,i)=>i&&x-sides[i-1]-t<120))throw Error('Сместите точки перелома, чтобы в каждой секции осталось не менее 120 мм в свету.');
  const limit=(l,r)=>Math.floor(Math.min(height(l),height(r),...profile.filter(p=>p.x>l&&p.x<r).map(p=>p.height-clearance)));
@@ -83,9 +102,9 @@ export function slopedPanels(draft,room,materialId,makeId=()=>crypto.randomUUID(
  for(const [i,x] of sides.entries()){
   const y=i===0||i===columns?0:t;
   const a=height(transverse?x:0),b=height(transverse?x+t:depth);
-  const top=steps?Math.max(stepsAt[i-1]??0,stepsAt[i]??0):transverse?limit(x,x+t):Math.floor(Math.max(a,b));
+  const top=steps?Math.max(stepsAt[i-1]??0,stepsAt[i]??0):transverse?limit(x,x+t):crown?maxHeight:Math.floor(Math.max(a,b));
   panel(!i?'Левая стойка':i===columns?'Правая стойка':'Перегородка '+i,'side',
-    top-y,depth,x+t/2,y,depth/2,'1000',transverse?0:b-a);
+    top-y,depth,x+t/2,y,depth/2,'1000',transverse||crown?0:b-a,crown?clippedTop(0,depth).cuts:null);
  }
  panel('Дно','horizontal',w-2*t,depth,w/2,0,depth/2,'1000');
  for(let i=0;i<columns;i++){
@@ -106,8 +125,9 @@ export function slopedPanels(draft,room,materialId,makeId=()=>crypto.randomUUID(
   if(doors){
    const start=i?left-t/2+1.5:1.5,end=i+1===columns?w-1.5:right+t/2-1.5;
    const a=height(transverse?start:depth+2),b=height(transverse?end:d);
-   const top=steps?ceiling:Math.floor(transverse?Math.max(a,b):Math.min(a,b));
-   panel('Фасад '+(i+1),'front',top-6,end-start,(start+end)/2,3,d-t/2,'1111',transverse&&!steps?b-a:0);
+   const cap=frontCrown?clippedTop(start,end):null;
+   const top=cap?.top??(steps?ceiling:Math.floor(transverse?Math.max(a,b):Math.min(a,b)));
+   panel('Фасад '+(i+1),'front',top-6,end-start,(start+end)/2,3,d-t/2,'1111',transverse&&!steps?b-a:0,cap?.cuts);
   }
  }
  return {items:parts,openings,maxHeight,height,profile,rise};
@@ -127,10 +147,18 @@ export function openSloped(app){
  const axis=el('select');axis.setAttribute('aria-label','Перепад потолка');
  axis.add(new Option('Слева направо','across'));axis.add(new Option('От стены к фасаду','along'));
  axis.add(new Option('По точкам вручную','points'));axis.add(new Option('По замеру стены A','measured'));
+ axis.add(new Option('Два скоса по глубине','depth-profile'));
+ axis.add(new Option('Два скоса на фасадах','front-profile'));
  const aLabel=el('label','Перепад потолка');aLabel.append(axis);selectors.append(aLabel);
  const profileLabel=el('label','От левой стороны шкафа и высота от пола, мм. Каждая точка на отдельной строке. На переломах встанут перегородки.');
  const profileField=el('textarea');profileField.rows=4;profileField.setAttribute('aria-label','Точки скоса');
  profileLabel.append(profileField);
+ const depthLabel=el('label','От заднего края шкафа и высота от пола, мм. Четыре строки от нуля до полной глубины. Две средние точки на одной высоте задают горизонтальную часть между скосами.');
+ const depthField=el('textarea');depthField.rows=4;depthField.setAttribute('aria-label','Профиль по глубине');
+ depthLabel.append(depthField);
+ const faceLabel=el('label','От левой стороны шкафа и высота от пола, мм. Четыре строки от нуля до полной ширины. Две средние точки на одной высоте. Перегородки делят шкаф на выбранное число равных секций.');
+ const faceField=el('textarea');faceField.rows=4;faceField.setAttribute('aria-label','Профиль фасадов');
+ faceLabel.append(faceField);
  const inputs={},labels={};
  for(const [key,title] of Object.entries({width:'Ширина',depth:'Глубина с фасадом',low:'Высота слева',high:'Высота справа',
   clearance:'Зазор до потолка',offset:'От левой стены',rear:'От задней стены',columns:'Секции',shelves:'Полок в секции'})){
@@ -146,15 +174,19 @@ export function openSloped(app){
  const status=el('p');status.setAttribute('role','status');
  const info=el('p'),ok=el('button','Добавить детали в проект');
  const actions=el('div');actions.className='mf-ex-row';actions.append(ok,dl,stairs);
- dialog.append(header,el('p','Встроенный шкаф у задней стены. Высоты указываются от пола, все размеры в мм. Детали из плиты 18 мм можно редактировать отдельно.'),selectors,profileLabel,stage,info,
+ dialog.append(header,el('p','Встроенный шкаф у задней стены. Высоты указываются от пола, все размеры в мм. Детали из плиты 18 мм можно редактировать отдельно.'),selectors,profileLabel,depthLabel,faceLabel,stage,info,
   el('small','Стойки, полки, рёбра и фасады создаются отдельными заготовками. Присадку, крепёж и открывание нужно согласовать в цехе. При сквозных вырезах передача в БАЗИС приостановлена.'),status,actions);
  const draw=()=>{
-  const front=axis.value!=='along',manual=axis.value==='points',custom=manual||axis.value==='measured';
+  const crown=axis.value==='depth-profile',front=!crown&&axis.value!=='along',manual=axis.value==='points',custom=manual||axis.value==='measured';
+  const frontCrown=axis.value==='front-profile',stepAllowed=front&&!frontCrown;
+  faceLabel.hidden=!frontCrown;
+  depthLabel.hidden=!crown;
   draft.axis=front?'across':'along';draft.doors=doors.checked;
-  draft.measured=axis.value==='measured';draft.steps=front&&steps.checked;
-  stairs.hidden=!front;steps.disabled=!front;profileLabel.hidden=!manual;
+  draft.measured=axis.value==='measured';draft.steps=stepAllowed&&steps.checked;
+  stairs.hidden=!stepAllowed;steps.disabled=!stepAllowed;profileLabel.hidden=!manual;
   for(const key of ['low','high','columns']){
-   inputs[key].disabled=custom;inputs[key].parentElement.hidden=custom;
+   const hidden=custom||(crown||frontCrown)&&key!=='columns';
+   inputs[key].disabled=hidden;inputs[key].parentElement.hidden=hidden;
   }
   labels.low.textContent=front?'Высота слева':'Высота сзади';
   labels.high.textContent=front?'Высота справа':'Высота спереди';
@@ -164,6 +196,8 @@ export function openSloped(app){
   try{
    for(const [k,v] of Object.entries(inputs))draft[k]=v.valueAsNumber;
    draft.profile=manual?parseProfile(profileField.value):null;
+   draft.depthProfile=crown?parseProfile(depthField.value):null;
+   draft.frontProfile=frontCrown?parseProfile(faceField.value):null;
    const preferred=a.selected?.blank_thickness_mm===18?a.selected.body_variant_id:null;
    const material=preferred||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id;
    const plan=slopedPanels(draft,room,material);
@@ -192,14 +226,20 @@ export function openSloped(app){
    c.font='bold 24px Arial';c.fillStyle='#204839';c.textAlign='center';
    c.fillText(front?'Вид спереди':'Вид сбоку',550,33);c.fillText(String(w)+' мм',550,445);
    c.fillText(fmt(low)+' мм',x-89,409-low*scale/2);c.fillText(fmt(high)+' мм',1100-x+89,409-high*scale/2);
+   if(crown||frontCrown){
+    const [u,v]=point((plan.profile[1].x+plan.profile[2].x)/2,plan.maxHeight);
+    c.fillText(fmt(plan.maxHeight)+' мм',u,Math.max(62,v-15));
+   }
    const slopes=plan.profile.slice(1).map((p,i)=>{
     const a=plan.profile[i];
     return fmt(Math.atan((p.height-a.height)/(p.x-a.x))*180/Math.PI)+'°';
    });
-   info.textContent=(custom?'Секций '+plan.openings.length+' · углы '+slopes.join(' / '):
+   info.textContent=(custom||crown||frontCrown?'Секций '+plan.openings.length+' · углы '+slopes.join(' / '):
     'Перепад '+Math.abs(high-low)+' мм · угол '+fmt(Math.atan(Math.abs(high-low)/w)*180/Math.PI)+'°')+
     ' · деталей '+plan.items.length+' · оранжевым показан замер потолка.'+
     (custom?' Точки по ширине и высоте, мм — '+plan.profile.map(p=>p.x+' × '+p.height).join(', ')+'.':'')+
+    (crown&&plan.items[0].blank_cutouts?.length?' Размеры скосов стоек, мм · '+plan.items[0].blank_cutouts.map(op=>(op.fromX?'спереди ':'сзади ')+fmt(op.w)+' × '+fmt(op.h)).join(', ')+'.':'')+
+    (frontCrown&&draft.doors?' Скосов на фасадах · '+plan.items.filter(i=>i.blank_axis==='front').reduce((n,i)=>n+(i.blank_cutouts?.length||0),0)+'.':'')+
     (draft.steps?' Крыши секций от основания, мм — '+plan.openings.map(o=>o.ceiling).join(', ')+'.':'')+
     (draft.measured?' Замер стены A применён по всей глубине. Проверьте высоту у фасада. Основание выровнять по отметке '+plan.rise+' мм.':'');
    if(a.items.length+plan.items.length>100)throw Error('В проекте недостаточно места для всего комплекта деталей.');
@@ -209,12 +249,20 @@ export function openSloped(app){
   }catch(e){status.textContent=e.message;}
  };
  selectors.oninput=()=>{
+  if(axis.value==='front-profile'&&!faceField.value){
+   const w=inputs.width.valueAsNumber,h=inputs.high.value,l=inputs.low.value;
+   faceField.value='0 '+l+'\n'+Math.floor(w/3)+' '+h+'\n'+Math.floor(2*w/3)+' '+h+'\n'+w+' '+l;
+  }
+  if(axis.value==='depth-profile'&&!depthField.value){
+   const d=inputs.depth.valueAsNumber,h=inputs.high.value,l=inputs.low.value;
+   depthField.value='0 '+l+'\n'+Math.floor(d/3)+' '+h+'\n'+Math.floor(2*d/3)+' '+h+'\n'+d+' '+l;
+  }
   if(axis.value==='points'&&!profileField.value){
    profileField.value='0 '+inputs.low.value+'\n'+inputs.width.value+' '+inputs.high.value;
   }
   draw();
  };
- profileField.oninput=draw;doors.onchange=draw;steps.onchange=draw;
+ faceField.oninput=draw;depthField.oninput=draw;profileField.oninput=draw;doors.onchange=draw;steps.onchange=draw;
  ok.onclick=()=>{
   if(!app.interaction.editable())return;
   const next=draw();if(!next)return;

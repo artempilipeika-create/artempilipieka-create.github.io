@@ -3,6 +3,7 @@ import {WardrobeMotion} from './wardrobe-motion.mjs';
 import {trialBox} from './personal-trial.mjs';
 import {fittingSweep} from './swing-view.mjs';
 import {slidingNotice} from './coupe-travel.mjs';
+import {rodDatum} from './wardrobe-rods.mjs';
 
 // Temporary, non-pickable outlines in the questionnaire's own preview scene.
 // They never enter its cabinet group, the project, renderer exports or parts.
@@ -33,7 +34,7 @@ export function privateOverlay(ui,bay,container){
   const top=preview.adapter.items.find(x=>x.item_id.endsWith(':top'));
   if(!top)return;
   if(!layer)create();
-  const spec=top.assistant_carcass.spec,base=top.elevation_mm-spec.height+spec.thickness;
+  const origin=rodDatum(top),base=top.elevation_mm-origin.y;
   const {group,unit,edges,materials}=layer;
   while(group.children.length>boxes.length)group.remove(group.children.at(-1));
   for(const [i,b] of boxes.entries()){
@@ -48,8 +49,8 @@ export function privateOverlay(ui,bay,container){
    const index=i===selected?(problem?4:2):0;
    g.children[0].material=materials[index];g.children[1].material=materials[index+1];
    g.scale.set((hi[0]-lo[0])*.001,(hi[1]-lo[1])*.001,(hi[2]-lo[2])*.001);
-   g.position.set((top.x+(lo[0]+hi[0])/2)*.001,(base+(lo[1]+hi[1])/2)*.001,
-    (top.z+(lo[2]+hi[2])/2+(i===selected?distance:0))*.001);
+   g.position.set((top.x-origin.x+(lo[0]+hi[0])/2)*.001,(base+(lo[1]+hi[1])/2)*.001,
+    (top.z-origin.z+(lo[2]+hi[2])/2+(i===selected?distance:0))*.001);
   }
   preview.invalidate();
  }

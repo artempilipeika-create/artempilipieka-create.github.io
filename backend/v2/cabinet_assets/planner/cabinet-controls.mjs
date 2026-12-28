@@ -6,9 +6,11 @@ import {kitchenGroup,heights} from './furniture-core.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {isLoftFront} from './kitchen-loft-hardware.mjs';
 import {liftSketch} from './opening-envelope.mjs';
+import {liftPathDialog} from './lift-path.mjs';
 import {swingSketch} from './swing-view.mjs';
 import {straightModel,strokeName,strokeMessage} from './pullout-view.mjs';
 import {slidingNotice} from './coupe-travel.mjs';
+import {JointOpening} from './joint-opening-ui.mjs';
 import {isVento} from './vento-preview.mjs';
 import {leafKey,maxOpening,slidingKey,viewingDoor,viewingDoorLabel,angleLimit} from './wardrobe-clearance.mjs';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
@@ -74,6 +76,13 @@ export class OpeningControls{
   });
   this.downNote=node('small','Примерка вниз от нижнего края. Только габарит полотна и ручки. Петли исходные. Эта примерка не меняет проект и присадку.');
   this.root.append(this.down,this.downNote);
+  this.passport=button('Проверить ход по паспорту',()=>{
+   const m=app.scene.wardrobeMotion;
+   if(!m.open||m.joint||this.passport.hidden)return;
+   liftPathDialog(app.adapter.items.find(p=>p.item_id===m.leaf),app.adapter.room);
+  });
+  this.passport.title='Blum AVENTOS и другие механизмы · примерка по вашим точкам';
+  this.root.append(this.passport);
   this.drawer=node('select');this.drawerRow=label('Шуфляда','wardrobe-opening-drawer',this.drawer);
   this.drawer.onchange=()=>{app.scene.wardrobeMotion.drawer=this.drawer.value;app.cabinets?.sync();};
   this.extend=button('Выдвинуть шуфляду',()=>{
@@ -85,6 +94,7 @@ export class OpeningControls{
   this.extend.id='wardrobe-opening-slide';this.root.append(this.extend);
   this.ventoList=node('div');this.ventoList.hidden=true;this.root.append(this.ventoList);
   this.pulloutList=node('div');this.pulloutList.hidden=true;this.root.append(this.pulloutList);
+  this.jointControl=new JointOpening(app);this.root.append(this.jointControl.root);
   this.pullClick=id=>{
    const scene=app.scene,m=scene.wardrobeMotion;
    if(!m.open)return;
@@ -132,6 +142,9 @@ export class OpeningControls{
   document.getElementById('scene').parentElement.append(this.root);
  }
  sync(m,members,s){
+  this.jointControl.sync(m,members);
+  for(const el of [this.range,this.precise,this.leaf,this.down,this.drawer,this.extend,this.ventoList,this.pulloutList])
+   el.inert=Boolean(m.joint);
   this.pin.hidden=Boolean(s.coupeMS161&&(!m.coupeTarget||m.coupeTarget.returning)||s.workshop?.magicCorner||s.kitchenBasket);
   const leaves=members.filter(viewingDoor),drawers=members.filter(it=>drawerFacadeKey(leafKey(it)));
   const ventos=(s.fittings??[]).filter(isVento);
@@ -166,6 +179,9 @@ export class OpeningControls{
     members.some(it=>it.item_id.includes(':fold-return-door-'));
   this.down.textContent=down?'Вернуть распашную дверь':'Примерить открывание вниз';
   this.downNote.hidden=!m.downward?.size;
+  this.passport.hidden=!selected||selected.blank_axis!=='front'||!!selected.blank_front_frame||
+   members.some(it=>it.item_id.includes(':fold-return-door-'));
+  this.passport.inert=Boolean(m.joint);
   this.liftDiagram.hidden=!selected;
   if(!this.liftDiagram.hidden){
    const angle=Math.min(down?90:angleLimit(selected),Math.max(0,m.degrees(m.leaf)));
@@ -189,7 +205,7 @@ export class OpeningControls{
   if(hidden)options.push(['0-2','Скрытая · за '+(hidden.behind?'верхним':'нижним')+' фасадом']);
   selectOptions(this.drawer,options,m.drawer);
   this.extend.textContent=this.magic?(m.requested==='magic'?'Задвинуть корзины':'Выдвинуть корзины'):m.drawer&&m.drawer===m.requested?'Задвинуть шуфляду':'Выдвинуть шуфляду';
-  const advice=contactAdvice(m.contact,m.requested||m.shown);
+  const advice=m.joint?'':contactAdvice(m.contact,m.requested||m.shown);
   this.result.textContent=m.message+advice;this.result.hidden=!m.message;this.result.dataset.contact=String(Boolean(m.contact));
  }
 }

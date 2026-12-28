@@ -30,7 +30,8 @@ def exercise():
         page.goto('https://wardrobe.invalid/')
         page.evaluate(SETUP)
         page.evaluate("""async ()=>{
-          const {surroundControls,wireBodySizing}=await import('/wardrobe-surround-ui.mjs');
+          const {surroundControls,wireBodySizing,upperFrontControls}=await import('/wardrobe-surround-ui.mjs');
+          ui.showUpperFront=()=>{ui.form.replaceChildren();ui.draw();upperFrontControls(ui);};
           const {wardrobeSpec}=await import('/wardrobe-questionnaire.mjs');
           const {buildCarcass}=await import('/carcass-model.mjs');
           const {surroundDrawing}=await import('/wardrobe-surround-drawing.mjs');
@@ -104,6 +105,31 @@ def exercise():
         assert page.get_by_label('От верха проёма, мм').is_disabled()
         page.get_by_text('Удалить штангу 1',exact=True).click()
         assert rod.count() == 0
+        page.evaluate("""()=>{
+          const u=ui.fields.surround.upper;
+          delete u.openFront; delete u.heightLock;
+          Object.assign(u,{opening:'lift',height:540,postOffsets:[490],springSide:'both'});
+          ui.fields.height=1960;
+          ui.render();
+        }""")
+        page.get_by_label('Куда поставить штангу').select_option('0-1')
+        page.get_by_text('Добавить штангу в антресоль',exact=True).click()
+        rod.wait_for()
+        assert page.evaluate('ui.previewBuilt.upperRods[0].rhs') == 'mezz-divider'
+        assert page.evaluate('ui.previewBuilt.upperRods[0].cut') == 462
+        page.get_by_label('Проём штанги', exact=True).select_option('1-1')
+        assert page.evaluate('ui.fields.surround.upper.rods[0].section') == 1
+        page.get_by_label('Проём штанги', exact=True).select_option('0-1')
+        rod.press('ArrowDown')
+        assert page.evaluate('ui.fields.surround.upper.rods[0].offset') == 101
+        page.get_by_label('Зафиксировать высоту штанги').check()
+        assert page.get_by_label('От верха проёма, мм').is_disabled()
+        page.evaluate('ui.render=ui.showUpperFront;ui.render()')
+        original = page.evaluate('ui.fields.surround.upper')
+        page.get_by_label('Количество створок', exact=True).select_option('4')
+        assert page.evaluate('ui.fields.surround.upper') == original
+        assert page.get_by_label('Количество створок', exact=True).input_value() == '2'
+        assert 'фиксацию' in page.evaluate('ui.output.textContent')
         assert not errors, errors
         browser.close()
 

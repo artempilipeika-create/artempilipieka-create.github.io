@@ -429,9 +429,29 @@ export function upperFrontTabs(ui){
  }
  ui.form.append(nav);
 }
+// Spring and leaf choices can add or remove a support. Try the entire edit
+// before changing the questionnaire so a failed placement keeps its settings.
+function upperChoice(ui,box,u,label,options,value,edit){
+ if(!u.rods?.length)return select(ui,box,label,options,value,v=>edit(u,v));
+ ui.select(box,label,options,value,v=>{
+  try{
+   const next=structuredClone(ui.fields);
+   edit(next.surround.upper,v);
+   const spec=wardrobeSpec(next);
+   validateUpperRods(spec);
+   const was=upperLayout(ui.fields).bays,now=upperLayout(spec).bays;
+   for(const r of u.rods){
+    const b=was[r.section],a=now[r.section];
+    if(b&&a&&(r.lockDepth||r.lockHeight)&&(a.x!==b.x||a.width!==b.width))
+     throw Error('Изменится проём штанги в секции '+(r.section+1)+'. Сначала снимите фиксацию или сохраните прежнее положение стоек.');
+   }
+   ui.fields=next;ui.changed(true);
+  }catch(error){ui.render();ui.output.textContent=error.message;}
+ });
+}
 function liftSettings(ui,box,u){
- select(ui,box,'Сторона газлифта на каждой створке',[['auto','Авто по усилию'],['left','Слева'],['right','Справа'],['both','С двух сторон']],
-  u.springSide??'auto',v=>{if(v==='auto')delete u.springSide;else u.springSide=v;});
+ upperChoice(ui,box,u,'Сторона газлифта на каждой створке',[['auto','Авто по усилию'],['left','Слева'],['right','Справа'],['both','С двух сторон']],
+  u.springSide??'auto',(a,v)=>{if(v==='auto')delete a.springSide;else a.springSide=v;});
  const prior=Number.isFinite(u.massKg)?u.massKg:undefined;
  toggle(ui,box,'Расчёт массы по составляющим',Boolean(u.liftMass),on=>{
   if(on){
@@ -503,15 +523,15 @@ export function upperFrontControls(ui){
   toggle(ui,box,'Открытая антресоль без фасадов',!!u.openFront,on=>{if(on)u.openFront=true;else delete u.openFront;});
   if(u.openFront){box.append(el('p','Створки и их фурнитура сняты. Настройки сохраняются для повторной установки.'));return;}
  }
- select(ui,box,'Количество створок',[[1,'Одна'],[2,'Две'],...(own||ui.fields.kitchenModel||u.frame?[]:[[3,'Три'],[4,'Четыре']])],u.leaves,v=>{u.leaves=Number(v);if(u.leaves>2)u.divider=false;});
- if(!own)select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){if(u.handle){delete u.handle;u.push=upperPush();}delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;delete u.liftMass;delete u.springSide;delete u.liftAngle;}});
+ upperChoice(ui,box,u,'Количество створок',[[1,'Одна'],[2,'Две'],...(own||ui.fields.kitchenModel||u.frame?[]:[[3,'Три'],[4,'Четыре']])],u.leaves,(a,v)=>{a.leaves=Number(v);if(a.leaves>2)a.divider=false;});
+ if(!own)upperChoice(ui,box,u,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,(a,v)=>{a.opening=v;if(v==='lift'){if(a.handle){delete a.handle;a.push=upperPush();}delete a.frame;delete a.plate;}else{delete a.spring;delete a.massKg;delete a.liftMass;delete a.springSide;delete a.liftAngle;}});
  if(u.opening==='swing'&&u.leaves===1)select(ui,box,'Петли',[['left','Слева'],['right','Справа']],u.side,v=>{u.side=v;});
  if(u.opening==='swing'&&u.leaves<=2)select(ui,box,'Тип фасада антресоли',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],u.frame??'board',v=>{if(v==='Z1'){u.frame='Z1';if(u.handle){delete u.handle;u.push=upperPush();}}else{delete u.frame;delete u.plate;}});
  if(u.opening==='lift'&&!ui.fields.kitchenModel){
   const springs=availableRows(loftSpringOptions,u.spring,article=>{
    if(upperLeaves(ui.fields.width,u).some(d=>!upperLiftPlan({...u,spring:article},d.width)))throw Error('Газлифт '+article+' не подходит по высоте или усилию. Выберите другой или включите автоподбор.');
   },box);
-  select(ui,box,'Газлифт AKS',[['auto','Авто · по массе и высоте'],...springs],u.spring??'auto',v=>{if(v==='auto')delete u.spring;else u.spring=v;});
+  upperChoice(ui,box,u,'Газлифт AKS',[['auto','Авто · по массе и высоте'],...springs],u.spring??'auto',(a,v)=>{if(v==='auto')delete a.spring;else a.spring=v;});
   liftSettings(ui,box,u);
  }
  if(!u.frame&&u.opening==='swing'&&!ui.fields.kitchenModel){
@@ -584,13 +604,15 @@ export function moveUpperRod(fields,id,height){
 }
 function upperRodControls(ui,box,u,bays){
  const s=ui.fields,rods=u.rods??[],cells=[];
- if(!rods.length&&!u.openFront&&(u.opening==='lift'||u.projection!=null))return;
+ if(!rods.length&&!u.openFront&&u.projection!=null)return;
  bays.forEach((b,section)=>{
   for(let level=0;level<=(u.shelfCounts?.[section]??0);level++)
    cells.push([section+'-'+level,'Секция '+(section+1)+' · проём '+(level+1)+' снизу']);
  });
  const panel=section(box,'Штанги антресоли');
- if(!u.openFront||u.sharedFront)panel.append(el('small','Оставьте спереди 120 мм под фурнитуру фасада.'));
+ if(!u.openFront&&u.opening==='lift'){
+   panel.append(el('small','Для газлифтов и петель перед держателем остаётся 120 мм. Опоры зависят от веса створки и стороны установки газлифтов.'));
+ }else if(!u.openFront||u.sharedFront)panel.append(el('small','Оставьте спереди 120 мм под фурнитуру фасада.'));
  if(cells.length&&rods.length<32){
   let cell=cells[0][0];
   ui.select(panel,'Куда поставить штангу',cells,cell,value=>{cell=value;});
@@ -612,7 +634,7 @@ function upperRodControls(ui,box,u,bays){
   if(photo){
    const img=el('img');img.src='/account/planner/rod-photos/'+photo.file;img.width=100;img.alt='Штанга AKS '+r.article;row.append(img);
   }
-  if(!r.lockHeight&&!r.lockDepth)select(ui,row,'Проём штанги',cells,r.section+'-'+r.level,v=>{[r.section,r.level]=v.split('-').map(Number);});
+  if(!r.lockHeight&&!r.lockDepth)upperChoice(ui,row,u,'Проём штанги',cells,r.section+'-'+r.level,(a,v)=>{[a.rods[index].section,a.rods[index].level]=v.split('-').map(Number);});
   else row.append(el('small','Секция '+(r.section+1)+' · проём '+(r.level+1)+' снизу. Для переноса снимите фиксацию.'));
   select(ui,row,'Профиль штанги',Object.keys(rodCatalogue).map(key=>[key,rodLabel(key)+' · '+key]),r.article,v=>{
    r.article=v;if(!rodCatalogue[v].lightSystem)delete r.circuit;

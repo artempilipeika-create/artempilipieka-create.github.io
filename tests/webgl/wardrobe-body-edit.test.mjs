@@ -122,7 +122,10 @@ for(const overlay of [false,true])test('Independent frame gauges including real 
  save(a,{...f,width:1150});capture(a);
  assert.equal(get(a,'left').body_variant_id,ids[16]);
  assert.equal(get(a,'right').body_variant_id,ids[25]);
- assert.throws(()=>model({...f,feet:{article:'86502',front:80,rear:60}}),/толщина/);
+ const feet={article:'86502',front:80,rear:60};
+ const supported=model({...f,feet});
+ assert.equal(get(supported,'bottom').width,overlay?1080:1039);
+ assert.throws(()=>model({...f,feet:{...feet,toeReturns:'left'}}),/клипсы/);
 });
 for(const rotation of [0,90,180,270])test('Opt in to 16 mm local and nested posts with measured supports · '+rotation,()=>{
  const f={...newWardrobe(),width:1350,height:2100,depth:600,clearLayout:true,

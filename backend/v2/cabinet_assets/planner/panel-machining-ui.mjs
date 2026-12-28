@@ -372,7 +372,7 @@ function panelFitControls(ui,box,part){
     ++serial;stock=Number(v);hits.replaceChildren();
     hits.textContent='Выберите подходящую плиту '+stock+' мм. До выбора декора размеры сохранятся.';
    });
-   finish.append(el('small','Размеры пересчитаются после выбора декора. Разная толщина доступна для простого шкафа с полками и вертикальными стойками.'));
+   finish.append(el('small','После выбора декора пересчитаются размеры проёмов, положение опор и цоколя. Проверьте крепёж и отступы на чертеже.'));
   }
   input.setAttribute('aria-label','Материал выбранной детали');hits.className='assistant-material-results';
   let serial=0;

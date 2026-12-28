@@ -30,6 +30,28 @@ def lift_choice(upper, width, height):
     raise ValueError('Проверьте высоту проёма и усилие газлифтов антресоли.')
 
 
+def rod_lift_mounts(upper, width):
+    """Resolve the leaf edges bearing springs, in the same order as upperLeaves."""
+    data = upper.model_dump(exclude_none=True)
+    n = upper.leaves
+    edges = [width*i/n if n<=2 else int(width*i/n+0.5) for i in range(n+1)]
+    for i,(left,right) in enumerate(zip(edges,edges[1:])):
+        hand = upper.side if n==1 else 'right' if i==n-1 or n==4 and i==1 else 'left'
+        name = 'mezz-door-'+(str(i)+'-' if 0<i<n-1 else '')+hand
+        span = right-left-3
+        if not 160<=span<=1200 or not upper.push:
+            raise ValueError('Проверьте размеры и открывание подъёмного фасада антресоли.')
+        sku,_,count = lift_choice(data,span,upper.height-3)
+        spring = CATALOGUE['springs'][sku]
+        mount = CATALOGUE['mounts'][spring['mount']]
+        sides = ('left','right') if count==2 else (upper.springSide or hand,)
+        for side in sides:
+            j = i+int(side=='right')
+            key = 'left' if j==0 else 'right' if j==n else 'divider' if j==n/2 else 'divider-'+str(j)
+            host = key if upper.sharedSides and j in (0,n) else 'mezz-'+key
+            yield name,side,host,edges[j],left,right,mount
+
+
 def validate_lift_settings(upper, width):
     if not upper or upper.openFront or not (upper.springSide or upper.liftMass or upper.liftAngle):
         return

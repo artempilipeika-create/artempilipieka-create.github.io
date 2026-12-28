@@ -204,5 +204,12 @@ body.mf3d-studio.mf-webgl{position:fixed;inset:0;display:flex;flex-direction:col
 #wardrobe-opening .mf-manual-angle :is(button,input){font-size:12px;padding:4px 2px;box-sizing:border-box;min-width:0;width:100%;text-align:center;min-height:30px}
 #wardrobe-opening p{font-size:12px;line-height:1.4;margin:0}
 #wardrobe-opening p[data-contact=true]{color:#963a26}
+#wardrobe-opening .mf-joint-opening{border-block:1px solid #d5dfd7;padding:8px 0}
+#wardrobe-opening .mf-joint-opening summary{cursor:pointer;font-size:13px;font-weight:650}
+#wardrobe-opening .mf-joint-opening>div{display:grid;gap:8px;margin-top:8px}
+#wardrobe-opening .mf-joint-opening label{grid-template-columns:16px minmax(0,1fr);align-items:center;gap:6px;cursor:pointer}
+#wardrobe-opening .mf-joint-opening input[type=checkbox]{width:15px;height:15px;accent-color:#295f49;margin:0}
+#wardrobe-opening .mf-joint-opening small{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+#wardrobe-opening [inert]{opacity:.55}
 @media(min-width:1000px){#planner-workspace[data-right-open=true] #wardrobe-opening{right:386px}}
 @media(max-width:620px){#wardrobe-opening{right:8px;bottom:44px;width:min(196px,calc(100% - 16px));padding:9px;gap:5px}}

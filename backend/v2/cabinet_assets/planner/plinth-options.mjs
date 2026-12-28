@@ -1,4 +1,4 @@
-import {sectionSpans} from './wardrobe-layout.mjs';
+import {footStock,sectionSpans} from './wardrobe-layout.mjs';
 import models from './plinth-feet.json' with {type:'json'};
 
 import {decorFoot} from './decor-feet.mjs';
@@ -32,7 +32,7 @@ export const plinthHeight=s=>footHeight(s)-plinthGap(s);
 export const maxPlinthGap=s=>footHeight(s)-(s.feet?.toeReturns?57:40);
 export function plinthRear(s){
  if(!rearPlinth(s))return [];
- const t=s.thickness,left=floorSide(s,'left')?t:0,right=floorSide(s,'right')?t:0;
+ const t=s.thickness,left=floorSide(s,'left')?footStock(s,'left'):0,right=floorSide(s,'right')?footStock(s,'right'):0;
  // A rear rail always spans between the floor posts. The side returns
  // stop at its inner face, independent of the front corner choice.
  return [{key:'plinth-rear',label:'Цоколь задний',width:s.width-left-right,height:plinthHeight(s),
@@ -43,7 +43,8 @@ export function plinthPanel(spec){
  const height=plinthHeight(spec);
  // A floor-standing side interrupts the run. Its outer segment is a
  // separate blank, otherwise the continuous board reaches the wall.
- const inset=side=>floorSide(spec,side)||hasToeReturn(spec,side)&&spec.feet.toeJoint==='sides'?spec.thickness:-plinthExtension(spec,side);
+ const inset=side=>floorSide(spec,side)?footStock(spec,side):
+  hasToeReturn(spec,side)&&spec.feet.toeJoint==='sides'?spec.thickness:-plinthExtension(spec,side);
  const left=inset('left'),right=inset('right');
  return {height,width:spec.width-left-right,x:(left-right)/2,
    z:spec.depth/2-plinthInset(spec)-spec.thickness/2};

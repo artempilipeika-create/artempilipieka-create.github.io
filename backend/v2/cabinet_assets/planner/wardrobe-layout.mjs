@@ -65,19 +65,28 @@ export function checkBuiltIn(s){
  }
 }
 export const individualStock=s=>GLUE_PARTS.some(key=>s.partFits?.[key]?.stock!=null&&s.partFits[key].stock!==s.thickness);
+// A support position is measured from the outside of the case. Its host
+// may be the recessed bottom, whose centre shifts with unequal side gauges.
+// The old leg datums of laminated desks and dressers remain unchanged.
+export const footStock=(s,key)=>s.partFits?.[key]?.stock??s.thickness;
+export const footInset=(s,key)=>s.bottomFit==='overlay'?0:footStock(s,key);
 export function checkFrameStock(s){
  checkBuiltIn(s);
  if(!individualStock(s))return;
- // A different roof gauge has no effect on a plinth or a bottom brace.
+ // Side returns are on the body stock. Their clips must meet the side row.
+ for(const side of ['left','right']){
+  if(s.feet?.toeMode!=='none'&&['both',side].includes(s.feet?.toeReturns)&&footStock(s,side)!==s.thickness)
+   throw Error('Для клипсы бокового цоколя нужна боковина толщиной '+s.thickness+' мм. Измените примыкание цоколя или декор стойки.');
+ }
  const roofOnly=['left','right','bottom'].every(k=>!s.partFits?.[k]?.stock||s.partFits[k].stock===s.thickness);
  // An internal bank still ends at its fixed cover shelf. A different roof
  // cannot change the spacing between the sides bearing its guides.
  const bankConflict=s.drawerBanks?.some(bank=>bank&&(!roofOnly||!bank.layout||bank.kind!=='internal'));
  if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.workshop||s.gluedPanels?.length||
-    !roofOnly&&(s.feet||s.bottomFit==='none')||s.hanger||s.surround||s.liftFront||s.fittings?.length||
+    s.hanger||s.surround||s.liftFront||
     bankConflict||s.nichePanels?.length||s.front?.topProfile||
     s.front?.edgeProfiles&&Object.keys(s.front.edgeProfiles).length||s.front?.division?.gola)
-  throw Error('Разная толщина деталей доступна для шкафа с полками и перегородками без обрамления, наружных шуфляд и механизмов. При наличии опор, заднего ребра или внутренних шуфляд в нишах можно менять толщину крыши.');
+  throw Error('Разная толщина доступна для шкафа с полками, перегородками, опорами, цоколем и наполнением AKS без обрамления, навесов и наружных шуфляд. При наличии внутренних шуфляд в нишах можно менять толщину крыши.');
  for(const key of GLUE_PARTS){
   if(omittedFrame(s,key))continue;
   if(![16,18,25].includes(panelThickness(s,key)))throw Error('Для деталей корпуса выберите плиту 16, 18 или 25 мм.');

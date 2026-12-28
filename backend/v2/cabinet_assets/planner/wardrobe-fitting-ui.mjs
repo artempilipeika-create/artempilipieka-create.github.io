@@ -46,7 +46,7 @@ export function fittingControls(ui,parent,cell,fame=false){
  const levels=ui.previewBuilt?.installedLevels;
  const clearanceCell=cellLabel(cell);
  if(ui.clearanceCell!==clearanceCell){
-  ui.freeInFrontMm=null;ui.clearanceCell=clearanceCell;
+  ui.freeInFrontMm=null;ui.clearanceCell=clearanceCell;ui.checkCompanion='';
  }
  let sweep;
  function checkExit(plan){
@@ -64,6 +64,11 @@ export function fittingControls(ui,parent,cell,fame=false){
     check.summary=sweep.label+' · доступно '+travel.toLocaleString('ru-RU')+' мм'+slidingNotice(coupeTarget);
     if(contact)check.warnings.push('На пути '+contact.obstacle+'. Проверьте '+(coupeTarget?'ход створок':'угол')+' и положение механизма.');
     if(coupeTarget&&coupeTarget.status!=='ok'&&!contact)check.warnings.push('Проверьте запас между дверями купе и механизмом.');
+    if(!f.coupeMS161&&ui.checkCompanion&&ui.checkCompanion!=='pullout:'+plan.id){
+     const joint=sweep.together(plan,ui.checkCompanion);
+     check.summary+=' · совместно до '+(Math.floor(plan.travelMm*joint.limit*10)/10).toLocaleString('ru-RU')+' мм';
+     if(joint.contact)check.warnings.push('Общая остановка · '+joint.contact.moving+' и '+joint.contact.obstacle+'.');
+    }
    }catch(error){check.warnings.push('Ход не проверен. '+error.message);}
   }
   return check;
@@ -97,6 +102,25 @@ export function fittingControls(ui,parent,cell,fame=false){
    ui.strokeExpanded=true;ui.fittingCategory=fittingCatalogue[variant].category;ui.render();
   };
   const toggle=el('label'),limit=el('input');limit.type='checkbox';limit.checked=!!ui.filterStroke;
+  if(!f.coupeMS161&&ui.previewBuilt?.items?.length){
+   // Render the choices lazily: the normal card list should not trigger
+   // a full room sweep when no stroke has been entered.
+   const companion=el('div');check.append(companion);
+   const refresh=()=>{
+    if(companion.childElementCount)return;
+    try{
+     sweep??=fittingSweep(ui,ui.checkDoorAngle??90);
+     if(!sweep.options.length){ui.checkCompanion='';return;}
+     if(!sweep.options.some(r=>r.token===ui.checkCompanion))ui.checkCompanion='';
+     ui.select(companion,'Проверять вместе с',[['','Только выбранная модель'],...sweep.options.map(r=>[r.token,r.label])],ui.checkCompanion,key=>{
+      ui.checkCompanion=key;ui.strokeExpanded=true;ui.render();
+     });
+     companion.append(el('small','Оба движения идут на одну долю хода. Открытая дверь при совместной проверке закрывается. При встрече остановятся оба механизма.'));
+    }catch(error){companion.textContent=error.message;}
+   };
+   if(check.open||ui.checkCompanion)refresh();
+   check.addEventListener('toggle',()=>{if(check.open&&check.isConnected)refresh();});
+  }
   limit.onchange=()=>{ui.filterStroke=limit.checked;ui.strokeExpanded=true;ui.render();};
   toggle.append(limit,document.createTextNode('Скрыть варианты с препятствием или нехваткой места'));
   const measured=el('label'),strict=el('input');strict.type='checkbox';strict.checked=!!ui.checkedTravelOnly;

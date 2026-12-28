@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import ConfigDict, Field, StrictBool, model_validator
 from .auth_api import StrictModel
 from . import modus_frames
-from .upper_lift import validate_lift_settings
+from .upper_lift import validate_lift_settings, rod_lift_mounts
 from .wall_dryer_fit import dryer_height_error, dryer_depth_error
 
 
@@ -222,7 +222,9 @@ def manual_foot_boxes(s):
         raise ValueError('Индивидуальные отступы опор доступны для распашного шкафа.')
     w,d=s.width,s.depth
     trim=s.backMount.board_trim if s.backMount else 0
-    margin=0 if s.bottomFit=='overlay' else s.thickness
+    stocks={side:s.panel_thickness(side) for side in ('left','right')}
+    margins={side:0 if s.bottomFit=='overlay' else t for side,t in stocks.items()}
+    mixed=any(s.panel_thickness(key)!=s.thickness for key in ('left','right','bottom','top'))
     plinth=PLINTH_FEET.get(feet.article)
     decor=DECOR_FEET.get(feet.article)
     clip=plinth and feet.toeMode!='none' and not feet.toeSkipFront
@@ -239,6 +241,8 @@ def manual_foot_boxes(s):
         if axis=='m' and (w<=800 or s.bottomFit=='none'):
             raise ValueError('У этой конструкции нет оси для дополнительного регулятора по центру дна.')
         right=corner and key.startswith('r') or axis=='r'
+        side='right' if right else 'left'
+        margin=margins[side]
         front=key in ('lf','mf','rf')
         rear=key in ('lr','mr','rr')
         sx,sz=(1 if right else -1),(-1 if rear else 1)
@@ -265,7 +269,7 @@ def manual_foot_boxes(s):
             dz_limit=max(30,radius) if plinth else radius
             z0,z1=-dz_limit,dz_limit
             if corner or axis in ('l','r'):
-                default=margin+radius if plinth else s.thickness/2
+                default=margin+radius if plinth else stocks[side]/2
                 x=sx*(w/2-default)
                 if not plinth and s.bottomFit!='overlay':
                     host='right' if right else 'left'
@@ -275,11 +279,13 @@ def manual_foot_boxes(s):
                 x=sx*(w/2-dx)
             if dz is not None:
                 z=sz*(d/2-dz)
-        if any((table or {}).get(host) for table in (s.cutouts,s.machining,s.partFits)):
+        fit=(s.partFits or {}).get(host)
+        if any((table or {}).get(host) for table in (s.cutouts,s.machining)) or fit and (not mixed or fit.depth is not None):
             raise ValueError('Для ручной установки опоры нужна целая панель.')
         l,r,b,f=x+x0,x+x1,z+z0,z+z1
-        limit=w/2-margin if plinth or decor else w/2+10
-        if (l< -limit-.001 or r>limit+.001 or b< -d/2+trim+edge-.001 or f>d/2-edge+.001 or
+        left_limit=w/2-margins['left'] if plinth or decor else w/2+10
+        right_limit=w/2-margins['right'] if plinth or decor else w/2+10
+        if (l< -left_limit-.001 or r>right_limit+.001 or b< -d/2+trim+edge-.001 or f>d/2-edge+.001 or
                 feet.toeRear and b< -d/2+s.thickness-.001 or
                 plinth and d/2-z<(feet.front if clip else 30+s.thickness) or clip and front and d/2-z!=feet.front):
             raise ValueError('Опора заходит на цоколь или выходит за край панели.')
@@ -3054,21 +3060,35 @@ class CarcassDesign(CarcassSpec):
             if f.circuit and (p.get('category') != 'rods' or p.get('lightSystem') not in LIGHTING):
                 raise ValueError('Для этой модели не подтверждён комплект подсветки.')
 
-    def upper_rod_widths(self):
-        """Clear spans, including the mandatory hinge posts of swing doors."""
+    def upper_rod_posts(self):
+        """Real supports measured from the left outside edge of the cabinet."""
         u=self.surround.upper
-        axes=set()
-        if not u.openFront and u.leaves==3:
-            axes.add((self.width+1)//3)
-        if not u.openFront and u.leaves==4:
-            axes.add((self.width+1)//2)
+        posts={}
+        if not u.openFront:
+            if u.opening=='lift':
+                for _,_,host,x,_,_,_ in rod_lift_mounts(u,self.width):
+                    if 0<x<self.width:
+                        posts[host]=x
+            elif u.leaves==3:
+                posts['mezz-divider-1']=(self.width+1)//3
+            elif u.leaves==4:
+                posts['mezz-divider']=(self.width+1)//2
         if u.followDividers:
-            axes.update(self.door_divider_axes())
+            offsets=self.door_divider_axes()
         elif u.postOffsets:
-            axes.update(u.postOffsets)
-        elif u.divider and (u.openFront or u.leaves!=3):
-            axes={self.width/2}
-        marks=[9,*sorted(axes),self.width-9]
+            offsets=u.postOffsets
+        else:
+            offsets=[]
+            if u.divider and (u.openFront or u.leaves!=3):
+                posts['mezz-divider']=self.width/2
+        for i,x in enumerate(offsets):
+            if x not in posts.values():
+                posts['mezz-divider-own-'+str(i)]=x
+        prefix='' if u.sharedSides else 'mezz-'
+        return [(prefix+'left',9),*sorted(posts.items(),key=lambda row:row[1]),(prefix+'right',self.width-9)]
+
+    def upper_rod_widths(self):
+        marks=[x for _,x in self.upper_rod_posts()]
         return [b-a-18 for a,b in zip(marks,marks[1:])]
 
     def validate_upper_rods(self):
@@ -3077,8 +3097,8 @@ class CarcassDesign(CarcassSpec):
             return
         if self.gluedPanels or any(k in (self.partFits or {}) for k in ('left','right','top')):
             raise ValueError('Штанга антресоли требует штатных боковин и крыши.')
-        if self.kitchenModel or not u.openFront and (u.opening=='lift' or u.projection is not None):
-            raise ValueError('Для штанги выберите открытую антресоль или распашной фасад без выноса.')
+        if self.kitchenModel or not u.openFront and u.projection is not None:
+            raise ValueError('Для штанги выберите открытую антресоль или фасад без выноса.')
         widths=self.upper_rod_widths()
         if min(widths)<100 or any((u.shelfCounts or [])[len(widths):]):
             raise ValueError('Проверьте стойки и полки антресоли.')
@@ -3208,9 +3228,12 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Ширину створок можно задать для распашного шкафа или двухдверной витрины.')
         if self.partFits and any(fit.stock and fit.stock!=self.thickness and key in ('left','right','top','bottom') for key,fit in self.partFits.items()):
             roof_only=all(not fit.stock or fit.stock==self.thickness for key,fit in self.partFits.items() if key in ('left','right','bottom'))
+            if self.feet and self.feet.toeMode!='none' and any(
+                    self.feet.toeReturns in ('both',side) and self.panel_thickness(side)!=self.thickness
+                    for side in ('left','right')):
+                raise ValueError('Для клипсы бокового цоколя нужна боковина толщиной основной плиты.')
             if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.gluedPanels
-                    or not roof_only and (self.feet or self.bottomFit=='none')
-                    or self.hanger or self.surround or self.liftFront or self.fittings
+                    or self.hanger or self.surround or self.liftFront
                     or any(b and (not roof_only or not b.layout or b.kind!='internal')
                            for b in self.drawerBanks or []) or self.nichePanels
                     or self.front and (self.front.topProfile or self.front.edgeProfiles or self.front.division and self.front.division.gola)
@@ -3591,7 +3614,7 @@ class CarcassDesign(CarcassSpec):
         if self.sectionShelves and len(self.sectionShelves)!=self.sections:
             raise ValueError('Проверьте число секций.')
         if self.bottomFit=='none' and self.feet and (self.feet.article!='118779' or self.width>800 and self.width/2 not in [
-                self.thickness+x+self.thickness/2 for x in (self.dividerPositions or [sum(self.clear_widths()[:i+1])+i*self.thickness for i in range(self.sections-1)])]):
+                self.panel_thickness('left')+x+self.thickness/2 for x in (self.dividerPositions or [sum(self.clear_widths()[:i+1])+i*self.thickness for i in range(self.sections-1)])]):
             raise ValueError('Для выбранных опор требуется дно.')
         zones_by_slot={}
         widths=self.clear_widths()
@@ -3984,7 +4007,9 @@ class CarcassDesign(CarcassSpec):
                 if (self.feet.front<30+self.thickness or self.feet.rear<30 or cap_depth-self.feet.front-self.feet.rear<60 or
                     (self.bottomFit and (self.feet.left or self.feet.right))):
                     raise ValueError('Проверьте отступы, дно и примыкания цоколя.')
-            elif self.feet.article=='118779' and (self.bottomFit or inner_foot_pairs(self.width,self.sections,self.feet.layout)) and self.thickness<=16:
+            elif (self.feet.article=='118779' and self.bottomFit!='none'
+                  and (self.bottomFit=='overlay' or inner_foot_pairs(self.width,self.sections,self.feet.layout))
+                  and self.panel_thickness('bottom')<=16):
                 raise ValueError('Дно должно быть толще 16 мм для выбранной муфты.')
             if self.feet.positions:
                 manual_foot_boxes(self)

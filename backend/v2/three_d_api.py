@@ -1118,7 +1118,7 @@ class FurnitureItem(StrictModel):
                 spec=group.spec
                 leg=spec.feet
                 if (not leg or not leg.toeRear or t!=spec.thickness or w!=leg.height-(leg.toeGap or 3)
-                        or l!=spec.width-t*(int(bool(leg.left))+int(bool(leg.right)))):
+                        or l!=spec.width-sum(spec.panel_thickness(k) for k in ('left','right') if getattr(leg,k))):
                     raise ValueError('Проверьте высоту и размер заднего цоколя.')
             if group and group.spec.feet and (key=='plinth' or key.startswith('plinth-section-') or toe_end):
                 leg=group.spec.feet

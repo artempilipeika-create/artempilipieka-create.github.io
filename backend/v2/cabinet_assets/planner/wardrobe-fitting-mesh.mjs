@@ -3,6 +3,7 @@ import {ventoPreviewPart} from './vento-preview.mjs';
 import * as THREE from './vendor/three.module.js';
 import shapes from './wardrobe-fitting-meshes.json' with {type:'json'};
 import {isFittedRod,panelFittings} from './wardrobe-fittings.mjs';
+import {rodDatum} from './wardrobe-rods.mjs';
 
 function outlines(loops,depth){
  const paths=loops.map(loop=>{
@@ -48,7 +49,7 @@ export function buildFittingMeshes(factory,group,it,ghost){
      const key='wardrobe-fitting:'+r.variant+':'+i+(p.stretch?':'+delta:'');
      const g=factory.acquire(key,()=>originalMesh(p,delta,r.p.pitch));
      const role=r.p.series==='Доски'&&p.color==='graphite'?'ironingGrey':roles[p.color];
-     const roof=it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness;
+     const roof=rodDatum(it).y;
      const mesh=factory.mesh(group,role,g,key,r.x-ax+(p.f??0)*delta,r.y-ay-roof,r.z-az,null,ghost);
      mesh.userData.article=r.p.article;mesh.userData.fittingId=r.id;
      ventoPreviewPart(mesh,r,i);

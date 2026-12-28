@@ -2,7 +2,7 @@ import products from './wardrobe-fittings.json' with {type:'json'};
 import {fittingSupport,verifiedInstallation} from './fitting-installation.mjs';
 import {checkRodMounts} from './rod-mounts.mjs';
 import {bridgeTag} from './wardrobe-hardware-bays.mjs';
-import {rodRoom,sameRodCell,planRods} from './wardrobe-rods.mjs';
+import {rodRoom,sameRodCell,planRods,rodDatum} from './wardrobe-rods.mjs';
 import {splitAt,splitKey} from './wardrobe-layout.mjs';
 import {installedShelfLevels} from './wardrobe-gola-shelves.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
@@ -160,7 +160,14 @@ export function travelCheck(fit,fittings,rods,clearance){
 }
 export function panelFittings(it,items=[]){
  const meta=it.assistant_carcass;
- return meta?.spec.fittings?.length&&it.item_id===meta.group_id+':top'?planFittings(meta.spec,installedShelfLevels(items,meta.group_id)):[];
+ if(!meta?.spec.fittings?.length||it.item_id!==meta.group_id+':top')return [];
+ const {x,z}=rodDatum(it);
+ const plans=planFittings(meta.spec,installedShelfLevels(items,meta.group_id));
+ // Display geometry is relative to the top board. Only a fitted top over
+ // unequal side gauges has a lateral shift from the case centre.
+ if(!x&&!z)return plans;
+ return plans.map(f=>({...f,x:f.x-x,z:f.z-z,room:{...f.room,left:f.room.left-x,rear:f.room.rear-z},
+   box:f.box.map(([a,b,c])=>[a-x,b,c-z])}));
 }
 export function nativeFittings(items){
  const byId=new Map(items.map(i=>[i.item_id,i])),out=[];
@@ -169,8 +176,9 @@ export function nativeFittings(items){
   throw Error('Не найдена несущая деталь шкафа с фурнитурой. Проверьте сборку.');
  for(const top of items){
    const meta=top.assistant_carcass;if(!meta||!groups.has(meta.group_id)||top.item_id!==meta.group_id+':top')continue;
-   const rotation=top.rotation??0,center=localPoint(top,rotation),bottom=top.elevation_mm-meta.spec.height+meta.spec.thickness;
-   const planned=panelFittings(top,items),levels=installedShelfLevels(items,meta.group_id);
+   const rotation=top.rotation??0,center=localPoint(top,rotation),datum=rodDatum(top),bottom=top.elevation_mm-datum.y;
+   center.x-=datum.x;center.z-=datum.z;
+   const levels=installedShelfLevels(items,meta.group_id),planned=planFittings(meta.spec,levels);
    const supports=items.filter(it=>it.assistant_carcass?.group_id===meta.group_id).map(item=>{
     const local=localPoint(item,rotation);
     return {key:item.item_id.slice(meta.group_id.length+1),label:item.name,item:{...item,x:local.x-center.x,z:local.z-center.z}};
