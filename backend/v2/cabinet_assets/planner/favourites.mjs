@@ -85,7 +85,7 @@ export function favouritePanel(parent,search){
  const details=document.createElement('details'),head=document.createElement('summary'),box=document.createElement('div');
  head.textContent='Избранное';details.className='mf-fav-panel';
  const sync=document.createElement('button'),status=document.createElement('small');
- sync.type='button';sync.textContent='Сверить с аккаунтом';status.setAttribute('role','status');
+ sync.type='button';sync.textContent='Сверить с аккаунтом';status.setAttribute('aria-live','polite');
  status.textContent='Для переноса всех списков нажмите на этом устройстве, затем на другом. При первой сверке избранное объединится.';
  sync.onclick=async()=>{
   if(sync.disabled)return;
