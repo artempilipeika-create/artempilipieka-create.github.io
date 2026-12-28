@@ -237,6 +237,7 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  const gaps=clearGaps(sizes[index],Array(count).fill(f.thickness),lowerDrawerGap==null?Array(count+1).fill(null):[lowerDrawerGap,null]);
  // Reassign a rail in the divided opening to the new opening containing its original axis.
  const changes=hits.map(rod=>{
+   if(rod.lockHeight)throw Error('Снимите фиксацию оси штанги перед разделением этого проёма.');
    const axis=rod.anchor==='top'?sizes[index]-rod.offset:rod.offset;
    const bounds=rodCatalogue[rod.article].bounds;
    let base=0;

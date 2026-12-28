@@ -117,6 +117,7 @@ export function rearClearance(s,section='lower'){
  return b?Math.ceil(b.kind==='groove'?b.offset+b.width:backTrim(b)):s.backThickness??0;
 }
 export function rearProjection(s){
+ if(s.back&&s.backPanels?.includes('body'))return s.thickness;
  if(s.backMount)return s.backMount.kind==='rabbet'&&!s.backMount.layout?s.backMount.width:0;
  return s.back&&!s.backThickness?thinBack(s):0;
 }

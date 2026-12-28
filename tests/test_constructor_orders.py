@@ -80,6 +80,8 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     order_id, _, sender, email = native_order(api,settings,admin_user,material,module=gola_item())
     album=f'/api/v2/account/orders/{order_id}/assembly.pdf'
     manual=f'/api/v2/account/orders/{order_id}/manual-assembly.pdf'
+    panel=f'/api/v2/account/orders/{order_id}/panel-a4.pdf?mark=M1-01'
+    assert api.get(panel).status_code==403
     machining=f'/api/v2/account/orders/{order_id}/machining.pdf'
     templates=f'/api/v2/account/orders/{order_id}/gola-templates.pdf'
     package=f'/api/v2/account/orders/{order_id}/drawing-package.zip'
@@ -98,6 +100,8 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     assert dispatch_one(settings,destination=DESTINATION,transport=lambda *args,**kwargs:('sent',46))
     login(api,email)
     before=api.get(album)
+    assert api.head(panel).status_code==200
+    assert api.get(panel).content.startswith(b'%PDF')
     assert before.status_code==200 and before.content.startswith(b'%PDF')
     assert api.get(templates).status_code==404
     assert api.head(templates).status_code==404
@@ -156,6 +160,10 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     assert api.get(endpoint+'/gola-templates.pdf',params={'version':project['version']}).status_code==404
     assert 'Контрольная кухня' in next(documents(first.content))[0]
     sheet=api.get(endpoint+'/manual-assembly.pdf',params={'version':project['version']})
+    pick={'version':project['version'],'item':scene['items'][0]['item_id']}
+    panel=api.get(endpoint+'/panel-a4.pdf',params=pick)
+    assert panel.status_code==200 and panel.content.startswith(b'%PDF')
+    assert api.get(endpoint+'/panel-a4.pdf',params=dict(pick,item='unknown')).status_code==422
     assert sheet.status_code==200 and sheet.headers['content-type']=='application/pdf'
     assert 'no-store' in sheet.headers['cache-control']
     changed=api.patch(endpoint,json={'name':'Новая кухня','version':project['version'],'scene':scene})
@@ -163,6 +171,7 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     stale=api.get(endpoint+'/drawing-package.zip',params={'version':project['version']})
     assert stale.status_code==409
     assert api.get(endpoint+'/manual-assembly.pdf',params={'version':project['version']}).status_code==409
+    assert api.get(endpoint+'/panel-a4.pdf',params=pick).status_code==409
     current=api.get(endpoint+'/drawing-package.zip',params={'version':changed.json()['version']})
     assert current.status_code==200
     assert 'Новая кухня' in next(documents(current.content))[0]

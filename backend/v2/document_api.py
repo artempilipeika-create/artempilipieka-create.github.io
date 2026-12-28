@@ -63,6 +63,7 @@ def router(settings,policy):
             u=identity(c,request);return cs.order_view(c,u,cs.own(c,u,order_id),True)
     @api.get('/account/orders/{order_id}/assembly.pdf')
     @api.get('/account/orders/{order_id}/manual-assembly.pdf')
+    @api.api_route('/account/orders/{order_id}/panel-a4.pdf',methods=['GET','HEAD'])
     @api.api_route('/account/orders/{order_id}/machining.pdf',methods=['GET','HEAD'])
     @api.get('/account/orders/{order_id}/drawing-package.zip')
     def order_assembly(order_id:str,request:Request):
@@ -94,6 +95,12 @@ def router(settings,policy):
                     native_report=drilling['report'] if drilling else None,legacy_module_order=legacy_module_order)
             labels={k:' · '.join(str(v) for v in (m.get('article'),m.get('name')) if v)
                     for k,m in (project['scene'].get('materialIdentities') or {}).items()}
+            if request.url.path.endswith('/panel-a4.pdf'):
+                from .panel_a4 import response as panel_response
+                return panel_response(project['project_name'],project['scene'],labels,project['project_version'],
+                                      mark=request.query_params.get('mark',''),
+                                      native_report=drilling['report'] if drilling else None,
+                                      legacy_module_order=legacy_module_order)
             return response(project['project_name'],project['scene'],labels,version=project['project_version'],
                             machining=request.url.path.endswith('/machining.pdf'),
                             order=order['display_number'],native_report=drilling['report'] if drilling else None,

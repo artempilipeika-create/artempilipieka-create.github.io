@@ -1,6 +1,7 @@
 import {rearClearance} from './panel-machining.mjs';
 import catalogue from './wardrobe-rods.json' with {type:'json'};
-import {columnWidths,nicheSlot,sectionWidths,splitAt,dividerKey} from './wardrobe-layout.mjs';
+import {columnWidths,nicheSlot,sectionWidths,splitAt,dividerKey,panelThickness} from './wardrobe-layout.mjs';
+import {footHeight} from './plinth-options.mjs';
 import {measuredRooms,installedShelfLevels} from './wardrobe-gola-shelves.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 
@@ -53,13 +54,25 @@ export function newRod(cell,room){
    ...(cell.column!=null?{column:cell.column,opening:cell.opening??0}:{}),
    article:'22109',anchor:'top',offset:Math.min(limit.max,Math.max(limit.min,100))};
 }
+export function rodDatums(s,room){
+ return {floor:(s.elevation??0)+footHeight(s)+room.low,roof:s.height-panelThickness(s,'top')-room.high,
+  front:s.depth/2-room.rear};
+}
+export function resolvedRod(s,rod,room){
+ const {floor,roof,front}=rodDatums(s,room),result={...rod};
+ if(rod.floorMm!=null)result.offset=rod.floorMm-floor;
+ if(rod.roofMm!=null)result.offset=rod.roofMm-roof;
+ if(rod.frontMm!=null)result.fromBack=front-rod.frontMm;
+ return result;
+}
 export function planRods(spec,levels){
  const ids=new Set();
- return (spec.rods??[]).map(rod=>{
+ return (spec.rods??[]).map(raw=>{
+   const room=rodRoom(spec,raw,levels),rod=resolvedRod(spec,raw,room);
    const product=catalogue[rod.article];
    if(!product||!['top','bottom'].includes(rod.anchor)||typeof rod.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(rod.id)||ids.has(rod.id))throw Error('Проверьте модель и обозначение штанги.');
    ids.add(rod.id);
-   const room=rodRoom(spec,rod,levels),limit=rodLimits(room,rod.article,rod.anchor);
+   const limit=rodLimits(room,rod.article,rod.anchor);
    if(!Number.isInteger(rod.offset)||rod.offset<limit.min||rod.offset>limit.max)throw Error('Штанга в секции '+(rod.section+1)+': до оси допустимо '+limit.min+'–'+limit.max+' мм.');
    const at=rod.fromBack??room.usableDepth/2;
    if(!Number.isFinite(at)||at<limit.near||at>limit.far)throw Error('Штанга выходит за глубину стойки. Проверьте отступ от заднего края.');
@@ -83,7 +96,7 @@ export function rodWarnings(rods,thickness){
 export function fitRodDepth(spec,rod,room,placed){
  const {near,far}=rodLimits(room,rod.article,rod.anchor);
  const center=rod.fromBack??room.usableDepth/2;
- for(const shift of [0,8,-8,16,-16]){
+ for(const shift of rod.lockDepth||rod.frontMm!=null?[0]:[0,8,-8,16,-16]){
    const depth=shift?Math.round(center)+shift:center;
    if(depth<near||depth>far)continue;
    const candidate=shift?{...rod,fromBack:depth}:rod;

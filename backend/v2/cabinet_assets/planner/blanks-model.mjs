@@ -73,7 +73,8 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const turnPart=/^corner-(strip-edge-(body|face|end)|insert-(top|bottom))$/.test(key);
   const returnStrip=b.axis==='back'&&b.length===50&&b.thickness===18&&/^drawer-\d+-spacer-(left|right)-(nose|heel)$/.test(key);
   const toeEnd=b.axis==='back'&&b.code==='1111'&&b.thickness===18&&/^plinth-(left|right)$/.test(key);
-  const minLength=toeEnd?(b.length===18?18:40):key==='oven-fixed'&&b.axis==='front'?40:/^vent-(?:mezz-)?[lr]\d$/.test(key)?40:bayShelf||/^shelf-(?:hood-floor|vent)-(?:left|right)(?:-\d+)?$/.test(key)?80:trimFace||returnStrip||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
+  const toeReturn=b.axis==='side'&&b.code==='1111'&&/^plinth-return-(left|right)$/.test(key);
+  const minLength=toeReturn?57:toeEnd?(b.length===18?18:40):key==='oven-fixed'&&b.axis==='front'?40:/^vent-(?:mezz-)?[lr]\d$/.test(key)?40:bayShelf||/^shelf-(?:hood-floor|vent)-(?:left|right)(?:-\d+)?$/.test(key)?80:trimFace||returnStrip||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
   const drawerFace=b.axis==='front'&&(input.blank_edge_pull||drawerMember(input.item_id,'\\d+-face'));
   const metalBoard=b.thickness===16&&(drawerMember(input.item_id,'\\d+-(bottom|rear)')||/^sink-(base|bridge|(left|right)-(bottom|rear))$/.test(key));
   const applianceShelf=/^(oven-support|micro-support|appliance-cap|appliance-back-(upper|lower)|appliance-insert)$/.test(key);

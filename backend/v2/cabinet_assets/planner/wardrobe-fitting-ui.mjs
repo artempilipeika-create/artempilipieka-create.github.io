@@ -1,5 +1,5 @@
 import {fitIssue,fitNotice} from './hardware-fit.mjs';
-import {adjustableHeight,defaultFitting,fittingCatalogue,isFittedRod,planFitting,planFittings,touchingStandardRod} from './wardrobe-fittings.mjs';
+import {adjustableHeight,defaultFitting,fittingCatalogue,isFittedRod,planFitting,planFittings,touchingStandardRod,supportedFame} from './wardrobe-fittings.mjs';
 import {planRods,sameRodCell} from './wardrobe-rods.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -61,6 +61,8 @@ export function fittingControls(ui,parent,cell,fame=false){
  parent.append(installed,message);
  if(!fame)parent.append(button('Штанги FAME',()=>{ui.interior='rod';ui.rodFamily='fame';ui.fameId=undefined;ui.render();}));
  const groups=fame?[['spanSide','FAME · крепление к боковинам'],['spanTop','FAME · крепление под полкой или крышей']]:categories;
+ const supported=fame?supportedFame(f,cell,levels):[];
+ const offer=el('div');if(supported.length)parent.append(offer);
  for(const [id,name] of groups){
    const group=el('details');group.append(el('summary',name));
    group.open=id===(fame?(ui.fameMount??(selected?fittingCatalogue[selected.variant].mount:'spanSide')):ui.fittingCategory);
@@ -96,7 +98,7 @@ export function fittingControls(ui,parent,cell,fame=false){
        const spec={...f,fittings:next,rods:(f.rods??[]).filter(r=>r.id!==replaceRod)};
        const planned=planFittings(spec,levels).find(x=>x.id===item.id);
        if(fame&&touchingStandardRod(planned,planRods(spec,levels)))throw Error('Штанги пересекаются.');
-       return {next,item};
+       return {next,item,planned};
      };
      const issue=fitIssue(candidate);
      if(issue){
@@ -109,6 +111,19 @@ export function fittingControls(ui,parent,cell,fame=false){
        commit(next,item.id);
      });
      if(fame)pick.setAttribute('aria-pressed',String(key===selected?.variant));
+     if(supported.includes(key)){
+       const {planned}=candidate();
+       const holder=p.components.find(c=>c.name.includes('FAME/2'));
+       const support=planned.host==='top'?'к крыше':'к верхней полке';
+       if(!offer.childElementCount){
+         offer.append(el('p','Проём '+planned.width+' мм. Есть комплект с промежуточной опорой FAME/2. Крепление '+support+'.'),
+           button('Показать комплекты с промежуточной опорой',()=>{
+             group.open=true;group.scrollIntoView({block:'nearest'});pick.focus({preventScroll:true});
+           }));
+       }
+       pick.append(el('small','Проходной держатель · '+holder.sku+' × '+holder.qty));
+       pick.dataset.fameSupport=holder.sku;
+     }
      grid.append(pick);
    }
    if(!grid.childElementCount)group.append(el('small','Для этой ниши подходящих моделей нет. Проверьте ширину, высоту, глубину и уже установленную фурнитуру.'));

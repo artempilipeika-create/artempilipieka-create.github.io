@@ -220,6 +220,10 @@ export class PartRegister{
   const {adapter}=this.app,it=adapter.selected,box=this.details;
   if(!it){box.append(el('p','Выберите строку в таблице или деталь в 3D.'));return;}
   box.append(el('strong',it.name));
+  if(document.querySelector('#download-assembly')?.hidden===false){
+   box.append(button(it.module_type==='blank'?'Чертёж детали · А4':'Чертежи деталей модуля · А4',e=>
+    e.currentTarget.dispatchEvent(new CustomEvent('mf:panel-a4',{bubbles:true,detail:{item:it.item_id}}))));
+  }
   const parts=adapter.items.filter(p=>productId(p)===productId(it));
   if(parts.length>1){
    const info=el('small','Вид спереди. Выберите деталь или обведите рамкой несколько. Shift добавляет к отметкам.');

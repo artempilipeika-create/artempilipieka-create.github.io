@@ -14,7 +14,7 @@ import {CARGO_FRONT_GAP} from './tall-cargo.mjs';
 export {trimSides};
 export const upperPush=()=>({article:'70787',mount:'auto',support:'auto',heightMm:1050});
 export const surroundPart=key=>key.startsWith('trim-')||key.startsWith('mezz-');
-export const surroundFace=key=>/^trim-(?:left|right)-(?:\d+-)?(?:face|end)$|^trim-cap-(?:face|base)$|^mezz-door-/.test(key);
+export const surroundFace=key=>/^trim-(?:left|right)-(?:\d+-)?(?:face|end)$|^trim-cap-(?:face|base)$|^trim-cap-(?:strip|decor)-|^mezz-door-/.test(key);
 export const hasSurround=s=>Boolean(s?.left||s?.right||s?.upper||s?.cap);
 const sideNames={left:'Левая',right:'Правая'};
 const ranges=(v,min,max,label)=>{if(!Number.isInteger(v)||v<min||v>max)throw Error(label+' · от '+min+' до '+max+' мм.');};
@@ -158,6 +158,10 @@ function ceilingJoint(s,facades,upperTop,legacyTrimPosts,projection){
    ' Заготовка '+(length+cap.height)+' × '+(depth+projection)+' мм.'+
    (t&&(t.heightMode==='full'||t.heightMode==='body')?' Боковая деталь также продлена до потолка, чтобы закрыть зазор.':'')});
  }
+ if(cap?.shape){
+  ends.left+=cap.gapLeft??0;
+  ends.right-=cap.gapRight??0;
+ }
  return {extensions,steps,notes,capX:cap?.length!=null?0:(ends.left+ends.right)/2,capLength:cap?.length??ends.right-ends.left};
 }
 
@@ -194,7 +198,7 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
   s.depth/2+closedFrontOffset(s,facades):closedPlane;
  const projection=legacyCapSetback?0:Math.max(0,Math.round((flushPlane-postPlane)*1000)/1000);
  const {extensions,steps,notes:ceilingNotes,capLength,capX}=ceilingJoint(s,facades,upperTop,legacyTrimPosts,projection);
- const capPlane=legacyCapSetback&&a.cap?.fit==='visible'&&(extensions.left||extensions.right)?postPlane:flushPlane;
+ const capPlane=legacyCapSetback&&a.cap?.fit==='visible'&&(extensions.left||extensions.right)?postPlane:flushPlane-(a.cap?.inset??0);
  if(s.overallWidth!=null&&a.cap?.length!=null){
   const extra=(capLength-s.width)/2;
   if(extra<0||extra>0&&trimSides.some(side=>extra!==trimWidth(a[side])))
@@ -247,11 +251,30 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
   minZ=Math.min(minZ,front-depth);maxZ=Math.max(maxZ,front);height=Math.max(height,bottom+h);
  }
  if(a.cap){
-  ranges(a.cap.height,40,1200,'Высота закладной');ranges(capLength,100,3000,'Длина закладной');
+  const c=a.cap;
+  ranges(c.height,c.shape?18:40,1200,'Высота закладной');ranges(capLength,100,3000,'Длина закладной');
+  if(c.shape){
+   const roof=a.upper?mezzanine.depth:s.depth,depth=c.depth??18;
+   if(s.kitchenModel||!['body','over'].includes(c.fit)||c.length!=null||!['flat','double','angle','vertical'].includes(c.shape))
+    throw Error('Проверьте тип закладной и способ примыкания к боковым планкам.');
+   const flat={flat:18,double:36}[c.shape];
+   if(flat?c.height!==Math.max(flat,c.stripHeight??0):c.height<40)throw Error('Проверьте высоту закладной и верхней фальшпланки.');
+   if(c.shape!=='vertical')ranges(c.depth,c.shape==='angle'?58:40,1200,'Глубина закладной');
+   else if(c.depth!=null)throw Error('Глубина вертикальной планки равна толщине плиты.');
+   ranges(c.gapLeft??0,0,2400,'Отступ слева');ranges(c.gapRight??0,0,2400,'Отступ справа');
+   ranges(c.inset??0,0,roof-depth,'Отступ от переднего края');
+   if(c.seam!=null)ranges(c.seam,100,capLength-100,'Стык от левого края закладной');
+   if(c.stripHeight!=null){
+    ranges(c.stripHeight,40,c.height,'Высота верхней фальшпланки');
+    ranges(c.stripInset??0,0,roof-18,'Отступ верхней фальшпланки');
+    const setback=c.inset??0,strip=c.stripInset??0;
+    if(setback<strip+18&&strip<setback+depth)throw Error('Верхняя фальшпланка пересекает закладную. Разведите планки по глубине.');
+   }
+  }
   minX=Math.min(minX,capX-capLength/2);maxX=Math.max(maxX,capX+capLength/2);
   // Keep the installed depth reserved for the closed front even while
   // the user is drawing a cabinet before choosing its doors.
-  minZ=Math.min(minZ,capPlane-100);maxZ=Math.max(maxZ,closedPlane,capPlane);
+  minZ=Math.min(minZ,capPlane-(c.shape?c.depth??18:100));maxZ=Math.max(maxZ,closedPlane,capPlane,c.stripHeight?flushPlane-(c.stripInset??0):capPlane);
  }
  return {sides,bodyTop,upperTop,extensions,steps,ceilingNotes,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
 }
@@ -334,7 +357,30 @@ export function surroundParts(s,g,prefix,options={}){
    board(key,'Антресоль · '+label,'front',u.height-3,width,x,y+1.5,front-door/2,'1111');
   }
  }
- if(a.cap){
+ if(a.cap?.shape){
+  // Ordinary boards, not the signed three-panel ceiling assembly. Never
+  // substitute the old BAZIS fragment or its drilling for these profiles.
+  const c=a.cap,y=g.upperTop,w=g.capLength,z=g.capPlane;
+  const edges=c.edge==='none'?'0000':c.edge==='front'?'1000':'1111';
+  const upright=['vertical','angle'].includes(c.shape);
+  const runs=c.seam?[c.seam,w-c.seam]:[w];
+  let left=g.capX-w/2;
+  for(const [i,length] of runs.entries()){
+   const x=left+length/2,prefix='trim-cap-'+(c.finish==='front'?'decor':'board')+'-'+i+'-';
+   const label='Закладная под потолок'+(c.seam?' · часть '+(i+1):'')+' · ';
+   if(upright)board(prefix+'vertical',label+'вертикальная планка','back',length,c.height,x,y,z-9,edges);
+   if(c.shape!=='vertical'){
+    const d=c.depth-(upright?18:0),front=z-(upright?18:0);
+    board(prefix+'flat',label+'горизонтальная планка','horizontal',length,d,x,y,front-d/2,edges);
+    if(c.shape==='double')board(prefix+'upper',label+'вторая планка','horizontal',length,d,x,y+18,front-d/2,edges);
+   }
+   left+=length;
+  }
+  if(c.stripHeight){
+   const full=w+(c.gapLeft??0)+(c.gapRight??0),x=g.capX-((c.gapLeft??0)-(c.gapRight??0))/2;
+   board('trim-cap-strip-top','Фальшпланка верхняя','back',full,c.stripHeight,x,y,z+(c.inset??0)-(c.stripInset??0)-9,'1111');
+  }
+ }else if(a.cap){
   const z=g.capPlane,w=g.capLength,y=g.upperTop,h=a.cap.height;
   board('trim-cap-face','Закладная под потолок · лицевая планка','back',w,h,g.capX,y,z-9,'1111');
   board('trim-cap-upright','Закладная под потолок · внутренняя планка','back',w,h-18,g.capX,y+18,z-27,'0000');

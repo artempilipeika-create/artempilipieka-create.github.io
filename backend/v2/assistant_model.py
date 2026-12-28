@@ -141,6 +141,8 @@ DECOR_FEET={row['article']:row for row in json.loads((ASSETS/'decor-feet.json').
 DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
 
 class WardrobeFeet(StrictModel):
+    toeReturns: Literal['left','right','both'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    toeJoint: Literal['sides'] | None = Field(default=None, exclude_if=lambda v:v is None)
     toeMode: Literal['sections','none','whole'] | None = Field(default=None, exclude_if=lambda v:v is None)
     floorGap: int | None = Field(default=None,ge=1,le=300,strict=True,exclude_if=lambda v:v is None)
     plinthMaterial: Literal['front'] | UUID | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -154,6 +156,11 @@ class WardrobeFeet(StrictModel):
     def supported(self):
         if self.article not in PLINTH_FEET and ((self.article!='118779' and self.article not in DECOR_FEET) or self.left or self.right):
             raise ValueError('Неизвестная опора или тип цоколя.')
+        if self.toeReturns and (self.article not in PLINTH_FEET or self.toeMode=='none' or
+                any(getattr(self, side) and self.toeReturns in (side,'both') for side in ('left','right'))):
+            raise ValueError('Боковой цоколь не должен пересекать стойку в пол.')
+        if self.toeJoint and not self.toeReturns:
+            raise ValueError('Сначала добавьте боковой цоколь.')
         if self.heightMm is not None and self.article not in PLINTH_FEET:
             raise ValueError('Своя высота доступна для опор под цоколь.')
         if (self.plinthMaterial or self.toeMode) and self.article not in PLINTH_FEET:
@@ -830,6 +837,19 @@ class WardrobeRod(StrictModel):
     anchor: Literal['top','bottom']
     offset: int = Field(ge=0,le=3000,strict=True)
     fromBack: int | None = Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
+    lockHeight: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    lockDepth: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    floorMm: int | None = Field(default=None,ge=0,le=10000,strict=True,exclude_if=lambda v:v is None)
+    roofMm: int | None = Field(default=None,ge=0,le=3000,strict=True,exclude_if=lambda v:v is None)
+    frontMm: int | None = Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def axis_reference(self):
+        if self.floorMm is not None and (self.anchor != 'bottom' or self.roofMm is not None):
+            raise ValueError('Укажите один отсчёт высоты оси штанги.')
+        if self.roofMm is not None and self.anchor != 'top':
+            raise ValueError('Выберите отсчёт от крыши шкафа.')
+        return self
 
 
 MachiningSize = Annotated[float, Field(strict=True,ge=0,le=3000,allow_inf_nan=False)]
@@ -870,7 +890,7 @@ class LightingLine(StrictModel):
     offset: MachiningSize | None = Field(default=None,exclude_if=lambda v:v is None)
     start: MachiningSize | None = Field(default=None,exclude_if=lambda v:v is None)
     end: MachiningSize | None = Field(default=None,exclude_if=lambda v:v is None)
-    niche: str | None = Field(default=None,pattern=r'^(top|shelf-[a-z0-9-]{1,59})$',exclude_if=lambda v:v is None)
+    niche: str | None = Field(default=None,pattern=r'^(top|shelf-[a-z0-9-]{1,59}|mezz-shelf-[0-9]+-[0-9]+)$',max_length=65,exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def depth_anchor(self):
@@ -1069,10 +1089,44 @@ class UprightSheet(StrictModel):
 
 
 class SurroundCap(StrictModel):
-    height: int = Field(ge=40, le=1200, strict=True)
+    height: int = Field(ge=18, le=1200, strict=True)
+    shape: Literal['flat','double','vertical','angle'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    depth: int | None = Field(default=None, ge=40, le=1200, strict=True, exclude_if=lambda v:v is None)
+    inset: int | None = Field(default=None, ge=0, le=1200, strict=True, exclude_if=lambda v:v is None)
+    gapLeft: int | None = Field(default=None, ge=0, le=2400, strict=True, exclude_if=lambda v:v is None)
+    gapRight: int | None = Field(default=None, ge=0, le=2400, strict=True, exclude_if=lambda v:v is None)
+    finish: Literal['front'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    edge: Literal['none','front'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    stripHeight: int | None = Field(default=None, ge=40, le=1200, strict=True, exclude_if=lambda v:v is None)
+    stripInset: int | None = Field(default=None, ge=0, le=1200, strict=True, exclude_if=lambda v:v is None)
+    seam: int | None = Field(default=None, ge=100, le=2900, strict=True, exclude_if=lambda v:v is None)
     length: int | None = Field(default=None, ge=100, le=3000, strict=True, exclude_if=lambda v:v is None)
     fit: Literal['over','body','visible'] | None = Field(default=None, exclude_if=lambda v:v is None)
     sheets: dict[Literal['left','right'], UprightSheet] | None = Field(default=None, exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def ceiling_parts(self):
+        if not self.shape:
+            if self.height < 40 or any(v is not None for v in (self.depth,self.inset,self.gapLeft,self.gapRight,
+                    self.finish,self.edge,self.stripHeight,self.stripInset,self.seam)):
+                raise ValueError('Проверьте параметры потолочной закладной.')
+            return self
+        if self.fit not in ('body','over') or self.length is not None or self.sheets:
+            raise ValueError('Проверьте примыкание планок.')
+        if self.shape=='vertical' and self.depth is not None or self.shape!='vertical' and not self.depth:
+            raise ValueError('Проверьте глубину закладной.')
+        if self.shape=='angle' and self.depth < 58:
+            raise ValueError('Оставьте не менее 40 мм на горизонтальную планку.')
+        flat_height = {'flat':18,'double':36}.get(self.shape)
+        if flat_height and self.height!=max(flat_height,self.stripHeight or 0) or not flat_height and self.height<40:
+            raise ValueError('Проверьте высоту закладной.')
+        if self.stripHeight:
+            inset, offset, depth = self.inset or 0,self.stripInset or 0,self.depth or 18
+            if self.stripHeight>self.height or inset < offset+18 and offset < inset+depth:
+                raise ValueError('Верхняя фальшпланка пересекает закладную или выше шкафа.')
+        elif self.stripInset is not None:
+            raise ValueError('Отступ относится к верхней фальшпланке.')
+        return self
 
 class WardrobeSurround(StrictModel):
     left: SurroundSide | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1535,6 +1589,7 @@ class CarcassDesign(CarcassSpec):
     cutouts: dict[PanelCutKey,PanelOpenings] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
     backMount: RearMount | None=Field(default=None,exclude_if=lambda v:v is None)
     backDivider: int | None=Field(default=None,ge=0,le=2,strict=True,exclude_if=lambda v:v is None)
+    backPanels: list[Literal['hdf','body','open']] | None=Field(default=None,min_length=2,max_length=4,exclude_if=lambda v:v is None)
 
     @property
     def body_floor(self):
@@ -2571,6 +2626,13 @@ class CarcassDesign(CarcassSpec):
         if self.surround:
             a=self.surround
             kitchen_upper=self.kitchenModel and self.kitchenModel.startswith('wall-') and not (a.left or a.right)
+            if a.cap and a.cap.shape:
+                cap=a.cap
+                span=self.width+(sum(18 if t.kind=='end' else t.width for t in (a.left,a.right) if t) if cap.fit=='over' else 0)
+                length=span-(cap.gapLeft or 0)-(cap.gapRight or 0)
+                roof=a.upper.bodyDepth if a.upper and a.upper.bodyDepth else self.depth
+                if self.kitchenModel or length<100 or cap.seam and cap.seam>length-100 or (cap.inset or 0)+(cap.depth or 18)>roof:
+                    raise ValueError('Проверьте размеры и стык планок над крышей шкафа.')
             if self.thickness!=18 or self.recipe not in ('shelves','divided') and not kitchen_upper:
                 raise ValueError('Фальшпланки и антресоль предназначены для шкафа из плиты 18 мм.')
             if a.upper:
@@ -2861,7 +2923,7 @@ class CarcassDesign(CarcassSpec):
         floor_gap=self.feet.floorGap if self.feet else None
         if floor_gap is not None and (not self.front or self.kitchenModel or self.coupeMS161 or self.dresser or self.desk):
             raise ValueError('Фасад в пол доступен для распашного шкафа на опорах.')
-        if self.feet and self.feet.toeMode and (self.kitchenModel or self.coupeMS161 or self.desk):
+        if self.feet and (self.feet.toeMode or self.feet.toeReturns) and (self.kitchenModel or self.coupeMS161 or self.desk):
             raise ValueError('Режим планок относится к шкафам и комодам.')
         if self.feet and self.feet.plinthMaterial=='front' and self.thickness!=18:
             raise ValueError('Материал фасадов для цоколя должен совпадать по толщине с корпусом.')
@@ -2883,6 +2945,12 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Паз выходит за глубину задней царги 80 мм.')
             if not self.back or self.backThickness or (self.recipe not in ('shelves','divided') and not kitchen_back) or b.depth>=self.thickness or (b.offset or 0)+b.width>=self.depth or (b.kind=='rabbet' and b.offset) or (b.kind=='groove' and b.offset is None):
                 raise ValueError('Проверьте параметры посадки ХДФ 3 мм.')
+        if self.backPanels is not None:
+            if (self.recipe!='divided' or not self.back or self.backThickness or self.backMount or
+                    self.backDivider is not None or self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or
+                    len(self.backPanels)!=self.sections or all(x=='open' for x in self.backPanels) or
+                    'body' in self.backPanels and self.thickness not in (16,18)):
+                raise ValueError('Проверьте накладные задние стенки по секциям.')
         if self.backDivider is not None:
             if (not self.back or self.backThickness or self.recipe!='divided' or self.kitchenModel
                     or self.desk or self.dresser or self.backDivider>=self.sections-1):

@@ -67,6 +67,28 @@ export class EquipmentEditor{
       for(const [value,text]of Object.entries(WALLS)){const option=el('option',text);option.value=value;wall.append(option);}wall.value=f.wall;wallLabel.append(wall);grid.append(wallLabel);
       const nameLabel=el('label','Название'),name=el('input');name.value=f.label||'';name.maxLength=100;name.setAttribute('aria-label',`Название, ${label} ${index+1}`);name.oninput=()=>{f.label=name.value;updateTitle();};nameLabel.append(name);grid.append(nameLabel);
       let offsetCaption,offsetInput;
+      if(f.kind==='door'){
+        const label=el('label','Полотно двери'),choice=el('select');
+        for(const [value,title] of [['','Только проём'],['start','Петли в начале проёма'],['end','Петли в конце проёма']])choice.add(new Option(title,value));
+        choice.value=f.door_leaf?.hinge??'';
+        choice.onchange=()=>{
+          if(!choice.value)delete f.door_leaf;
+          else f.door_leaf={angle:0,thickness:40,...f.door_leaf,hinge:choice.value};
+          this.render(f.id);s.preview();
+        };
+        label.append(choice);grid.append(label);
+        if(f.door_leaf)for(const [key,caption,min,max] of [['angle','Угол внутрь комнаты, °',0,180],['thickness','Толщина полотна, мм',1,300]]){
+          const wrap=el('label',caption),input=Object.assign(el('input'),{type:'number',step:'1',min,max,value:f.door_leaf[key]});
+          input.oninput=()=>{f.door_leaf[key]=input.valueAsNumber;s.preview();};
+          wrap.append(input);grid.append(wrap);
+        }
+      }
+      if(f.kind==='pipe'){
+        const gap=el('label','Отступ трубы от стены, мм'),input=el('input');
+        Object.assign(input,{type:'number',min:'0',max:'12000',step:'1',value:String(f.wall_gap??0)});
+        input.oninput=()=>{f.wall_gap=input.valueAsNumber;s.preview();};
+        gap.append(input);grid.append(gap);
+      }
       for(const [key,text,min,max]of [['offset','Отступ от '+ORIGINS[f.wall],0,12000],['elevation','Высота нижнего края от пола',0,5000],['width','Ширина',1,12000],['height','Высота',1,5000],['projection',f.kind==='window'?'Выступ подоконника':'Глубина',f.kind==='window'?0:1,3000]]){
         if(f.kind==='door'&&key==='projection')continue;
         const l=el('label'),caption=el('span',text),input=el('input');if(key==='offset'){offsetCaption=caption;offsetInput=input;}

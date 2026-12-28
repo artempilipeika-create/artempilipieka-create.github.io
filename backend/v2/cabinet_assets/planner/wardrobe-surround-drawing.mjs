@@ -101,7 +101,11 @@ export function surroundDrawing(built,view){
    const t=a.upper?s.thickness:panelThickness(s,side),x=side==='left'?lo:w/2-t;
    art+='<g data-ceiling-side="'+side+'"><title>Стойка до потолка · +'+number(g.extensions[side])+' мм</title>'+board(x,g.upperTop,t,g.extensions[side],raisedPost)+'</g>';
   }
-  art+=board(g.capX-g.capLength/2,g.upperTop,g.capLength,a.cap.height,cap);
+  const c=a.cap,start=g.capX-g.capLength/2,h={flat:18,double:36}[c.shape]??c.height;
+  art+=board(start,g.upperTop,g.capLength,h,cap);
+  if(c.shape==='double')art+=line(X(start),Y(g.upperTop+18),X(start+g.capLength),Y(g.upperTop+18));
+  if(c.seam)art+=line(X(start+c.seam),Y(g.upperTop),X(start+c.seam),Y(g.upperTop+h));
+  if(c.stripHeight)art+='<g opacity="0.6">'+board(start-(c.gapLeft??0),g.upperTop,g.capLength+(c.gapLeft??0)+(c.gapRight??0),c.stripHeight,leaves)+'</g>';
  }
  const left=X(g.minX),right=X(g.maxX),top=Y(g.height);
  art+=widthDimensions(s,g,X,top,floor);

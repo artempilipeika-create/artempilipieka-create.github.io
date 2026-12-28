@@ -1,4 +1,4 @@
-import {FEATURES,dimensionsError,roomError,roomReady,featureBox,floorOutline} from './room-plan.mjs';
+import {FEATURES,dimensionsError,roomError,roomReady,featureBox,floorOutline,roomDoorPose} from './room-plan.mjs';
 import {kitchenRoomAdjustment,refitKitchenAfterRoomChange} from './ai-kitchen-project.mjs?v=20261212-smart-wall';
 import {placementError} from './furniture-core.mjs';
 import {ShaftEditor} from './shaft-editor.mjs';
@@ -6,6 +6,7 @@ import {SocketEditor} from './socket-editor.mjs';
 import {EquipmentEditor,EQUIPMENT} from './room-equipment.mjs';
 import {RoomSurveyEditor,measurementError} from './room-survey.mjs';
 import {RoomContourEditor} from './room-contour-ui.mjs';
+import {pipeIntersections,preparePipeCuts,showPipeCuts} from './room-pipe-cuts.mjs';
 const el=(tag,text,id)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(id)e.id=id;return e;};
 const btn=(text,id,fn)=>{const b=el('button',text,id);b.type='button';b.onclick=fn;return b;};
 const svg=(tag,attrs={},text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;};
@@ -88,7 +89,7 @@ export class RoomSetup{
   }
   projectChanged(){if(this.dialog.open)this.dialog.close();if(!roomReady(this.app.adapter.room))this.open();}
   readDimensions(){return {...this.draft,...Object.fromEntries(Object.entries(this.fields).map(([key,i])=>[key,i.value===''?NaN:Number(i.value)]))};}
-  commit(){
+  commit(pipeMargins=null){
     const r={...this.readDimensions(),setup_complete:true};
     try{
       const measurements=this.surveyEditor.collect();
@@ -98,7 +99,18 @@ export class RoomSetup{
     let fitted,fit;
     try{
       fit=this.fitSide.value==='off'?null:kitchenRoomAdjustment(this.app.adapter,r,this.fitSide.value);
-      fitted=refitKitchenAfterRoomChange(this.app.adapter,r,fit);
+      // Refit first. The exact pipe positions are validated against the
+      // resulting parts below, after any confirmed machining is applied.
+      const pipes=r.features?.some(f=>f.kind==='pipe');
+      fitted=refitKitchenAfterRoomChange(this.app.adapter,pipes?{...r,features:r.features.filter(f=>f.kind!=='pipe')}:r,fit);
+      if(pipes){
+        const rows=pipeIntersections(fitted,r);
+        if(rows.length&&!pipeMargins){
+          this.error('');this.pipeEditor?.remove();
+          showPipeCuts(this,fitted,r,rows);return;
+        }
+        if(rows.length)fitted=preparePipeCuts(fitted,r,rows,pipeMargins).items;
+      }
     }catch(error){this.error(error.message);return;}
     const outside=fitted.find(it=>!it.kitchen_trim&&placementError(it,[],r));if(outside){this.error(outside.name+': '+placementError(outside,[],r)+'. Измените выступ или сначала переместите модуль.');return;}
     this.app.history.run('Замер комнаты',()=>{
@@ -121,6 +133,7 @@ export class RoomSetup{
     if(!this.wasReady&&!this.dialog.hasAttribute('data-wardrobe-return')){this.app.workspace.panel('left',true);window.MF3D_STUDIO.showPane('catalog');}
   }
   preview(){
+    this.pipeEditor?.remove();this.pipeEditor=null;
     if(!this.draft)return;const r=this.readDimensions();this.surveyEditor.update(r);this.previewRoot.replaceChildren(el('h3','План замера'));
     r.measurements=this.surveyEditor.data;this.contourEditor.draw(r);
     this.fitBox.hidden=true;
@@ -140,6 +153,12 @@ export class RoomSetup{
     plan.append(svg('text',{x:260,y:y+h+52,'text-anchor':'middle',fill:'#637367','font-size':13},`Глубина ${r.depth} мм · высота ${r.height} мм`));
     features.forEach((f,n)=>{const b=featureBox(f,r,['shaft','column'].includes(f.kind)?0:Math.max(70,8/scale));if(!Object.values(b).every(Number.isFinite))return;const color=FEATURES[f.kind]?.[1]||'#888';plan.append(svg('rect',{x:x+(b.x-b.w/2+r.width/2)*scale,y:y+(b.z-b.d/2+r.depth/2)*scale,width:Math.max(4,b.w*scale),height:Math.max(4,b.d*scale),fill:color}));const cx=x+(b.x+r.width/2)*scale,cy=y+(b.z+r.depth/2)*scale;plan.append(svg('circle',{cx,cy,r:10,fill:'#fff',stroke:color,'stroke-width':2}),svg('text',{x:cx,y:cy+4,'text-anchor':'middle',fill:'#243d32','font-size':11},String(n+1)));});
     for(const edge of floorOutline(r))plan.append(svg('line',{x1:x+(edge.x1+r.width/2)*scale,y1:y+(edge.z1+r.depth/2)*scale,x2:x+(edge.x2+r.width/2)*scale,y2:y+(edge.z2+r.depth/2)*scale,stroke:'#526c59','stroke-width':3}));
+    for(const f of features)if(f.kind==='door'&&f.door_leaf){
+      const leaf=roomDoorPose(f,r);
+      if(!Number.isFinite(leaf.x)||!Number.isFinite(leaf.thickness))continue;
+      const ox=x+w/2+leaf.x*scale,oy=y+h/2+leaf.z*scale,u=Math.cos(leaf.yaw)*scale*leaf.width/2,v=-Math.sin(leaf.yaw)*scale*leaf.width/2;
+      plan.append(svg('line',{x1:ox-u,x2:ox+u,y1:oy-v,y2:oy+v,stroke:'#985b34','stroke-width':Math.max(3,leaf.thickness*scale)}));
+    }
     this.previewRoot.append(plan);
     this.contourEditor.attach(r);
   }

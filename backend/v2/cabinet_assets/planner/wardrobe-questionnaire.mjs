@@ -1,6 +1,6 @@
 import {wardrobeHardware} from './wardrobe-aks-native.mjs';
 import {sectionWidths as calculatedWidths} from './wardrobe-layout.mjs';
-import {canLight} from './wardrobe-lighting.mjs';
+import {canLight,rodLightRuns} from './wardrobe-lighting.mjs';
 import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
 import {settingFor,usesDivider,fitAutomaticHinges} from './wardrobe-hinge-layout.mjs';
@@ -193,6 +193,9 @@ export function wardrobeSpec(f){
  if(f.cutouts&&Object.keys(f.cutouts).length)spec.cutouts=structuredClone(f.cutouts);
  if(f.back&&f.backMount)spec.backMount={...f.backMount};
  if(f.backDivider!=null)spec.backDivider=f.backDivider;
+ if(f.backPanels&&f.back&&sections>1){
+  spec.backPanels=Array.from({length:sections},(_,i)=>f.backPanels[i]??'hdf');
+ }
  if(f.lighting&&Object.keys(f.lighting).length)spec.lighting=structuredClone(f.lighting);
  if(f.fittings?.length)spec.fittings=structuredClone(f.fittings);
  if(f.doorFittings&&f.front)spec.doorFittings=structuredClone(f.doorFittings);
@@ -220,6 +223,10 @@ export function wardrobeSpec(f){
  if(f.feet)spec.feet={layout:'width',article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
  if(spec.front&&f.feet?.floorGap!=null&&!f.desk&&!f.dresser&&!f.coupeMS161)spec.feet.floorGap=f.feet.floorGap;
  if(f.feet?.toeMode&&!f.desk&&!f.coupeMS161)spec.feet.toeMode=f.feet.toeMode;
+ if(f.feet?.toeReturns&&spec.feet.toeMode!=='none'&&!f.desk&&!f.coupeMS161&&!f.dresser){
+  spec.feet.toeReturns=f.feet.toeReturns;
+  if(f.feet.toeJoint==='sides')spec.feet.toeJoint='sides';
+ }
  if(f.feet?.plinthMaterial)spec.feet.plinthMaterial=f.feet.plinthMaterial;
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];
  refitFrontWidths(spec);
@@ -270,17 +277,25 @@ export function wardrobeSpec(f){
  refreshPullGroups(spec);
  const group_id='questionnaire';
  const built=fitDrawerHingeDepths(spec,group_id);
+ for(const placed of built.rods??[]){
+   const rod=spec.rods?.find(r=>r.id===placed.id);if(!rod)continue;
+   if(rod.floorMm!=null||rod.roofMm!=null)rod.offset=placed.offset;
+   if(rod.frontMm!=null)rod.fromBack=placed.fromBack;
+ }
  if(spec.overallWidth!=null&&built.width!==spec.overallWidth)throw Error('Деталь выступает за общую ширину шкафа на '+(built.width-spec.overallWidth)+' мм. Проверьте длину закладной и выступ фасада.');
  if(spec.lighting){
    const eligible=new Set(built.parts.filter(canLight).map(p=>p.key));
    spec.lighting=Object.fromEntries(Object.entries(spec.lighting).filter(([key])=>eligible.has(key)));
    if(!Object.keys(spec.lighting).length)delete spec.lighting;
-   else if(f.lightKit){
+ }
+ if(f.lightKit){
+   const runs=[...Object.values(spec.lighting??{}).flat(),...rodLightRuns(built)];
+   if(runs.length){
      spec.lightKit={control:f.lightKit.control??'touch'};
      if(f.lightKit.circuits)spec.lightKit.circuits=structuredClone(f.lightKit.circuits);
      if(Object.keys(f.lightKit.prices??{}).length)spec.lightKit.prices={...f.lightKit.prices};
-     if(f.lightKit.holders!=null&&Object.values(spec.lighting).some(rows=>rows.some(row=>row.system==='lira-17.5x6.5')))spec.lightKit.holders=f.lightKit.holders;
-     if(f.lightKit.holders1708!=null&&Object.values(spec.lighting).some(rows=>rows.some(row=>row.system==='lira-1708')))spec.lightKit.holders1708=f.lightKit.holders1708;
+     if(f.lightKit.holders!=null&&runs.some(row=>row.system==='lira-17.5x6.5'))spec.lightKit.holders=f.lightKit.holders;
+     if(f.lightKit.holders1708!=null&&runs.some(row=>row.system==='lira-1708'))spec.lightKit.holders1708=f.lightKit.holders1708;
    }
  }
  if(spec.machining){

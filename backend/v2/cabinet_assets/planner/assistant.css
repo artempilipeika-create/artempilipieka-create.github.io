@@ -209,6 +209,12 @@
 #planner-assistant-dialog .partition-choice{position:sticky;bottom:6px;z-index:5;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:10px;background:#fff;border:1px solid #85a795;border-radius:8px;box-shadow:0 6px 24px #172a2221}
 #planner-assistant-dialog .partition-choice p{width:100%;margin:0 0 4px;line-height:1.3}
 #planner-assistant-dialog .partition-choice button{padding:7px 10px}
+#planner-assistant-dialog .light-shelf-choice{position:sticky;bottom:6px;z-index:4;padding:9px 12px;border:1px solid #a68c4f;border-radius:8px;background:#fffdf6;color:#423a25;max-height:min(340px,45vh);overflow:auto;font-size:13px}
+#planner-assistant-dialog .light-shelf-choice summary{cursor:pointer;font-weight:600}
+#planner-assistant-dialog .light-shelf-choice :is(button,details,label,small){margin:6px 6px 0 0}
+#planner-assistant-dialog .light-shelf-choice :is(small,label){display:block}
+#planner-assistant-dialog .light-shelf-choice input{width:95px;margin-left:6px}
+#planner-assistant-dialog .light-shelf-choice p{margin:5px 0;line-height:1.35}
 #planner-assistant-dialog .panel-line-editor{margin:8px 0 12px;min-width:0;display:grid;gap:6px;color:#294a40}
 #planner-assistant-dialog .panel-line-editor svg{display:block;width:100%;max-height:230px;user-select:none}
 #planner-assistant-dialog [data-edit-line]{cursor:ew-resize;touch-action:none}
@@ -752,3 +758,15 @@ dialog .article-results button{white-space:normal;text-align:left;width:100%;hei
 #planner-assistant-dialog .drawing-navigation button{min-width:62px}
 #planner-assistant-dialog .drawing-navigation output{position:absolute;top:100%;left:0;right:0;z-index:2;background:#f2f7f4;color:#145346;padding:4px;font-weight:600;pointer-events:none}
 #planner-assistant-dialog .wardrobe-figure.drawing-panning,#planner-assistant-dialog .wardrobe-figure.drawing-panning *{cursor:grabbing}
+
+.mf-fav-panel{margin:4px 0 0;padding:4px 0;grid-column:1/-1;font-size:13px}
+.mf-fav-panel summary{cursor:pointer;color:#245640;font-weight:600}
+.mf-fav-panel>div{max-height:265px;overflow:auto;overscroll-behavior:contain}
+.mf-fav-panel small{display:block;color:#546a5d;padding:5px 1px}
+.mf-fav-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+dialog .mf-fav-tabs button,#mf-production .mf-fav-tabs button{font-size:12px;width:auto;min-width:0;padding:5px 7px;border-radius:6px;background:white;color:#245640;border:1px solid #aebfb4}
+dialog .mf-fav-tabs button[aria-pressed=true],#mf-production .mf-fav-tabs button[aria-pressed=true]{color:white;background:#235640}
+.mf-fav-row{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:4px;align-items:center;margin:3px 0}
+.mf-fav-row button:first-child{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+dialog .mf-fav-row button.mf-fav-star,dialog button.mf-fav-star,#mf-production .mf-fav-row button.mf-fav-star{color:#345c48;background:white;border:1px solid #b5c3b9;border-radius:8px;display:inline-grid;place-content:center;padding:0;margin:0;text-align:center;width:34px;min-width:34px;height:34px;font-size:21px}
+dialog .mf-fav-row button.mf-fav-star[aria-pressed=true],dialog button.mf-fav-star[aria-pressed=true],#mf-production .mf-fav-row button.mf-fav-star[aria-pressed=true]{background:#fff7de;color:#98630c;border-color:#deb660}

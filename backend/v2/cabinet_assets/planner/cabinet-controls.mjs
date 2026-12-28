@@ -1,4 +1,5 @@
 import {cabinetId,heightTargets,matchCabinetHeight} from './cabinet-actions.mjs';
+import {accessControl} from './room-access.mjs';
 import {kitchenGroup,heights} from './furniture-core.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {leafKey,maxOpening,slidingKey,viewingDoor,viewingDoorLabel,angleLimit} from './wardrobe-clearance.mjs';
@@ -40,10 +41,20 @@ class OpeningControls{
    if(face)app.scene.clickDrawer(face);
   });
   this.extend.id='wardrobe-opening-slide';this.root.append(this.extend);
+  this.pin=button('Оставить открытым',()=>{
+    const {scene,adapter}=app;
+    if(!scene.wardrobeMotion.pin(adapter.items,adapter.room))return;
+    scene.wardrobeMotion.pose(scene.entries,adapter.items);
+    scene.onWardrobeChanged?.();scene.invalidate();
+    adapter.status('Выберите другой шкаф и откройте его. Повторный выбор открытого шкафа вернёт управление.');
+  });
+  this.pin.title='Оставить этот шкаф в текущем положении и проверить соседний';
+  this.root.append(this.pin);
   this.result=node('p');this.result.id='wardrobe-opening-result';this.result.setAttribute('role','status');this.root.append(this.result);
   document.getElementById('scene').parentElement.append(this.root);
  }
  sync(m,members,s){
+  this.pin.hidden=Boolean(s.coupeMS161||s.workshop?.magicCorner||s.kitchenBasket);
   const leaves=members.filter(viewingDoor),drawers=members.filter(it=>drawerFacadeKey(leafKey(it)));
   this.leafRow.hidden=this.angleRow.hidden=!leaves.length;
   this.magic=Boolean(s.workshop?.magicCorner);
@@ -90,6 +101,12 @@ export class CabinetControls{
    this.edit.id='cabinet-edit';this.edit.hidden=true;document.getElementById('planner-tools').append(this.edit);
    this.drawers=button('Шуфляды',()=>{app.scene.inspectWardrobe?.(app.adapter.selected);this.sync();});
    this.drawers.id='cabinet-drawers';this.drawers.hidden=true;document.getElementById('planner-tools').append(this.drawers);
+   this.closeAll=button('Закрыть все',()=>{
+     const {scene,adapter}=app;
+     scene.wardrobeMotion.reset();scene.wardrobeMotion.pose(scene.entries,adapter.items);
+     scene.onWardrobeChanged?.();scene.invalidate();
+   });
+   this.closeAll.hidden=true;this.drawers.after(this.closeAll);
    this.opening=new OpeningControls(app);this.openingChanged=()=>this.sync();
    this.panelEdit=button('Редактировать шкаф',edit);
    this.saveWardrobe=button('Сохранить шкаф',async()=>{
@@ -99,6 +116,7 @@ export class CabinetControls{
    });
    this.panel.append(this.saveWardrobe);
    this.panel.append(this.panelEdit);
+   this.access=accessControl(app);this.panel.append(this.access.box);
    this.panel.append(button('Удалить шкаф',()=>app.interaction.remove()),button('Выбрать деталь',()=>{
      app.scene.cabinetSelection=null;app.sync();
    }));
@@ -142,12 +160,15 @@ export class CabinetControls{
    const coupe=Boolean(id&&it.assistant_carcass.spec.coupeMS161);
    this.drawers.hidden=!(coupe||hasDrawer||members.some(viewingDoor))||!scene.inspectWardrobe||scene.mode!=='3d';
    const open=Boolean(id&&scene.wardrobeMotion?.id===id&&scene.wardrobeMotion.open);
+   const pinned=scene.wardrobeMotion?.pinned;
+   this.closeAll.hidden=!pinned?.size;
+   this.closeAll.textContent='Закрыть все · '+((pinned?.size??0)+Number(open));
    this.drawers.setAttribute('aria-pressed',String(open));
    if(coupe){
      this.drawers.textContent=open?'Показать двери':'Показать наполнение';
      this.drawers.title=open?'Вернуть двери купе':'Временно скрыть двери купе и показать все секции';
    }else{
-     this.drawers.textContent=open?'Закрыть шкаф':hasDrawer?'Шуфляды':'Открывание';
+     this.drawers.textContent=open?'Закрыть шкаф':pinned?.has(id)?'Управлять открытым':hasDrawer?'Шуфляды':'Открывание';
      this.drawers.title=open?'Закрыть шкаф':'Изменить угол открывания дверей'+(hasDrawer?' и проверить ход шуфляды':'');
    }
    this.opening.root.hidden=!open||this.drawers.hidden||(coupe&&!hasDrawer);
@@ -158,6 +179,7 @@ export class CabinetControls{
      if(this.lastGroup!==id)this.offsets.forEach(input=>input.value='0');
    }
    this.lastGroup=scene.cabinetSelection;
+   this.access.clear();
    if(!it||scene.heightOffer?.id!==it.item_id||scene.heightOffer.height!==it.height)scene.heightOffer=null;
    const targets=scene.heightOffer?heightTargets(adapter.items,it):[];
    this.apply.hidden=targets.length<2;

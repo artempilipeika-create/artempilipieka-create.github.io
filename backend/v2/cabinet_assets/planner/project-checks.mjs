@@ -1,11 +1,12 @@
 import {angleLimit,clearanceSession,viewingDoor,viewingDoorLabel} from './wardrobe-clearance.mjs';
 import {frameInfo} from './modus-frame.mjs';
+import {approachGaps,accessMessages} from './room-access.mjs';
 import {mountedPlan} from './modus-runs.mjs';
 import {integralFront,pullBoxes,workshopFronts,machineBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
 import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,placementError,dimensionError,kitchenRuns,kitchenSettings,tallShelfAdjustment} from './furniture-core.mjs';
 import {finishError,resolvedPanels,resolvedFinishError} from './wall-finishes.mjs';
 import {modulePriceBreakdown,kitchenPriceBreakdown} from './pricing.mjs';
-import {roomError,featureBox,FEATURES} from './room-plan.mjs';
+import {roomError,featureBox,FEATURES,roomDoorPose} from './room-plan.mjs';
 import {blankNativeItem} from './blanks-native.mjs';
 import {msPlan} from './modus-ms161.mjs';
 import {blankMaterialError} from './blanks-model.mjs';
@@ -43,10 +44,17 @@ function liftEnvelope(pivot,shape,angle,height){
   return {minX,maxX,minZ:Math.min(...zs),maxZ:Math.max(...zs),minY:Math.min(...ys),maxY:Math.max(...ys)};
 }
 function solidFeatures(room){
-  return (room.features||[]).filter(f=>f.projection>0&&!['window','door'].includes(f.kind)).map(f=>{
+  const doors=(room.features||[]).filter(f=>f.kind==='door'&&f.door_leaf).map(f=>{
+    const {x,z,y,yaw,thickness,width,height}=roomDoorPose(f,room),c=Math.cos(yaw),s=Math.sin(yaw);
+    const polygon=rectangle({minX:-width/2,maxX:width/2,minZ:-thickness/2,maxZ:thickness/2})
+      .map(p=>({x:x+c*p.x+s*p.z,z:z-s*p.x+c*p.z}));
+    return {...extent(polygon),minY:y-height/2,maxY:y+height/2,id:f.id,polygon,
+      name:(f.label||'Межкомнатная дверь')+' · '+f.door_leaf.angle+'°'};
+  });
+  return doors.concat((room.features||[]).filter(f=>f.projection>0&&!['window','door'].includes(f.kind)).map(f=>{
     const b=featureBox(f,room);return {id:f.id,name:f.label||FEATURES[f.kind]?.[0]||'Объект помещения',
       minX:b.x-b.w/2,maxX:b.x+b.w/2,minZ:b.z-b.d/2,maxZ:b.z+b.d/2,minY:b.y-b.h/2,maxY:b.y+b.h/2};
-  });
+  }));
 }
 export function installedPulls(items,room,resolve){
   return items.flatMap(it=>{
@@ -58,7 +66,7 @@ function referenceOpening(part,travel,room,obstacles){
   const minZ=part.depth/2;
   const polygon=world(rectangle({minX:-part.width/2,maxX:part.width/2,minZ,maxZ:minZ+travel}),part);
   const floor=elevation(part,room),box={...extent(polygon),minY:floor,maxY:floor+part.height};
-  const obstacle=obstacles.find(other=>vertical(box,other)&&overlaps(box,other)&&polygonsOverlap(polygon,rectangle(other)));
+  const obstacle=obstacles.find(other=>vertical(box,other)&&overlaps(box,other)&&polygonsOverlap(polygon,other.polygon??rectangle(other)));
   if(obstacle)return 'объект «'+obstacle.name+'»';
   return polygon.some(p=>Math.abs(p.x)>room.width/2+.5||Math.abs(p.z)>room.depth/2+.5)?'стену помещения':null;
 }
@@ -106,7 +114,7 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
       }
     }
     const box={...extent(polygon),...y};
-    for(const b of obstacles)if(vertical(y,b)&&overlaps(box,b)&&polygonsOverlap(polygon,rectangle(b)))collisions.set(prefix+(b.group||b.id)+':'+b.name,
+    for(const b of obstacles)if(vertical(y,b)&&overlaps(box,b)&&polygonsOverlap(polygon,b.polygon??rectangle(b)))collisions.set(prefix+(b.group||b.id)+':'+b.name,
       {kind,...pull,...(appliance?{appliance}:{}),target:b.name,targetId:b.id,...(b.filler?{targetKind:'filler'}:{})});
   };
   const integral=it.blank_axis==='front'?integralFront(it):null;
@@ -207,12 +215,19 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
   const dividers=new Map();
   for(const item of items){
     const group=item.assistant_carcass;
-    if(!(group?.spec?.sections>1))continue;
+    if(!group?.spec||!(group.spec.sections>1||group.spec.joints))continue;
     if(!dividers.has(group.group_id))dividers.set(group.group_id,[]);
     dividers.get(group.group_id).push(item);
   }
   for(const parts of dividers.values()){
-    try{nativeCarcassJoints(parts);}catch(error){
+    try{
+      const joints=nativeCarcassJoints(parts);
+      if(!re&&joints.length){
+        const warnings=accessMessages(approachGaps(items,room,parts,joints));
+        for(const issue of warnings)add('fastener-access','warning',issue.message,issue.item,'Уточните длину инструмента в окне «Доступ к крепежу».');
+      }
+    }catch(error){
+      if(!(parts[0]?.assistant_carcass?.spec?.sections>1))continue;
       const conflict=error.drillConflict;
       if(conflict)add('opposing-drill','error',error.message,parts.find(i=>i.item_id===conflict.id),'',conflict);
       else add('drill-check','warning','Проверьте присадку вручную.',parts[0],error.message);

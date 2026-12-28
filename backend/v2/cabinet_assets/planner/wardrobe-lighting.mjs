@@ -6,7 +6,23 @@ import {blankEdgeCode} from './furniture-core.mjs';
 
 import lira from './wardrobe-lira-1708.json' with {type:'json'};
 export const lightingSystems={...vitrineSystems,'lira-1708':lira};
+// A catalogue record must explicitly name a complete compatible light system.
+// Never infer a load from the finish, the rod length or the name of a holder.
+export function rodLightRuns(built){
+ const result=[];
+ for(const r of [...(built?.rods??[]),...(built?.fittings??[])]){
+   const product=r.product??r.p,system=product?.lightSystem;
+   if(!Object.hasOwn(lightingSystems,system)||!r.product&&product.category!=='rods')continue;
+   const length=(r.cut??r.width)-(product.lightAllowance??0);
+   if(length>0)result.push({label:'Штанга AKS '+(r.article??product.article)+' · секция '+(r.section+1),system,length});
+ }
+ return result;
+}
 export function lightFaces(key){
+ if(key==='mezz-left')return [0];
+ if(key==='mezz-right')return [1];
+ if(/^mezz-(?:divider(?:-[a-z0-9-]+)?|shelf-\d+-\d+|top|bottom)$/.test(key)||
+    /^trim-(?:left|right)-(?:\d+-)?(?:end|return)$/.test(key)||key==='trim-cap-base')return [0,1];
  if(key==='left')return [0];
  if(key==='right')return [1];
  if(/^divider-\d+$|^niche-\d+-\d+(?:-\d+)?-divider$/.test(key))return [0,1];
@@ -22,11 +38,13 @@ export function lightSpans(part,parts,face){
  const p=part.item,length=p.blank_length_mm;
  if(p.blank_axis!=='side')return {range:[0,length],rooms:[]};
  const rel=q=>q.item.elevation_mm-p.elevation_mm;
- const bottom=parts.find(q=>q.key==='bottom'),roof=parts.find(q=>q.key==='top');
+ const prefix=part.key.startsWith('mezz-')?'mezz-':'';
+ if(part.key.startsWith('trim-'))return {range:[0,length],rooms:[]};
+ const bottom=parts.find(q=>q.key===prefix+'bottom'),roof=parts.find(q=>q.key===prefix+'top');
  const low=bottom?Math.max(0,rel(bottom)+bottom.item.height):0;
  const high=roof?Math.min(length,rel(roof)):length;
  const bound=face===0?'left_id':'right_id';
- const shelves=parts.filter(q=>q.key.startsWith('shelf-')&&q.item.blank_binding?.[bound]===p.item_id)
+ const shelves=parts.filter(q=>q.key.startsWith(prefix+'shelf-')&&q.item.blank_binding?.[bound]===p.item_id)
   .sort((a,b)=>rel(a)-rel(b));
  let start=low;
  const rooms=[];

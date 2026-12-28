@@ -5,6 +5,25 @@ from pydantic import ValidationError
 from backend.v2.three_d_room import Room
 
 
+def test_pipe_offset_and_optional_door_pose():
+    pipe=dict(id='pipe',kind='pipe',wall='a',width=52,height=2650,offset=100,
+              elevation=0,projection=52,wall_gap=40)
+    door=dict(id='d',kind='door',wall='b',width=850,height=2100,offset=500,
+              elevation=0,projection=0)
+    values=dict(width=3900,depth=3200,height=2650,features=[pipe,door])
+    assert 'door_leaf' not in Room.model_validate(values).model_dump()['features'][1]
+    door['door_leaf']=dict(angle=85,hinge='start',thickness=38)
+    model=Room.model_validate(values)
+    assert Room.model_validate_json(model.model_dump_json())==model
+    pipe['door_leaf']=door['door_leaf']
+    with pytest.raises(ValidationError):
+        Room.model_validate(values)
+    del pipe['door_leaf']
+    door['door_leaf']['angle']=181
+    with pytest.raises(ValidationError):
+        Room.model_validate(values)
+
+
 def room(points,closed=True):
     return Room.model_validate(dict(width=4200,depth=3200,height=2700,
         measurements=dict(walls=[],contour=dict(points=points,closed=closed))))

@@ -177,15 +177,23 @@ export function personalBar(parent,bridge,product,get,apply){
    const selected=!!row();
    for(const b of [use,replace,remove,edit])b.disabled=!selected;
   }
+  const marked=element('div');
+  function displayRows(id){
+   const saved=r=>bookmarked('pattern',r.id);
+   const order=[...rows].sort((a,b)=>Number(saved(b))-Number(saved(a)));
+   list.replaceChildren(new Option('Новый вариант',''),...order.map(r=>new Option((saved(r)?'★ ':'')+r.name+(r.preferred?' · по умолчанию':''),r.id)));
+   list.value=id??'';
+  }
   list.onchange=()=>{
    const r=row();name.value=r?.name??'';preferred.checked=!!r?.preferred;message.textContent='';sync();
+   marked.replaceChildren();
+   if(r)marked.append(star('pattern',r.id,r.name,()=>displayRows(r.id)),' Избранные варианты идут первыми');
   };
   async function load(id){
    const data=await bridge.request(endpoint+'?product='+product+'&part='+part);
    if(!active())return;
    rows=data.items;
-   list.replaceChildren(new Option('Новый вариант',''),...rows.map(r=>new Option(r.name+(r.preferred?' · по умолчанию':''),r.id)));
-   list.value=id??'';list.onchange();
+   displayRows(id);list.onchange();
    const other=(globalThis.MF_CASE_DEFAULTS??[]).filter(r=>r.product!==product||r.part!==part);
    globalThis.MF_CASE_DEFAULTS=other.concat(rows.filter(r=>r.preferred).map(({settings})=>({product,part,settings})));
   }
@@ -206,9 +214,10 @@ export function personalBar(parent,bridge,product,get,apply){
    await bridge.request(url(r),'DELETE');await load();message.textContent='Вариант удалён. Сохранённые изделия не изменены.';
   });});
   const controls=element('fieldset');
-  controls.append(field('Сохранённые варианты',list),use,field('Название варианта',name),label,add,edit,replace,remove);
+  controls.append(field('Сохранённые варианты',list),marked,use,field('Название варианта',name),label,add,edit,replace,remove);
   dialog.append(element('h2','Мои настройки · '+names[part]),help,controls,message,close);
   document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
   run(()=>load());
  }
 }
+import {star,bookmarked} from './favourites.mjs';

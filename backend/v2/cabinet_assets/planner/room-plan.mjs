@@ -30,6 +30,11 @@ export function dimensionsError(room){
   return '';
 }
 export function featureError(f,room){
+  if(f.door_leaf){
+    const {hinge,angle,thickness}=f.door_leaf;
+    if(f.kind!=='door'||!['start','end'].includes(hinge)||!Number.isInteger(angle)||angle<0||angle>180||
+      !Number.isInteger(thickness)||thickness<1||thickness>300)return 'Укажите угол двери от 0 до 180° и толщину полотна от 1 до 300 мм.';
+  }
   if(!FEATURES[f.kind]||!WALLS[f.wall])return 'Выберите объект и стену.';
   if(!f.id||typeof f.id!=='string'||f.id.length>80)return 'Некорректный идентификатор объекта.';
   if((f.label||'').length>100||(f.notes||'').length>500)return 'Сократите название или примечание.';
@@ -41,7 +46,8 @@ export function featureError(f,room){
   if(f.kind==='shaft'&&(f.elevation!==0||f.projection<1))return 'Вентшахта начинается от пола и должна иметь глубину выступа не меньше 1 мм.';
   if(f.kind==='door'&&f.elevation!==0)return 'Дверной проём должен начинаться от пола (0 мм).';
   const gap=f.wall_gap??0;if(!Number.isInteger(gap)||gap<0||gap>12000)return 'Отступ от стены: укажите целое число от 0 до 12000 мм.';
-  if(gap&&!ROOM_APPLIANCES.includes(f.kind))return 'Отступ от стены доступен только для оборудования.';
+  if(gap&&f.kind!=='pipe'&&!ROOM_APPLIANCES.includes(f.kind))return 'Отступ от стены доступен только для оборудования.';
+  if(f.kind==='pipe'&&f.projection<1)return 'Укажите глубину трубы не меньше 1 мм.';
   if(gap+f.projection>(['a','c'].includes(f.wall)?room.depth:room.width))return 'Оборудование выходит за границы комнаты.';
   if(floorEquipment(f.kind)&&f.elevation!==0)return FEATURES[f.kind][0]+' стоит на полу. Укажите высоту 0 мм.';
   if(f.kind!=='radiator'&&ROOM_APPLIANCES.includes(f.kind)&&f.projection<1)return 'Укажите глубину оборудования не меньше 1 мм.';
@@ -78,6 +84,19 @@ export function roomError(room,complete=true){
     if(room.survey==='none'&&features.length)return 'В комнате уже есть объекты. Выберите «Есть» или удалите их.';
   }
   return '';
+}
+// The measured portal is always clear unless a door leaf has been specified.
+// Hinge labels follow the same offset origin as the room feature editor.
+export function roomDoorPose(f,r){
+  if(f.kind!=='door'||!f.door_leaf)return null;
+  const {hinge,angle,thickness}=f.door_leaf;
+  const horizontal=['a','c'].includes(f.wall),normal=['a','d'].includes(f.wall)?1:-1;
+  const along=horizontal?[1,0]:[0,1],inward=horizontal?[0,normal]:[normal,0];
+  const sign=hinge==='start'?1:-1,a=angle*Math.PI/180;
+  const axis=along.map((u,i)=>sign*u*Math.cos(a)+inward[i]*Math.sin(a));
+  const b=featureBox({...f,projection:0},r);
+  const [x,z]=[b.x,b.z].map((c,i)=>c+(axis[i]-sign*along[i])*f.width/2);
+  return {x,z,y:b.y,yaw:-Math.atan2(axis[1],axis[0]),thickness,width:f.width,height:f.height};
 }
 export function featureBox(f,r,minProjection=0){
   const surface=socketSurface(f,r);

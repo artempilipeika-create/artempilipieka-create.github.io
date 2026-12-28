@@ -29,7 +29,7 @@ export const specKeys=['recipe','width','height','depth','thickness','shelves','
 import {msCabinetPlan} from './modus-ms161.mjs';
 const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
- 'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','backMount','backDivider','surround','overallHeight','overallWidth'];
+ 'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','backMount','backDivider','backPanels','surround','overallHeight','overallWidth'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
  ...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,
  ...(s.feet?{feet:s.feet}:{}),...(s.topFit?{topFit:s.topFit}:{}),...(s.bottomFit?{bottomFit:s.bottomFit}:{}),
@@ -406,6 +406,12 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   else if(spec.desk&&generated.item_id===prefix+':top'){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.deskHutch&&generated.item_id===prefix+':hutch:back'){if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
   else if(surroundFace(generated.item_id.slice(prefix.length+1))){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
+  else if(generated.item_id.startsWith(prefix+':back-section-')){
+   const thin=generated.blank_thickness_mm<10;
+   const changed=thin?backMaterialId:bodyMaterialId;
+   item.body_variant_id=changed??(old?.blank_thickness_mm===generated.blank_thickness_mm?old.body_variant_id:null)??generated.body_variant_id;
+   if(thin)item.blank_edge_code='0000';
+  }
   else if(generated.item_id.startsWith(prefix+':appliance-back-')){
    item.blank_edge_code='0000';item.body_variant_id=backMaterialId??old?.body_variant_id??generated.body_variant_id;
   }

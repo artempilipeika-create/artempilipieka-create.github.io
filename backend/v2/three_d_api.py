@@ -829,7 +829,9 @@ class FurnitureItem(StrictModel):
                 self.module_type!='blank' or self.blank_axis!='front' or self.blank_thickness_mm!=depth or self.blank_edge_code!='0000'
                 or self.body_variant_id or self.blank_machining or self.blank_lamination or self.blank_shelf or grip):
             raise ValueError('Фасад витрины должен соответствовать рамке и петлям в анкете.')
-        cap_part=bool(group and group.spec.surround and group.spec.surround.cap and key in ('trim-cap-face','trim-cap-base','trim-cap-upright'))
+        cap_part=bool(group and group.spec.surround and group.spec.surround.cap and (
+            key in ('trim-cap-face','trim-cap-base','trim-cap-upright') or group.spec.surround.cap.shape and
+            re.fullmatch(r'trim-cap-(?:strip-top|(?:decor|board)-[01]-(?:vertical|flat|upper))',key)))
         if profile:
             if any(abs(v*20-round(v*20))>1e-6 for v in (self.x,self.z)):
                 raise ValueError('Координаты рамки Modus задаются с шагом 0,05 мм.')
@@ -978,6 +980,15 @@ class FurnitureItem(StrictModel):
                         w!=getattr(bank,'spacer'+swing_nose[2].capitalize()+'Mm')):
                     raise ValueError('Проверьте лицевую планку Г-образной проставки.')
             toe_end = group and key in ('plinth-left','plinth-right')
+            toe_return = group and key in ('plinth-return-left','plinth-return-right')
+            if toe_return:
+                spec = group.spec
+                leg = spec.feet
+                end = key.split('-')[-1]
+                if (not leg or leg.toeReturns not in ('both',end) or self.blank_axis!='side' or
+                        self.blank_edge_code!='1111' or t!=spec.thickness or l!=leg.height-3 or
+                        w!=spec.depth-leg.front+30+(t if leg.toeJoint=='sides' else 0)):
+                    raise ValueError('Проверьте стык, кромку и размер бокового цоколя.')
             if toe_end:
                 side = key.split('-')[1]
                 spec = group.spec
@@ -987,7 +998,7 @@ class FurnitureItem(StrictModel):
                     raise ValueError('Проверьте дополнительную секцию цоколя под боковой планкой.')
             if l<40 and not toe_end:
                 raise ValueError('Длина заготовки от 40 мм.')
-            if l<(18 if toe_end else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            if l<(18 if toe_end else 57 if toe_return else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
             if w>1200 and self.blank_axis!='back':
@@ -1996,6 +2007,7 @@ def router(settings):
 
     @api.get('/3d-projects/{project_id}/assembly-book.pdf')
     @api.get('/3d-projects/{project_id}/manual-assembly.pdf')
+    @api.get('/3d-projects/{project_id}/panel-a4.pdf')
     @api.get('/3d-projects/{project_id}/xray-2d.pdf')
     @api.get('/3d-projects/{project_id}/assembly.pdf')
     @api.get('/3d-projects/{project_id}/machining.pdf')
@@ -2019,6 +2031,10 @@ def router(settings):
                 materials=project_materials(conn,row['scene'])
         activity_note(request, user, 'pdf', project_id)
         with document_language(user.get('language')):
+            if request.url.path.endswith('/panel-a4.pdf'):
+                from .panel_a4 import response as panel_response
+                return panel_response(row['name'],row['scene'],materials,row['version'],
+                                      item_id=request.query_params.get('item',''))
             if package:
                 return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'],book=book,edition=True)
             return response(row['name'],row['scene'],materials,version=row['version'],

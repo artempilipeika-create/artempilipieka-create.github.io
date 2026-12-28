@@ -2189,7 +2189,10 @@ async function toOrder({openAccount=false}={}){
 }
 
 async function start(){
-  try{user=document.currentScript?.initialAccount??await api('/auth/me')}catch{
+  try{
+    user=document.currentScript?.initialAccount??await api('/auth/me');
+    globalThis.MF_FAVOURITES_OWNER=user.user_id;
+  }catch{
     let destination='/login';
     if(new URLSearchParams(location.search).has('quick')){
       const {readQuickIntake,quickIntakeQuery}=await import('/account/planner/quick-intake.mjs');
@@ -2339,12 +2342,12 @@ if($('download-cutlist'))$('download-cutlist').onclick=async()=>{
   }catch(e){status(e.message);}finally{button.disabled=false;}
 };
 $('share-project').onclick=()=>shareProject().catch(e=>status(e.message));
-async function downloadWorkshopDocument(button,file,title){
+async function downloadWorkshopDocument(button,file,title,item=''){
   if(!state.items.length){status('Добавьте детали в проект.');return;}
   button.disabled=true;
   try{
     await saveProject();
-    const url='/api/v2/3d-projects/'+encodeURIComponent(project.project_id)+'/'+file+'?version='+project.version;
+    const url='/api/v2/3d-projects/'+encodeURIComponent(project.project_id)+'/'+file+'?version='+project.version+(item?'&item='+encodeURIComponent(item):'');
     const result=await fetch(url,{credentials:'same-origin',cache:'no-store'});
     if(!result.ok){
       const code=(await result.json().catch(()=>({})))?.detail?.code;
@@ -2355,6 +2358,11 @@ async function downloadWorkshopDocument(button,file,title){
     setTimeout(()=>URL.revokeObjectURL(href),30000);
   }catch(error){status(error.message);}finally{button.disabled=false;}
 }
+document.addEventListener('mf:panel-a4',event=>{
+  if(!$('download-assembly')||$('download-assembly').hidden||!event.target.closest('.mf-reg-details'))return;
+  const item=state.items.find(i=>i.item_id===event.detail?.item);
+  if(item)downloadWorkshopDocument(event.target,'panel-a4.pdf','Деталь · '+item.name+'.pdf',item.item_id);
+});
 for(const [id,file,title] of [
   ['download-drawing-package','drawing-package.zip','Martin Forest — комплект чертежей A3.zip'],
   ['download-machining','machining.pdf','Чертежи деталей А3.pdf'],

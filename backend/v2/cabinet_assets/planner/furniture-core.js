@@ -1433,6 +1433,44 @@
     }
     return closed&&!inside;
   }
+  // Orthographic section of the measured obstruction in machining coordinates.
+  // A cut must clear the whole measured box, including its corners.
+  function pipeCut(it,pipe,room,margin=0){
+    if(it.module_type!=='blank'||pipe.kind!=='pipe'||!overlaps(bounds(it,room),pipe,0))return null;
+    const W=it.blank_width_mm,L=it.blank_length_mm;
+    if(!(W>0&&L>0)||!Number.isFinite(margin)||margin<0)return null;
+    const uv=[];
+    for(const x of [pipe.minX,pipe.maxX])for(const z of [pipe.minZ,pipe.maxZ]){
+      const p=rotateXZ(x-it.x,z-it.z,-(it.rotation||0));
+      for(const h of [pipe.minY,pipe.maxY]){
+        const y=h-elevation(it,room);
+        const pair={side:[p.z+W/2,y],horizontal:[p.z+W/2,p.x+L/2],
+          back:[W-y,p.x+L/2],front:[p.x+W/2,y]}[it.blank_axis];
+        if(!pair)return null;
+        uv.push(pair);
+      }
+    }
+    const range=(i,max)=>{
+      const values=uv.map(p=>p[i]);
+      return [Math.max(0,Math.floor(Math.min(...values)-margin)),Math.min(max,Math.ceil(Math.max(...values)+margin))];
+    };
+    const [x0,x1]=range(0,W),[y0,y1]=range(1,L);
+    if(x1<=x0||y1<=y0)return null;
+    const fromX=x1===W,fromY=y1===L,x=fromX?0:x0,y=fromY?0:y0;
+    return {x,y,fromX,fromY,w:x1-x0,h:y1-y0,kind:!x&&!y?'corner':!x||!y?'notch':'rect'};
+  }
+  function pipeCleared(it,pipe,room){
+    if(!it.blank_cutouts?.length||pipe.kind!=='pipe')return false;
+    const cut=pipeCut(it,pipe,room);if(!cut)return false;
+    const W=it.blank_width_mm,L=it.blank_length_mm;
+    const start=op=>[op.fromX?W-op.x-op.w:op.x,op.fromY?L-op.y-op.h:op.y];
+    const [x,y]=start(cut);
+    return it.blank_cutouts.some(op=>{
+      const [u,v]=start(op);
+      if(!['rect','notch','corner'].includes(op.kind)||op.r)return false;
+      return u<=x&&v<=y&&u+op.w>=x+cut.w&&v+op.h>=y+cut.h;
+    });
+  }
   function placementError(it,items,room){
     if(![it.x,it.z,it.width,it.height,it.depth,elevation(it,room)].every(Number.isFinite))return 'Некорректные размеры или положение';
     if(it.modus_pa02){
@@ -1452,7 +1490,7 @@
       if(Math.abs(p.x+it.x)>room.width/2+.5||Math.abs(p.z+it.z)>room.depth/2+.5)return 'Столешница выходит за границы помещения';
     }
     if(b.minY<0||b.maxY>room.height+.5)return 'Модуль выходит за высоту помещения';
-    const obstacles=roomObstacles(room,!!it.modus_pa02),blocked=obstacles.find(o=>overlaps(b,o));
+    const obstacles=roomObstacles(room,!!it.modus_pa02),blocked=obstacles.find(o=>overlaps(b,o)&&!pipeCleared(it,o,room));
     const moves=b.strokes||[];
     for(const v of moves){
       const o=obstacles.find(q=>overlaps(v,q));
@@ -1502,5 +1540,5 @@
     }
     return [...parts,...grouped.values()];
   }
-  root.MF_FURNITURE_CORE=Object.freeze({KITCHEN_FOOT_SIDE_MM,KITCHEN_PARAMETERS,sourceHasBack,sourceOffsets,sourceFrontProjection,WORKSHOP_CORNER,handleCorner,cornerReveal,flushCorner,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,withWorktopThickness,assembledWorktopMember,assemblyRearGap,sinkBoard,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,plinthExtensions,kitchenLegs,productionParts,legacyCutParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError,assemblyModuleLayout});
+  root.MF_FURNITURE_CORE=Object.freeze({KITCHEN_FOOT_SIDE_MM,KITCHEN_PARAMETERS,sourceHasBack,sourceOffsets,sourceFrontProjection,WORKSHOP_CORNER,handleCorner,cornerReveal,flushCorner,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,withWorktopThickness,assembledWorktopMember,assemblyRearGap,sinkBoard,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,plinthExtensions,kitchenLegs,productionParts,legacyCutParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,pipeCut,pipeCleared,placementError,assemblyModuleLayout});
 })(globalThis);

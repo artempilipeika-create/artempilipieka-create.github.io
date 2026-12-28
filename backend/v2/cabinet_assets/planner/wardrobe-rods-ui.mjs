@@ -1,6 +1,6 @@
 import {articleChoices} from './article-picker.mjs';
 import photos from './rod-photos/sources.json' with {type:'json'};
-import {newRod,planRods,rodCatalogue,rodFinish,rodLabel,rodLimits,rodRoom,sameRodCell} from './wardrobe-rods.mjs';
+import {newRod,planRods,rodCatalogue,rodFinish,rodLabel,rodLimits,rodRoom,sameRodCell,rodDatums,resolvedRod,rodWarnings} from './wardrobe-rods.mjs';
 import {fitIssue} from './hardware-fit.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {fittingCatalogue,isFittedRod,planFitting,touchingStandardRod} from './wardrobe-fittings.mjs';
@@ -10,28 +10,70 @@ const button=(text,run)=>Object.assign(el('button',text),{type:'button',onclick:
 const groupNames={round:'Круглая Ø25',oval:'Овальная 30×15'};
 const order=['22109','72536','22111','113181','23007','57975','14066'];
 function fit(value,min,max){return Math.min(max,Math.max(min,value));}
+function depthDiagram(box,rod,room,datum,limit,edit){
+ const figure=el('figure'),row=el('div'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ const caption=el('figcaption');
+ const span=room.usableDepth,W=280;
+ let side=true,value=rod.fromBack??span/2;
+ const setView=flag=>{side=flag;paint();};
+ const chooseSide=button('Вид сбоку',()=>setView(true)),chooseTop=button('Вид сверху',()=>setView(false));
+ row.append(chooseSide,chooseTop);svg.setAttribute('viewBox','0 0 310 105');svg.setAttribute('width','100%');
+ svg.setAttribute('aria-label','Переместить ось штанги по глубине');svg.style.touchAction='none';
+ function paint(){
+   chooseSide.setAttribute('aria-pressed',String(side));chooseTop.setAttribute('aria-pressed',String(!side));
+   const x=15+value*W/span;
+   svg.innerHTML='<rect x="15" y="12" width="280" height="62" fill="#f3f5ef" stroke="#698171"/>'+
+    '<path d="M15 42H295" stroke="#698171" stroke-dasharray="3 4"/>'+
+    '<path d="M'+x+' 7V78" stroke="#2276a4" stroke-width="1"/>'+
+    (side?'<circle cx="'+x+'" cy="42" r="9" fill="#286d8f"/>':'<rect x="'+(x-4)+'" y="13" width="8" height="60" rx="3" fill="#286d8f"/>')+
+    '<text x="15" y="94" font-size="12">Сзади</text><text x="295" y="94" text-anchor="end" font-size="12">Спереди</text>';
+   caption.textContent='От задней стенки '+value+' мм · от переднего торца '+(datum.front-value)+' мм';
+ }
+ if(!rod.lockDepth){
+   const move=e=>{
+     const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+     value=fit(Math.round((point.x-15)*span/W),limit.near,limit.far);paint();
+   };
+   svg.style.cursor='ew-resize';
+   svg.onpointerdown=e=>{if(e.button===0){svg.setPointerCapture(e.pointerId);move(e);}};
+   svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))move(e);};
+   svg.onpointerup=e=>{
+     if(!svg.hasPointerCapture(e.pointerId))return;
+     svg.releasePointerCapture(e.pointerId);
+     edit(rod.frontMm!=null?{frontMm:datum.front-value}:{fromBack:value});
+     value=rod.fromBack??span/2;paint();
+   };
+   svg.onpointercancel=()=>{value=rod.fromBack??span/2;paint();};
+ }
+ figure.append(row,svg,caption);box.append(figure);paint();
+}
 function checkPlacement(fields,rod,levels){
  const planned=planRods({...fields,rods:[rod]},levels);
- const inCell=(fields.fittings??[]).filter(v=>sameRodCell(v,rod)&&isFittedRod(v));
- if(inCell.some(v=>touchingStandardRod(planFitting(fields,v,levels),planned)))throw Error('Штанга пересекается с FAME. Измените высоту или положение по глубине.');
+ const inCell=(fields.fittings??[]).filter(v=>sameRodCell(v,rod));
+ if(inCell.some(v=>touchingStandardRod(planFitting(fields,v,levels),planned)))throw Error('Штанга пересекается с установленной фурнитурой. Измените высоту или положение по глубине.');
+ for(const other of planRods({...fields,rods:(fields.rods??[]).filter(r=>r.id!==rod.id)},levels)){
+   const warnings=rodWarnings([planned[0],other],fields.thickness);
+   if(warnings.length)throw Error(warnings[0]);
+ }
 }
 export function rodControls(ui,parent,cell){
  const f=ui.fields;
  const box=el('fieldset');box.className='rod-editor';
- box.append(el('legend','Штанги · секция '+(cell.section+1)+' · ниша '+(cell.level+1)+(cell.column!=null?' · '+(cell.column?'справа':'слева')+' · проём '+(cell.opening+1):'')));parent.append(box);
+ box.append(el('legend','Штанги · секция '+(cell.section+1)+' · ниша '+(cell.level+1)+(cell.column!=null?' · колонка '+(cell.column+1)+' · проём '+(cell.opening+1):'')));parent.append(box);
  let room;
  try{room=rodRoom(f,cell,ui.previewBuilt?.installedLevels);}catch(e){box.append(el('p',e.message));return;}
  const list=(f.rods??[]).filter(r=>sameRodCell(r,cell));
  const fitted=(f.fittings??[]).filter(v=>sameRodCell(v,cell)&&isFittedRod(v));
  const saved=list.find(r=>r.id===ui.rodId)??list[0];
  if(!ui.rodDraft||!sameRodCell(ui.rodDraft,cell))ui.rodDraft=newRod(cell,room);
- const rod=saved??ui.rodDraft;
+ const rod=resolvedRod(f,saved??ui.rodDraft,room),datum=rodDatums(f,room);
  ui.rodId=saved?.id??null;
  const height=room.high-room.low;
  box.append(el('p','Внутри '+room.width+' × '+height+' мм · ширина × высота'));
  const message=el('p');message.className='rod-message';message.setAttribute('role','status');
  const edit=(delta)=>{
-   const candidate={...rod,...delta};if(candidate.fromBack==null)delete candidate.fromBack;
+   const candidate=resolvedRod(f,{...rod,...delta},room);
+   for(const key of ['floorMm','roofMm','frontMm','fromBack','lockHeight','lockDepth'])if(candidate[key]==null)delete candidate[key];
    try{if(saved)checkPlacement(f,candidate,ui.previewBuilt?.installedLevels);else planRods({...f,rods:[candidate]},ui.previewBuilt?.installedLevels);}
    catch(e){message.textContent=e.message;return;}
    if(saved){f.rods=f.rods.map(r=>r.id===candidate.id?candidate:r);ui.changed(true);}
@@ -60,21 +102,44 @@ export function rodControls(ui,parent,cell){
  ui.select(box,'Исполнение штанги AKS',order.filter(id=>rodCatalogue[id].family===family&&(id===rod.article||!fitIssue(()=>checkPlacement(f,{...rod,article:id},ui.previewBuilt?.installedLevels)))).map(id=>[id,rodFinish[rodCatalogue[id].finish]+' · '+String(rodCatalogue[id].wallMm).replace('.',',')+' мм · '+id]),rod.article,v=>edit({article:v}));
  const src=el('a','Фото поставщика · AKS '+rod.article+' ↗');src.href=photos[rod.article].source;src.target='_blank';src.rel='noopener noreferrer';src.className='rod-source';box.append(src);
  const pos=el('div');pos.className='rod-position';
- ui.select(pos,'Отсчёт до оси',[['top','От верха ниши'],['bottom','От низа ниши']],rod.anchor,v=>edit({anchor:v,offset:height-rod.offset}));
+ const reference=rod.floorMm!=null?'floor':rod.roofMm!=null?'roof':rod.anchor;
+ const shift=datum[reference]??0;
+ const ref=ui.select(pos,'Отсчёт до оси',[['top','От верха ниши'],['bottom','От низа ниши'],['roof','От низа крыши'],['floor','От пола']],reference,v=>{
+   const anchor=['floor','bottom'].includes(v)?'bottom':'top';
+   const offset=rod.anchor===anchor?rod.offset:height-rod.offset;
+   edit({anchor,offset,floorMm:v==='floor'?offset+datum.floor:null,roofMm:v==='roof'?offset+datum.roof:null});
+ });
+ if(ref)ref.disabled=!!rod.lockHeight;
  function numeric(parent,label,initial,min,max,save){
    const wrap=el('label',label),input=el('input');Object.assign(input,{type:'number',inputMode:'numeric',step:1,value:initial,min,max});
    input.setAttribute('aria-label',label);input.onchange=()=>save(input.valueAsNumber);
    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}};wrap.append(input);parent.append(wrap);return input;
  }
  const limit=rodLimits(room,rod.article,rod.anchor);
- numeric(pos,'Размер до оси, мм',rod.offset,limit.min,limit.max,v=>edit({offset:v})).dataset.rodOffset='';
+ const field=numeric(pos,'Размер до оси, мм',rod.offset+shift,limit.min+shift,limit.max+shift,v=>
+    edit({[reference==='floor'?'floorMm':reference==='roof'?'roofMm':'offset']:v}));
+ field.dataset.rodOffset='';field.readOnly=!!rod.lockHeight;
+ pos.append(button(rod.lockHeight?'Снять фиксацию высоты':'Зафиксировать высоту',()=>edit({lockHeight:rod.lockHeight?null:true})));
  box.append(pos,el('small','До противоположной границы ниши · '+(height-rod.offset)+' мм'));
  const depth=el('details');depth.append(el('summary','Положение по глубине'));
  const auto=el('label'),check=el('input');check.type='checkbox';check.checked=rod.fromBack==null;
- check.onchange=()=>edit({fromBack:check.checked?null:Math.round(room.usableDepth/2)});
+ check.disabled=!!rod.lockDepth;
+ check.onchange=()=>edit({frontMm:null,fromBack:check.checked?null:Math.round(room.usableDepth/2)});
  auto.append(check,document.createTextNode('По центру глубины'));depth.append(auto);
  if(rod.fromBack==null)depth.append(el('small','До оси от заднего края внутри · '+(room.usableDepth/2)+' мм'));
- else numeric(depth,'От заднего края внутри, мм',rod.fromBack,limit.near,limit.far,v=>edit({fromBack:v}));
+ else{
+   const front=rod.frontMm!=null;
+   const choice=ui.select(depth,'Отсчёт по глубине',[['back','От заднего края внутри'],['front','От переднего торца корпуса']],front?'front':'back',
+     value=>edit({frontMm:value==='front'?datum.front-rod.fromBack:null}));
+   if(choice)choice.disabled=!!rod.lockDepth;
+   const input=front?numeric(depth,'От переднего торца корпуса, мм',rod.frontMm,datum.front-limit.far,datum.front-limit.near,v=>edit({frontMm:v})):
+     numeric(depth,'От заднего края внутри, мм',rod.fromBack,limit.near,limit.far,v=>edit({fromBack:v}));
+   input.readOnly=!!rod.lockDepth;
+   depth.append(button(rod.lockDepth?'Снять фиксацию глубины':'Зафиксировать глубину',()=>edit({lockDepth:rod.lockDepth?null:true})));
+ }
+ depthDiagram(depth,rod,room,datum,limit,edit);
+ depth.open=!!ui.rodDepthExpanded;
+ depth.ontoggle=()=>{if(depth.isConnected)ui.rodDepthExpanded=depth.open;};
  box.append(depth);
  if(f.depth<500){
    const hint=el('p','Глубина корпуса '+f.depth+' мм. Для плечиков предусмотрено от 500 мм. Проверьте, закроется ли фасад.');
@@ -85,6 +150,7 @@ export function rodControls(ui,parent,cell){
    if((f.rods?.length??0)>=128){message.textContent='В шкафу уже 128 штанг.';return;}
    const next={...rod,id:crypto.randomUUID()};
    if(saved){
+     delete next.lockHeight;delete next.floorMm;delete next.roofMm;
      const axes=list.map(r=>r.anchor==='top'?room.high-r.offset:room.low+r.offset).sort((a,b)=>a-b),edges=[room.low,...axes,room.high];
      let widest=-1,axis=0;
      for(let i=1;i<edges.length;i++)if(edges[i]-edges[i-1]>widest){widest=edges[i]-edges[i-1];axis=(edges[i]+edges[i-1])/2;}
@@ -106,25 +172,46 @@ export function selectRod(ui,id){
  ui.zoomDiagram(false);ui.activeSection=r.section;ui.nicheIndex=r.level;ui.column=r.column??0;
  ui.gapIndex=r.column==null?r.level:r.opening;ui.rodId=id;ui.rodFamily='classic';ui.interior='rod';ui.step=2;ui.view='sections';ui.render();
 }
+export function movedRod(spec,rod,cell,axis,levels){
+ if(rod.lockHeight)throw Error('Сначала снимите фиксацию высоты штанги.');
+ const target={...rod,section:cell.section,level:cell.level};
+ if(cell.column==null){delete target.column;delete target.opening;}
+ else{target.column=cell.column;target.opening=cell.opening??0;}
+ const room=rodRoom(spec,target,levels),bounds=rodLimits(room,rod.article,rod.anchor);
+ if(bounds.min>bounds.max)throw Error('Для держателей штанги недостаточно высоты.');
+ const datum=rodDatums(spec,room);
+ target.offset=fit(Math.round(target.anchor==='top'?room.high-axis:axis-room.low),bounds.min,bounds.max);
+ if(target.floorMm!=null)target.floorMm=datum.floor+target.offset;
+ if(target.roofMm!=null)target.roofMm=datum.roof+target.offset;
+ const moved=resolvedRod(spec,target,room);
+ checkPlacement(spec,moved,levels);return moved;
+}
 export function wireRodDrag(ui){
  const root=ui.drawing;let drag=null;
  root.addEventListener('pointerdown',e=>{
    const target=e.target.closest('[data-rod-id]');if(!target||ui.busy||e.button!==0)return;
    const rod=ui.fields.rods?.find(r=>r.id===target.dataset.rodId),matrix=target.ownerSVGElement?.getScreenCTM();
-   if(!rod||!matrix)return;
+   if(!rod||!matrix||rod.lockHeight)return;
    const k=Number(target.dataset.scale),room=rodRoom(ui.fields,rod,ui.previewBuilt?.installedLevels);
-   drag={id:e.pointerId,rod,target,start:e.clientY,k,scale:k*matrix.d,offset:rod.offset,limit:rodLimits(room,rod.article,rod.anchor),moved:false};
+   const placed=resolvedRod(ui.fields,rod,room);
+   drag={id:e.pointerId,rod,target,start:e.clientY,x:e.clientX,k,scale:k*matrix.d,placed,
+     axis:placed.anchor==='top'?room.high-placed.offset:room.low+placed.offset,moved:false};
    target.setPointerCapture(e.pointerId);
  });
  root.addEventListener('pointermove',e=>{
    if(!drag||e.pointerId!==drag.id)return;
-   const d=drag,delta=e.clientY-d.start;if(!d.moved&&Math.abs(delta)<3)return;
+   const d=drag,delta=e.clientY-d.start;if(!d.moved&&Math.hypot(delta,e.clientX-d.x)<3)return;
    if(!d.moved){root.setPointerCapture(e.pointerId);d.moved=true;}
-   const sign=d.rod.anchor==='top'?1:-1;
-   d.offset=fit(d.rod.offset+sign*Math.round(delta/d.scale),d.limit.min,d.limit.max);
-   d.target.setAttribute('transform','translate(0 '+((d.offset-d.rod.offset)*sign*d.k)+')');
-   const field=ui.form.querySelector('[data-rod-offset]');if(field&&ui.rodId===d.rod.id)field.value=d.offset;
-   ui.description.textContent=(d.rod.anchor==='top'?'От верха':'От низа')+' ниши до оси · '+d.offset+' мм';
+   const hit=document.elementsFromPoint(e.clientX,e.clientY).map(n=>n.closest('.niche-target')).find(n=>n&&root.contains(n));
+   const attrs=hit?.dataset;
+   const cell=attrs?{section:+attrs.section,level:+attrs.niche,...(attrs.column!=null?{column:+attrs.column,opening:+attrs.opening}:{})}:d.rod;
+   d.target.setAttribute('transform','translate('+((e.clientX-d.x)*d.k/d.scale)+' '+(delta*d.k/d.scale)+')');
+   try{
+    const r=movedRod(ui.fields,d.rod,cell,d.axis-delta/d.scale,ui.previewBuilt?.installedLevels);
+    d.candidate=r;
+    const field=ui.form.querySelector('[data-rod-offset]');if(field&&ui.rodId===d.rod.id)field.value=r.floorMm??r.roofMm??r.offset;
+    ui.description.textContent='Секция '+(r.section+1)+' · ниша '+(r.level+1)+' · '+(r.anchor==='top'?'от верха':'от низа')+' до оси '+r.offset+' мм';
+   }catch(error){d.candidate=null;d.reason=error.message;ui.description.textContent=d.reason;}
  });
  function finish(e,cancel){
    if(!drag||e.pointerId!==drag.id)return;
@@ -132,13 +219,13 @@ export function wireRodDrag(ui){
    if(root.hasPointerCapture(e.pointerId))root.releasePointerCapture(e.pointerId);
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
    if(cancel){ui.render();return;}
-   try{checkPlacement(ui.fields,{...d.rod,offset:d.offset},ui.previewBuilt?.installedLevels);}
-   catch(error){
+   if(!d.candidate){
      selectRod(ui,d.rod.id);
-     const message=ui.form.querySelector('.rod-message');if(message)message.textContent=error.message;
+     const message=ui.form.querySelector('.rod-message');if(message)message.textContent=d.reason;
      return;
    }
-   d.rod.offset=d.offset;ui.changed(true);selectRod(ui,d.rod.id);
+   ui.fields.rods=ui.fields.rods.map(r=>r.id===d.rod.id?d.candidate:r);
+   ui.changed(true);selectRod(ui,d.rod.id);
  }
  root.addEventListener('pointerup',e=>finish(e,false));
  root.addEventListener('pointercancel',e=>finish(e,true));

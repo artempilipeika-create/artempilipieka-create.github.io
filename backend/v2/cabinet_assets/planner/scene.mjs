@@ -223,6 +223,7 @@ export class PlannerScene{
       const mode=this.xrayEnabled?'xray':(groupedDisplay||it.item_id===this.displayItemId?this.displayMode:'normal');
       if(this.factory.updateAppearance(entry.group,it,mode))this.renderer.shadowMap.needsUpdate=true;
     }
+    this.wardrobeMotion?.reconcile?.(this.adapter.items,this.adapter.room);
     if(this.wardrobeMotion?.id&&!this.adapter.items.some(it=>cabinetId(it)===this.wardrobeMotion.id))this.wardrobeMotion.reset();
     if(this.wardrobeMotion?.open&&cabinetId(this.adapter.selected)!==this.wardrobeMotion.id)this.wardrobeMotion.close();
     this.wardrobeMotion?.pose(this.entries,this.adapter.items);
@@ -326,7 +327,11 @@ export class PlannerScene{
     const m=this.wardrobeMotion;
     if(m.id===id&&m.open){m.close();this.onWardrobeChanged?.();this.invalidate();return;}
     if(this.mode!=='3d')this.setView('3d');
-    m.reset();m.show(id);m.bindHidden(item.assistant_carcass?.spec?.drawerBanks?.[0]?.hidden);
+    const resume=m.pinned?.has(id);
+    m.reset(true);m.show(id);m.bindHidden(item.assistant_carcass?.spec?.drawerBanks?.[0]?.hidden);
+    if(resume){
+      this.cabinetSelection=id;this.onWardrobeChanged?.();this.invalidate();return;
+    }
     const members=this.adapter.items.filter(it=>cabinetId(it)===id);
     const leaves=members.filter(viewingDoor),picked=leaves.find(it=>it===item);
     m.defaultDegrees=0;m.leaf=(picked||leaves[0])?.item_id??null;
@@ -339,7 +344,7 @@ export class PlannerScene{
     if(immediate){
       m.step(performance.now(),true);m.pose(this.entries,this.adapter.items);this.renderer.shadowMap.needsUpdate=true;
     }
-    this.cabinetSelection=id;this.fit('wardrobe');this.onWardrobeChanged?.();this.invalidate();
+    this.cabinetSelection=id;if(!m.pinned?.size)this.fit('wardrobe');this.onWardrobeChanged?.();this.invalidate();
   }
   wardrobeChecks(){return clearanceSession(this.adapter.items,this.entries,this.adapter.room,this.wardrobeMotion);}
   reportDoorContact(result){

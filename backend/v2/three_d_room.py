@@ -14,6 +14,12 @@ FridgeKind = Literal['fridge-freestanding-single','fridge-freestanding-double','
 ROOM_APPLIANCES = {'radiator','gas_cooker','gas_boiler','water_heater',*FridgeKind.__args__}
 FLOOR_EQUIPMENT = {'gas_cooker', *(kind for kind in FridgeKind.__args__ if kind.startswith('fridge-freestanding-'))}
 
+class RoomDoorLeaf(StrictModel):
+    hinge: Literal['start','end']
+    angle: int=Field(ge=0,le=180,strict=True)
+    thickness: int=Field(ge=1,le=300,strict=True)
+
+
 class RoomFeature(StrictModel):
     id: str=Field(min_length=1,max_length=80)
     kind: Literal['window','door','socket','switch','water','sewer','gas','ventilation','meter','radiator','column','shaft','gas_cooker','gas_boiler','water_heater',
@@ -30,6 +36,7 @@ class RoomFeature(StrictModel):
     socket_count: int=Field(default=1,ge=1,le=4,strict=True)
     mount_id: str|None=Field(default=None,min_length=1,max_length=80)
     mount_face: Literal['front','start','end']='front'
+    door_leaf: RoomDoorLeaf|None=Field(default=None,exclude_if=lambda v:v is None)
 
 
 class SurveyLevel(StrictModel):
@@ -199,7 +206,9 @@ class Room(StrictModel):
                 raise ValueError('Room feature outside measured envelope')
             if f.kind=='shaft' and (f.elevation!=0 or f.projection<1):raise ValueError('Shaft must start at floor and have positive depth')
             if f.kind=='door' and f.elevation!=0:raise ValueError('Door must start at floor')
-            if f.wall_gap and f.kind not in ROOM_APPLIANCES:raise ValueError('Wall gap applies only to equipment')
+            if f.wall_gap and f.kind not in ROOM_APPLIANCES and f.kind!='pipe':raise ValueError('Wall gap applies only to equipment')
+            if f.kind=='pipe' and f.projection<1:raise ValueError('Pipe needs a positive depth')
+            if f.door_leaf and f.kind!='door':raise ValueError('Only door openings can hold a door leaf')
             if f.kind in FLOOR_EQUIPMENT and f.elevation!=0:raise ValueError('Freestanding equipment must stand on floor')
             if f.kind in ROOM_APPLIANCES-{'radiator'} and f.projection<1:raise ValueError('Equipment must have positive depth')
             if f.kind!='socket' and (f.mount_id or f.socket_count!=1 or f.mount_face!='front'):raise ValueError('Mount and count apply only to sockets')

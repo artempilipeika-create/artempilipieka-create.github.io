@@ -25,6 +25,36 @@ export function plinthSettings(ui,parent){
    inset.value='0';inset.oninput();
  }));
  const axis=el('small');axis.dataset.floorAxis='';parent.append(axis);
+ if(!s.kitchenModel&&!s.coupeMS161&&feet.toeMode!=='none'){
+  ui.select(parent,'Боковые цоколи',[['none','Нет'],['left','Слева'],['right','Справа'],['both','С двух сторон']],
+   feet.toeReturns??'none',value=>{
+    if(value==='none'){delete feet.toeReturns;delete feet.toeJoint;}
+    else feet.toeReturns=value;
+    ui.changed(true);
+   });
+  if(feet.toeReturns){
+   const group=el('div');group.className='mf-floor-inputs';group.setAttribute('role','group');group.setAttribute('aria-label','Стык цоколей');
+   for(const sides of [false,true]){
+    const b=action('',()=>{if(sides)feet.toeJoint='sides';else delete feet.toeJoint;ui.changed(true);});
+    const left=feet.toeReturns!=='right',right=feet.toeReturns!=='left',h=sides?36:28;
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 100 44');svg.setAttribute('height','44');svg.setAttribute('aria-hidden','true');
+    const bar=(x,y,w,height,fill)=>{
+     const r=document.createElementNS(svg.namespaceURI,'rect');
+     for(const [key,v] of Object.entries({x,y,width:w,height,fill}))r.setAttribute(key,v);
+     svg.append(r);
+    };
+    if(left)bar(5,4,8,h,'#bb8251');if(right)bar(87,4,8,h,'#bb8251');
+    bar(sides&&left?13:5,32,90-(sides&&left?8:0)-(sides&&right?8:0),8,'#28755d');
+    b.setAttribute('aria-pressed',String((feet.toeJoint==='sides')===sides));
+    b.append(svg,el('span',sides?'Передний между боковыми':'Передний на всю ширину'));
+    b.style.display='grid';b.style.height='auto';b.style.whiteSpace='normal';
+    if((feet.toeJoint==='sides')===sides)b.style.borderColor='#28755d';
+    group.append(b);
+   }
+   parent.append(el('small','Стык цоколей · вид сверху'),group);
+  }
+ }
  colorSetting(ui,parent);
 }
 export function colorSetting(ui,parent){

@@ -17,6 +17,7 @@ import {aboveGola,installedOpenings} from './wardrobe-gola-shelves.mjs';
 import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
+import {sectionSpans} from './wardrobe-layout.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts} from './wardrobe-drawers.mjs';
 import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,dividerKey,drawerSupportKey,returnSide,bankSupportKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
@@ -35,7 +36,7 @@ import {deskHutchSpec} from './desk-layout.mjs';
 
 // Exact master.u2 catalogue identity: ЛХДФ 3ММ Белый, 2800х2070 мм.
 // Used only when adding new carcasses; saved/manual assignments stay unchanged.
-import {footHeight,deferredFootLift,plinthPanel,plinthBoards,floorSide,isToe,plinthMaterial} from './plinth-options.mjs';
+import {footHeight,deferredFootLift,plinthPanel,plinthBoards,plinthReturns,floorSide,isToe,plinthMaterial} from './plinth-options.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,SHELF_SETBACK,shelfSideGap} from './shelf-choices.mjs';
 export const CARCASS_BACK_MATERIAL_ID='fb7b270e-66ad-5411-affc-5717b1adf0d6';
 
@@ -154,7 +155,7 @@ export function buildCarcass(input={},options={}){
       if(problem)throw Error(name+' · '+problem);
       L=board.height;B=board.width;x=board.x;y=board.y;
     }
-    if(shelfRuns.length&&/^shelf-(?:\d+-\d+|niche-\d+-\d+-[01]-\d+)$/.test(key)&&(!shelf||shelf.startsWith('board/'))){
+    if(shelfRuns.length&&/^shelf-(?:\d+-\d+|niche-\d+-\d+-\d+-\d+)$/.test(key)&&(!shelf||shelf.startsWith('board/'))){
       const datum=aboveGola(shelfRuns,x+(W-L)/2,L,y,T);
       if(datum!=null){
         const setback=s.shelfSetback===SHELF_SETBACK?SHELF_SETBACK:0;
@@ -400,6 +401,24 @@ export function buildCarcass(input={},options={}){
   }
   const addBack=()=>{
    const back=backPanel(s);
+   if(s.backPanels){
+    if(!back||s.backMount||s.backThickness||s.backDivider!=null||s.recipe!=='divided'||s.desk||s.dresser||
+       s.kitchenModel||s.coupeMS161||s.backPanels.length!==s.sections||!s.backPanels.some(type=>type!=='open')||
+       s.backPanels.some(type=>!['open','body','hdf'].includes(type))||s.backPanels.includes('body')&&![16,18].includes(t))
+     throw Error('Для отдельных секций выберите накладные стенки. Если все секции открыты, выберите «Без задней стенки».');
+    // Butt the two sheets on the actual divider axis. Keep the outside
+    // allowance of the stock overlay while leaving shelves untouched.
+    for(const [i,span] of sectionSpans(s).entries()){
+     const type=s.backPanels[i];if(type==='open')continue;
+     const left=i?span.left-W/2:back.x-back.length/2;
+     const right=i<s.sections-1?span.right-W/2:back.x+back.length/2;
+     const thick=type==='body'?t:back.thickness;
+     const panel=add('back-section-'+i,'Задняя стенка · секция '+(i+1)+' · '+(type==='body'?'ЛДСП ':'ХДФ ')+thick+' мм',
+      'back',right-left,back.width,thick,(left+right)/2,back.y,-(D+thick)/2,'0000');
+     if(type==='hdf')panel.body_variant_id=options.backMaterialId??CARCASS_BACK_MATERIAL_ID;
+    }
+    return;
+   }
    for(const [i,p] of backPieces(s,back).entries()){
     const suffix=s.backDivider==null?'':i?' · правая':' · левая';
     add(i?'back-right':'back','Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ '+p.thickness)+' мм'+suffix,'back',p.length,p.width,p.thickness,p.x,p.y,p.z,'0000');
@@ -501,6 +520,7 @@ export function buildCarcass(input={},options={}){
     buildDrawerBoards(s,banks,add);
   }
   for(const p of plinthBoards(s,plinth))add(p.key,p.label,'back',p.width,p.height,t,p.x,0,p.z,'1111');
+  for(const p of plinthReturns(s,plinth))add(p.key,p.label,'side',p.height,p.depth,t,p.x,0,p.z,'1111');
   if(!s.kitchenVent)addBack();
   const extras=surroundParts(s,envelope,prefix,options);
   parts.push(...extras);

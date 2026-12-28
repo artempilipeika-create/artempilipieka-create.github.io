@@ -6,6 +6,21 @@ import {localPoint,worldPoint} from './blank-bindings.mjs';
 
 export {products as fittingCatalogue};
 export const isFittedRod=item=>products[item.variant]?.category==='rods';
+// Use only complete, native top-mounted kits. The short tube's catalogue
+// span determines when to suggest a longer kit, not an assumed load rating.
+export function supportedFame(spec,cell,levels){
+ const {width}=rodRoom(spec,cell,levels);
+ const keys=Object.keys(products).filter(k=>products[k].series==='FAME'&&products[k].mount==='spanTop');
+ return keys.filter(k=>{
+  const p=products[k];
+  if(!p.components?.some(c=>c.name.includes('FAME/2'))||width<p.span[0]||width>p.span[1])return false;
+  const ends=p.components.find(c=>c.name.includes('FAME/1'));
+  return ends&&keys.some(other=>{
+   const short=products[other];
+   return short.span[1]<width&&short.components.some(c=>c.sku===ends.sku);
+  });
+ });
+}
 export const adjustableHeight=p=>['tray','left','right','lift','spanSide'].includes(p.mount);
 const centredDepth=p=>['spanTop','spanSide','lift'].includes(p.mount);
 export function defaultFitting(key,cell){
@@ -37,7 +52,10 @@ export function planFitting(spec,f,levels){
  if(!p||p.mount==='door')throw Error('Выберите фурнитуру для ниши.');
  const room=rodRoom(spec,f,levels),[lo,hi]=p.bounds,[ax,ay,az]=p.anchor;
  const m=p.mount,span=Boolean(p.span);
- if(span&&(room.width<p.span[0]||room.width>p.span[1]))throw Error(p.series+' · ширина ниши должна быть '+p.span.join('–')+' мм. Сейчас '+room.width+' мм.');
+ if(span&&(room.width<p.span[0]||room.width>p.span[1])){
+   const offer=p.series==='FAME'&&supportedFame(spec,f,levels).length?' Выберите под полкой комплект с проходным держателем FAME/2.':'';
+   throw Error(p.series+' · ширина ниши должна быть '+p.span.join('–')+' мм. Сейчас '+room.width+' мм.'+offer);
+ }
  const x=span||m==='left'?room.left:m==='right'?room.left+room.width:room.left+room.width/2;
  const off=f.offset??0,upper=m!=='bottom'&&m!=='tray',y=upper?room.high-off:room.low+off;
  if(off&&!adjustableHeight(p))throw Error('Высота крепления задана опорной панелью.');

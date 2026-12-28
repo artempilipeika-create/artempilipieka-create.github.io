@@ -6,7 +6,7 @@ from functools import lru_cache
 from math import ceil
 from pathlib import Path
 
-from .assistant_model import LIGHTING
+from .assistant_model import LIGHTING, ROD_CATALOGUE, WARDROBE_FITTINGS, CarcassDesign
 
 ASSETS = Path(__file__).parent / 'cabinet_assets' / 'planner'
 REEL_MM = 5000
@@ -140,6 +140,28 @@ def lighting_quote(runs, settings=None):
                 checked=data['checked'])
 
 
+def rod_light_runs(spec):
+    """Only add a load if the rod catalogue declares an existing compatible lighting set."""
+    design = None
+    for key, catalogue, attr in (('rods', ROD_CATALOGUE, 'article'), ('fittings', WARDROBE_FITTINGS, 'variant')):
+        for rod in spec.get(key) or []:
+            p = catalogue.get(rod.get(attr)) or {}
+            system = p.get('lightSystem')
+            if system not in LIGHTING or key == 'fittings' and p.get('category') != 'rods':
+                continue
+            if design is None:
+                design = CarcassDesign.model_validate(spec)
+            section = rod['section']
+            span = design.clear_widths()[section]
+            if rod.get('column') is not None:
+                zone = next(z for z in design.nicheSplits if z.section == section and z.level == rod['level'])
+                span = zone.spans(span)[rod['column']]
+            length = span - (p['cutAllowance'] if key == 'rods' else 0) - p.get('lightAllowance', 0)
+            if length > 0:
+                article = rod.get('article') or p['article']
+                yield dict(label=f'Штанга AKS {article} · секция {section+1}', system=system, length=length)
+
+
 def project_lighting_kits(items):
     """A saved specification is repeated on every panel. Read each actual cut only once."""
     cabinets = {}
@@ -151,6 +173,7 @@ def project_lighting_kits(items):
                                        'settings': (meta.get('spec') or {}).get('lightKit')})
         if item['item_id'] == str(meta['group_id']) + ':top':
             cabinet['host'] = item['item_id']
+            cabinet['rods'] = list(rod_light_runs(meta.get('spec') or {}))
         key = item['item_id'].removeprefix(str(meta['group_id']) + ':')
         assignments = iter(((meta.get('spec') or {}).get('lighting') or {}).get(key, []))
         for op in item.get('blank_machining') or []:
@@ -158,4 +181,5 @@ def project_lighting_kits(items):
                 span = item['blank_length_mm'] - (op.get('start') or 0) - (op.get('end') or 0)
                 cabinet['runs'].append(dict(label=item.get('name') or 'Деталь', system=op['lightSystem'], length=span))
                 cabinet['runs'][-1]['circuit'] = next(assignments, {}).get('circuit')
-    return {c['host']: lighting_quote(c['runs'], c['settings']) for c in cabinets.values() if c['runs']}
+    return {c['host']: lighting_quote(c['runs'] + c.get('rods', []), c['settings'])
+            for c in cabinets.values() if c['runs'] or c.get('rods')}

@@ -87,10 +87,15 @@ function generatedLabel(key,base,group) {
   const ending=(+match[2]+1)+(group.spec?.sections>1?separator+'секция '+(+match[1]+1):'');
   return base==='Полка '+ending||[4,6,8].some(mm=>base==='Стекло '+mm+' мм'+separator+'полка '+ending);
  }
- match=/^shelf-niche-(\d+)-(\d+)-([01])-(\d+)$/.exec(key);
- if(match)return base==='Полка '+(+match[4]+1)+(match[3]==='1'?' справа':' слева')+separator+'ниша '+(+match[2]+1);
- match=/^niche-(\d+)-\d+-divider$/.exec(key);
+ match=/^shelf-niche-(\d+)-(\d+)-(\d+)-(\d+)$/.exec(key);
+ if(match){
+  const sides=[separator+'колонка '+(+match[3]+1)];
+  if(+match[3]<2)sides.push(match[3]==='1'?' справа':' слева');
+  return sides.some(side=>base==='Полка '+(+match[4]+1)+side+separator+'ниша '+(+match[2]+1));
+ }
+ match=/^niche-(\d+)-\d+(?:-(\d+))?-divider$/.exec(key);
  if(!match)return false;
+ if(base==='Перегородка для полок '+(Number(match[2]??0)+1)+separator+'секция '+(+match[1]+1))return true;
  return ['для полок','между шуфлядами'].some(kind=>base==='Перегородка '+kind+separator+'секция '+(+match[1]+1));
 }
 

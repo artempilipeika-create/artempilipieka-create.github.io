@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {FEATURES,featureBox,featureWall,socketCount,socketSurface,ROOM_APPLIANCES} from './room-plan.mjs';
+import {FEATURES,featureBox,featureWall,socketCount,socketSurface,ROOM_APPLIANCES,roomDoorPose} from './room-plan.mjs';
 import {fridgeKind} from './refrigerators.mjs';
 import {SocketAssets,socketRotation,socketLayout} from './socket-asset.mjs';
 import {finishSettings} from './room-state.mjs';
@@ -26,6 +26,13 @@ export function measuredFeatures(scene){
       // Keep the measured doorway clear. Its casing sits outside the opening.
       const trim=30;
       group.rotation.y=socketRotation(f.wall);
+      const leaf=roomDoorPose(f,r);
+      if(leaf){
+        const a=group.rotation.y,dx=leaf.x-b.x,dz=leaf.z-b.z;
+        const slab=box(group,leaf.width,leaf.height,leaf.thickness,dx*Math.cos(a)-dz*Math.sin(a),0,dx*Math.sin(a)+dz*Math.cos(a),'#be9c78');
+        slab.rotation.y=leaf.yaw-a;slab.castShadow=true;
+        box(plan,leaf.width,8,leaf.thickness,leaf.x,12,leaf.z,color).rotation.y=leaf.yaw;
+      }
       for(const x of [-(f.width+trim)/2,(f.width+trim)/2])box(group,trim,f.height,14,x,0,1,'#dfded7');
       box(group,f.width+2*trim,trim,14,0,(f.height+trim)/2,1,'#dfded7');
     }else if(ROOM_APPLIANCES.includes(f.kind)){

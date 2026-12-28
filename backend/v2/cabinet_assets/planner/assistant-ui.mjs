@@ -322,7 +322,7 @@ export class AssistantUI{
       kits.some(i=>defaultDrawerBoard(i.drawer_kit.system)!==saved))this.loadMaterial('metal',saved);
    else fetchDrawerBoardDefaults(this.app.bridge).then(()=>{if(!this.disposed&&this.dialog.open&&this.step===4)this.render();}).catch(()=>{});
   }
-  if(!this.materials.back)this.loadMaterial('back',c?.items.find(i=>i.item_id.endsWith(':back'))?.body_variant_id||(this.fields.backThickness?null:CARCASS_BACK_MATERIAL_ID));
+  if(!this.materials.back)this.loadMaterial('back',c?.items.find(i=>i.item_id.endsWith(':back')||i.item_id.includes(':back-section-')&&i.blank_thickness_mm<10)?.body_variant_id||(this.fields.backThickness?null:CARCASS_BACK_MATERIAL_ID));
  }
  async loadMaterial(role,id){
   if(!id)return;const epoch=this.epoch,serial=++this.serial[role];
@@ -723,10 +723,12 @@ export class AssistantUI{
    const mount=this.fields.backMount;
    const previous=mount&&!mount.layout?[[mount.kind,mount.kind==='groove'?'ХДФ в пазу · сохранённая посадка':'Правая четверть · сохранённая посадка']]:[];
    const method=mount?.kind==='rabbet'&&mount.layout?'quarter':mount?.layout??mount?.kind;
-   this.select(this.form,'Задняя стенка',[['yes','Накладная ЛХДФ 3 мм'],['sides','Паз в боковинах · ХДФ под гвозди'],['quarter','Четверть'],['perimeter','Паз по кругу'],...previous,...[16,18].map(n=>[String(n),'Вкладная ЛДСП '+n+' мм']),['no','Без задней стенки']],this.fields.back?(method??this.fields.backThickness??'yes'):'no',v=>{
+   const separate=this.fields.sections>1&&!this.fields.coupeMS161&&!this.isDesk&&!this.isDresser;
+   this.select(this.form,'Задняя стенка',[['yes','Накладная ЛХДФ 3 мм'],...(separate?[['sections','Накладные по секциям']]:[]),['sides','Паз в боковинах · ХДФ под гвозди'],['quarter','Четверть'],['perimeter','Паз по кругу'],...previous,...[16,18].map(n=>[String(n),'Вкладная ЛДСП '+n+' мм']),['no','Без задней стенки']],separate&&this.fields.backPanels?'sections':this.fields.back?(method??this.fields.backThickness??'yes'):'no',v=>{
     if(v===method)return;
     const previousMaterial=this.materials.back;
     this.fields.back=v!=='no';delete this.fields.backThickness;delete this.fields.backMount;delete this.fields.backDivider;
+    if(v==='sections')this.fields.backPanels=Array(this.fields.sections).fill('hdf');else delete this.fields.backPanels;
     if(['sides','perimeter','quarter'].includes(v))this.fields.backMount=defaultBackMount(v==='quarter'?'right':v);
     if(['16','18'].includes(v))this.fields.backThickness=Number(v);
     this.serial.back++;this.materialChanged.back=true;this.materials.back=null;
@@ -735,7 +737,13 @@ export class AssistantUI{
     else if(Number(this.materials.body?.thickness)===Number(v))this.materials.back=this.materials.body;
     this.changed();this.render();
    });
-   if(this.fields.backMount){
+   if(separate&&this.fields.backPanels){
+    for(let i=0;i<this.fields.sections;i++){
+     this.select(this.form,'Задняя стенка секции '+(i+1),[['hdf','ХДФ'],['body','ЛДСП корпуса '+this.fields.thickness+' мм',![16,18].includes(Number(this.fields.thickness))],['open','Без стенки']],
+      this.fields.backPanels[i]??'hdf',value=>{this.fields.backPanels[i]=value;this.changed(true);});
+    }
+    this.form.append(el('small','Накладные стенки стыкуются по центру перегородок. Общая глубина увеличится на толщину самой толстой стенки. Крепление уточните при сборке.'));
+   }else if(this.fields.backMount){
     backMountControls(this);
     this.form.append(el('small',this.fields.edging?.mode==='economy'&&this.fields.backMount.kind==='groove'?
      'В режиме «Эконом» задний торец у паза оклеивается по назначению детали.':'Задний торец каждой детали с выборкой оклеивается ПВХ.'));
@@ -1114,17 +1122,38 @@ export class AssistantUI{
   if(tape)card.append(el('small',tape));
   const label=el('label','Поиск: '+title),input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск: '+title);label.append(input);card.append(label);
   const results=el('div'),step=this.step;results.className='assistant-material-results';
-  const search=button('Найти материал',async()=>{const epoch=this.epoch,serial=++this.serial[role];search.disabled=true;results.textContent='Поиск…';
-   try{const matches=await searchQuestionnaireMaterials(this.app.bridge,input.value,thickness);if(this.disposed||epoch!==this.epoch||serial!==this.serial[role]||this.step!==step||!card.isConnected)return;
+  const saved=button('Избранные материалы',()=>showMaterials(true));
+  const search=button('Найти материал',()=>showMaterials(false));
+  const showMaterials=async onlySaved=>{const epoch=this.epoch,serial=++this.serial[role];search.disabled=saved.disabled=true;results.textContent='Поиск…';
+   try{
+    const matches=onlySaved?favourites('material'):await searchQuestionnaireMaterials(this.app.bridge,input.value,thickness);
+    if(this.disposed||epoch!==this.epoch||serial!==this.serial[role]||this.step!==step||!card.isConnected)return;
     results.replaceChildren();
     for(const material of matches){
+     if(onlySaved){
+      const choose=button(material.label,async()=>{
+       const current=++this.serial[role];choose.disabled=true;
+       try{
+        const m=await this.app.bridge.request('/catalogue/materials/'+encodeURIComponent(material.code));
+        if(this.disposed||epoch!==this.epoch||current!==this.serial[role]||!choose.isConnected)return;
+        if(String(m?.variant_id)!==material.code||Number(m.thickness)!==Number(thickness)){
+         choose.textContent=material.label+' · требуется '+thickness+' мм';return;
+        }
+        this.materials[role]=m;
+        if(role==='plinth'){this.fields.feet.plinthMaterial=m.variant_id;this.customToe=false;}
+        this.materialChanged[role]=true;this.app.bridge.cacheMaterial(m);this.changed();this.render();
+       }catch{choose.textContent=material.label+' · проверьте доступность';}finally{choose.disabled=false;}
+      });
+      results.append(withStar(choose,'material',material.code,material.label,()=>showMaterials(true)));
+      continue;
+     }
      const choice=button(material.name+' · '+material.thickness+' мм',()=>{this.serial[role]++;this.materials[role]=material;if(role==='plinth'){this.fields.feet.plinthMaterial=material.variant_id;this.customToe=false;}this.materialChanged[role]=true;this.app.bridge.cacheMaterial(material);this.changed();this.render();});
      if(!this.isDesk)choice.prepend(sample(material));
-     results.append(choice);
+     results.append(withStar(choice,'material',material.variant_id,material.name+' · '+material.thickness+' мм'));
     }
-    if(!matches.length)results.textContent='Нет подходящего материала '+thickness+' мм. Уточните название или артикул.';
-   }catch{results.textContent='Поиск не выполнен. Попробуйте ещё раз.';}finally{search.disabled=false;}
-  });input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search.click();}};card.append(search,results);parent.append(card);
+    if(!matches.length)results.textContent=onlySaved?'Нажмите звезду рядом с найденным материалом, чтобы сохранить его в этом браузере.':'Нет подходящего материала '+thickness+' мм. Уточните название или артикул.';
+   }catch{results.textContent='Поиск не выполнен. Попробуйте ещё раз.';}finally{search.disabled=saved.disabled=false;}
+  };input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search.click();}};card.append(search,saved,results);parent.append(card);
  }
  paintDrawing(svg){
   const fragment=document.createElement('template');fragment.innerHTML=svg;
@@ -1139,6 +1168,7 @@ export class AssistantUI{
   for(const a of sel.attributes)if(outline.getAttribute(a.name)!==a.value)outline.setAttribute(a.name,a.value);
  }
  draw(preview=buildPreview(this)){
+  this.drawing.parentElement?.querySelector('[data-light-crossings]')?.remove();
   drawFloor(this,preview.built);
   if(this.coupePanel)this.coupePanel.hidden=true;
   const backBox=this.form.querySelector('.wardrobe-back-fit');
@@ -1202,6 +1232,8 @@ export class AssistantUI{
      {lighting:view==='lighting',partKey:this.partKey,showFronts:this.showMachiningFronts,rodId:this.interior==='rod'?this.rodId:null,editor:view==='sections',level:selected?cell.level:null,column:cell.column,opening:cell.opening,door:this.selectedDoor,internalFronts:!!this.inspectInternalFronts,
        doors:this.selectedDoors?.includes(this.selectedDoor)?this.selectedDoors:[],dimensions:view==='sections',splitLevel:selected?cell.level:null,drawerDetail:selected&&this.interior==='drawer'});
    this.paintDrawing(svg);
+   if(!issue&&(view==='lighting'||view==='sections'&&this.step===2)&&this.fields.lighting)
+    this.wardrobePanels?.showLightCrossings?.(this,built,view==='lighting');
    this.dimensions.textContent='Ш '+built.width+' · В '+(built.spec.overallHeight??built.envelope.height)+' · Г '+(built.depth+(issue?18:0))+' мм';
    const rodIssue=this.form.querySelector('[data-rod-issues]');if(rodIssue){rodIssue.textContent=built.rodIssues.join(' ');rodIssue.hidden=!built.rodIssues.length;}
    const splitAxes=built.drawerBanks?.some(b=>b?.internal)&&built.hingeLocations?.find((h,i,list)=>
@@ -1273,7 +1305,7 @@ export class AssistantUI{
   if(this.isDesk||this.mode.value==='create'||this.materialChanged.front||!this.current?.items.some(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1))))options.frontMaterialId=this.materials?.front?.variant_id;
   if(this.mode.value==='create'||this.materialChanged.body||this.resetShelfMaterials)options.bodyMaterialId=this.materials?.body?.variant_id||null;
   if(this.fields.thickness!==18&&(this.mode.value==='create'||this.materialChanged.drawer||!this.current?.items.some(i=>/:drawer-\d+-\d+-side-left$/.test(i.item_id))))options.drawerMaterialId=this.materials?.drawer?.variant_id;
-  if(this.mode.value==='create'||this.materialChanged.back||!this.current?.items.some(i=>i.item_id.endsWith(':back')))options.backMaterialId=this.materials?.back?.variant_id||null;return options;
+  if(this.mode.value==='create'||this.materialChanged.back||!this.current?.items.some(i=>i.item_id.endsWith(':back')||i.item_id.includes(':back-section-')&&i.blank_thickness_mm<10))options.backMaterialId=this.materials?.back?.variant_id||null;return options;
  }
  preparePlan(action,spec,fields,options){
   const adapter=this.app.adapter;
@@ -1369,3 +1401,4 @@ export class AssistantUI{
  }
  dispose(){this.library?.dispose();this.rowEditor?.dispose();this.livePreview?.dispose();this.disposed=true;this.unsubscribe?.();this.button?.remove();this.photoButton?.remove();this.photo?.dispose();this.furniture?.dialog.remove();this.dialog?.remove();this.style?.remove();}
 }
+import {withStar,favourites} from './favourites.mjs';

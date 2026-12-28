@@ -9,7 +9,8 @@ const advance=(value,target,amount)=>value<target?Math.min(target,value+amount):
 const smooth=v=>v*v*(3-2*v);
 export class WardrobeMotion{
   constructor(){this.reset();}
-  reset(){
+  reset(keepPinned=false){
+    if(!keepPinned)this.pinned=new Map();
     this.id=null;this.open=false;this.door=0;this.extension=0;
     this.angles=new Map();this.defaultDegrees=90;this.leaf=null;this.drawer=null;
     this.contact=null;this.message='';this.limit=1;
@@ -24,8 +25,26 @@ export class WardrobeMotion{
     this.innerExtension=0;this.hostKey=key;this.hostLimit=1;this.changed=true;
   }
   show(id){
-    if(this.id!==id)this.reset();
+    if(this.id!==id)this.reset(true);
+    if(this.pinned.has(id)){
+      const {pinned,...saved}=this.pinned.get(id);
+      this.pinned.delete(id);
+      Object.assign(this,saved);
+    }
     this.id=id;this.open=true;this.changed=true;
+  }
+  // Frozen views live only in this preview. Discard them after scene edits.
+  pin(items,room){
+    if(!this.id||!this.open)return false;
+    this.step(0,true);
+    const saved=Object.assign(new WardrobeMotion(),this,{pinned:new Map()});
+    this.pinned.set(this.id,saved);
+    this.reset(true);
+    this.signature=layoutKey(items,room);
+    return true;
+  }
+  reconcile(items,room){
+    if(this.pinned.size&&this.signature!==layoutKey(items,room))this.reset();
   }
   degrees(id){return this.angles.get(id)??this.defaultDegrees;}
   setDegrees(id,degrees){
@@ -90,6 +109,19 @@ export class WardrobeMotion{
     return moving;
   }
   pose(entries,items){
+    if(!this.pinned.size)return this.poseGroup(entries,items);
+    const held=new Map();
+    const active=[];
+    for(const it of items){
+      const id=it.assistant_carcass?.group_id;
+      if(!this.pinned.has(id)){active.push(it);continue;}
+      if(!held.has(id))held.set(id,[]);
+      held.get(id).push(it);
+    }
+    this.poseGroup(entries,active);
+    for(const [id,parts] of held)this.pinned.get(id).poseGroup(entries,parts);
+  }
+  poseGroup(entries,items){
     const innerTravel=this.innerExtension?drawerStroke(items,this.id,'0-2')*unit*this.innerExtension:0;
     const travel=this.shown?drawerStroke(items,this.id,this.shown)*unit*this.extension:0;
     for(const it of items){
@@ -149,4 +181,9 @@ export class WardrobeMotion{
       g.userData.wardrobePosed=active;
     }
   }
+}
+
+function layoutKey(items,room){
+  return JSON.stringify([room?.width,room?.depth,room?.height,room?.features,room?.measurements?.contour,
+    items.map(it=>[it.item_id,it.width,it.depth,it.height,it.x,it.z,it.elevation_mm,it.rotation,it.blank_front_frame])]);
 }

@@ -14,7 +14,7 @@ import {backRows} from './carcass-joints.mjs';
 import {footPlan,feetCatalogue} from './wardrobe-feet.mjs';
 import {surroundDrawing} from './wardrobe-surround-drawing.mjs';
 import {surroundPart} from './wardrobe-surround.mjs';
-import {footHeight,deferredFootLift,plinthPanel,plinthBoards,floorSide,plinthExtension} from './plinth-options.mjs';
+import {footHeight,deferredFootLift,plinthPanel,plinthBoards,plinthReturns,floorSide,plinthExtension} from './plinth-options.mjs';
 import {turn} from './decor-feet.mjs';
 import {doorLeaves,swingNames} from './door-swing.mjs';
 import {widthBands} from './wardrobe-row-fronts.mjs';
@@ -388,6 +388,7 @@ function underside(s,envelope){
  let d=rect(L,T,s.width*k,s.depth*k,wood),t=s.thickness*k;
  for(const edgeX of [L,L+s.width*k-t])d+=rect(edgeX,T,t,s.depth*k,end);
  for(const board of plinthBoards(s))d+=rect(X(board.x-board.width/2),Y(board.z-s.thickness/2),board.width*k,t,'#c2d2c8');
+ for(const panel of plinthReturns(s))d+=rect(X(panel.x-panel.width/2),Y(panel.z-panel.depth/2),panel.width*k,panel.depth*k,'#bb8251');
  const fitting=feetCatalogue.find(f=>f.article===s.feet?.article);
  for(const f of footPlan(s)){
    const x=X(f.x),y=Y(f.z),r=Math.max(4,(fitting?.radius??12)*k);

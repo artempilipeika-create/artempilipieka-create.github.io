@@ -4,7 +4,7 @@ import {endMethod} from './case-fasteners.mjs';
 import {jointRows,dividerScheme} from './carcass-joints.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 
-import {plinthFeet,plinthFoot,plinthBoards,trimAllowance,trimWidth} from './plinth-options.mjs';
+import {plinthFeet,plinthFoot,plinthBoards,plinthReturns,trimAllowance,trimWidth} from './plinth-options.mjs';
 import {KITCHEN_FOOT_SIDE_MM,cornerSpec} from './furniture-core.mjs';
 import footMeshes from './plinth-foot-meshes.json' with {type:'json'};
 
@@ -193,7 +193,10 @@ export function feetDrawing(spec){
   const [x,z]=turn(leg.sole,p.yaw);
   return '<polygon points="'+outline+'" fill="#bfd8c9" stroke="#43755e"/><circle cx="'+(left+(p.x+x+w/2)*scale)+'" cy="'+(y+(p.z+z+d/2)*scale)+'" r="3" fill="#205a42"/>';
  }).join(''):'';
- const frontPanel=plinthBoards(spec).map(panel=>rect(left+(w/2+panel.x-panel.width/2)*scale,y+(panel.z+d/2-t/2)*scale,panel.width*scale,t*scale,'#28755d')).join('');
+ const frontPanel=[...plinthBoards(spec),...plinthReturns(spec)].map(panel=>{
+  const thick=panel.depth??t;
+  return rect(left+(w/2+panel.x-panel.width/2)*scale,y+(panel.z+d/2-thick/2)*scale,panel.width*scale,thick*scale,panel.depth?'#bb8251':'#28755d');
+ }).join('');
  return '<svg viewBox="0 0 360 '+(h+68)+'" role="img" aria-label="Вид снизу: '+plan.length+(plan.length===4?' опоры':' опор')+'"><text x="180" y="18" text-anchor="middle">Задний край · '+spec.feet.rear+' мм</text>'+
  rect(left,y,b,h,'#ede0c9')+rect(left,y,t*scale,h,'#c4a67a')+rect(left+b-t*scale,y,t*scale,h,'#c4a67a')+strips+circles+outlines+frontPanel+
  '<text x="180" y="'+(y+h+24)+'" text-anchor="middle">Передний край · '+spec.feet.front+' мм</text></svg>';

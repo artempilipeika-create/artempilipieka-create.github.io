@@ -11,6 +11,7 @@ export function articleScore(query,sku,title){
 
 // A filter can hide a compatible SKU. Register its original action with the editor,
 // keeping the same availability, validation and manual override rules.
+import {family,withStar,favouritePanel} from './favourites.mjs';
 const alternatives=new WeakMap();
 export function articleChoices(editor,rows){
  alternatives.set(editor,rows);
@@ -66,6 +67,9 @@ export function articleSearch(parent,scope=parent,directory){
  input.setAttribute('aria-label','Поиск фурнитуры по артикулу');input.placeholder='Поиск фурнитуры по артикулу или названию';
  list.hidden=true;list.className='article-results';list.setAttribute('aria-label','Найденная фурнитура');
  wrap.append(input,list);parent.append(wrap);
+ const refresh=favouritePanel(wrap,code=>{
+  input.value=code;input.dispatchEvent(new Event('input'));input.focus();
+ });
  const clear=()=>{input.value='';list.hidden=true;list.replaceChildren();};
  input.onkeydown=e=>{
   if(e.key==='Enter'){e.preventDefault();list.querySelector('button')?.focus();}
@@ -112,7 +116,7 @@ export function articleSearch(parent,scope=parent,directory){
      if(el.isConnected){el.focus({preventScroll:true});el.scrollIntoView({block:'center'});}
     }catch(error){list.textContent=error.message;}
    };
-   list.append(btn);
+   list.append(withStar(btn,family(label,context,code),code,label,refresh));
   }
   if(hits.length>30)list.append('Показаны первые 30. Уточните артикул.');
  };

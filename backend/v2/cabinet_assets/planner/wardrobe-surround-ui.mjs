@@ -177,6 +177,53 @@ export function surroundControls(ui){
   cap.append(el('small','В 3D нажмите на боковину, чтобы изменить её видимость. Видимая стойка получает скрытый крепёж. Для подъёма до потолка выберите автоматическую длину закладной.'));
  }
  toggle(ui,cap,'Добавить потолочную закладную',Boolean(a.cap),on=>{if(on)a.cap={height:80};else delete a.cap;});
+ if(a.cap&&!fields.kitchenModel){
+  const c=a.cap;
+  select(ui,cap,'Конструкция закладной',[['native','Штатная · три детали'],['flat','Горизонтальная 18 мм'],
+   ['vertical','Вертикальная'],['angle','Г-образная'],['double','Сдвоенная 18 + 18 мм']],c.shape??'native',shape=>{
+   if(shape==='native'){a.cap=ui.originalCap??{height:80};return;}
+   if(!c.shape)ui.originalCap=structuredClone(c);
+   const next=c.shape?{...c}:{fit:'body',inset:0,gapLeft:0,gapRight:0};
+   next.shape=shape;
+   const flat={flat:18,double:36}[shape];
+   next.height=flat?Math.max(flat,c.stripHeight??0):Math.max(40,c.height);
+   if(shape==='vertical')delete next.depth;
+   else next.depth=Math.max(shape==='angle'?58:40,c.depth??100);
+   a.cap=next;
+  });
+  if(c.shape){
+   const flat={flat:18,double:36}[c.shape];
+   if(!flat)number(ui,cap,'Высота закладной, мм',c,'height',40,1200);
+   if(c.shape!=='vertical')number(ui,cap,'Глубина закладной, мм',c,'depth',c.shape==='angle'?58:40,1200);
+   select(ui,cap,'Длина закладной',[['body','По корпусу'],['over','Поверх боковых планок']],c.fit,v=>{c.fit=v;});
+   for(const [key,title] of [['gapLeft','Отступ слева, мм'],['gapRight','Отступ справа, мм'],['inset','Отступ от переднего края, мм']])
+    number(ui,cap,title,c,key,0,key==='inset'?1200:2400);
+   select(ui,cap,'Материал закладной',[['body','Как у корпуса'],['front','Как у фасадов']],c.finish??'body',v=>{
+    if(v==='front')c.finish=v;else delete c.finish;
+   });
+   select(ui,cap,'Кромка закладной',[['all','По периметру'],['front','По одной длинной стороне'],['none','Без кромки']],c.edge??'all',v=>{
+    if(v==='all')delete c.edge;else c.edge=v;
+   });
+   toggle(ui,cap,'Разделить закладную на две части',c.seam!=null,on=>{
+    if(on)c.seam=Math.floor((ui.previewBuilt?.envelope.capLength??fields.width)/2);else delete c.seam;
+   });
+   if(c.seam!=null)number(ui,cap,'Стык от левого края закладной, мм',c,'seam',100,2900);
+   toggle(ui,cap,'Верхняя фальшпланка',c.stripHeight!=null,on=>{
+    if(on){
+     c.stripHeight=flat?80:c.height;c.stripInset=0;
+     if(c.inset<18)c.inset=18;
+     if(flat)c.height=c.stripHeight;
+    }else{delete c.stripHeight;delete c.stripInset;if(flat)c.height=flat;}
+   });
+   if(c.stripHeight!=null){
+    const height=number(ui,cap,'Высота верхней фальшпланки, мм',c,'stripHeight',40,1200);
+    if(flat)height.oninput=()=>{c.height=c.stripHeight=height.valueAsNumber;ui.changed();};
+    number(ui,cap,'Отступ верхней фальшпланки, мм',c,'stripInset',0,1200);
+   }
+   cap.append(el('small','Отступы в глубину считаются от плоскости закрытых фасадов. Закладная и верхняя фальшпланка входят в общую высоту. Отдельные детали из плиты 18 мм. Крепление и присадку уточните при сборке.'));
+   return;
+  }
+ }
  if(a.cap){
   number(ui,cap,'Высота закладной, мм',a.cap,'height',40,1200);
   select(ui,cap,'Длина закладной',[['auto','Авто · видимые стойки до потолка'],['body','Между планками · по ширине корпуса'],['over','Поверх боковых планок'],['custom','Своя длина по центру']],a.cap.fit==='visible'?'auto':a.cap.fit??(a.cap.length==null?'auto':'custom'),v=>{

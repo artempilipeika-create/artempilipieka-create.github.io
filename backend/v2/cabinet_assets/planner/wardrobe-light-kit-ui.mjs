@@ -1,5 +1,33 @@
 import catalogue from './wardrobe-light-kit.json' with {type:'json'};
 import {lightPlacement} from './wardrobe-lira-native.mjs';
+import {rodLightRuns} from './wardrobe-lighting.mjs';
+import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {buildCarcass} from './carcass-model.mjs';
+
+// Local blank X is depth from the rear. Y is length from the lower / left end.
+// The diameter comes from the operator, never from a guessed drill rule.
+export function wireBore(fields,part,centerX,centerY,diameter){
+ const it=part.item,r=diameter/2;
+ if(![centerX,centerY,diameter].every(Number.isFinite)||r<=0||centerX<=r||centerY<=r||
+    centerX+r>=it.blank_width_mm||centerY+r>=it.blank_length_mm)
+   throw Error('Укажите диаметр и координаты центра внутри плиты.');
+ const x=centerX-r,y=centerY-r;
+ for(const cut of it.blank_machining??[]){
+   if(!['groove','rabbet'].includes(cut.kind))continue;
+   const across=cut.edge.startsWith('x'),w=across?it.blank_width_mm:it.blank_length_mm;
+   const edge=cut.edge.endsWith('0')?cut.offset??0:w-(cut.offset??0)-cut.width;
+   const a=across?centerX:centerY,b=across?centerY:centerX;
+   if(a+r>=edge&&a-r<=edge+cut.width&&b+r>=(cut.start??0)&&b-r<=(across?it.blank_length_mm:it.blank_width_mm)-(cut.end??0))
+     throw Error('Отверстие попадает в паз или четверть. Сместите центр.');
+ }
+ const next=structuredClone(fields);
+ const cuts=((next.cutouts??={})[part.key]??=[]);
+ if(cuts.length>=16)throw Error('На детали уже 16 вырезов.');
+ cuts.push({kind:'circle',x,y,w:diameter,h:diameter,fromX:false,fromY:false});
+ buildCarcass(wardrobeSpec(next),{idPrefix:'light-bore'});
+ const side=it.blank_axis==='side';
+ return {next,point:[it.x+(side?0:centerY-it.blank_length_mm/2),it.elevation_mm+(side?centerY:it.height/2),it.z+centerX-it.blank_width_mm/2]};
+}
 
 const controls = {touch:'Сенсорная кнопка',wave:'Взмах руки',motion:'Датчик движения',door:'Открытие двери',external:'Внешнее управление заказчика'};
 const places={roof:'На крыше',upper:'В антресоли',back:'За шкафом',niche:'В нише',external:'Вне шкафа'};
@@ -45,6 +73,43 @@ function circuitPanel(ui,out,quote){
   return svg;
  }
  let sketch;
+ function bore(box,label,initial,store){
+  const choices=(ui.previewBuilt?.parts??[]).filter(({item:i})=>['horizontal','side'].includes(i.blank_axis)&&
+    i.blank_thickness_mm>=10&&!i.blank_front_material&&(!i.blank_shelf||i.blank_shelf.startsWith('board/')));
+  if(!choices.length)return;
+  const group=el('details');group.append(el('summary',label));box.append(group);
+  let part=choices.find(p=>p.key===initial)??choices[0];
+  const caption=el('small'),diagram=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  diagram.setAttribute('width','100%');diagram.setAttribute('height','170');diagram.style.cursor='crosshair';
+  function draw(){
+   const w=part.item.blank_width_mm,h=part.item.blank_length_mm;
+   caption.textContent='Вид на пласть · '+w+' × '+h+' мм. Слева задний торец. Выберите центр щелчком.';
+   diagram.setAttribute('viewBox','0 0 '+w+' '+h);
+   const cx=inputs[0].valueAsNumber,cy=inputs[1].valueAsNumber;
+   diagram.innerHTML='<rect width="'+w+'" height="'+h+'" fill="#e1d7bc" stroke="#675f47" stroke-width="3"/>'+
+     (Number.isFinite(cx)&&Number.isFinite(cy)?'<circle cx="'+cx+'" cy="'+(h-cy)+'" r="'+(inputs[2].valueAsNumber/2||9)+'" stroke="#155f60" stroke-width="4" fill="white"/>':'');
+  }
+  ui.select(group,'Деталь для отверстия',choices.map(p=>[p.key,p.label]),part.key,key=>{
+   part=choices.find(p=>p.key===key);inputs[0].value='';inputs[1].value='';draw();
+  });
+  group.append(caption,diagram);
+  const inputs=['От заднего торца, мм','От нижнего или левого торца, мм','Диаметр по модели, мм'].map(name=>{
+   const wrap=el('label',name),input=el('input');Object.assign(input,{type:'number',step:'any',min:0,max:3000});
+   input.oninput=draw;wrap.append(input);group.append(wrap);return input;
+  });
+  diagram.onclick=e=>{
+   const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(diagram.getScreenCTM().inverse());
+   inputs[0].value=Math.round(p.x);inputs[1].value=Math.round(part.item.blank_length_mm-p.y);draw();
+  };
+  const message=el('p');message.setAttribute('role','status');
+  group.append(el('small','Сквозное отверстие сохранится как отдельный вырез. При переносе точки отредактируйте его в обработке детали.'),message);
+  button(group,'Создать отверстие и привязать точку',()=>{
+   try{
+    const {next,point}=wireBore(ui.fields,part,...inputs.map(x=>x.valueAsNumber));
+    store(next,point);ui.fields=next;refresh();
+   }catch(error){message.textContent=error.message;}
+  });draw();
+ }
  function point(box,label,p,save){
   const field=el('fieldset');field.append(el('legend',label));box.append(field);
   const inputs=['X','Y','Z'].map((name,i)=>{
@@ -87,6 +152,7 @@ function circuitPanel(ui,out,quote){
   for(const [k,name] of [['power','Блок питания'],['sensor','Датчик или кнопка']]){
    if(k==='sensor'&&cfg.control==='external')continue;
    point(box,name,cfg[k],p=>{if(p)cfg[k]=p;else delete cfg[k];});
+   if(k==='sensor')bore(box,'Отверстие под датчик или кнопку','left',(next,p)=>{next.lightKit.circuits[id].sensor=p;});
   }
   sheet.append(el('h3',title+' · '+controls[cfg.control]),el('p','БП · '+(places[cfg.place]??'без размещения')+' · '+format(cfg.power)+(cfg.control==='external'?'':' · датчик '+format(cfg.sensor))));
   for(const g of quote.groups.filter(g=>g.circuit===id)){
@@ -110,6 +176,10 @@ function circuitPanel(ui,out,quote){
    box.append(el('p',text));sheet.append(el('p',text));
    (row.route??[]).forEach((p,j)=>point(box,'Поворот '+(j+1),p,v=>{if(v)row.route[j]=v;else row.route.splice(j,1);}));
    if((row.route?.length??0)<24)point(box,'Добавить поворот',null,v=>(row.route??=[]).push(v));
+   if((row.route?.length??0)<24)bore(box,'Проход провода · линия '+(i+1),part.key,(next,p)=>{
+    const target=next.lighting[part.key][ui.fields.lighting[part.key].indexOf(row)];
+    (target.route??=[]).unshift(p);
+   });
   });
   if(sketch)sheet.append(sketch.cloneNode(true),el('p','Синий — блок питания, фиолетовый — датчик, оранжевый — выход и маршрут провода.'));
  }
@@ -126,7 +196,8 @@ function el(tag,text){
 }
 
 export function lightKitControls(ui){
-  if(!Object.values(ui.fields.lighting??{}).some(list=>list.length))return;
+  const rodRuns=rodLightRuns(ui.previewBuilt);
+  if(!rodRuns.length&&!Object.values(ui.fields.lighting??{}).some(list=>list.length))return;
   const section=el('details');section.className='wardrobe-kit';
   section.open=Boolean(ui.kitOpen);
   section.ontoggle=()=>{if(section.isConnected)ui.kitOpen=section.open;};
@@ -136,7 +207,7 @@ export function lightKitControls(ui){
     ui.kitOpen=section.open;(ui.fields.lightKit??={}).control=value;ui.changed(true);
   });
   for(const [system,series,field] of [['lira-17.5x6.5','LIRA-1707','holders'],['lira-1708','LIRA-1708','holders1708']]){
-    if(!Object.values(ui.fields.lighting).some(rows=>rows.some(row=>row.system===system)))continue;
+    if(!rodRuns.some(r=>r.system===system)&&!Object.values(ui.fields.lighting??{}).some(rows=>rows.some(row=>row.system===system)))continue;
     const holderLabel=el('label','Держатели '+series+', шт.'),count=el('input');count.type='number';count.step='1';
     count.min='0';count.max='32000';count.placeholder='Авто · 4 шт. на 2 м';count.value=ui.fields.lightKit?.[field]??'';
     count.setAttribute('aria-label','Количество держателей '+series);
@@ -210,6 +281,7 @@ export function updateLightQuote(ui,built,issue=''){
       length:part.item.blank_length_mm-(cut.start??0)-(cut.end??0)});
     }
   }
+  runs.push(...rodLightRuns(built));
   if(issue||!runs.length){box.dataset.requestKey='';box.textContent=issue||'Проверьте размеры линий подсветки.';return;}
   const payload={runs,settings:ui.fields.lightKit??{}},key=JSON.stringify([payload,ui.wireLines.map(({part,cut,row})=>[part.key,part.item.x,part.item.z,part.item.elevation_mm,cut,row])]);
   if(box.dataset.requestKey===key)return;

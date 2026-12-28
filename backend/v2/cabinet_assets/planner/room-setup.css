@@ -74,4 +74,8 @@ body[data-room-ready=true][data-room-has-features=true] #studio-empty-scene{disp
 #room-setup .room-coordinate-edit summary{cursor:pointer}
 #room-setup .room-coordinate-edit .room-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
 #room-setup #room-equipment>details>summary{cursor:pointer;margin-block:12px;font-weight:600}
+#room-setup #room-pipe-cuts{display:grid;gap:12px;margin:0 0 18px;border:1px solid #72896c}
+#room-pipe-cuts small{color:#37673d;font-variant-numeric:tabular-nums}
+#room-pipe-cuts [role=status]{color:#a44920}
+#room-pipe-cuts button:disabled{opacity:.5;cursor:default}
 @media(min-width:761px){#room-measure-preview:has(.room-coordinate-edit[open]){max-height:max(260px,calc(100dvh - 230px));overflow:auto}}
