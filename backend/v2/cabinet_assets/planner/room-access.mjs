@@ -106,6 +106,7 @@ export function accessControl(app){
    result.append(el('small','Учитываются наружные конфирматы и доступные эксцентрики, соседние изделия, оборудование и помещение. Сверьте диаметр инструмента и внутреннее наполнение вручную.'));
   }catch(error){result.textContent=error.message;}
  };
- input.oninput=()=>result.replaceChildren();
- return {box,clear(){result.replaceChildren();}};
+ const clear=()=>{result.textContent='';};
+ input.oninput=clear;
+ return {box,clear};
 }
