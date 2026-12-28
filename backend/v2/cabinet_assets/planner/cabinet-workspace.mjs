@@ -124,7 +124,9 @@ export function expandedControls(stage){
  stage.expandFields=on=>{
   const enabled=on&&!ui.isCoupe&&!ui.isDresser&&!ui.isDesk;
   dialog.toggleAttribute('data-edit-expanded',enabled);
-  observer.disconnect();setCollapsed(enabled&&matchMedia('(max-width:800px)').matches);
+  // Expanding the drawing has always used the full available area.
+  // Open the resizable panel only on demand, including on desktop.
+  observer.disconnect();setCollapsed(Boolean(enabled));
   if(enabled){resize(localOptions().width);observer.observe(grid);}
  };
  dialog.addEventListener('close',()=>stage.expandFields(false));
