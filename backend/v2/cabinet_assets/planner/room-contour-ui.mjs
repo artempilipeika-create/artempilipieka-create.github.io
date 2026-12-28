@@ -1,5 +1,5 @@
 import {presetContour,nextPoint,segments,rounded,contourError,area} from './room-contour.mjs';
-import {dimensionsError,roomError,featureBox,FEATURES,wallLength,featureError} from './room-plan.mjs';
+import {dimensionsError,roomError,featureBox,FEATURES,wallLength,featureError,socketSurface} from './room-plan.mjs';
 import {floorEquipment} from './refrigerators.mjs';
 import {installationSheet} from './room-installation.mjs';
 import {measurementError} from './room-survey.mjs';
@@ -29,30 +29,46 @@ function choose(parent,title,choices,current,changed){
 }
 export function relativePosition(f,r,ref,dx,dy){
  if(!Number.isInteger(dx)||!Number.isInteger(dy))throw Error('Размеры указываются в целых мм.');
+ if(ref&&!sameSurface(f,ref))throw Error('Для отсчёта выберите объект на той же поверхности.');
  const h=ref?ref.elevation+ref.height:r.height;
  const position={offset:(ref?ref.offset+ref.width:0)+dx,elevation:h-f.height-dy};
  if(f.kind==='door'||f.kind==='shaft'||floorEquipment(f.kind))position.elevation=0;
  return position;
 }
+export function sameSurface(a,b){
+ return a.wall===b.wall&&(a.mount_id||null)===(b.mount_id||null)&&
+  (!a.mount_id||(a.mount_face||'front')===(b.mount_face||'front'));
+}
+export function movementLimits(f,room){
+ const surface=socketSurface(f,room);
+ if(f.mount_id&&!surface)throw Error('Укажите грань в карточке розетки.');
+ const base=surface?.host.elevation??0;
+ return {width:surface?.length??wallLength(room,f.wall),base,top:surface?base+surface.host.height:room.height};
+}
 function featureMover(editor,room){
- const nodes=room.features||[],objects=nodes.filter(f=>!f.mount_id);
+ const nodes=room.features||[],objects=nodes.filter(f=>!f.mount_id||socketSurface(f,room));
  if(!objects.length)return;
  const s=editor.setup,panel=el('details');panel.className='room-coordinate-edit';
  panel.append(el('summary','Объекты на развёртке стены'));s.previewRoot.append(panel);
  panel.open=!!editor.moverOpen;
  panel.ontoggle=()=>{if(panel.isConnected)editor.moverOpen=panel.open;};
- const title=f=>(nodes.indexOf(f)+1)+'. '+(f.label||FEATURES[f.kind]?.[0])+' · '+f.wall.toUpperCase();
+ const surfaceName=f=>!f.mount_id?'':(f.mount_face==='start'?' · грань у начала':f.mount_face==='end'?' · грань у конца':' · передняя грань');
+ const title=f=>(nodes.indexOf(f)+1)+'. '+(f.label||FEATURES[f.kind]?.[0])+' · '+f.wall.toUpperCase()+surfaceName(f);
  const selected=objects.find(f=>f.id===editor.featureId)||objects[0];
- const same=objects.filter(f=>f.wall===selected.wall);
+ const same=objects.filter(f=>sameSurface(f,selected));
  choose(panel,'Объект замера',objects.map(f=>[f.id,title(f)]),selected.id,id=>{
    editor.moverOpen=true;editor.featureId=id;editor.ref=null;s.preview();
  });
- if(nodes.some(f=>f.mount_id))panel.append(el('small','Розетки на гранях перемещаются в разделе «Розетки».'));
+ const surface=socketSurface(selected,room);
+ if(surface)panel.append(el('small',(surface.host.label||FEATURES[surface.host.kind]?.[0])+surfaceName(selected)+
+  ' · '+surface.length+' мм. Отступ по боковой грани измеряется от стены. Высота считается от пола помещения.'));
  const anchored=selected.kind==='shaft'||selected.kind==='door'||floorEquipment(selected.kind);
- const w=wallLength(room,selected.wall),h=room.height,k=Math.min(448/w,252/h);
+ const {width:w,base,top}=movementLimits(selected,room),h=room.height,k=Math.min(448/w,252/h);
+ if(!Number.isFinite(k)||k<=0||!Number.isFinite(top)||!Number.isFinite(base)||w<=0)return;
  const plan=svg('svg',{viewBox:'0 0 480 '+(h*k+32),role:'img','aria-label':'Развёртка стены '+selected.wall.toUpperCase()+' по ходу замера'});
  panel.append(plan);
- plan.append(svg('rect',{x:16,y:16,width:k*w,height:k*h,fill:'white',stroke:'#324c3c'}));
+ plan.append(svg('rect',{x:16,y:16,width:k*w,height:k*h,fill:surface?'#e7ebea':'white',stroke:'#324c3c'}));
+ if(surface)plan.append(svg('rect',{x:16,y:16+(h-top)*k,width:k*w,height:(top-base)*k,fill:'white',stroke:'#324c3c'}));
  let marker;
  for(const f of [...same.filter(o=>o!==selected),selected]){
    if(![f.offset,f.width,f.elevation,f.height].every(Number.isFinite))continue;
@@ -63,11 +79,15 @@ function featureMover(editor,room){
  }
  const select=el('div'),target=el('div'),message=el('p');message.setAttribute('role','status');
  const ref=same.find(o=>o!==selected&&o.id===editor.ref);
- choose(select,'Отсчёт', [['','Начало стены и потолок'],...same.filter(o=>o!==selected).map(o=>[o.id,title(o)])],ref?.id||'',v=>{
+ choose(select,'Отсчёт', [['',surface?'Начало грани и потолок':'Начало стены и потолок'],...same.filter(o=>o!==selected).map(o=>[o.id,title(o)])],ref?.id||'',v=>{
    editor.ref=v;editor.featureId=selected.id;editor.moverOpen=true;s.preview();
  });
  target.className='room-feature-grid';
- const x=field(target,ref?'От правого края, мм':'От начала стены, мм',selected.offset-(ref?ref.offset+ref.width:0),{step:1});
+ const x=field(target,ref?'От правого края, мм':surface?'От начала грани, мм':'От начала стены, мм',selected.offset-(ref?ref.offset+ref.width:0),{step:1});
+ const right=field(target,ref?'До левого края, мм':surface?'До конца грани, мм':'До конца стены, мм',(ref?ref.offset:w)-selected.offset-selected.width,{step:1});
+ const span=(ref?-ref.width:w)-selected.width;
+ x.oninput=()=>{right.value=span-x.valueAsNumber;};
+ right.oninput=()=>{x.value=span-right.valueAsNumber;};
  const y=field(target,ref?'Вниз от верха, мм':'От потолка, мм',(ref?ref.elevation+ref.height:h)-selected.elevation-selected.height,{step:1,disabled:anchored});
  const offset=field(target,'Нижний край от пола, мм',selected.elevation,{step:1,disabled:anchored});
  y.oninput=()=>{offset.value=(ref?ref.elevation+ref.height:h)-selected.height-y.valueAsNumber;};
@@ -94,7 +114,7 @@ function featureMover(editor,room){
    if(!drag||drag.id!==e.pointerId)return;
    const dx=Math.round((e.clientX-drag.x)/drag.k),dy=Math.round((e.clientY-drag.y)/drag.k);
    const z=Math.max(0,Math.min(w-selected.width,selected.offset+dx));
-   const up=anchored?0:Math.max(0,Math.min(h-selected.height,selected.elevation-dy));
+   const up=anchored?0:Math.max(base,Math.min(top-selected.height,selected.elevation-dy));
    drag.value={offset:z,elevation:up};
    marker.setAttribute('transform','translate('+(16+z*k)+' '+(16+(h-up-selected.height)*k)+')');
    message.textContent='Отступ '+z+' мм · от пола '+up+' мм';

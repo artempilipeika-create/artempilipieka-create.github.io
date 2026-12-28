@@ -55,6 +55,16 @@ export function changePartition(ui,request){
  ui.nicheIndex=result.level;ui.gapIndex=request.remove?result.level:0;ui.column=result.column??0;
  ui.shelfScopes={};ui.shelfDrafts={};ui.wholeWidth=false;
  ui.interior=request.remove?'cell':'split';ui.output.textContent='';ui.changed(true);
+ if(request.branch){
+   const sub=ui.form?.querySelector?.('[data-branch-controls]');
+   if(sub){
+     sub.open=true;
+     const id=request.branch.add?splitAt(ui.fields,section,level).branches.at(-1).id:request.branch.id;
+     const target=sub.querySelector('[data-branch-index="'+id+'"]');
+     if(target)target.open=true;
+     (target??sub).scrollIntoView?.({block:'nearest'});
+   }
+ }
  if(request.postIndex!=null){
    const detail=ui.form?.querySelector?.('[data-post-ranges]');
    if(detail)detail.open=true;

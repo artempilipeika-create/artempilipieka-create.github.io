@@ -1,9 +1,10 @@
 import {wardrobeHardware} from './wardrobe-aks-native.mjs';
+import {resolvedCoverage} from './wardrobe-niches.mjs';
 import {sectionWidths as calculatedWidths} from './wardrobe-layout.mjs';
 import {canLight,rodLightRuns} from './wardrobe-lighting.mjs';
 import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
-import {settingFor,usesDivider,fitAutomaticHinges} from './wardrobe-hinge-layout.mjs';
+import {settingFor,usesDivider,fitAutomaticHinges,activeLeafKeys,hingeProduct} from './wardrobe-hinge-layout.mjs';
 import {fitSwingPads} from './wardrobe-drawers.mjs';
 import {fitCoupeReturns} from './coupe-access.mjs';
 import {rowFrontMode,refitFrontWidths} from './wardrobe-row-fronts.mjs';
@@ -278,6 +279,13 @@ export function wardrobeSpec(f){
    spec.front={...f.front,autoHinges:true};
    if(f.front.hinges)spec.front.hinges=Object.fromEntries(Object.keys(f.front.hinges).map(key=>[key,settingFor(f.front,key)]));
    assignHinges({front:spec.front,savedHinges:f.savedHinges});
+   if(spec.front.leafMaterials){
+    const active=activeLeafKeys(spec.front);
+    const entries=Object.entries(spec.front.leafMaterials).filter(([key])=>active.includes(key)&&
+      !hingeProduct(spec.front,key).frame&&!spec.front.hinges?.[key]?.special);
+    if(entries.length)spec.front.leafMaterials=Object.fromEntries(entries);
+    else delete spec.front.leafMaterials;
+   }
    delete spec.front.fitInternalHinges;
    if(!rowFrontMode(f.front.swing)&&f.drawerBanks?.some(bank=>bank?.kind==='internal')&&usesDivider(f.front))spec.front.fitInternalHinges=true;
  }
@@ -335,6 +343,7 @@ export function wardrobeSpec(f){
  prepareDrawerCovers(spec);
  secureDoorShelf(spec);
  secureNicheSupports(spec);
+ if(spec.front?.coverage?.followSections)spec.front.coverage=resolvedCoverage(spec);
  const rows=shelfRows(spec);
  for(const row of rows)for(const value of row)choice(value,spec.thickness);
  if(!rows.some(row=>row.some(value=>value!==defaultShelf)))delete spec.shelfChoices;

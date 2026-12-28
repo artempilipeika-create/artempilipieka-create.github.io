@@ -87,13 +87,16 @@ test('only real mirrored assemblies are used and controls survive switching side
   assert.notEqual(fittingCatalogue[swapped.variant].sha,fittingCatalogue[key].sha);
  }
 });
-test('a stepped post is not mistaken for a full support and cannot receive fittings',()=>{
+test('a short post uses its real cap for top-mounted fittings, never the roof above the next opening',()=>{
  const f=fields('113750-top');
  f.nicheSplits=[{section:0,level:0,kind:'shelves',columns:[{gaps:[null]},{gaps:[null]},{gaps:[null]}],
    postRanges:[{top:700},{}]}];
  Object.assign(f.fittings[0],{column:1,opening:0});
- assert.throws(()=>planFitting(f,f.fittings[0]),/общей высоты/);
- assert.throws(()=>build(f),/высот/);
+ assert.equal(planFitting(f,f.fittings[0]).host,'shelf-niche-0-0-cap-0-top');
+ const fit=build(f).fittings[0];
+ assert.equal(fit.y,718);
+ assert.equal(fit.room.high-fit.room.low,700);
+ assert.equal(fit.host,'shelf-niche-0-0-cap-0-top');
 });
 test('private fitting placement considers installed hardware and the complete straight exit',()=>{
  const room={width:800,height:500,depth:600,clearance:400,occupied:[

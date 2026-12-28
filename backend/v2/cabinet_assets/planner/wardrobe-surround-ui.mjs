@@ -308,7 +308,9 @@ export function surroundControls(ui){
     if(u.heightLock==='body')fields.overallHeight=base+u.height;
     ui.changed();
    };
-   height.onchange=()=>ui.render();
+   // A change can arrive while a different control is already replacing the
+   // form. In that case the fresh form already has the current height.
+   height.onchange=()=>queueMicrotask(()=>{if(height.isConnected)ui.render();});
    if(!u.sharedSides){
     toggle(ui,upper,'Своя глубина антресоли',u.bodyDepth!=null,on=>{if(on)u.bodyDepth=fields.depth;else delete u.bodyDepth;});
     if(u.bodyDepth!=null)number(ui,upper,'Глубина от заднего края, мм',u,'bodyDepth',100,1200);
@@ -477,6 +479,16 @@ export function upperFrontControls(ui){
  }
  const u=own?ui.fields.liftFront:ui.fields.surround.upper;
  if(!own&&!ui.fields.kitchenModel){
+  if(u.sharedSides||u.sharedFront){
+   toggle(ui,box,'Общий фасад шкафа и антресоли',!!u.sharedFront,on=>{
+    if(on){u.sharedFront=true;u.openFront=true;}
+    else delete u.sharedFront;
+   });
+   if(u.sharedFront){
+    box.append(el('p','Основные створки доходят до крыши антресоли. Размеры и нагрузка на петли проверяются на всю высоту. Чтобы вернуть отдельные створки, снимите общий фасад и отключите открытую антресоль.'));
+    return;
+   }
+  }else box.append(el('small','Для общего фасада шкафа и антресоли выберите общие боковины в настройках корпуса.'));
   toggle(ui,box,'Открытая антресоль без фасадов',!!u.openFront,on=>{if(on)u.openFront=true;else delete u.openFront;});
   if(u.openFront){box.append(el('p','Створки и их фурнитура сняты. Настройки сохраняются для повторной установки.'));return;}
  }

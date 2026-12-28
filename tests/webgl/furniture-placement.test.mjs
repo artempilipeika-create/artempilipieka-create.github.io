@@ -37,6 +37,18 @@ test('Mirror a section keeping its locked side, full copy leaves the input intac
  assert.deepEqual(f,orig);
 });
 
+test('cardinal angle and distances from the front wall and ceiling refer to the complete envelope',()=>{
+ for(const r of [0,90,180,270]){
+  const a=scenario(false,r),u=furniture(a.items)[2],d=distances(a.room,u);
+  assert.equal(d.ceiling,a.room.height-u.box.height);
+  assert.equal(d.front+u.box.depth+d.back,a.room.depth);
+  const shifted=positionFurniture(a,a.items,u.id,'front',d.front-100);
+  assert.equal(distances(a.room,furniture(shifted)[2]).back,100);
+  assert.throws(()=>positionFurniture(a,a.items,u.id,'ceiling',d.ceiling-1),/опорами/);
+  const target=quarterTurn([cabinetEnvelope(u.meta)],a.room,(270-r+360)%360);
+  assert.equal(target.rotation,270);
+ }
+});
 function scenario(dresser=false,r=0,sections=1){
  const state={room:{width:5000,depth:5000,height:2700,setup_complete:true},items:[]};
  const a=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),

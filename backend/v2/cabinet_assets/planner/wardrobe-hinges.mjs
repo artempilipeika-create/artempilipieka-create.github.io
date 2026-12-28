@@ -395,6 +395,16 @@ export function doorHinges(door,items,constraintsOnly=false){
  const obstacles=items.filter(i=>i.blank_binding?.[side+'_id']===host.item_id&&i.item_id.startsWith(group.group_id+':shelf-')&&localPoint(i,angle).z+i.depth/2>=z-76)
    .map(i=>[i.elevation_mm-door.elevation_mm,i.elevation_mm+i.height-door.elevation_mm]);
  const roof=items.find(p=>p.item_id===group.group_id+':top');
+ if(spec.surround?.upper?.sharedFront){
+  for(const panel of items){
+   if(!panel.item_id.startsWith(group.group_id+':'))continue;
+   const id=panel.item_id.slice(group.group_id.length+1);
+   if(id!=='top'&&id!=='mezz-bottom'&&id!=='mezz-top'&&
+      !(id.startsWith('mezz-shelf-')&&panel.blank_binding?.[side+'_id']===host.item_id))continue;
+   const low=panel.elevation_mm-door.elevation_mm;
+   obstacles.push([low,low+panel.height]);
+  }
+ }
  if(roof)for(const run of physicalProfiles(group.spec)){
    if(center?!(run.leftKey===hostKey||run.rightKey===hostKey):side==='left'?run.left!==0&&run.leftKey!=='left'&&!run.leftKey?.endsWith('spacer-left'):run.right!==group.spec.width&&run.rightKey!=='right'&&!run.rightKey?.endsWith('spacer-right'))continue;
    const top=roof.elevation_mm-group.spec.height+group.spec.thickness+run.top-door.elevation_mm;

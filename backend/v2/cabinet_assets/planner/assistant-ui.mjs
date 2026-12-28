@@ -24,6 +24,7 @@ import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-studio';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {rodControls,selectRod,wireRodDrag} from './wardrobe-rods-ui.mjs';
+import {hardwareCell,bridgeTarget} from './wardrobe-hardware-bays.mjs';
 import {activeCell,cellControls,editCellSize,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';
 import {WardrobeLibraryUI} from './wardrobe-library-ui.mjs';
 import {roomReady} from './room-plan.mjs';
@@ -284,6 +285,7 @@ export class AssistantUI{
   this.sourceKeys=c?new Map(c.items.map(it=>[it.item_id.slice(c.metadata.group_id.length+1),it.item_id])):null;
   this.wardrobeRoute=null;this.wardrobeAnswers=null;this.readyPick=null;this.refreshReady=null;this.railSnapshot=null;this.railUpdates=new Map();this.railNotice.replaceChildren();this.railNotice.hidden=true;
   this.rodId=null;this.rodDraft=null;this.rodFamily=null;this.fameId=undefined;this.fameMount=null;this.fittingCategory=null;
+  this.hardwareBridge=null;this.clearanceCell=null;this.freeInFrontMm=null;
   this.wholeWidth=false;this.layoutUndo=[];this.layoutRedo=[];this.layoutAnchor=null;this.zoomDiagram(false);
   this.shelfClip=null;this.chosenShelf=null;this.resetShelfMaterials=false;
   if(c&&s.front&&!s.front.autoHinges&&s.drawerBanks){
@@ -322,7 +324,8 @@ export class AssistantUI{
   if(toeChoice&&toeChoice!=='front')this.loadMaterial('plinth',toeChoice);
   if(!this.materials.body)this.loadMaterial('body',bodyReferenceBoard(c)?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
   const fronts=c?.items.filter(i=>(i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1),i.assistant_carcass?.spec))&&i.body_variant_id)||[];
-  const savedFront=fronts.find(i=>Number(this.app.bridge.material(i.body_variant_id)?.thickness)===18)
+  const savedFront=fronts.find(i=>!c.metadata.spec.front?.leafMaterials?.[i.item_id.split(':').at(-1)]&&Number(this.app.bridge.material(i.body_variant_id)?.thickness)===18)
+    ??fronts.find(i=>Number(this.app.bridge.material(i.body_variant_id)?.thickness)===18)
     ??fronts.find(i=>!this.app.bridge.material(i.body_variant_id));
   const savedTop=this.isDesk&&c?.items.find(i=>i.item_id===c.metadata.group_id+':top')?.body_variant_id;
   if(!this.materials.front)this.loadMaterial('front',savedFront?.body_variant_id||savedTop||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.front_variant_id);
@@ -392,7 +395,20 @@ export class AssistantUI{
   const hit=event.target.closest?.('[data-clear-width],[data-clear-level],[data-split-section],[data-shelf-index],[data-niche],[data-hinge],[data-door-shelf-pick],[data-door-id]');
   if(!hit)return;
   const d=hit.dataset,section=Number(d.section);
+  this.hardwareBridge=null;
+  if(d.nestedIndex!=null){
+   this.step=2;this.interior='split';this.view='sections';this.activeSection=section;
+   this.nicheIndex=Number(d.niche);this.gapIndex=0;this.column=Number(d.column);this.render();
+   const sub=this.form.querySelector('[data-branch-controls]'),detail=sub?.querySelector('[data-branch-index="'+d.nestedIndex+'"]');
+   if(detail){sub.open=detail.open=true;detail.scrollIntoView({block:'nearest'});detail.querySelector('input')?.focus({preventScroll:true});}
+   return;
+  }
   if(d.bridgeSlot){
+   if(this.step===2&&['rod','fitting'].includes(this.interior)){
+    const bay=bridgeTarget(d);this.hardwareBridge=bay;
+    this.activeSection=section;this.nicheIndex=bay.level;this.column=bay.column;this.gapIndex=0;
+    this.rodId=null;this.fameId=undefined;this.view='sections';this.render();return;
+   }
    this.step=2;this.interior='split';this.view='sections';this.activeSection=section;
    this.nicheIndex=Number(d.niche);this.gapIndex=0;this.column=Number(d.bridgeSlot.split('-')[0]);this.render();
    const field=this.form.querySelector('[data-bridge-count="'+d.bridgeSlot+'"]');
@@ -408,6 +424,7 @@ export class AssistantUI{
   if(d.fittingId){
    const item=this.fields.fittings?.find(f=>f.id===d.fittingId);if(!item)return;
    const product=fittingCatalogue[item.variant];this.zoomDiagram(false);
+   this.hardwareBridge=item.bridge?item:null;
    this.activeSection=item.section;this.nicheIndex=item.level;this.column=item.column??0;this.gapIndex=item.opening??item.level;
    this.step=2;this.view='sections';this.interior=product.category==='rods'?'rod':'fitting';
    if(product.category==='rods'){this.rodFamily='fame';this.fameId=item.id;this.fameMount=product.mount;}
@@ -862,8 +879,8 @@ export class AssistantUI{
    }
    this.form.append(tabs);
    if(this.interior==='cell')cellControls(this,this.form);
-   else if(this.interior==='rod')rodControls(this,this.form,activeCell(this));
-   else if(this.interior==='fitting')fittingControls(this,this.form,activeCell(this));
+   else if(this.interior==='rod')rodControls(this,this.form,hardwareCell(this,activeCell(this)));
+   else if(this.interior==='fitting')fittingControls(this,this.form,hardwareCell(this,activeCell(this)));
    else if(this.interior==='drawer')drawerControls(this,this.form,i);
    else if(this.interior==='split'||this.interior==='shelf'&&splitAt(this.fields,i,this.nicheIndex)?.kind==='shelves')this.wardrobePanels.splitControls(this,this.form,i);
    else{
@@ -1208,13 +1225,13 @@ export class AssistantUI{
    parent.append(group);
   }
  }
- materialPicker(role,title,thickness,parent=this.form,picked){
+ materialPicker(role,title,thickness,parent=this.form,picked,selected=this.materials[role]){
   this.serial[role]??=0;
   const card=el('fieldset');const activate=()=>{
-   if(role==='plinth'||role==='cap')return;
+   if(role==='plinth'||role==='cap'||role.startsWith('leaf-'))return;
    if(this.isCoupe){if(this.coupePreview.mode==='doors')this.coupePreview.choose('inside');return;}
    const view={body:'body',back:'back',front:'fronts',drawer:'sections',metal:'sections'}[role];if(this.view!==view){this.view=view;this.draw();}};
-  card.addEventListener('focusin',activate);card.addEventListener('click',activate);card.append(el('legend',title));const m=this.materials[role];card.append(el('p',m?m.name+' · '+m.thickness+' мм':role==='metal'?'Авто · по цвету комплекта':'Материал не выбран'));
+  card.addEventListener('focusin',activate);card.addEventListener('click',activate);card.append(el('legend',title));const m=selected;card.append(el('p',m?m.name+' · '+m.thickness+' мм':role==='metal'?'Авто · по цвету комплекта':'Материал не выбран'));
   if(!this.isDesk){
    card.className='coupe-board';card.dataset.board=role;
    const name=card.querySelector('p');name.prepend(sample(m));
@@ -1341,6 +1358,7 @@ export class AssistantUI{
    const {svg,caption}=wardrobeDrawing(built,view,this.activeSection,this.fields.front,selected&&this.interior==='shelf'?this.levelIndex:null,
      {editFeet:view==='feet'&&this.step===0&&!issue,footKey:this.footKey,lighting:view==='lighting',lightIndex:this.lightIndex,partKey:this.partKey,showFronts:this.showMachiningFronts,rodId:this.interior==='rod'?this.rodId:null,editor:view==='sections',level:selected?cell.level:null,column:cell.column,opening:cell.opening,door:this.selectedDoor,internalFronts:!!this.inspectInternalFronts,
        fameId:selected&&this.interior==='rod'&&this.rodFamily!=='classic'?this.fameId:null,
+       hardwareBridge:selected&&['rod','fitting'].includes(this.interior)?this.hardwareBridge:null,
        doors:this.selectedDoors?.includes(this.selectedDoor)?this.selectedDoors:[],dimensions:view==='sections',splitLevel:selected?cell.level:null,drawerDetail:selected&&this.interior==='drawer',
        bodyParts:!this.isDesk&&!this.isDresser&&!this.isCoupe,
        bodySizing:!this.isDesk&&!this.isDresser&&!this.isCoupe&&!(this.current?.metadata.row?.arranged&&this.current.metadata.row.plinthGroup)});

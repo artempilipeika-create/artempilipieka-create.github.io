@@ -23,6 +23,7 @@ import {fittedPanelKey,panelDepthSpan} from './wardrobe-layout.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts,drawerFloorCut,drawerPanelFinish} from './wardrobe-drawers.mjs';
+import {branchLayout,branchSlot,branchPost,branchShelf,branchShelfValue} from './wardrobe-layout.mjs';
 import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,dividerKey,drawerSupportKey,returnSide,bankSupportKey,postLayout} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush,fitBoredPushShelves} from './wardrobe-hinges.mjs';
@@ -262,7 +263,10 @@ export function buildCarcass(input={},options={}){
     }
     const individual=s.partFits?.[key];
     if(fittedPanelKey(key)){
-      ({depth:B,z,binding}=fitDepth(key,name,B,z,binding));
+      if(key.startsWith('custom-')){
+        if(individual?.depth!=null)throw Error('Размеры собственной детали задаются в её нише.');
+        depthBounds.set(key,{rear:z-B/2,front:z+B/2});
+      }else ({depth:B,z,binding}=fitDepth(key,name,B,z,binding));
       if(individual?.material&&(individual.stock!==T||shelf&&!shelf.startsWith('board/')))
         throw Error(name+' · выберите материал по толщине детали или верните материал корпуса.');
     }
@@ -437,11 +441,15 @@ export function buildCarcass(input={},options={}){
     const postSetback=reserve||(s.dividerSetback??s.shelfSetback);
     if(halves.length>2&&(isDrawers||bank))throw Error('Для блока шуфляд доступна ниша с одной перегородкой.');
     const stepped=zone.postRanges?postLayout(zone,room,t):null;
+    const tree=branchLayout(zone,room,t,widths[sec]);
+    if(tree.nodes.length&&(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||s.bottomFit==='none'||bank||
+       [...(s.rods??[]),...(s.fittings??[]),...(s.nichePanels??[])].some(r=>r.section===sec&&r.level===zone.level)))
+      throw Error('Для вложенных перегородок нужна ниша шкафа с дном, без шуфляд, отдельных деталей, механизмов и профиля Gola.');
     if(stepped){
       if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||room.bottom!==nominalRoom.bottom||room.top!==nominalRoom.top)
         throw Error('Для разных высот перегородок нужна ниша обычного шкафа без профиля Gola.');
-      if([...(s.rods??[]),...(s.fittings??[]),...(s.nichePanels??[])].some(r=>r.section===sec&&r.level===zone.level))
-        throw Error('Проверьте штанги, механизмы и отдельные детали в этой нише перед изменением высот.');
+      if(s.nichePanels?.some(r=>r.section===sec&&r.level===zone.level))
+        throw Error('Проверьте отдельные детали в этой нише перед изменением высот.');
     }
     let start=leftEdge;
     const posts=[a];
@@ -469,13 +477,29 @@ export function buildCarcass(input={},options={}){
         const opening=stepped?.columns[i]??nominalRoom;
         const bounds=columnOpenings(opening.bottom,opening.top,col,t),sides=[posts[i],posts[i+1]];
         for(const [j,gap] of bounds.slice(0,-1).entries()){
-          const value=col.choices?.[j]??defaultShelf,c=choice(value,t),glass=c.kind==='glass';
+          const value=branchShelfValue(tree,branchShelf(zone,i,j),col.choices?.[j]??defaultShelf),c=choice(value,t),glass=c.kind==='glass';
           const clearance=shelfSideGap(s,c);
           add('shelf-'+id+'-'+i+'-'+j,'Полка '+(j+1)+(halves.length>2?' · колонка '+(i+1):i?' справа':' слева')+' · ниша '+(zone.level+1),'horizontal',
             halves[i]-2*clearance,depth,c.thickness,openingX(...sides),gap.top,z,glass?'0000':edge(),
             binding(...sides,clearance,z-sides[0].z),value===defaultShelf?null:value);
         }
         if(installedLevels.size&&!stepped)checkOpenings(installedOpenings(bounds,installedLevels,k=>'shelf-'+id+'-'+i+'-'+k,room.bottom,room.top));
+      }
+      const hosts=new Map(halves.map((_,i)=>[i,[posts[i],posts[i+1]]]));
+      for(const node of tree.nodes){
+        const {b,slot,axis,bottom,top}=node,[L,R]=hosts.get(slot);
+        const title=' · вложенная ниша '+(b.id+1)+' · секция '+(sec+1);
+        const mid=add(branchPost(zone,b.id),'Перегородка'+title,'side',top-bottom,D-innerRear-postSetback,18,leftEdge+axis,bottom,(innerRear-postSetback)/2,edge());
+        for(const [side,col] of b.columns.entries()){
+          const sides=side?[mid,R]:[L,mid],local=branchSlot(b.id,side),cell=tree.cells.get(local);
+          hosts.set(local,sides);
+          for(const [j,gap] of cell.rooms.slice(0,-1).entries()){
+            const key=branchShelf(zone,local,j),value=branchShelfValue(tree,key,col.choices?.[j]??defaultShelf);
+            const c=choice(value,t),clearance=shelfSideGap(s,c);
+            add(key,'Полка '+(j+1)+(side?' справа':' слева')+title,'horizontal',cell.w-2*clearance,depth,c.thickness,
+              openingX(...sides),gap.top,z,c.kind==='glass'?'0000':edge(),binding(...sides,clearance,z-sides[0].z),value===defaultShelf?null:value);
+          }
+        }
       }
     }
   }
@@ -675,7 +699,7 @@ export function buildCarcass(input={},options={}){
   installPanels(s,installedLevels,supports,parts,add);
   if(s.nichePanels?.length&&s.lighting)applyLighting(parts.filter(p=>p.key.startsWith('custom-')),s.lighting);
   const items=resolveBlankBindings(parts.map(p=>p.item),mount,s.kitchenKB);
-  const steppedNiches=s.nicheSplits?.some(zone=>zone.postRanges);
+  const steppedNiches=s.nicheSplits?.some(zone=>zone.postRanges||zone.branches?.length)||s.nichePanels?.some(p=>p.fixing);
   if(s.partFits||steppedNiches){
     for(const key of Object.keys(s.partFits??{}))if(!depthBounds.has(key))
       throw Error('Не найдена деталь с индивидуальными настройками. Верните её или удалите настройку в обработке деталей.');
@@ -695,6 +719,12 @@ export function buildCarcass(input={},options={}){
          Math.abs(d.x-item.x)<(d.width+item.width)/2&&Math.abs(d.z-item.z)<(d.depth+item.depth)/2)
         throw Error(label+' над профилем Gola пересекает шуфляду. Выберите другой стык или увеличьте проём.');
     }
+  }
+  for(const [key,material] of Object.entries(s.front?.leafMaterials??{})){
+    const item=items[parts.findIndex(p=>p.key===key)];
+    if(!item||item.blank_axis!=='front'||item.blank_front_frame||item.blank_front_material||item.blank_thickness_mm!==18)
+      throw Error('Для индивидуального материала нужна глухая створка 18 мм.');
+    item.body_variant_id=material;
   }
   for(const key of Object.keys(s.doorFittings??{})){
     if(!parts.some(p=>p.key===key&&p.item.blank_axis==='front'&&!p.item.blank_front_frame))throw Error('Выравниватель FLAT требует глухую створку. Уберите его перед изменением фасадов.');

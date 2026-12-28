@@ -192,6 +192,16 @@ export function cellControls(ui,parent){
  if(column&&zone.columns.length===2&&!bank)
    box.append(button('Шуфляды в выбранном проёме',()=>{ui.interior='drawer';ui.render();}));
  if(!zone)box.append(button('Разделить нишу перегородкой',()=>{ui.interior='split';ui.render();}));
+ if(column&&!bank&&f.bottomFit!=='none'&&!ui.isDresser&&!ui.isDesk&&!f.coupeMS161){
+   const nested=zone.branches?.find(b=>b.parent==null&&b.column===cell.column&&b.opening===index);
+   if(!nested)box.append(button('Перегородка только в этом проёме',()=>changePartition(ui,{section,level,
+     branch:{add:true,column:cell.column,opening:index}})));
+   else box.append(button('Настроить вложенные ниши',()=>{
+     ui.interior='split';ui.render();
+     const sub=ui.form.querySelector('[data-branch-controls]');
+     if(sub){sub.open=true;sub.querySelector('[data-branch-index="'+nested.id+'"]').open=true;}
+   }));
+ }
  if(column&&index<sizes.length-1)box.append(button('Продлить полку через перегородку',()=>extendShelf(ui,cell)));
  if(!ui.isDresser&&!ui.isDesk&&(!zone||column)){
    const actions=el('details');actions.className='cell-shelf-actions';
@@ -210,7 +220,7 @@ export function cellControls(ui,parent){
    paste.dataset.pasteShelf='';actions.append(paste);
    if(hasShelf||ui.shelfClip)box.append(actions);
    if(!ui.isCoupe){
-     box.append(button('Собственная деталь',()=>executeNicheAction(ui,'custom')));
+     box.append(button('Добавить деталь',()=>executeNicheAction(ui,'custom')));
      nicheKeySettings(ui,box);
    }
  }

@@ -3,7 +3,25 @@ import {lightPlacement} from './wardrobe-lira-native.mjs';
 
 // No photometric data are present in the catalogue. This is a colour and
 // direction preview. Only a few real-time sources are used on slower devices.
-const beamColors={kit:'#fff1d9',warm:'#ffbf7e',cool:'#d2e8ff'};
+const beamColors={kit:'#fff1d9',warm:'#ffbf7e',cool:'#d2e8ff',k2700:'#ffad66',k3000:'#ffb46b',k4000:'#ffd1a3',k5000:'#ffe4ce',k6500:'#fffefa'};
+// Guide arrows follow the milled strip and face normal. They indicate
+// direction only. Neither throw nor brightness is fixture photometry.
+export function lightGuide(it,cut,mode){
+ if(!beamColors[mode])return;
+ const {x,y,z,vertical,back,span,sign}=lightPlacement(it,cut);
+ const normal=new THREE.Vector3(vertical?sign:0,back||vertical?0:sign,back?sign:0);
+ const along=new THREE.Vector3(vertical?0:1,vertical?1:0,0);
+ const points=[],count=Math.max(1,Math.min(16,Math.round(span/160)));
+ for(let i=0;i<count;i++){
+  const start=new THREE.Vector3(x,y,z).addScaledVector(along,span*(i+.5)/count).multiplyScalar(.001).addScaledVector(normal,.01);
+  const tip=start.clone().addScaledVector(normal,.105);
+  points.push(start,tip);
+  for(const s of [-1,1])points.push(tip,tip.clone().addScaledVector(normal,-.025).addScaledVector(along,.011*s));
+ }
+ const style=new THREE.LineBasicMaterial({color:beamColors[mode],transparent:true,opacity:.94,depthWrite:false,toneMapped:false});
+ const arrows=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),style);
+ arrows.userData.visualOnly=true;arrows.raycast=()=>{};return arrows;
+}
 export function lightBeam(it,cut,mode){
  if(!beamColors[mode])return;
  const {x,y,z,vertical,back,span,sign}=lightPlacement(it,cut);
@@ -90,7 +108,12 @@ export class CabinetInspection{
   this.beams=[];
   this.beamMaterials=new Map();
   this.beam=list(panel,'Свет в 3D',{normal:'Обычный вид',off:'Выключить ленты',kit:'Включить · нейтральный',
-   warm:'Пример · тёплый',cool:'Пример · холодный'},()=>this.useModel());
+   warm:'Пример · тёплый',cool:'Пример · холодный',k2700:'Пример · 2700 К',k3000:'Пример · 3000 К',
+   k4000:'Пример · 4000 К',k5000:'Пример · 5000 К',k6500:'Пример · 6500 К'},()=>this.useModel());
+  this.beamGuides=check(panel,'Показать направление светового потока',()=>{
+   if(this.beamGuides.checked&&!beamColors[this.beam.value])this.beam.value='kit';
+   this.useModel();
+  });
   panel.append(e('small','Цвет и поток условны. Включаются до четырёх источников, светятся все выбранные ленты. Комплектация по прежним артикулам.'));
   const controls=this.cut=e('div');controls.className='mf-cut-controls';panel.append(controls);
   this.direction=list(controls,'Отсчёт',{x:'Слева',y:'От низа',z:'Сзади'},axis=>{
@@ -152,6 +175,7 @@ export class CabinetInspection{
  reset(){
   this.restore();this.clearMaterials();
   this.beam.value='normal';
+  this.beamGuides.checked=false;
   for(const mat of this.beamMaterials.values())mat.dispose();
   this.beamMaterials.clear();
   this.mode='normal';this.axis='x';this.reverse.checked=false;this.p.facesHidden=false;
@@ -209,7 +233,15 @@ export class CabinetInspection{
      node.material=this.beamMaterials.get(key);this.undo.push(()=>{node.material=original;});
     });
     for(const cut of it.blank_machining){
-     if(this.beams.length>=4||!cut.lightSystem||beam==='off')continue;
+     if(!cut.lightSystem||beam==='off')continue;
+     if(this.beamGuides?.checked){
+      const guide=lightGuide(it,cut,beam);
+      if(guide){
+       group.add(guide);
+       this.undo.push(()=>{guide.removeFromParent();guide.geometry.dispose();guide.material.dispose();});
+      }
+     }
+     if(this.beams.length>=4)continue;
      const lamp=lightBeam(it,cut,beam);
      if(lamp){group.add(lamp,lamp.target);this.beams.push(lamp);}
     }

@@ -1,7 +1,8 @@
-import {adjustableHeight,fittingCatalogue as products,isFittedRod,planFitting} from './wardrobe-fittings.mjs';
+import {adjustableHeight,fittingCatalogue as products,isFittedRod,planFitting,horizontalLimits} from './wardrobe-fittings.mjs';
 import {alternativeFame,fameAxisDrop,fittingLimits,fittingPlacement} from './wardrobe-fitting-motion.mjs';
 import {sameRodCell} from './wardrobe-rods.mjs';
 import {splitAt} from './wardrobe-layout.mjs';
+import {bridgeTarget,cellLabel} from './wardrobe-hardware-bays.mjs';
 
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(element('button',text),{type:'button',onclick});
@@ -9,22 +10,22 @@ export const components=p=>(p.components??[]).map(c=>{
  const name=c.name.match(/FAME\/[123]/)?.[0]??c.name;
  return name+' · '+c.sku+' × '+c.qty;
 }).join(' · ');
-const cellName=v=>'Секция '+(v.section+1)+' · ниша '+(v.level+1)+(v.column==null?'':' · колонка '+(v.column+1)+' · проём '+(v.opening+1));
 function apply(ui,result){
  const {item,fit}=result;
  ui.fields={...ui.fields,fittings:result.fittings};
+ ui.hardwareBridge=item.bridge?item:null;
  ui.activeSection=item.section;ui.nicheIndex=item.level;ui.column=item.column??0;ui.gapIndex=item.opening??item.level;
  ui.interior=isFittedRod(item)?'rod':'fitting';
  if(ui.interior==='rod'){ui.rodFamily='fame';ui.fameId=item.id;ui.fameMount=fit.p.mount;ui.replaceRodId=null;}
  else ui.fittingCategory=fit.p.category;
  ui.chosenShelf=null;ui.wholeWidth=false;
  ui.changed(true);
- ui.output.textContent=cellName(item)+' · AKS '+fit.p.article+(fit.p.category==='rods'?' · '+components(fit.p):'');
+ ui.output.textContent=cellLabel(item)+' · AKS '+fit.p.article+(fit.p.category==='rods'?' · '+components(fit.p):'');
 }
 function pickAlternative(ui,source,target,request,options,reason){
  const dialog=element('dialog'),f=ui.fields,stamp=JSON.stringify(f);
  dialog.className='mf-fitting-choice';dialog.setAttribute('aria-label','Выбор подходящего комплекта FAME');
- dialog.append(element('h3',cellName(target)),element('p',reason),element('small','Можно заменить артикул с сохранением отделки. Исходная комплектация сохранится до выбора.'));
+ dialog.append(element('h3',cellLabel(target)),element('p',reason),element('small','Можно заменить артикул с сохранением отделки. Исходная комплектация сохранится до выбора.'));
  for(const {fit,labels} of options){
   const p=fit.p,b=button('AKS '+p.article+' · '+p.name,()=>{
    dialog.close();
@@ -52,7 +53,8 @@ export function moveFitting(ui,source,target,request={}){
 }
 function hitCell(ui,e){
  for(const el of document.elementsFromPoint(e.clientX,e.clientY)){
-  const hit=el.closest('.niche-target');if(!hit||!ui.drawing.contains(hit))continue;
+  const hit=el.closest('.niche-target,.mf-rod-bay');if(!hit||!ui.drawing.contains(hit))continue;
+  if(hit.dataset.bridgeSlot)return {hit,cell:bridgeTarget(hit.dataset)};
   const d=hit.dataset,section=Number(d.section),level=Number(d.niche),zone=splitAt(ui.fields,section,level);
   if(zone&&d.column==null)continue;
   return {hit,cell:{section,level,...(zone?{column:Number(d.column),opening:Number(d.opening??0)}:{})}};
@@ -77,13 +79,14 @@ export function wireFittingDrag(ui){
   for(const [i,key] of ['x','y','width','height'].entries())frame.setAttribute(key,hit.dataset.bounds.split(' ')[i]);
   frame.setAttribute('pointer-events','none');frame.setAttribute('data-fitting-shadow','');
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,matrix,source,frame,hit,scale:Number(hit.dataset.scale),
-   fields:ui.fields,axis:fit.y,copy:e.ctrlKey||e.metaKey};
+   fields:ui.fields,axis:fit.y,placementX:fit.x,copy:e.ctrlKey||e.metaKey};
   hit.setPointerCapture(e.pointerId);
  },true);
  function request(e){
   const {matrix:m,axis,scale,copy}=drag,dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   const deltaY=m.b*dx+m.d*dy;
-  return {dx:m.a*dx+m.c*dy,dy:deltaY,params:{axis:axis-deltaY/scale,copy:copy||e.ctrlKey||e.metaKey}};
+  const deltaX=m.a*dx+m.c*dy;
+  return {dx:deltaX,dy:deltaY,params:{axis:axis-deltaY/scale,x:drag.placementX+deltaX/scale,copy:copy||e.ctrlKey||e.metaKey}};
  }
  root.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;
@@ -97,7 +100,7 @@ export function wireFittingDrag(ui){
    if(!target)throw Error('Перетащите механизм внутрь проёма.');
    const {fit}=fittingPlacement(ui.fields,source,target.cell,params,ui.previewBuilt?.installedLevels,ui.previewBuilt?.parts);
    const shift=adjustableHeight(fit.p)?' · '+(fit.p.mount==='tray'?'снизу ':'сверху ')+(fit.offset+(fameAxisDrop(fit.p.mount)??0))+' мм':'';
-   ui.description.textContent=(params.copy?'Копия · ':'')+cellName(fit)+' · '+fit.p.article+shift;
+   ui.description.textContent=(params.copy?'Копия · ':'')+cellLabel(fit)+' · '+fit.p.article+shift;
    frame.dataset.valid='yes';
   }catch(error){frame.dataset.valid='no';ui.description.textContent=error.message;}
  });
@@ -108,7 +111,7 @@ export function wireFittingDrag(ui){
   ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
   if(fields!==ui.fields||ui.busy)return;
   if(!target){ui.output.textContent='Перенос отменён. Выберите свободный проём.';return;}
-  if(!params.copy&&sameRodCell(source,target.cell)&&(!adjustableHeight(products[source.variant])||source.lockHeight)){
+  if(!params.copy&&sameRodCell(source,target.cell)&&!horizontalLimits(products[source.variant],0)&&(!adjustableHeight(products[source.variant])||source.lockHeight)){
    ui.output.textContent=source.lockHeight?'Сначала снимите фиксацию высоты.':'Высоту задаёт опорная плита. Для переноса выберите другой проём.';return;
   }
   moveFitting(ui,source,target.cell,params);

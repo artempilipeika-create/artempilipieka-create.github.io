@@ -5,7 +5,7 @@ import {sinkPlan} from './sink-drawer.mjs';
 import {dresserLeaves} from './dresser-layout.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {sectionSpans,sectionWidths,levelOf,isRightBank,panelThickness} from './wardrobe-layout.mjs';
-import {nicheOpenings} from './wardrobe-niches.mjs';
+import {nicheOpenings,resolvedCoverage} from './wardrobe-niches.mjs';
 import {adjustedHingeDoors,middleDivider,usesDivider,hingeProduct,mountKey,insetDepth,insetPanelDepth,leafDepth,settingFor,doorPushGap,rowGap} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,rowDividerAxes,rowDoorSpans,rowLeafKeys,rowOpening,widthSeams} from './wardrobe-row-fronts.mjs';
 import {overlayFronts} from './wardrobe-fronts.mjs';
@@ -180,7 +180,7 @@ function initialLeaves(s,banks){
  if(s.dresser)return dresserLeaves(s,sectionSpans(s),banks);
  const divisions=f.division;
  if(f.coverage){
-  const {span,low,high}=f.coverage,key='door-'+f.swing;
+  const {span,low,high}=resolvedCoverage(s),key='door-'+f.swing;
   if(!['left','right'].includes(f.swing)||divisions||f.widthMode||s.kitchenModel||s.dresser||s.desk||s.coupeMS161||
      s.drawerBanks?.some(Boolean)||s.feet?.floorGap||f.topProfile||Object.keys(f.edgeProfiles??{}).length||
      Object.values(f.handles??{}).some(isFacadeProfile)||f.hinges?.[key]?.special||hingeProduct(f,key).frame||hingeProduct(f,key).kind!=='overlay')
@@ -191,7 +191,8 @@ function initialLeaves(s,banks){
   const left=f.swing==='left'?1.5:s.width-span+1.5;
   return adjustedHingeDoors(s,[{key,side:f.swing,left,width:span-3,bottom:low+1.5,height:high-low-3}]);
  }
- const roof=s.sinkDrawer?sinkPlan(s).seam-15:f.topProfile?s.height-30:s.height-1.5;
+ const upper=s.surround?.upper;
+ const roof=s.sinkDrawer?sinkPlan(s).seam-15:f.topProfile?s.height-30:s.height-1.5+(upper?.sharedFront?upper.height:0);
  if(rowFrontMode(f.swing)){
   if(divisions)throw Error('Выберите фасады в один ряд или разделение по полке.');
   const spans=rowDoorSpans(s),axes=rowDividerAxes(s);

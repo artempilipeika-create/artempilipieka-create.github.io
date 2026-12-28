@@ -1,4 +1,5 @@
 import {rearClearance} from './panel-machining.mjs';
+import {bridgeTag,supportBay} from './wardrobe-hardware-bays.mjs';
 import catalogue from './wardrobe-rods.json' with {type:'json'};
 import {columnWidths,nicheSlot,sectionWidths,splitAt,dividerKey,panelThickness} from './wardrobe-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -12,7 +13,7 @@ export function rodLabel(article){
  return (p.family==='round'?'Круглая Ø25':'Овальная 30×15')+' · '+rodFinish[p.finish]+' · '+String(p.wallMm).replace('.',',')+' мм';
 }
 export function sameRodCell(a,b){
- return a.section===b.section&&a.level===b.level&&(a.column??null)===(b.column??null)&&(a.column==null||a.opening===(b.opening??0));
+ return a.section===b.section&&a.level===b.level&&(a.bridge??null)===(b.bridge??null)&&(a.column??null)===(b.column??null)&&(a.column==null||(a.opening??0)===(b.opening??0));
 }
 import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export function rodRoom(s,cell,levels){
@@ -20,7 +21,8 @@ export function rodRoom(s,cell,levels){
  if(!Number.isInteger(section)||section<0||section>=s.sections)throw Error('Выберите секцию для штанги.');
  const base=measuredRooms(s,section,level,null,levels)[level],zone=splitAt(s,section,level);
  if(!base)throw Error('Выберите существующую нишу для штанги.');
- if(zone?.postRanges)throw Error('Для штанг и механизмов выберите нишу с перегородками общей высоты.');
+ if(zone?.branches?.length)throw Error('Выберите нишу без вложенной перегородки.');
+ const bay=supportBay(zone,base,cell,s.thickness);
  const old=s.drawerBanks?.[nicheSlot(section,0)];
  if(old&&!old.layout)throw Error('Сначала привяжите блок шуфляд этой секции к нише.');
  const bank=s.drawerBanks?.[nicheSlot(section,level,cell.column??0)];
@@ -32,16 +34,18 @@ export function rodRoom(s,cell,levels){
  if(zone){
    const column=zone.columns?.[cell.column];
    if(!column)throw Error('Выберите проём слева или справа от перегородки.');
-   const room=measuredRooms(s,section,level,cell.column,levels)[cell.opening??0];
+   const room=cell.bridge?bay:measuredRooms(s,section,level,cell.column,levels)[cell.opening??0];
    if(!room)throw Error('Выберите существующий проём колонки.');
-   const halves=columnWidths(zone,width);width=halves[cell.column];low=room.bottom;high=room.top;
-   if(cell.column>0)lhs=dividerKey(zone,cell.column-1);
-   if(cell.column<halves.length-1)rhs=dividerKey(zone,cell.column);
-   left+=halves.slice(0,cell.column).reduce((total,span)=>total+span+18,0);
+   const halves=columnWidths(zone,width),a=bay?.left??cell.column,b=bay?.right??cell.column+1;
+   width=halves.slice(a,b).reduce((sum,w)=>sum+w+18,-18);low=room.bottom;high=room.top;
+   if(a>0)lhs=dividerKey(zone,a-1);
+   if(b<halves.length)rhs=dividerKey(zone,b-1);
+   left+=halves.slice(0,a).reduce((total,span)=>total+span+18,0);
  }else if(cell.column!=null)throw Error('Для этой штанги нужна перегородка в выбранной нише.');
  const innerRear=rearClearance(s)+(s.bottomFit==='none'&&s.sections>1?s.thickness:0);
  const frontSetback=s.coupeMS161?SLIDING_RESERVE:zone?(s.dividerSetback??s.shelfSetback??1):s.sections>1?(s.dividerSetback??1):0;
- return {left,width,low,high,lhs,rhs,rear:-s.depth/2+innerRear,usableDepth:s.depth-innerRear-frontSetback};
+ return {left,width,low,high,lhs,rhs,rear:-s.depth/2+innerRear,usableDepth:s.depth-innerRear-frontSetback,
+   ...(bay?{topMount:bay.topMount,bottomMount:bay.bottomMount}:{})};
 }
 export function rodLimits(room,article,anchor){
  const [minY,maxY,minZ,maxZ]=catalogue[article].bounds;
@@ -52,7 +56,7 @@ export function rodLimits(room,article,anchor){
 export function newRod(cell,room){
  const limit=rodLimits(room,'22109','top');
  return {id:crypto.randomUUID(),section:cell.section,level:cell.level,
-   ...(cell.column!=null?{column:cell.column,opening:cell.opening??0}:{}),
+   ...(cell.column!=null?{column:cell.column,opening:cell.opening??0,...bridgeTag(cell)}:{}),
    article:'22109',anchor:'top',offset:Math.min(limit.max,Math.max(limit.min,100))};
 }
 export function rodDatums(s,room){

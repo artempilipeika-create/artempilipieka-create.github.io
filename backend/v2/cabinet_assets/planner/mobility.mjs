@@ -11,18 +11,19 @@ export function rotateShortcut(e){
 
 // Keep the pivot when possible. A cabinet flush with a wall often needs a
 // small inward translation on turning. Apply one translation to the whole set.
-export function quarterTurn(items,room){
+export function quarterTurn(items,room,turn=90){
+  if(![0,90,180,270].includes(turn))throw Error('Выберите угол, кратный 90°.');
   const pivot=items[0];
   if(!pivot)throw Error('Выберите изделие для поворота.');
   const rotated=items.map(it=>{
-    const p=rotateXZ(it.x-pivot.x,it.z-pivot.z,90);
-    return {...it,x:pivot.x+p.x,z:pivot.z+p.z,rotation:((it.rotation||0)+90)%360};
+    const p=rotateXZ(it.x-pivot.x,it.z-pivot.z,turn);
+    return {...it,x:pivot.x+p.x,z:pivot.z+p.z,rotation:((it.rotation||0)+turn)%360};
   });
   const boxes=rotated.map(it=>bounds(it,room));
   function offset(axis,span){
     const lo=-span/2-Math.min(...boxes.map(b=>b['min'+axis]));
     const hi=span/2-Math.max(...boxes.map(b=>b['max'+axis]));
-    if(lo>hi+.001)throw Error('Изделия не помещаются после поворота на 90°.');
+    if(lo>hi+.001)throw Error('Изделия не помещаются после поворота на '+turn+'°.');
     return Math.max(lo,Math.min(0,hi));
   }
   const dx=offset('X',room.width),dz=offset('Z',room.depth);

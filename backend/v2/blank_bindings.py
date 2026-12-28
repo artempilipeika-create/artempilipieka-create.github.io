@@ -15,7 +15,8 @@ def _validate_post_ranges(roof, zone, by_id):
     floor=roof.elevation_mm+roof.height-spec.height
     section,level=zone.section,zone.level
     low,high=spec.niche_bounds(section,True)[level]
-    limits,bridges=zone.post_layout(low,high,spec.thickness)
+    limits,bridges=(zone.post_layout(low,high,spec.thickness) if zone.postRanges
+                    else ([(low,high)]*(len(zone.columns)-1),{}))
     widths=zone.spans(spec.clear_widths()[section])
     ids=[prefix+('left' if not section else 'divider-'+str(section-1))]
     ids.extend(prefix+f'niche-{section}-{level}'+(f'-{j}' if j else '')+'-divider' for j in range(len(limits)))
@@ -54,10 +55,37 @@ def _validate_post_ranges(roof, zone, by_id):
             panel=shelf(f'shelf-niche-{section}-{level}-{i}-{j}',[i,i+1],y)
             if panel.height!=openings[j+1][0]-y:
                 raise ValueError('Толщина полки не совпадает с высотами проёмов.')
+    if not zone.branches:
+        return
+    nodes,cells,anchors=zone.nested_layout(spec.clear_widths()[section],low,high,spec.thickness)
+    pairs={i:(i,i+1) for i in range(len(widths))}
+    x=local_point(supports[0],roof.rotation)[0]+supports[0].width/2
+    for ident,(slot,axis,a,b) in nodes.items():
+        key=prefix+f'niche-{section}-{level}-{100+ident}-divider'
+        post=by_id.get(key)
+        if (not post or post.rotation!=roof.rotation or post.blank_axis!='side' or post.width!=18
+                or post.height!=b-a or post.elevation_mm!=floor+a or abs(local_point(post,roof.rotation)[0]-x-axis)>.001):
+            raise ValueError('Размер или положение вложенной перегородки расходится с её проёмом.')
+        left,right=pairs[slot]
+        pivot=len(ids)
+        ids.append(key)
+        for side,indices in enumerate(((left,pivot),(pivot,right))):
+            c=100+ident*2+side
+            pairs[c]=indices
+            rooms=cells[c][3]
+            for k,(_,y) in enumerate(rooms[:-1]):
+                panel=shelf(f'shelf-niche-{section}-{level}-{c}-{k}',indices,y)
+                if panel.height!=rooms[k+1][0]-y:
+                    raise ValueError('Толщина полки во вложенной нише не совпадает с проёмом.')
+    for c,k in anchors:
+        p=by_id[prefix+f'shelf-niche-{section}-{level}-{c}-{k}']
+        if p.blank_shelf not in ('board/cam_dowel','board/confirmat') or p.blank_binding.gap_left_mm or p.blank_binding.gap_right_mm:
+            raise ValueError('Для вложенной перегородки нужна закреплённая полка из ЛДСП.')
 
 
 def validate_bindings(items):
-    if not any(item.blank_binding for item in items):
+    if not any(item.blank_binding or item.assistant_carcass and item.item_id.endswith(':top') and
+               any(z.branches for z in item.assistant_carcass.spec.nicheSplits or []) for item in items):
         return
     by_id = {item.item_id: item for item in items}
     if len(by_id) != len(items):
@@ -98,7 +126,7 @@ def validate_bindings(items):
         cabinet=roof.assistant_carcass
         if cabinet and roof.item_id==str(cabinet.group_id)+':top':
             for zone in cabinet.spec.nicheSplits or []:
-                if zone.postRanges:
+                if zone.postRanges or zone.branches:
                     _validate_post_ranges(roof,zone,by_id)
         if not cabinet or not cabinet.spec.rods or roof.item_id!=str(cabinet.group_id)+':top' or not cabinet.spec.has_grip_at_shelf():
             continue

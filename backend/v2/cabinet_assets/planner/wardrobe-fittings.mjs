@@ -1,4 +1,5 @@
 import products from './wardrobe-fittings.json' with {type:'json'};
+import {bridgeTag} from './wardrobe-hardware-bays.mjs';
 import {rodRoom,sameRodCell,planRods} from './wardrobe-rods.mjs';
 import {splitAt,splitKey} from './wardrobe-layout.mjs';
 import {installedShelfLevels} from './wardrobe-gola-shelves.mjs';
@@ -10,7 +11,7 @@ export const isFittedRod=item=>products[item.variant]?.category==='rods';
 // span determines when to suggest a longer kit, not an assumed load rating.
 export function supportedFame(spec,cell,levels){
  const {width}=rodRoom(spec,cell,levels);
- try{faceOfOpening(spec,cell,true);}catch{return [];}
+ try{faceOfOpening(spec,cell,true,rodRoom(spec,cell,levels));}catch{return [];}
  const keys=Object.keys(products).filter(k=>products[k].series==='FAME'&&products[k].mount==='spanTop');
  return keys.filter(k=>{
   const p=products[k];
@@ -23,6 +24,12 @@ export function supportedFame(spec,cell,levels){
  });
 }
 export const adjustableHeight=p=>['tray','left','right','lift','spanSide'].includes(p.mount);
+export const slidesStraight=p=>['hangers','ties','trousers','trays'].includes(p.category);
+export function horizontalLimits(p,width){
+ if(p.span||!['top','bottom'].includes(p.mount))return null;
+ const [a,b]=p.bounds;
+ return {min:Math.max(0,Math.ceil(p.anchor[0]-a[0]-.05)),max:Math.floor(width+p.anchor[0]-b[0]+.05)};
+}
 // Only catalogue entries with a verified counterpart may change handing.
 // Each side has its own source fragment and drilling.
 export const oppositeFitting=key=>({'115593':'115594','115594':'115593','115595':'115596','115596':'115595',
@@ -38,6 +45,7 @@ export function fittingTransfer(s,item,target,action,levels){
  if(action!=='add'){
   next.offset=source.offset;
   if(source.frontInset!=null)next.frontInset=source.frontInset;
+  for(const key of ['axisX','travelMm'])if(source[key]!=null)next[key]=source[key];
   for(const field of ['lockHeight','lockDepth'])if(source[field])next[field]=true;
   if(source.circuit&&products[key].lightSystem)next.circuit=source.circuit;
   if(action!=='copy')next.id=source.id;
@@ -52,17 +60,19 @@ const centredDepth=p=>['spanTop','spanSide','lift'].includes(p.mount);
 export function defaultFitting(key,cell){
  const p=products[key],offset=['left','right','spanSide'].includes(p.mount)?100:p.mount==='tray'?70:0;
  return {id:crypto.randomUUID(),variant:key,section:cell.section,level:cell.level,
-   ...(cell.column!=null?{column:cell.column,opening:cell.opening??0}:{}),offset};
+   ...(cell.column!=null?{column:cell.column,opening:cell.opening??0,...bridgeTag(cell)}:{}),offset};
 }
-function faceOfOpening(spec,f,top){
+function faceOfOpening(spec,f,top,room){
  const zone=splitAt(spec,f.section,f.level);
- if(zone&&f.column!=null){
+ if(zone&&!f.bridge&&f.column!=null){
    const column=zone.columns[f.column],shelf=top?f.opening:f.opening-1;
    if(shelf>=0&&shelf<column.gaps.length-1){
      if(column.choices?.[shelf]&&!column.choices[shelf].startsWith('board/'))throw Error('Для крепления нужна полка из плиты.');
      return 'shelf-'+splitKey(zone)+'-'+f.column+'-'+shelf;
    }
  }
+ const mount=top?room.topMount:room.bottomMount;
+ if(mount)return mount;
  const index=top?f.level:f.level-1;
  if(index>=0&&index<(spec.sectionShelves?.[f.section]??spec.shelves)){
    const choice=spec.shelfChoices?.[f.section]?.[index];
@@ -82,7 +92,12 @@ export function planFitting(spec,f,levels){
    const offer=p.series==='FAME'&&supportedFame(spec,f,levels).length?' Выберите под полкой комплект с проходным держателем FAME/2.':'';
    throw Error(p.series+' · ширина ниши должна быть '+p.span.join('–')+' мм. Сейчас '+room.width+' мм.'+offer);
  }
- const x=span||m==='left'?room.left:m==='right'?room.left+room.width:room.left+room.width/2;
+ const limits=horizontalLimits(p,room.width);
+ if(f.axisX!=null&&(!limits||!Number.isInteger(f.axisX)||f.axisX<limits.min||f.axisX>limits.max))
+  throw Error(limits?'Ось от левого края ниши должна быть от '+limits.min+' до '+limits.max+' мм.':'Положение по ширине задано креплением.');
+ if(f.travelMm!=null&&(!slidesStraight(p)||!Number.isInteger(f.travelMm)||f.travelMm<1||f.travelMm>3000))
+  throw Error('Для выдвижной модели введите ход от 1 до 3000 мм.');
+ const x=span||m==='left'?room.left:m==='right'?room.left+room.width:room.left+(f.axisX??room.width/2);
  const off=f.offset??0,upper=m!=='bottom'&&m!=='tray',y=upper?room.high-off:room.low+off;
  if(off&&!adjustableHeight(p))throw Error('Высота крепления задана опорной панелью.');
  const setDepth=f.frontInset??(centredDepth(p)?Math.round(room.usableDepth/2):0);
@@ -93,7 +108,7 @@ export function planFitting(spec,f,levels){
  if(box[0][1]<room.low-eps||box[1][1]>room.high+eps)throw Error('Механизм выходит за высоту ниши. Измените высоту установки или выберите другой проём.');
  if(box[0][2]<room.rear-eps||box[1][2]>room.rear+room.usableDepth+eps)throw Error('Механизм выходит за глубину ниши. Доступно '+room.usableDepth+' мм, глубина модели '+Math.ceil(hi[2]-lo[2])+' мм.');
  let host=room.lhs,joined=room.rhs;
- if(['top','spanTop','bottom'].includes(m)){host=faceOfOpening(spec,f,m!=='bottom');joined=m==='spanTop'?room.lhs:host;}
+ if(['top','spanTop','bottom'].includes(m)){host=faceOfOpening(spec,f,m!=='bottom',room);joined=m==='spanTop'?room.lhs:host;}
  else if(m==='left'||m==='right')host=joined=m==='left'?room.lhs:room.rhs;
  return {...f,p,x,y,z,box,host,joined,width:room.width,depth:setDepth,room};
 }
@@ -113,6 +128,32 @@ export function touchingStandardRod(fitting,rods){
    const [bottom,top,back,front]=r.product.bounds;
    return r.y+top>low[1]&&r.y+bottom<high[1]&&r.z+front>low[2]&&r.z+back<high[2];
  });
+}
+// A measured stroke projects the full outer envelope. This is a conservative
+// clearance check, independent of production hardware or machining.
+export function travelCheck(fit,fittings,rods,clearance){
+ if(!slidesStraight(fit.p))return null;
+ const [lo,hi]=fit.box;
+ const front=fit.room.rear+fit.room.usableDepth;
+ const obstacles=[];
+ function consider(article,a,b){
+  if([0,1].every(k=>Math.min(hi[k],b[k])-Math.max(lo[k],a[k])>.05)&&a[2]>=hi[2]-.05){
+   obstacles.push({article,gap:Math.max(0,a[2]-hi[2])});
+  }
+ }
+ for(const other of fittings)if(other.id!==fit.id)consider(other.p.article,...other.box);
+ for(const r of rods){
+  const [bottom,top,back,ahead]=r.product.bounds;
+  consider(r.article,[r.left,r.y+bottom,r.z+back],[r.left+r.width,r.y+top,r.z+ahead]);
+ }
+ const nearest=obstacles.sort((a,b)=>a.gap-b.gap)[0];
+ const travel=fit.travelMm,needed=travel?Math.max(0,Math.ceil(hi[2]+travel-front)):null;
+ const warnings=[];
+ if(nearest&&(!travel||travel>nearest.gap+.05))
+  warnings.push('На пути AKS '+nearest.article+' · до него '+Math.floor(nearest.gap)+' мм.');
+ if(needed!=null&&clearance!=null&&needed>clearance)
+  warnings.push('Для полного хода не хватает '+(needed-clearance)+' мм перед нишей.');
+ return {needed,nearest,warnings};
 }
 export function panelFittings(it,items=[]){
  const meta=it.assistant_carcass;

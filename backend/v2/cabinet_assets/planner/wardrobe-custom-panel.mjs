@@ -1,4 +1,4 @@
-import {columnWidths,splitAt,nicheSlot,sectionWidths} from './wardrobe-layout.mjs';
+import {columnWidths,splitAt,nicheSlot,sectionWidths,dividerKey} from './wardrobe-layout.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {rearClearance} from './panel-machining.mjs';
 import {removePanels} from './wardrobe-custom-commands.mjs';
@@ -31,7 +31,18 @@ export function installPanels(s,levels,supports,parts,add){
    if(p.left+w>v.width||p.floor+h>v.height||p.front+d>v.depth)throw Error('Деталь «'+p.name+'» выходит за границы ниши. Доступно '+v.width+' × '+v.height+' × '+v.depth+' мм.');
    const x=support.x+support.width/2+v.left+p.left+w/2;
    const other=parts.map(p=>p.item);
-   const item=add('custom-'+p.id,p.name,p.axis,p.length,p.width,t,x,v.bottom+p.floor,s.depth/2-p.front-d/2,'1000');
+   const z=s.depth/2-p.front-d/2;
+   let binding=null;
+   if(p.fixing){
+     if(p.axis!=='horizontal'||p.left||p.length!==v.width||!['cam_dowel','confirmat'].includes(p.fixing))
+       throw Error('Крепёж доступен для горизонтальной детали от стойки до стойки · ширина '+v.width+' мм и отступ слева 0 мм.');
+     const zone=splitAt(s,p.section,p.level),post=i=>parts.find(part=>part.key===dividerKey(zone,i))?.item;
+     const left=zone&&p.column>0?post(p.column-1):support;
+     const right=zone&&p.column<zone.columns.length-1?post(p.column):supports[p.section+1];
+     if(!left||!right)throw Error('Не найдены опоры для крепления детали.');
+     binding={left_id:left.item_id,right_id:right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:z-left.z};
+   }
+   const item=add('custom-'+p.id,p.name,p.axis,p.length,p.width,t,x,v.bottom+p.floor,z,'1000',binding,p.fixing?'board/'+p.fixing:null);
    const conflict=other.find(q=>Math.abs(q.x-item.x)<(q.width+item.width)/2-.001&&
      Math.abs(q.z-item.z)<(q.depth+item.depth)/2-.001&&q.elevation_mm<item.elevation_mm+item.height-.001&&item.elevation_mm<q.elevation_mm+q.height-.001);
    if(conflict)throw Error('Деталь «'+p.name+'» пересекает «'+conflict.name+'».');
@@ -57,7 +68,7 @@ export function panelEditor(ui,cell,spec,apply,selected=null){
   form.replaceChildren();
   const loc=existing||cell;
   const v=nicheVolume(spec,loc,ui.previewBuilt?.installedLevels);
-  info.textContent='Секция '+(loc.section+1)+' · ниша '+(loc.level+1)+' · '+v.width+' × '+v.height+' × '+v.depth+' мм. Плита корпуса '+spec.thickness+' мм. Крепёж отдельно.';
+  info.textContent='Секция '+(loc.section+1)+' · ниша '+(loc.level+1)+' · '+v.width+' × '+v.height+' × '+v.depth+' мм. Плита корпуса '+spec.thickness+' мм.';
   const id=existing?.id??crypto.randomUUID().replaceAll('-','').slice(0,10);
   const fields={};
   const field=(key,text,value,number=true)=>{
@@ -78,16 +89,30 @@ export function panelEditor(ui,cell,spec,apply,selected=null){
    field('width',back?'Высота, мм':'Глубина, мм',same?existing.width:Math.floor(back?v.height:v.depth));
    dimensions.replaceChildren(fields.length.parentElement,fields.width.parentElement);
   };
-  axis.onchange=refresh;refresh();
+  const fixing=node('select'),mount=node('label','Крепёж своей детали');
+  for(const [key,name] of [['','Без крепежа'],['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат']])fixing.add(new Option(name,key));
+  mount.append(fixing,node('small','Для крепления задайте ширину всего проёма и отступ слева 0 мм.'));
+  mount.hidden=axis.value!=='horizontal';fixing.value=existing?.fixing??'';form.append(mount);
+  axis.onchange=()=>{refresh();mount.hidden=axis.value!=='horizontal';};refresh();
   field('left','От левой границы, мм',existing?.left??0);
   field('floor','От низа ниши, мм',existing?.floor??0);
   field('front','От переднего торца, мм',existing?.front??0);
-  form.append(button(existing?'Применить размеры':'Добавить в нишу',()=>{
+  const save=()=>{
     const p={id,section:loc.section,level:loc.level,opening:loc.opening??0,axis:axis.value};
     if(loc.column!=null)p.column=loc.column;
+    if(axis.value==='horizontal'&&fixing.value)p.fixing=fixing.value;
     for(const [key,input] of Object.entries(fields))p[key]=key==='name'?input.value.trim():input.valueAsNumber;
-    if(!run(p))status.textContent=ui.output.textContent;
-  }));
+    if(run(p))return true;
+    status.textContent=ui.output.textContent;return false;
+  };
+  form.append(button(existing?'Применить размеры':'Добавить в нишу',save));
+  for(const [view,label] of [['machining','Материал, кромка и вырезы'],['lighting','Подсветка детали']]){
+    form.append(button(label,()=>{
+      if(!save())return;
+      ui.partKey='custom-'+id;ui.partFitOpen=ui.partKey;ui.lightIndex=0;
+      ui.cutDraft=ui.cutIndex=null;ui.step=0;ui.view=view;ui.render();
+    }));
+  }
   if(existing)form.append(button('Удалить деталь',()=>{if(!run(existing,true))status.textContent=ui.output.textContent;}));
  }
  for(const p of ui.fields.nichePanels??[])box.append(button(p.name+' · секция '+(p.section+1),()=>{

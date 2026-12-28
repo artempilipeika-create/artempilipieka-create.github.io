@@ -157,7 +157,7 @@ def router(*,track_usage=False,planner_build=None):
     for photo in door_photos.values():
         planner_files.update('door-photos/' + photo[key] for key in ('file', 'installation_file', 'section_file') if key in photo)
     planner_files.update({'wardrobe-fittings.mjs','wardrobe-fitting-ui.mjs','wardrobe-fitting-mesh.mjs','wardrobe-fittings.json','wardrobe-fitting-meshes.json'})
-    planner_files.update({'wardrobe-fitting-motion.mjs','wardrobe-fitting-drag.mjs'})
+    planner_files.update({'wardrobe-fitting-motion.mjs','wardrobe-fitting-drag.mjs','wardrobe-hardware-bays.mjs'})
     planner_files.update({'kitchen-magic-corner.mjs','kitchen-magic-corners.json','kitchen-magic-meshes.json',
                           'shelf-images/114073.webp','shelf-images/112515.webp'})
     planner_files.add('kitchen-pullouts.json')

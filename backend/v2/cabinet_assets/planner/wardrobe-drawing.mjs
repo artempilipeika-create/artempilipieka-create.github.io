@@ -1,6 +1,7 @@
 import {drawerMoveHandle} from './wardrobe-bank-drag.mjs';
 import {freeFrontAllowed,frontAxis,frontSplitOptions} from './wardrobe-front-edit.mjs';
 import {fameAxisDrop} from './wardrobe-fitting-motion.mjs';
+import {bridgeHits} from './wardrobe-hardware-bays.mjs';
 import {selection as frameSelection,colors as frameColors,glass as insertGlass,REED_PITCH_MM} from './modus-options.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
@@ -27,6 +28,7 @@ import {liftDrawing} from './opening-envelope.mjs';
 export const drawingTitles={surround:'Фальшпланки и антресоль','upper-fronts':'Фасады антресоли',lighting:'Подсветка',machining:'Выбор детали',body:'Корпус',sections:'Секции и полки',feet:'Опоры',plinth:'Цоколь',back:'Задняя стенка',fronts:'Фасады'};
 const edge='#495b54',accent='#19664f',wood='#e6dcc9',end='#c4b8a2';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
+import {branchLayout,branchSlot} from './wardrobe-layout.mjs';
 import {openingBase,splitAt,columnWidths,fittedPanelKey,postLayout,panelThickness,sectionSpans} from './wardrobe-layout.mjs';
 const num=n=>Number(n.toFixed(2));
 const points=p=>p.map(([x,y])=>num(x)+','+num(y)).join(' ');
@@ -321,8 +323,13 @@ function elevationView(built,view,section,front,selectedShelf,selection){
            const x=start+spans.slice(0,b.left).reduce((a,v)=>a+v+18,0);
            const w=spans.slice(b.left,b.right).reduce((a,v)=>a+v+18,-18);
            const label='Полки '+(b.end==='top'?'над':'под')+' перегородкой '+(b.owner+1)+' · проём '+(b.to-b.from)+' мм';
-           drawing+='<g tabindex="0" role="button" data-section="'+sec+'" data-niche="'+level+'" data-bridge-slot="'+b.owner+'-'+b.end+'" aria-label="'+label+'" cursor="pointer"><title>'+label+'</title>'+
-            rect(X(x),Y(b.to),w*k,(b.to-b.from)*k,'transparent','none')+'</g>';
+           for(const bay of bridgeHits(b,s.thickness)){
+             const title=label+' · проём '+(bay.opening+1)+' · '+(bay.top-bay.bottom)+' мм';
+             const chosen=selection?.hardwareBridge;
+             const activeBay=chosen?.section===sec&&chosen.level===level&&chosen.column===b.owner&&chosen.bridge===b.end&&chosen.opening===bay.opening;
+             drawing+='<g class="mf-rod-bay" tabindex="0" role="button" data-section="'+sec+'" data-niche="'+level+'" data-bridge-slot="'+b.owner+'-'+b.end+'" data-opening="'+bay.opening+'" aria-label="'+title+'" cursor="pointer"><title>'+title+'</title>'+
+              rect(X(x),Y(bay.top),w*k,(bay.top-bay.bottom)*k,activeBay?'rgba(38,114,189,.12)':'transparent',activeBay?'#1769b5':'none')+'</g>';
+           }
          }
          for(const [c,w] of spans.entries()){
            const col=zone.columns?.[c],rooms=col?columnRooms(c):[{bottom:base,top}];
@@ -356,6 +363,22 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              }
            }
            l+=w+18;
+         }
+         if(zone.branches?.length){
+           const tree=branchLayout(zone,{top,bottom:base},s.thickness,width);
+           for(const {b,root,axis,bottom,top:upper} of tree.nodes){
+             const label='Настроить вложенную нишу '+(b.id+1)+' · высота '+(upper-bottom)+' мм';
+             const attrs=' data-section="'+sec+'" data-niche="'+level+'" data-column="'+root+'" data-nested-index="'+b.id+'"';
+             handles+='<g role="button" tabindex="0" cursor="pointer"'+attrs+' aria-label="'+label+'"><title>'+label+'</title>'+
+               rect(X(start+axis)-4,Y(upper),8,(upper-bottom)*k,'transparent','none')+
+               '<circle cx="'+num(X(start+axis))+'" cy="'+num(Y((bottom+upper)/2))+'" r="3" fill="#1769b5" stroke="white"/></g>';
+             for(const side of [0,1]){
+               const part=tree.cells.get(branchSlot(b.id,side));
+               for(const r of part.rooms.slice(0,-1))
+                 handles+='<g role="button" cursor="pointer"'+attrs+' aria-label="'+label+'"><title>'+label+'</title>'+
+                  rect(X(start+part.x),Y(r.top+s.thickness/2)-3,part.w*k,6,'transparent','none')+'</g>';
+             }
+           }
          }
        }
        if(!editor&&zone&&sec===section&&selection?.splitLevel===level){
@@ -466,9 +489,9 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    const item=built.parts.find(part=>part.key==='custom-'+p.id)?.item;
    if(!item||!/^[a-f0-9]{10}$/.test(p.id))continue;
    const q=panel(item),x=X(q.x),y=Y(q.y+q.h),w=q.w*k,h=q.h*k;
-   handles+='<g role="button" aria-label="Собственная деталь '+p.length+' × '+p.width+' мм" aria-pressed="false" tabindex="0" data-own-panel="'+p.id+'" data-scale="'+k+'" style="cursor:move"><title>Двойной щелчок для размеров. Потяните за угол для изменения размера</title>'+
+   handles+='<g role="button" aria-label="Собственная деталь '+p.length+' × '+p.width+' мм" aria-pressed="false" tabindex="0" data-own-panel="'+p.id+'" data-scale="'+k+'" cursor="move"><title>Двойной щелчок для размеров. Потяните за угол для изменения размера</title>'+
     '<rect x="'+num(x)+'" y="'+num(y)+'" width="'+num(w)+'" height="'+num(h)+'" fill="transparent" pointer-events="all"/>'+
-    '<circle data-own-resize="" cx="'+num(x+w)+'" cy="'+num(y)+'" r="2" fill="#326e89" pointer-events="all" style="cursor:'+(p.axis==='side'?'ns':p.axis==='horizontal'?'ew':'nesw')+'-resize"/></g>';
+    '<circle data-own-resize="" cx="'+num(x+w)+'" cy="'+num(y)+'" r="2" fill="#326e89" pointer-events="all" cursor="'+(p.axis==='side'?'ns':p.axis==='horizontal'?'ew':'nesw')+'-resize"/></g>';
  }
  return view==='sections'?'<g data-cabinet-art="">'+drawing+'<g data-measurements="">'+dimensions+'</g>'+handles+ends+'</g>'+selectedOutline:drawing;
 }

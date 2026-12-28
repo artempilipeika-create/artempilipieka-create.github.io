@@ -1,11 +1,14 @@
 // The questionnaire stores full shelves by section and split shelves by opening.
 // Change the topology in finished millimetres, then re-index every reference once.
 import {columnOpenings,columnRoom,columnWidths,dividerKey,levelOf,nicheSlot,postLayout,postBridge,sectionOf,splitAt,writeColumnWidths} from './wardrobe-layout.mjs';
+import {branchSlot,branchPost,branchShelf,branchLayout} from './wardrobe-layout.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {nicheOpenings,secureNicheSupports,trimBanks} from './wardrobe-niches.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
 import {doorAnchorIndex} from './wardrobe-door-layout.mjs';
 import {writeHeights} from './wardrobe-cells.mjs';
+import {planRods} from './wardrobe-rods.mjs';
+import {planFittings,touchingStandardRod} from './wardrobe-fittings.mjs';
 
 const atHeight=(a,b)=>a.y-b.y;
 const fixed=v=>v==='board/cam_dowel'||v==='board/confirmat';
@@ -191,6 +194,10 @@ function editPost(f,request,sourceKeys,data){
      catch{throw Error('В колонке '+(c+1)+' не хватает высоты для полок и закреплённых проёмов. Измените высоту перегородки.');}
    }
  }
+ if([...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===zone.section&&r.level===l)){
+   const rods=planRods(f),mechanisms=planFittings(f);
+   if(mechanisms.some(m=>touchingStandardRod(m,rods)))throw Error('После изменения перегородки штанга пересекает механизм. Сначала перенесите его.');
+ }
  const mapping=protectCaps(f,zone,room,request,before);
  return {fields:f,keys:rekey(f,sourceKeys,mapping,new Map()),level:l,column:i??0};
 }
@@ -208,6 +215,7 @@ function editColumn(f,request,sourceKeys,data){
  if(locks.some(touches))throw Error('Сначала снимите фиксацию ширины изменяемых колонок.');
  const move=i=>i<c?i:i+(adding?1:-1),remap=i=>touches(i)?c:move(i);
  for(const r of [...(f.rods??[]),...(f.fittings??[])])if(r.section===s&&r.level===l){
+   if(r.bridge)throw Error('Перенесите штангу или механизм с опорной полки перед изменением числа колонок.');
    if(touches(r.column))throw Error('Для изменения ширины выберите колонку без штанг и механизмов.');
    r.column=remap(r.column);
  }
@@ -285,12 +293,60 @@ function editColumn(f,request,sourceKeys,data){
  return {fields:f,keys:rekey(f,sourceKeys,mapping,boundaries),level:l,column:c};
 }
 
+function editBranch(f,request,sourceKeys,data){
+ const {zone,room}=data,{branch:r}=request;
+ if(zone?.kind!=='shelves')throw Error('Выберите проём колонки с полками.');
+ const list=zone.branches??=[],mapping=new Map(),width=sectionWidths(f)[zone.section];
+ const checkDelete=key=>{
+   const assigned=request.assigned?.(key);
+   if(['machining','cutouts','lighting','partFits'].some(k=>f[k]?.[key])||
+       Object.values(f.lighting??{}).some(rows=>rows.some(row=>row.niche===key))||
+       assigned&&(assigned[1]||assigned[2]||assigned[0]!==request.assigned?.('left')?.[0]))
+    throw Error('У детали есть индивидуальные настройки или подсветка. Перенесите их перед удалением.');
+   mapping.set(key,[]);
+ };
+ let b=list.find(b=>b.id===r.id);
+ if(r.add){
+   let id=0;while(list.some(p=>p.id===id))id++;
+   b={id,column:r.column,opening:r.opening,...(r.parent!=null?{parent:r.parent}:{}),
+     fixing:f.assembly?.fixed??zone.fixing??f.drawerFixing??'cam_dowel',columns:[{gaps:[null]},{gaps:[null]}]};
+   list.push(b);
+ }else if(!b)throw Error('Выберите вложенную перегородку.');
+ else if(r.remove){
+   if(list.some(p=>p.parent===b.id)||b.columns.some(c=>c.gaps.length>1))
+     throw Error('Сначала уберите зависимые перегородки и полки этой вложенной ниши.');
+   checkDelete(branchPost(zone,b.id));
+   list.splice(list.indexOf(b),1);
+ }else if(r.fixing)b.fixing=r.fixing;
+ else if('leftWidth' in r){
+   if(r.leftWidth==null)delete b.leftWidth;else b.leftWidth=r.leftWidth;
+ }else{
+   const col=b.columns[r.column];
+   if(r.count!=null){
+     if(!Number.isInteger(r.count)||r.count<0||r.count>10)throw Error('Выберите от 0 до 10 полок.');
+     if(list.some(p=>p.parent===b.id&&p.column===r.column&&p.opening>=Math.min(r.count,col.gaps.length-1)))
+       throw Error('Последний проём удерживает вложенную перегородку. Сначала уберите её.');
+     for(let i=r.count;i<col.gaps.length-1;i++)checkDelete(branchShelf(zone,branchSlot(b.id,r.column),i));
+     col.gaps=Array.from({length:r.count+1},(_,i)=>i===r.count?null:col.gaps[i]??null);
+     if(col.choices)col.choices=col.gaps.slice(1).map((_,i)=>col.choices[i]??defaultShelf);
+   }else if(r.equal)col.gaps.fill(null);
+   else if(r.opening>=0&&r.opening<col.gaps.length-1)col.gaps[r.opening]=r.height;
+   else throw Error('Выберите размер проёма под полкой.');
+ }
+ if(!list.length)delete zone.branches;
+ const tree=branchLayout(zone,room,f.thickness,width);
+ const node=tree.nodes.find(n=>n.b===b);
+ return {fields:f,keys:rekey(f,sourceKeys,mapping,new Map()),level:zone.level,column:node?.root??0};
+}
+
 // Work only on a copy. Invalid machining, fittings, clearances or a cancelled
 // conflict must leave the saved assembly and the user's current form intact.
 export function editPartition(fields,request,sourceKeys=null){
  const f=structuredClone(fields),{section:s,level:l,remove=false,end,mm,prefer}=request;
  const data=sectionParts(f,s,l),{zone,rooms,room,full,local}=data;
+ if(request.branch)return editBranch(f,request,sourceKeys,data);
  if(request.postIndex!=null||request.resetHeights)return editPost(f,request,sourceKeys,data);
+ if(zone?.branches?.length)throw Error('Сначала уберите вложенные перегородки из этого ряда. Высоты и ширины проёмов можно менять без удаления.');
  if(request.addColumn!=null||request.removeColumn!=null&&local.length>2)return editColumn(f,request,sourceKeys,data);
  if(zone?.postRanges)throw Error('Для общего изменения границ сначала верните все перегородки на высоту ниши.');
  if(request.removeColumn!=null&&!remove)throw Error('Для последней перегородки выберите объединение полок.');

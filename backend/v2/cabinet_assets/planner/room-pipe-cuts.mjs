@@ -33,14 +33,21 @@ function touchesMachining(item,cut){
 export function preparePipeCuts(items,room,rows,margins){
  const edits=new Map(),templates=new Map(),details=[];
  for(const {item,pipe,key} of rows){
-  const margin=margins.get(key);
+  const choice=margins.get(key),margin=typeof choice==='number'?choice:choice?.gap;
+  const diameter=choice?.diameter??0;
   if(!Number.isFinite(margin)||margin<0)throw Error('Для каждой детали укажите запас от 0 мм.');
-  const cut=pipeCut(item,pipe,room,margin),name=item.name||'Модуль';
+  if(!Number.isFinite(diameter)||diameter<0)throw Error('Проверьте диаметр фрезы.');
+  const radius=diameter/2;
+  // The straight sides need additional space so the filed radius clears
+  // the specified rectangular envelope, including its corner allowances.
+  const cut=pipeCut(item,pipe,room,margin+radius*(1-Math.SQRT1_2)),name=item.name||'Модуль';
   if(!cut||item.draft_execution||item.kitchen_trim||item.drawer_kit||item.blank_axis==='front')
     throw Error(name+' · для этого элемента автоматический вырез недоступен. Измените расположение или конструкцию.');
+  if(diameter){cut.r=radius;cut.cutterDiameter=diameter;}
   const cuts=[...(edits.get(item)??item.blank_cutouts??[]),cut];
   const error=openingError({...item,blank_cutouts:cuts});
   if(error)throw Error(name+' · '+error);
+  if(!pipeCleared({...item,blank_cutouts:cuts},pipe,room))throw Error(name+' · проверьте радиус и запас под трубу.');
   const prior=touchesMachining(item,cut);
   if(prior)throw Error(name+' · вырез пересекает '+(prior.lightSystem?'паз подсветки':'обработку')+'. Сверьте деталь на чертеже.');
   edits.set(item,cuts);
@@ -69,6 +76,7 @@ export function showPipeCuts(setup,items,room,rows){
  const box=el('section');box.id='room-pipe-cuts';box.className='room-survey-card';
  box.append(el('h3','Вырезы под трубы · '+rows.length),
    el('p','Запас задаётся для каждой детали со всех сторон от габарита трубы. Границы округляются наружу до миллиметра. Проверьте крепёж и кромку на чертеже. Передача с вырезами в БАЗИС требует согласования с цехом.'));
+ box.append(el('small','Диаметр фрезы укажите по данным цеха. Пустое поле оставляет прямой угол. При скруглении вырез расширяется, чтобы сохранить запас в углах.'));
  const margins=new Map(),labels=[],result=el('p'),ok=el('button','Создать вырезы и сохранить замер');
  ok.type='button';result.setAttribute('role','status');
  const check=()=>{
@@ -77,7 +85,7 @@ export function showPipeCuts(setup,items,room,rows){
    const next=preparePipeCuts(items,room,rows,margins);
    next.details.forEach(({cut,item},i)=>{
     const [u,v]=openingBounds(cut,item.blank_width_mm,item.blank_length_mm);
-    labels[i].textContent=openingTitles[cut.kind]+' · '+cut.w+' × '+cut.h+' мм · X '+u+' / Y '+v;
+    labels[i].textContent=openingTitles[cut.kind]+' · '+cut.w+' × '+cut.h+' мм · X '+u+' / Y '+v+(cut.r?' · R'+cut.r:'');
    });
    result.textContent='';ok.disabled=false;
   }catch(error){result.textContent=error.message;ok.disabled=true;}
@@ -85,8 +93,12 @@ export function showPipeCuts(setup,items,room,rows){
  for(const {item,pipe,key} of rows){
   const label=el('label',[pipe.name,item.assistant_carcass?.name,item.name,'Запас, мм'].filter(Boolean).join(' · '));
   const input=Object.assign(el('input'),{type:'number',step:'any',min:'0',value:'0'});
-  margins.set(key,0);input.oninput=()=>{margins.set(key,input.valueAsNumber);check();};
-  const text=el('small');labels.push(text);label.append(input,text);box.append(label);
+  const tool=el('label','Диаметр фрезы, мм · '+item.name);
+  const diameter=Object.assign(el('input'),{type:'number',step:'any',min:'0',placeholder:'Без скругления'});
+  margins.set(key,0);input.oninput=diameter.oninput=()=>{
+   margins.set(key,{gap:input.valueAsNumber,diameter:diameter.value===''?0:diameter.valueAsNumber});check();
+  };
+  const text=el('small');labels.push(text);label.append(input);tool.append(diameter,text);box.append(label,tool);
  }
  ok.onclick=()=>setup.commit(margins);
  box.append(result,ok);setup.pipeEditor=box;setup.dimensions.prepend(box);

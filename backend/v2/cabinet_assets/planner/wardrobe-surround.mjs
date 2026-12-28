@@ -4,7 +4,7 @@ import {blankItem,validateBlank} from './blanks-model.mjs';
 import {footHeight,trimWidth,floorSide} from './plinth-options.mjs';
 import {panelThickness,sectionSpans} from './wardrobe-layout.mjs';
 import {backPanel,backSideTrim,backTrim,backCut,rearProjection,checkBackMount} from './panel-machining.mjs';
-import {frameDepth,productionFront,foldExtension} from './wardrobe-hinge-layout.mjs';
+import {frameDepth,productionFront,foldExtension,activeLeafKeys,hingeProduct} from './wardrobe-hinge-layout.mjs';
 import {frontProjection} from './wardrobe-drawers.mjs';
 import {wardrobeDoors} from './wardrobe-door-layout.mjs';
 
@@ -256,6 +256,10 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
  if(a.upper){
   ranges(a.upper.height,150,1500,'Высота антресоли');
   const u=a.upper;
+  if(u.sharedFront&&(!u.sharedSides||!u.openFront||!s.front||!['pair','left','right'].includes(s.front.swing)||
+     s.front.division||s.front.coverage||s.front.topProfile||s.liftFront||s.dresser||s.desk||s.coupeMS161||
+     activeLeafKeys(s.front).some(k=>hingeProduct(s.front,k).kind!=='overlay'||s.front.hinges?.[k]?.special||s.front.hinges?.[k]?.central)))
+   throw Error('Для общего фасада выберите общие боковины и одну или две двери на внешних стойках без деления по высоте.');
   if(u.sharedSides&&(s.kitchenModel||u.bodyDepth!=null||u.projection!=null||u.groove||s.gluedPanels?.length||
       (s.topFit??s.top)==='overlay'||s.height+u.height>3000))
    throw Error('Общие боковины требуют вкладной крыши, единой глубины и одинаковых пазов. Длина стойки до 3000 мм.');

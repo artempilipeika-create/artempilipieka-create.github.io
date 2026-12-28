@@ -697,6 +697,16 @@ class FurnitureItem(StrictModel):
             raise ValueError('Проверьте точность раскроя и высоту каждой части боковой планки от 100 до 2780 мм.')
         mount=group.spec.backMount if group else None
         fit=group.spec.partFits.get(key) if group and group.spec.partFits else None
+        if group and key.startswith('custom-'):
+            custom=next((p for p in group.spec.nichePanels or [] if 'custom-'+p.id==key),None)
+            if custom and custom.fixing and (custom.axis!='horizontal' or custom.left or not self.blank_binding
+                    or self.blank_shelf!='board/'+custom.fixing or self.blank_binding.gap_left_mm
+                    or self.blank_binding.gap_right_mm or custom.length!=self.blank_length_mm):
+                raise ValueError('Проверьте крепёж собственной детали между стойками.')
+            if fit and (not custom or fit.depth is not None or fit.stock and (
+                    fit.stock!=self.blank_thickness_mm or fit.stock!=group.spec.thickness
+                    or str(fit.material)!=str(self.body_variant_id))):
+                raise ValueError('Проверьте отделку собственной детали.')
         if fit and fit.stock and fit.stock!=group.spec.thickness and key in ('left','right','top','bottom') and (
                 self.blank_thickness_mm!=fit.stock or str(self.body_variant_id)!=str(fit.material)):
             raise ValueError('Проверьте материал и толщину выбранной детали шкафа.')

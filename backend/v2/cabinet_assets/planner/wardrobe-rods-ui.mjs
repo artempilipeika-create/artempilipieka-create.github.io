@@ -4,6 +4,7 @@ import {newRod,planRods,rodCatalogue,rodFinish,rodLabel,rodLimits,rodRoom,sameRo
 import {fitIssue} from './hardware-fit.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {wireFittingDrag} from './wardrobe-fitting-drag.mjs';
+import {cellLabel,bridgeTarget} from './wardrobe-hardware-bays.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {fittingCatalogue,isFittedRod,planFitting,touchingStandardRod} from './wardrobe-fittings.mjs';
 
@@ -61,7 +62,7 @@ function checkPlacement(fields,rod,levels){
 export function rodControls(ui,parent,cell){
  const f=ui.fields;
  const box=el('fieldset');box.className='rod-editor';
- box.append(el('legend','Штанги · секция '+(cell.section+1)+' · ниша '+(cell.level+1)+(cell.column!=null?' · колонка '+(cell.column+1)+' · проём '+(cell.opening+1):'')));parent.append(box);
+ box.append(el('legend','Штанги · '+cellLabel(cell)));parent.append(box);
  let room;
  try{room=rodRoom(f,cell,ui.previewBuilt?.installedLevels);}catch(e){box.append(el('p',e.message));return;}
  const list=(f.rods??[]).filter(r=>sameRodCell(r,cell));
@@ -176,12 +177,14 @@ export function rodControls(ui,parent,cell){
 
 export function selectRod(ui,id){
  const r=ui.fields.rods?.find(r=>r.id===id);if(!r)return;
+ ui.hardwareBridge=r.bridge?r:null;
  ui.zoomDiagram(false);ui.activeSection=r.section;ui.nicheIndex=r.level;ui.column=r.column??0;
  ui.gapIndex=r.column==null?r.level:r.opening;ui.rodId=id;ui.rodFamily='classic';ui.interior='rod';ui.step=2;ui.view='sections';ui.render();
 }
 export function movedRod(spec,rod,cell,axis,levels){
  if(rod.lockHeight)throw Error('Сначала снимите фиксацию высоты штанги.');
  const target={...rod,section:cell.section,level:cell.level};
+ if(cell.bridge)target.bridge=cell.bridge;else delete target.bridge;
  if(cell.column==null){delete target.column;delete target.opening;}
  else{target.column=cell.column;target.opening=cell.opening??0;}
  const room=rodRoom(spec,target,levels),bounds=rodLimits(room,rod.article,rod.anchor);
@@ -210,9 +213,9 @@ export function wireRodDrag(ui){
    if(!drag||e.pointerId!==drag.id)return;
    const d=drag,delta=e.clientY-d.start;if(!d.moved&&Math.hypot(delta,e.clientX-d.x)<3)return;
    if(!d.moved){root.setPointerCapture(e.pointerId);d.moved=true;}
-   const hit=document.elementsFromPoint(e.clientX,e.clientY).map(n=>n.closest('.niche-target')).find(n=>n&&root.contains(n));
+   const hit=document.elementsFromPoint(e.clientX,e.clientY).map(n=>n.closest('.niche-target,.mf-rod-bay')).find(n=>n&&root.contains(n));
    const attrs=hit?.dataset;
-   const cell=attrs?{section:+attrs.section,level:+attrs.niche,...(attrs.column!=null?{column:+attrs.column,opening:+attrs.opening}:{})}:null;
+   const cell=attrs?.bridgeSlot?bridgeTarget(attrs):attrs?{section:+attrs.section,level:+attrs.niche,...(attrs.column!=null?{column:+attrs.column,opening:+attrs.opening}:{})}:null;
    d.target.setAttribute('transform','translate('+((e.clientX-d.x)*d.k/d.scale)+' '+(delta*d.k/d.scale)+')');
    try{
     if(!cell)throw Error('Для переноса выберите проём на чертеже.');

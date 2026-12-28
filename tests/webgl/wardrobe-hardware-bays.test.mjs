@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
+import {defaultFitting,nativeFittings,planFitting,travelCheck,horizontalLimits,fittingCatalogue} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
+import {fittingPlacement} from '../../backend/v2/cabinet_assets/planner/wardrobe-fitting-motion.mjs';
+import {fittingSupport} from '../../backend/v2/cabinet_assets/planner/wardrobe-fitting-motion.mjs';
+import {sameRodCell,rodRoom,newRod,planRods} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods.mjs';
+import {bridgeTarget} from '../../backend/v2/cabinet_assets/planner/wardrobe-hardware-bays.mjs';
+import {movedRod} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods-ui.mjs';
+import {lightGuide,lightBeam} from '../../backend/v2/cabinet_assets/planner/cabinet-inspection.mjs';
+
+const base=()=>({...newWardrobe(),width:1300,height:2100,depth:600,sectionShelves:[0],
+ nicheSplits:[{section:0,level:0,kind:'shelves',columns:Array.from({length:4},()=>({gaps:[null]})),
+   postRanges:[{top:600,above:1},{top:1300,bottom:202},{top:900}]}]});
+const build=f=>buildCarcass(wardrobeSpec(f),{idPrefix:'p'});
+const cell={section:0,level:0,column:0,opening:0},bridge={...cell,bridge:'top'};
+test('all strip guides follow the physical face and luminaires remain a visual preview',()=>{
+ const item={blank_axis:'horizontal',blank_length_mm:1000,blank_width_mm:540,height:18};
+ const cut={edge:'x0',offset:40,width:17,face:0,start:50,end:70};
+ const guide=lightGuide(item,cut,'k4000');
+ assert.equal(guide.userData.visualOnly,true);
+ const points=guide.geometry.attributes.position;
+ assert.ok(points.count>=12&&points.getY(1)<points.getY(0));
+ assert.equal(lightGuide(item,cut,'off'),undefined);
+ assert.notEqual(lightBeam(item,cut,'k3000').color.getHex(),lightBeam(item,cut,'k6500').color.getHex());
+ guide.geometry.dispose();guide.material.dispose();
+});
+test('bridge shelves have independent clear openings with their physical supports',()=>{
+ const f=base(),a=rodRoom(f,cell),b=rodRoom(f,bridge),c=rodRoom(f,{...bridge,opening:1});
+ assert.notEqual(a.width,b.width);
+ assert.equal(a.high,618);
+ assert.equal(b.low,636);
+ assert.equal(c.low,b.high+18);
+ assert.equal(c.high,1318);
+ assert.equal(c.rhs,'niche-0-0-1-divider');
+ assert.equal(c.lhs,'left');
+ assert.equal(c.topMount,'shelf-niche-0-0-cap-1-top');
+ assert.equal(b.topMount,'shelf-niche-0-0-cap-0-top-0');
+ assert.equal(sameRodCell(bridge,cell),false);
+ assert.deepEqual(bridgeTarget({section:'0',niche:'0',bridgeSlot:'0-top',opening:'0'}),bridge);
+ const r=newRod(bridge,b);
+ f.rods=[r];
+ const planned=build(f).rods[0];
+ assert.equal(planned.width,b.width);
+ assert.equal(planned.y,b.high-100);
+ const moved=movedRod(f,r,cell,450);
+ assert.ok(!moved.bridge);
+ assert.equal(planRods({...f,rods:[moved]})[0].y,450);
+ assert.throws(()=>rodRoom(f,{...bridge,opening:2}),/проём/);
+ const bottom=rodRoom(f,{...bridge,column:1,bridge:'bottom'});
+ assert.equal(b.width,303+18+303);
+ assert.equal(bottom.width,303+18+302);
+ assert.equal(bottom.high,202);
+ assert.equal(bottom.low,18);
+});
+test('FAME top holder follows a real cap or the extra shelf above the cap',()=>{
+ const f=base();f.fittings=[defaultFitting('113750-top',bridge),defaultFitting('113750-side',cell)];
+ const b=build(f),[top,side]=b.fittings;
+ assert.equal(top.host,'shelf-niche-0-0-cap-0-top-0');
+ assert.equal(side.joined,'niche-0-0-divider');
+ assert.equal(fittingSupport(top,b.parts,b.spec).length,1);
+ assert.equal(fittingSupport(side,b.parts,b.spec).length,2);
+ const svg=wardrobeDrawing(b,'sections',0,null,null,{editor:true,level:0,column:0,hardwareBridge:bridge}).svg;
+ assert.match(svg,/data-bridge-slot="0-top" data-opening="1"/);
+ const metadata={spec:b.spec,group_id:'p'};
+ const fittings=nativeFittings(b.items.map(i=>({...i,assistant_carcass:metadata})));
+ assert.equal(fittings[0].host_blank_id,'p:shelf-niche-0-0-cap-0-top-0');
+ assert.equal(fittings[0].span_mm,top.width);
+});
+test('horizontal placement respects the real mount and a measured stroke checks the complete exit',()=>{
+ const f=base(),variant=Object.keys(fittingCatalogue).find(k=>fittingCatalogue[k].category==='hangers'&&fittingCatalogue[k].mount==='top');
+ const item=defaultFitting(variant,bridge);
+ item.travelMm=300;f.fittings=[item];
+ const start=planFitting(f,item),range=horizontalLimits(start.p,start.width);
+ const placed=fittingPlacement(f,item,bridge,{x:start.room.left+range.min-100});
+ assert.equal(placed.item.axisX,range.min);
+ assert.equal(placed.item.travelMm,300);
+ assert.throws(()=>planFitting(f,{...item,axisX:range.max+1}),/Ось/);
+ const hi=start.box[1];
+ const other={id:'other',box:[[start.box[0][0],start.box[0][1],hi[2]+30],[hi[0],hi[1],hi[2]+100]],p:{article:'SAMPLE'}};
+ const check=travelCheck(start,[start,other],[],0);
+ assert.equal(check.nearest.gap,30);
+ assert.ok(check.warnings.some(w=>w.includes('SAMPLE')));
+ assert.ok(check.needed>0);
+ assert.deepEqual(travelCheck(start,[start],[],500).warnings,[]);
+});

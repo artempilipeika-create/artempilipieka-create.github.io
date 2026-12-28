@@ -6,6 +6,9 @@ import {splitAt} from './wardrobe-layout.mjs';
 import {fameAxisDrop,fittingLimits,fittingSupport,occupiedHardware} from './wardrobe-fitting-motion.mjs';
 import {components,fittingDepth,moveFitting} from './wardrobe-fitting-drag.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
+import {bridgeTarget,cellLabel} from './wardrobe-hardware-bays.mjs';
+import {horizontalLimits,slidesStraight,travelCheck} from './wardrobe-fittings.mjs';
+import {footHeight} from './plinth-options.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(el('button',text),{type:'button',onclick});
@@ -31,13 +34,32 @@ const categories=[
 ];
 export function fittingControls(ui,parent,cell,fame=false){
  const f=ui.fields,message=el('p');message.setAttribute('role','status');const installed=el('div');
- if(splitAt(f,cell.section,cell.level)?.postRanges){
-   parent.append(el('p','Для фурнитуры выберите нишу без перегородок или с перегородками общей высоты.'));return;
- }
+ if(cell.bridge)parent.append(el('p',cellLabel(cell)));
  const inCell=(f.fittings??[]).filter(x=>sameRodCell(x,cell)&&isFittedRod(x)===fame);
  const selected=fame&&ui.fameId!==null?(inCell.find(x=>x.id===ui.fameId)??inCell[0]):null;
  if(selected)ui.fameId=selected.id;
  const levels=ui.previewBuilt?.installedLevels;
+ const clearanceCell=cellLabel(cell);
+ if(ui.clearanceCell!==clearanceCell){
+  ui.freeInFrontMm=null;ui.clearanceCell=clearanceCell;
+ }
+ function checkExit(plan){
+  const check=travelCheck(plan,ui.previewBuilt?.fittings??[],ui.previewBuilt?.rods??[],ui.freeInFrontMm);
+  if(!check)return null;
+  const [a,b]=plan.box,base=(f.elevation??0)+footHeight(f);
+  for(const h of ui.previewBuilt?.hingeLocations??[]){
+   if(h.x>=a[0]-.05&&h.x<=b[0]+.05&&h.y-base>=a[1]-.05&&h.y-base<=b[1]+.05)
+    check.warnings.push('В проекции выдвижения ось петли '+h.article+'. Проверьте угол открытия и проставки.');
+  }
+  return check;
+ }
+ if(!fame){
+  const row=el('label','Свободно перед нишей, мм'),input=el('input');
+  Object.assign(input,{type:'number',step:1,min:0,max:20000,value:ui.freeInFrontMm??'',placeholder:'Для проверки выдвижения'});
+  input.setAttribute('aria-label','Свободно перед нишей, мм');
+  input.onchange=()=>{if(input.reportValidity()){ui.freeInFrontMm=input.value===''?null:input.valueAsNumber;ui.render();}};
+  row.append(input);parent.append(row,el('small','Укажите свободное место перед открытой нишей. Ход каждой модели задаётся по её паспорту. Проверка прямого выхода учитывает габарит механизма, соседние модели и оси петель. Угол открывания проверяйте отдельно.'));
+ }
  function transfer(v,target,action){
   try{
    if(action==='move'||action==='copy'){moveFitting(ui,v,target,{copy:action==='copy'});return;}
@@ -58,31 +80,31 @@ export function fittingControls(ui,parent,cell,fame=false){
    const stop=()=>{clear();ctrl.abort();};
    node.addEventListener('dragend',stop,options);
    ui.drawing.addEventListener('dragover',ev=>{
-    const hit=ev.target.closest?.('.niche-target[data-section][data-niche]');
+    const hit=ev.target.closest?.('.niche-target[data-section][data-niche],.mf-rod-bay');
     if(hit!==last){clear();last=hit;hit?.classList.add('mf-fitting-target');}
     if(hit){ev.preventDefault();ev.dataTransfer.dropEffect=action==='move'?'move':'copy';}
    },options);
    ui.drawing.addEventListener('drop',ev=>{
-    const hit=ev.target.closest?.('.niche-target[data-section][data-niche]');
+    const hit=ev.target.closest?.('.niche-target[data-section][data-niche],.mf-rod-bay');
     stop();if(!hit||!node.isConnected)return;
     ev.preventDefault();ev.stopPropagation();
     const d=hit.dataset;
     const target={section:Number(d.section),level:Number(d.niche)};
     if(d.column!=null){target.column=Number(d.column);target.opening=Number(d.opening??0);}
-    transfer(v,target,action);
+    transfer(v,d.bridgeSlot?bridgeTarget(d):target,action);
    },options);
   };
  }
  if(!fame&&ui.app?.bridge?.userId?.()){
   const personal=el('details'),head=el('summary','Моя фурнитура · примерка'),area=el('div');
-  personal.append(head,area);parent.append(personal);
+  personal.append(head,el('small','Собственные карточки для обувниц, корзин, держателей ремней, выдвижных зеркал, сетчатых полок и других механизмов.'),area);parent.append(personal);
   personal.ontoggle=async()=>{
    if(!personal.open||area.childElementCount)return;
    try{
     const room=rodRoom(f,cell,levels);
     const {hardwareFitting}=await import('./personal-hardware-ui.mjs');
     if(personal.isConnected)await hardwareFitting(area,()=>ui.app.bridge.userId(),{
-     width:room.width,height:room.high-room.low,depth:room.usableDepth,occupied:occupiedHardware(f,cell,levels)
+     width:room.width,height:room.high-room.low,depth:room.usableDepth,occupied:occupiedHardware(f,cell,levels),clearance:ui.freeInFrontMm
     });
    }catch(e){area.textContent=e.message;}
   };
@@ -144,6 +166,28 @@ export function fittingControls(ui,parent,cell,fame=false){
    const depth=number(box,'От переднего края, мм',v.frontInset??plan?.depth??0,limits?.far??1200,n=>edit({frontInset:n}));
    depth.min=limits?.near??0;depth.disabled=!!v.lockDepth;
    if(plan){
+    const horizontal=horizontalLimits(p,plan.width);
+    if(horizontal&&horizontal.max>=horizontal.min){
+     const x=plan.x-plan.room.left;
+     const axis=number(box,'Ось от левого края ниши, мм',x,horizontal.max,n=>edit({axisX:n}));
+     axis.min=horizontal.min;
+     if(x%1)axis.step='any';
+     const mirror=plan.width-x;
+     if(mirror!==x&&Number.isInteger(mirror)&&mirror>=horizontal.min&&mirror<=horizontal.max)
+      box.append(button('Отразить положение по ширине',()=>edit({axisX:mirror})));
+     if(v.axisX!=null)box.append(button('Вернуть по центру',()=>edit({axisX:null})));
+     box.append(el('small','Потяните за модель по горизонтали. Точка отсчёта — ось штатного монтажного фрагмента.'));
+    }
+    if(slidesStraight(p)){
+     const travel=number(box,'Ход по паспорту, мм',v.travelMm??'',3000,n=>edit({travelMm:n}));
+     travel.min=1;travel.placeholder='Укажите длину хода';
+     travel.onchange=()=>{if(travel.reportValidity())edit({travelMm:travel.value===''?null:travel.valueAsNumber});};
+     const check=checkExit(plan);
+     if(check.needed!=null)box.append(el('small','Требуется перед нишей · '+check.needed+' мм.'));
+     for(const text of check.warnings)fitNotice(box,text);
+     if(!check.warnings.length&&check.needed!=null&&ui.freeInFrontMm!=null)
+      box.append(el('small','По введённым размерам прямому выдвижению хватает места.'));
+    }
     box.append(button(v.lockDepth?'Снять фиксацию глубины':'Зафиксировать глубину',()=>edit({lockDepth:v.lockDepth?null:true,frontInset:plan.depth})));
     fittingDepth(ui,box,v,plan,edit);
     box.append(el('small','Для переноса потяните за модель на чертеже. Ctrl создаёт копию.'));
@@ -157,10 +201,19 @@ export function fittingControls(ui,parent,cell,fame=false){
      const zone=splitAt(f,section,level);
      const add=target=>{
       if(sameRodCell(v,target))return;
-      options.push({target,title:'Секция '+(section+1)+' · ниша '+(level+1)+(target.column==null?'':' · колонка '+(target.column+1)+' · проём '+(target.opening+1))});
+      options.push({target,title:cellLabel(target)});
      };
      if(!zone)add({section,level});
      else if(zone.columns)zone.columns.forEach((column,i)=>column.gaps.forEach((_,opening)=>add({section,level,column:i,opening})));
+     zone?.postRanges?.forEach((range,column)=>{
+      for(const bridge of ['top','bottom'])if(range?.[bridge]!=null){
+       const count=range[bridge==='top'?'above':'below']??0;
+       for(let opening=0;opening<=count;opening++){
+        const target={section,level,column,opening,bridge};
+        if(!fitIssue(()=>rodRoom(f,target,levels)))add(target);
+       }
+      }
+     });
     }
     if(options.length){
      const where=el('select');where.setAttribute('aria-label','Ниша для '+p.article);
@@ -241,6 +294,8 @@ export function fittingControls(ui,parent,cell,fame=false){
      const fitted=candidate().planned;
      const size=fitted.box[1].map((n,i)=>Number((n-fitted.box[0][i]).toFixed(2))).join(' × ')+' мм';
      pick.append(el('small',size));
+     const exit=checkExit(fitted);
+     if(exit?.warnings.length)pick.append(el('small',exit.warnings.join(' ')));
      if(p.components?.length)pick.append(el('small',components(p)));
      if(fame)pick.setAttribute('aria-pressed',String(key===selected?.variant));
      if(supported.includes(key)){

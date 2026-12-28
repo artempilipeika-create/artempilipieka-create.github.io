@@ -1,7 +1,7 @@
 import {divideParts,halfMm,onHalfMm} from './part-size.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
-import {columnOpenings,isRightBank,levelOf,openingBase,nicheSlot,panelThickness,sectionOf,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
+import {columnOpenings,isRightBank,levelOf,openingBase,nicheSlot,panelThickness,sectionOf,sectionSpans,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 
 export {nicheSlot};
@@ -25,6 +25,20 @@ export function nicheOpenings(spec,section){
     overlayBottom:i?Math.round(levels[i-1]+thick[i-1]/2):Math.max(0,openingBase(spec,section)-(spec.bottomFit==='none'?spec.thickness:panelThickness(spec,'bottom'))),
     overlayTop:i<count?Math.round(top+thick[i]/2):spec.dresser?.topOverhang!=null?ceiling:spec.height
   }));
+}
+
+// Keep absolute millimetres in the saved spec as well as a live anchor. Older
+// projects have only the former and retain their exact authored dimensions.
+export function resolvedCoverage(s,region=s.front?.coverage,side=s.front?.swing){
+  if(region?.followSections==null)return region;
+  const {followSections:n,followLevel:level}=region;
+  const left=side==='left',edge=sectionSpans(s)[left?n-1:s.sections-n];
+  if(!edge||!Number.isInteger(n)||n<1)throw Error('Секции для двери больше нет. Выберите другую область фасада.');
+  const span=left?edge.right:s.width-edge.left;
+  if(level==null)return {span,low:0,high:s.height,followSections:n};
+  const bay=n===1&&nicheOpenings(s,left?0:s.sections-1)[level];
+  if(!bay)throw Error('Ниши для двери больше нет. Выберите другую область фасада.');
+  return {span,low:bay.overlayBottom,high:bay.overlayTop,followSections:n,followLevel:level};
 }
 
 export function trimBanks(banks,sections){

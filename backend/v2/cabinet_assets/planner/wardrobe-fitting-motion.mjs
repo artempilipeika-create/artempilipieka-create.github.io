@@ -1,4 +1,4 @@
-import {adjustableHeight,defaultFitting,fittingCatalogue as products,isFittedRod,planFitting,planFittings,touchingStandardRod} from './wardrobe-fittings.mjs';
+import {adjustableHeight,defaultFitting,fittingCatalogue as products,isFittedRod,planFitting,planFittings,touchingStandardRod,horizontalLimits} from './wardrobe-fittings.mjs';
 import {planRods,rodRoom,sameRodCell} from './wardrobe-rods.mjs';
 
 // The centreline of the 30 mm structural profile is measured on its outer
@@ -76,7 +76,12 @@ export function fittingPlacement(spec,source,target,request={},levels,parts){
  const item=defaultFitting(variant,target),room=rodRoom(spec,item,levels);
  if(!copy)item.id=source.id;
  if(from.mount===p.mount)item.offset=source.offset;
- for(const key of ['frontInset','lockHeight','lockDepth'])if(source[key]!=null)item[key]=source[key];
+ for(const key of ['frontInset','lockHeight','lockDepth','axisX','travelMm'])if(source[key]!=null)item[key]=source[key];
+ const range=horizontalLimits(p,room.width);
+ if(range&&request.x!=null){
+  if(!Number.isFinite(request.x)||range.max<range.min)throw Error('Проверьте ширину проёма и ось установки.');
+  item.axisX=Math.max(range.min,Math.min(range.max,Math.round(request.x-room.left)));
+ }
  if(source.circuit&&p.lightSystem)item.circuit=source.circuit;
  if(axis!=null&&!Number.isFinite(axis))throw Error('Проверьте высоту установки.');
  if(axis!=null&&adjustableHeight(p)&&!source.lockHeight){

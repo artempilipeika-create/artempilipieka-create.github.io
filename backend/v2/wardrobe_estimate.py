@@ -712,9 +712,17 @@ def rod_lengths(spec):
     else:
         w, extra = divmod(inner-t*(n-1),n)
         widths = [w+int(i<extra) for i in range(n)]
+    design = None
     for rod in spec.get('rods') or []:
         width = widths[rod['section']]
-        if rod.get('column') is not None:
+        if rod.get('bridge'):
+            from .assistant_model import CarcassDesign
+            design = design or CarcassDesign.model_validate(spec)
+            part = next(p for p in design.rods if p.id == rod['id'])
+            zone = next(z for z in design.nicheSplits if z.section == part.section and z.level == part.level)
+            bounds = design.niche_bounds(part.section, True)[part.level]
+            _, _, width = zone.hardware_space(bounds, design.thickness, width, part)
+        elif rod.get('column') is not None:
             zone = next(z for z in spec['nicheSplits'] if z['section']==rod['section'] and z['level']==rod['level'])
             from .assistant_model import column_widths
             width = column_widths(width, len(zone.get('columns') or []) or 2,

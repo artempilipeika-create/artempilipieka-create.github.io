@@ -155,7 +155,12 @@ def rod_light_runs(spec):
             span = design.clear_widths()[section]
             if rod.get('column') is not None:
                 zone = next(z for z in design.nicheSplits if z.section == section and z.level == rod['level'])
-                span = zone.spans(span)[rod['column']]
+                if rod.get('bridge'):
+                    part = next(p for p in getattr(design, key) if p.id == rod['id'])
+                    bounds = design.niche_bounds(section, True)[part.level]
+                    _, _, span = zone.hardware_space(bounds, design.thickness, span, part)
+                else:
+                    span = zone.spans(span)[rod['column']]
             length = span - (p['cutAllowance'] if key == 'rods' else 0) - p.get('lightAllowance', 0)
             if length > 0:
                 article = rod.get('article') or p['article']

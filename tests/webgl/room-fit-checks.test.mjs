@@ -34,6 +34,18 @@ test('pipe cuts are explicit, panel-specific and retained in group metadata on e
  assert.ok(placementError({...changed[0],x:20},[],r));
  assert.deepEqual(items,before);
 });
+test('pipe clearance includes real corner radii and pre-existing rounded cuts',()=>{
+ const r={...room,features:[pipe]},rows=pipeIntersections([panel],r);
+ const make=choice=>preparePipeCuts([panel],r,rows,new Map([[rows[0].key,choice]])).items[0];
+ const rounded=make({gap:0,diameter:10}),cut=rounded.blank_cutouts[0];
+ assert.equal(cut.r,5);assert.equal(cut.cutterDiameter,10);
+ assert.equal(cut.w,62);assert.equal(cut.h,64);
+ assert.equal(pipeIntersections([rounded],r).length,0);
+ const tight=make(0);
+ tight.blank_cutouts[0].r=5;
+ assert.equal(pipeIntersections([tight],r).length,1);
+ assert.throws(()=>make({gap:0,diameter:-4}),/фрезы/);
+});
 test('rotation and wall offsets map to the right edges and existing machining is protected',()=>{
  const r={...room,features:[{...pipe,wall_gap:40}]},p={...panel,rotation:90};
  const rows=pipeIntersections([p],r),margins=new Map([[rows[0].key,3]]);
@@ -56,6 +68,22 @@ test('an installed confirmat needs room on the side of the screw head',()=>{
  const vert={...j,host_blank_id:roof.item_id,joined_panel_id:l.item_id,joint_roll_deg:-90,position:{x:0,y:2582,z:-1200}};
  const roofGaps=approachGaps([roof,l],room,[roof,l],[vert]);
  assert.equal(roofGaps[0].gap,0);assert.match(accessMessages(roofGaps)[0].message,/Потолок/);
+});
+
+test('bit extension clears a shallow shelf while a wide chuck touches the next panel or the floor',()=>{
+ const side={...panel,item_id:'a:left',name:'Боковина',blank_axis:'side',width:18,height:1800,x:-309};
+ const screw={joint_part:'confirmat',host_blank_id:side.item_id,joined_panel_id:panel.item_id,rotation:0,position:{x:-300,y:100,z:-1300}};
+ const shelf={...panel,name:'Полка',item_id:'a:shelf',x:-338,width:40,elevation_mm:117};
+ const list=[side,panel,shelf];
+ const check=(diameter,tip)=>approachGaps(list,room,list,[screw],{diameter,tip})[0];
+ assert.equal(check(0,0).gap,1682);
+ assert.equal(check(32,0).gap,1682);
+ assert.equal(check(36,20).gap,20);
+ assert.equal(check(36,20).obstacle,'Полка');
+ assert.equal(check(36,45).gap,1682);
+ assert.equal(check(210,45).obstacle,'Пол');
+ assert.equal(check(210,45).gap,45);
+ assert.throws(()=>check(-5,0),/диаметр/);
 });
 
 function drawer(id,z,rotation){

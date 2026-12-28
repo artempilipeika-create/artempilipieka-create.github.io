@@ -1490,8 +1490,24 @@
     const [x,y]=start(cut);
     return it.blank_cutouts.some(op=>{
       const [u,v]=start(op);
-      if(!['rect','notch','corner'].includes(op.kind)||op.r)return false;
-      return u<=x&&v<=y&&u+op.w>=x+cut.w&&v+op.h>=y+cut.h;
+      if(!['rect','notch','corner','circle','oval'].includes(op.kind))return false;
+      if(!(u<=x&&v<=y&&u+op.w>=x+cut.w&&v+op.h>=y+cut.h))return false;
+      // Check all four corners of the measured pipe envelope in the true
+      // opening. A bounding box alone would ignore the material left at R.
+      if(op.r||op.kind==='circle'||op.kind==='oval'){
+        for(const a of [x-u,x+cut.w-u])for(const b of [y-v,y+cut.h-v]){
+          if(op.kind==='circle'||op.kind==='oval'){
+            if(Math.hypot(2*a/op.w-1,2*b/op.h-1)>1+1e-8)return false;
+            continue;
+          }
+          for(const right of [false,true])for(const high of [false,true]){
+            if(op.x===0&&right===op.fromX||op.y===0&&high===op.fromY)continue;
+            const dx=Math.max(0,op.r-(right?op.w-a:a)),dy=Math.max(0,op.r-(high?op.h-b:b));
+            if(Math.hypot(dx,dy)>op.r+1e-8)return false;
+          }
+        }
+      }
+      return true;
     });
   }
   function placementError(it,items,room){

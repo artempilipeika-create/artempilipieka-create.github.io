@@ -95,10 +95,70 @@ export function postLayout(zone,room,t){
  }));
  return {posts,columns,bridges};
 }
+// Local IDs 0..19 remain the historical row. Nested IDs are stable even
+// when another opening is removed. Parents precede children in saved order.
+export const branchPost=(z,id)=>dividerKey(z,100+id);
+export const branchSlot=(parent,column)=>parent==null?column:100+2*parent+column;
+export const branchShelf=(z,slot,index)=>'shelf-'+splitKey(z)+'-'+slot+'-'+index;
+export function branchHosts(z,b,first,last){
+ const {parent,column:c,opening:j}=b,ancestor=z.branches.find(other=>other.id===parent);
+ if(ancestor)[first,last]=branchHosts(z,ancestor,first,last);
+ else if(z.postRanges){
+  for(const end of ['top','bottom']){
+   const stops=[c-1,c].filter(i=>z.postRanges[i]?.[end]!=null);
+   if(!stops.length)continue;
+   const owner=stops.reduce((a,i)=>(end==='top'?1:-1)*(z.postRanges[a][end]-z.postRanges[i][end])<=0?a:i);
+   if(end==='top')last=postBridge(z,owner,end).key;else first=postBridge(z,owner,end).key;
+  }
+ }
+ const col=(ancestor??z).columns[c],slot=branchSlot(parent,c);
+ return [j?branchShelf(z,slot,j-1):first,j<col.gaps.length-1?branchShelf(z,slot,j):last];
+}
+export function branchLayout(z,room,t,width){
+ const nodes=[],cells=new Map(),fixed=new Set(),slots=new Set(),ids=new Set(),ends=new Map();
+ if(!z.branches?.length)return {nodes,fixed,cells};
+ if(z.kind!=='shelves'||z.branches.length>128)throw Error('Для вложенных перегородок нужна ниша с полками.');
+ let x=0;
+ const widths=columnWidths(z,width),limits=z.postRanges?postLayout(z,room,t).columns:null;
+ for(const [i,col] of z.columns.entries()){
+  const span=limits?.[i]??room;
+  cells.set(i,{x,w:widths[i],col,rooms:columnOpenings(span.bottom,span.top,col,t),root:i});
+  x+=widths[i]+18;
+ }
+ for(const b of z.branches){
+  const {id,parent,column,opening:j}=b,slot=branchSlot(parent,column),target=cells.get(slot);
+  const gap=target?.rooms[j];
+  if(!Number.isInteger(id)||id<0||id>9999||ids.has(id)||parent!=null&&(!ids.has(parent)||column>1)||
+      parent==null&&column>=z.columns.length||!gap||slots.has(slot+'-'+j)||b.columns?.length!==2)
+    throw Error('Проверьте проём вложенной перегородки. Один проём можно делить поэтапно.');
+  if(gap.top-gap.bottom<100)throw Error('Для вложенной перегородки нужна высота от 100 мм.');
+  const widths=columnWidths(b,target.w),axis=target.x+widths[0]+9;
+  for(const k of [j-1,j])if(k>=0&&k<target.col.gaps.length-1){
+   if(!(target.col.choices?.[k]??defaultShelf).startsWith('board/'))
+    throw Error('Для опоры вложенной перегородки нужна полка из ЛДСП.');
+   const key=branchShelf(z,slot,k);
+   if(Math.abs(ends.get(key)-axis)<64)throw Error('Сместите соседние перегородки на общей полке на 64 мм или больше, чтобы развести крепёж.');
+   ends.set(key,axis);fixed.add(key);
+  }
+  slots.add(slot+'-'+j);ids.add(id);
+  const node={...gap,b,axis,widths,x:target.x,w:target.w,slot,root:target.root};
+  nodes.push(node);
+  for(const [i,col] of b.columns.entries()){
+   const rooms=columnOpenings(gap.bottom,gap.top,col,t);
+   cells.set(branchSlot(id,i),{x:i?axis+9:target.x,w:widths[i],rooms,col,root:target.root});
+  }
+ }
+ return {nodes,fixed,cells};
+}
+export function branchShelfValue(tree,key,value){
+ if(!tree.fixed.has(key)||['board/confirmat','board/cam_dowel'].includes(value))return value;
+ return 'board/cam_dowel';
+}
+
 export function columnRoom(zone,i,room,t){
  return zone.postRanges?postLayout(zone,room,t).columns[i]:room;
 }
-export const fittedPanelKey=key=>/^(?:left|right|top|bottom|divider-\d+|shelf-\d+-\d+|shelf-niche-\d+-\d+-\d+-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key);
+export const fittedPanelKey=key=>/^(?:custom-[a-f0-9]{10}|left|right|top|bottom|divider-\d+|shelf-\d+-\d+|shelf-niche-\d+-\d+-\d+-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key);
 export function panelDepthSpan(option,rear,front){
  const {depth,anchor}=option,space=front-rear;
  if(!Number.isInteger(depth)||depth<100||depth>1200)throw Error('Глубина детали от 100 до 1200 мм.');

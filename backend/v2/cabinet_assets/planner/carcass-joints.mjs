@@ -84,6 +84,7 @@ export function dividerScheme(spec,index){
  return {top:legacy('top'),bottom:legacy('bottom')};
 }
 
+import {branchHosts} from './wardrobe-layout.mjs';
 export function dividerEnds(it){
  if(ductJointPanel(it))return [];
  if(it?.module_type!=='blank'||it.blank_axis!=='side'||![16,18,25].includes(blankStockThickness(it)))return [];
@@ -103,6 +104,13 @@ export function dividerEnds(it){
    const post=spec.nicheSplits?.find(z=>z.section===section&&z.level===level);
    const scheme=spec.kitchenDryer?'cam_dowel':post?.postFixings?.[Number(partial[4]??0)]??post?.fixing??fixedMethod(spec,spec.drawerFixing??'cam_dowel');
    const index=Number(partial[4]??0);
+   if(index>=100){
+     const branch=post?.branches?.find(b=>b.id===index-100);
+     if(!branch)throw Error('Для перегородки не найдена вложенная ниша.');
+     return branchHosts(post,branch,first,last).map((host,i)=>({
+       hostId:partial[1]+':'+host,level:i?'top':'bottom',roll:i?-90:90,scheme:branch.fixing
+     }));
+   }
    return [[postBridge(post,index,'bottom')?.key??first,'bottom',90],[postBridge(post,index,'top')?.key??last,'top',-90]]
      .filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme}));
  }

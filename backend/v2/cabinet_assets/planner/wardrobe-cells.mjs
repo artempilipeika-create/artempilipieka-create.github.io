@@ -222,6 +222,8 @@ export function setClearHeight(f,cell,value){
 export function insertShelves(f,cell,count,lowerDrawerGap=null){
  const {section,level}=cell;
  const {sizes,index,column,zone,locks}=cellGeometry(f,cell);
+ if(zone?.branches?.some(b=>b.parent==null&&b.column===cell.column&&b.opening===index))
+   throw Error('Для добавления полок в этом проёме выберите левую или правую часть вложенной ниши.');
  if(!Number.isInteger(count)||count<1||sizes.length-1+count>10)throw Error('В колонке может быть до десяти полок.');
  if(locks.includes(index))throw Error('Снимите фиксацию высоты выбранной ниши.');
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
@@ -260,6 +262,7 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  const newLocks=locks.map(i=>i>index?i+count:i);
  sizes.splice(index,1,...gaps);
  if(column){
+   for(const b of zone?.branches??[])if(b.parent==null&&b.column===cell.column&&b.opening>index)b.opening+=count;
    if(bank?.columnOpening>index)bank.columnOpening+=count;
    if(column.choices)column.choices.splice(index,0,...Array(count).fill(defaultShelf));
    if(column.locks)column.locks=newLocks;
@@ -360,7 +363,10 @@ export function deleteShelf(f,cell,keys){
  if(Object.values(f.lighting??{}).some(rows=>rows.some(r=>r.niche===key)))throw Error('Эта полка ограничивает подсветку на стойке.');
  if(column){
    const bank=f.drawerBanks?.[nicheSlot(s,l,c)];
+   const branches=splitAt(f,s,l)?.branches??[];
+   if(branches.some(b=>b.parent==null&&b.column===c&&neighboring(b.opening)))throw Error('Полка удерживает вложенную перегородку.');
    if(bank&&neighboring(bank.columnOpening))throw Error('Полка ограничивает блок шуфляд.');
+   for(const b of branches)if(b.parent==null&&b.column===c&&b.opening>i)b.opening--;
    if(bank?.columnOpening>i)bank.columnOpening--;
    column.choices?.splice(i,1);
  }else{

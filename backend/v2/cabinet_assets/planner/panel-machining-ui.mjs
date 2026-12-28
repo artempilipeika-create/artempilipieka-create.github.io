@@ -229,7 +229,8 @@ function panelFitControls(ui,box,part){
  panel.dataset.partFit=key;
  panel.open=ui.partFitOpen===key;
  panel.ontoggle=()=>{if(panel.isConnected)ui.partFitOpen=panel.open?key:null;};
- panel.append(el('summary','Глубина и отделка · '+mm(item.depth)+' мм'));
+ const custom=key.startsWith('custom-');
+ panel.append(el('summary',custom?'Отделка своей детали':'Глубина и отделка · '+mm(item.depth)+' мм'));
  box.append(panel);notice.setAttribute('role','status');
  const apply=patch=>{
   try{
@@ -261,10 +262,12 @@ function panelFitControls(ui,box,part){
   }catch(e){caption.textContent=e.message;}
  }
  plot.append(graphic,caption);redraw();
- panel.append(plot,dims,button('Применить глубину',()=>apply({depth:depth.valueAsNumber,anchor,offset:anchor==='offset'?offset.valueAsNumber:null})),
+ if(custom)panel.append(notice);
+ else panel.append(plot,dims,button('Применить глубину',()=>apply({depth:depth.valueAsNumber,anchor,offset:anchor==='offset'?offset.valueAsNumber:null})),
   button('По конструкции',()=>apply({depth:null,anchor:null,offset:null})),notice);
  if(canMachine(item)&&!item.blank_lamination){
   const finish=el('details'),t=item.blank_thickness_mm;
+  if(custom)finish.open=true;
   const source=ui.sourceKeys?.get(key);
   const old=ui.current?.items?.find(i=>i.item_id===source);
   const id=saved.material??old?.body_variant_id??item.body_variant_id;

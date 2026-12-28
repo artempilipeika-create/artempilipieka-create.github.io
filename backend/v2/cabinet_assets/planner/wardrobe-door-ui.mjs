@@ -1,5 +1,5 @@
 import {floorControls} from './wardrobe-floor-ui.mjs';
-import {freeFrontAllowed,frontAxis,frontSplitOptions,positionedFront,splitSelectedFront,rekeyBand,frontRegions,coveredFront} from './wardrobe-front-edit.mjs';
+import {freeFrontAllowed,frontAxis,frontSplitOptions,positionedFront,splitSelectedFront,sizedFrontDivision,rekeyBand,frontRegions,coveredFront} from './wardrobe-front-edit.mjs';
 import {preferredFrame,fitSample} from './modus-templates.mjs';
 import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {flagPullOverride,groupControls,handleAxes,pairFor,selectFace,selectedFaces,selectedPullDraft} from './handle-groups.mjs';
@@ -191,10 +191,10 @@ export function setRowFront(fields,mode){
  for(const [source,target] of [['door-left',keys[0]],['door-right',keys.at(-1)]]){
   const hinge=f.hinges?.[source];
   if(hinge&&!hinge.central&&hingeProduct(f,source).kind!=='half')f.hinges[target]??=hinge;
-  for(const map of [f.handles,f.edgeProfiles,fields.doorFittings])if(map?.[source])map[target]??=map[source];
+  for(const map of [f.handles,f.edgeProfiles,f.leafMaterials,fields.doorFittings])if(map?.[source])map[target]??=map[source];
  }
  fitRowHinges(fields);
- for(const map of [f.handles,f.edgeProfiles,fields.doorFittings])if(map)for(const key of Object.keys(map))if(!keys.includes(key))delete map[key];
+ for(const map of [f.handles,f.edgeProfiles,f.leafMaterials,fields.doorFittings])if(map)for(const key of Object.keys(map))if(!keys.includes(key))delete map[key];
 }
 function updateRow(ui,edit){
  const draft=structuredClone(ui.fields);
@@ -425,29 +425,37 @@ function regionControls(ui,box){
   const label=el('label',name),input=el('input');input.type='number';input.step='any';input.setAttribute('aria-label',name);
   label.append(input);grid.append(label);inputs[key]=input;
  }
- let side=f?.swing??'left';
+ let side=f?.swing??'left',selected=null;
  const scopes=el('div'),note=el('small');note.setAttribute('role','status');
+ const follow=el('input'),label=el('label');follow.type='checkbox';follow.checked=region?!!region.followSections:true;
+ label.append(follow,el('span','Привязать к полкам и перегородкам'));
  const fill=values=>{for(const [key,input] of Object.entries(inputs))input.value=values[key];};
  function choices(){
   scopes.replaceChildren();
   let zones=[];
   try{zones=frontRegions(formSpec(ui),side);}catch{ /* Manual dimensions remain available. */ }
   const options=zones.map((r,i)=>[i,r.name+' · '+r.span+' × '+(r.high-r.low)+' мм']);
-  const initial=region?zones.findIndex(r=>r.span===region.span&&r.low===region.low&&r.high===region.high):zones.length?0:-1;
-  const sel=ui.select(scopes,'Границы двери',[...options,[-1,'Свои размеры']],initial,v=>{if(zones[v])fill(zones[v]);});
-  for(const input of Object.values(inputs))input.oninput=()=>{sel.value='-1';};
-  fill(region??zones[0]??{span:Math.min(603,s.width),low:0,high:s.height});
+  const initial=region?zones.findIndex(r=>region.followSections?
+    r.followSections===region.followSections&&r.followLevel===region.followLevel:
+    r.span===region.span&&r.low===region.low&&r.high===region.high):zones.length?0:-1;
+  const choose=v=>{
+   selected=zones[v];follow.disabled=!selected;
+   if(selected)fill(selected);
+  };
+  const sel=ui.select(scopes,'Границы двери',[...options,[-1,'Свои размеры']],initial,choose);
+  for(const input of Object.values(inputs))input.oninput=()=>{sel.value='-1';choose(-1);};
+  fill(region??{span:Math.min(603,s.width),low:0,high:s.height});choose(initial);
  }
  if(!f)ui.select(panel,'Опора двери',[['left','Левая боковина'],['right','Правая боковина']],side,v=>{side=v;choices();});
  choices();
  const apply=btn('Применить область',()=>{
   try{
-   ui.fields=coveredFront(s,side,Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.valueAsNumber])));
+   ui.fields=coveredFront(s,side,selected&&follow.checked?selected:Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.valueAsNumber])));
    selectFace(ui,'door-'+side);ui.changed(true);
   }catch(e){note.textContent=e.message;}
  });
  apply.dataset.setFrontRegion='';
- panel.append(scopes,grid,el('small','Размеры области до вычета зазоров. Отсчёт от боковины с петлями и низа корпуса. Размеры фиксируются и не меняются при переносе полок.'),apply,note);
+ panel.append(scopes,label,grid,el('small','Размеры до вычета зазоров, от боковины с петлями и низа корпуса. Ручной ввод снимает привязку. Ниши считаются снизу.'),apply,note);
  if(region)panel.append(btn('Убрать границы области',()=>{delete f.coverage;ui.changed(true);}));
  box.append(panel);
 }
@@ -521,12 +529,27 @@ export function reverseSingleLeaf(fields,side,width){
  if(!f||f.division||!['left','right'].includes(f.swing)||!['left','right'].includes(side)||side===f.swing)
   throw Error('Выберите отдельную распашную дверь.');
  const from='door-'+f.swing,to='door-'+side;
- for(const map of [f.hinges,f.handles,f.edgeProfiles,f.reveals,fields.doorFittings,fields.machining,fields.lighting]){
+ for(const map of [f.hinges,f.handles,f.edgeProfiles,f.reveals,f.leafMaterials,fields.doorFittings,fields.machining,fields.lighting,fields.cutouts,fields.partFits]){
   if(map?.[from]==null)continue;
   map[to]=map===f.handles?reversedPull(map[from],width):map[from];
   delete map[from];
  }
  for(const group of Object.values(fields.handleGroups??{}))if(group?.manual)group.manual=group.manual.map(key=>key===from?to:key);
+ // On a single opening it is the same drawer bank behind the reversed door.
+ // Mirror only its pad parameters. Other sections keep their own settings.
+ if(fields.sections===1&&!fields.nicheSplits?.length&&!fields.coupeMS161){
+  for(const bank of fields.drawerBanks??[]){
+   if(bank?.kind!=='internal')continue;
+   for(const pads of [bank.swingPads,bank.swingReturn]){
+    if(!pads||typeof pads!=='object')continue;
+    for(const suffix of ['','Width','Depth']){
+     const a='left'+suffix,b='right'+suffix,left=pads[a],right=pads[b];
+     if(right==null)delete pads[a];else pads[a]=right;
+     if(left==null)delete pads[b];else pads[b]=left;
+    }
+   }
+  }
+ }
  clearRowOptions(f);f.swing=side;
 }
 
@@ -659,6 +682,35 @@ function profileLengthControls(ui,picker,leaf,h){
  }
 }
 
+function sizedDivisionControls(ui,picker,leaf){
+ const s=ui.fields,f=s.front;
+ if(!freeFrontAllowed(s)||f.division||s.drawerBanks?.some(Boolean))return;
+ const pair=f.swing==='pair',box=el('details');
+ box.dataset.sizedDivision='';box.append(el('summary',pair?'Задать размеры четырёх створок':'Задать деление и размеры створок'));
+ const field=(title,value)=>{
+  const label=el('label',title),input=el('input');input.type='number';input.min='0.5';input.step='0.5';
+  input.setAttribute('aria-label',title);input.value=value;label.append(input);box.append(label);return input;
+ };
+ let layout=pair?'22':'12';
+ const x=field('Вертикальный стык от левого края, мм',s.width/2);
+ const y=field('Горизонтальный стык от низа, мм',s.height/2);
+ const update=v=>{layout=v;x.parentElement.hidden=v[0]==='1';y.parentElement.hidden=v[1]==='1';};
+ if(!pair){
+  const menu=el('div');
+  ui.select(menu,'Количество створок',[['12','Две · одна над другой'],['21','Две · рядом'],['22','Четыре · два ряда по две']],layout,update);
+  box.insertBefore(menu,x.parentElement);
+ }
+ update(layout);
+ const notice=el('small');notice.setAttribute('role','status');
+ box.append(el('small','Оси стыков считаются от краёв корпуса. Существующие зазоры сохраняются.'),btn('Применить деление',()=>{
+  try{
+   if(ui.form.querySelector('[data-pending-widths]'))throw Error('Сначала примените введённые ширины фасадов.');
+   applyFrontEdit(ui,sizedFrontDivision(s,ui.previewBuilt,leaf.key,{columns:Number(layout[0]),rows:Number(layout[1]),x:x.valueAsNumber,y:y.valueAsNumber},ui.sourceKeys));
+  }catch(e){notice.textContent=e.message;}
+ }),notice);
+ picker.append(box);
+}
+
 function faceSelectionControls(ui,picker,choices,leaf){
  if(ui.isDesk||ui.isDresser||ui.isCoupe)return;
  const visible=choices.filter(q=>!!q.internal===!!leaf.internal),selected=selectedFaces(ui,visible,leaf);
@@ -679,7 +731,7 @@ function faceSelectionControls(ui,picker,choices,leaf){
    const b=btn(splitTitles[direction],()=>splitAction(ui,leaf.key,direction));
    b.dataset.splitSelectedFront=direction;actions.append(b);
   }
-  if(actions.childElementCount)picker.append(actions);
+  if(actions.childElementCount){picker.append(actions);sizedDivisionControls(ui,picker,leaf);}
  }
  const h=leaf.slot!=null?ui.fields.drawerBanks?.[leaf.slot]?.faces[leaf.index]?.handle:ui.fields.front?.handles?.[leaf.key];
  if(!h||isFacadeProfile(h))return;
@@ -845,6 +897,22 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    }},ui.isDesk?undefined:probeFrame);
    if(panel.querySelector('button'))box.append(panel.querySelector('button'));
    return;
+  }
+  if(!current.frame&&!f.hinges?.[leaf.key]?.special&&!ui.isDesk&&!ui.isCoupe&&!ui.fields.kitchenModel&&ui.materialPicker){
+   const detail=el('details'),role='leaf-'+leaf.key,id=f.leafMaterials?.[leaf.key];
+   const stock=id?ui.app.bridge.material(id):ui.materials.front;
+   detail.append(el('summary',id?'Материал створки · '+(stock?.name??'индивидуальный'):'Материал створки · общий'));
+   detail.dataset.leafMaterial=leaf.key;
+   ui.materialPicker(role,'Материал выбранной створки',18,detail,m=>{
+    (f.leafMaterials??={})[leaf.key]=m.variant_id;
+    delete ui.materials[role];
+   },stock??null);
+   if(id)detail.append(btn('Вернуть общий материал',()=>{
+    delete f.leafMaterials[leaf.key];
+    if(!Object.keys(f.leafMaterials).length)delete f.leafMaterials;
+    ui.changed(true);
+   }));
+   box.append(detail);
   }
   doorFittingControls(ui,box,leaf,Boolean(current.frame));
   pushControls(ui,box,leaf,clearHandle);

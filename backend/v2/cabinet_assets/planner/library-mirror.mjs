@@ -22,6 +22,14 @@ export function mirrorContents(original,width){
  const last=level=>(zones.get(level)?.columns?.length??2)-1;
  for(const z of s.splits){
   const widths=columnWidths(z,width),right=widths.length-1;
+  const slots=new Map(widths.map((w,i)=>[i,w]));
+  for(const b of z.branches??[]){
+   const origin=b.parent==null?b.column:100+b.parent*2+b.column;
+   const [l,r]=columnWidths(b,slots.get(origin));
+   slots.set(100+b.id*2,l);slots.set(101+b.id*2,r);
+   b.column=(b.parent==null?right:1)-b.column;
+   b.columns.reverse();b.leftWidth=r;
+  }
   const locks=(z.columnLocks??[]).map(c=>right-c).sort((a,b)=>a-b);
   if(z.lockedLeft)locks.push(1);
   if(z.lockedRight!=null)locks.push(0);
@@ -37,10 +45,12 @@ export function mirrorContents(original,width){
  const part=key=>{
   if(!key)return key;
   let m=/^shelf-niche-0-(\d+)-(\d+)-(\d+)$/.exec(key);
+  if(m&&Number(m[2])>=100)return 'shelf-niche-0-'+m[1]+'-'+(Number(m[2])^1)+'-'+m[3];
   if(m)return 'shelf-niche-0-'+m[1]+'-'+(last(+m[1])-Number(m[2]))+'-'+m[3];
   m=/^shelf-niche-0-(\d+)-cap-(\d+)-(top|bottom)$/.exec(key);
   if(m)return postBridge(zones.get(+m[1]),last(+m[1])-1-Number(m[2]),m[3])?.key??key;
   m=/^niche-0-(\d+)(?:-(\d+))?-divider$/.exec(key);
+  if(m&&Number(m[2])>=100)return key;
   if(m){
    const i=last(+m[1])-1-Number(m[2]??0);
    return 'niche-0-'+m[1]+(i?'-'+i:'')+'-divider';

@@ -224,7 +224,7 @@ export async function hardwareFitting(parent,account,room){
  if(!root.isConnected)return;
  if(!cards.length){root.append(note('В этой учётной записи в браузере пока нет активных карточек.'));return;}
  const {q,category,match}=filters(root),clearance=el('input'),only=el('input');
- Object.assign(clearance,{type:'number',min:0,max:20000,step:'any',placeholder:'Укажите для выдвижных моделей'});
+ Object.assign(clearance,{type:'number',min:0,max:20000,step:'any',value:room.clearance??'',placeholder:'Укажите для выдвижных моделей'});
  labeled(root,'Свободно перед шкафом, мм',clearance);
  only.type='checkbox';labeled(root,'Только подходящие по габаритам',only);
  const grid=el('div',null,'wardrobe-handle-cards'),detail=el('div'),board=el('canvas'),status=el('p'),controls=el('div');

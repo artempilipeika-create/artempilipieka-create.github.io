@@ -158,11 +158,11 @@ export class PlacementUI{
   try{this.save(shiftFurniture(this.app.adapter,this.items,this.sel,dx,dz,turn),this.sel,this.anchor)}
   catch(e){this.notice(e.message,true)}
  }
- turn(){
+ turn(degrees=90){
   const units=furniture(this.items).filter(o=>this.sel.includes(o.id));
   try{
-   const {dx,dz}=quarterTurn(units.map(o=>cabinetEnvelope(o.meta,undefined,o.box)),this.app.adapter.room);
-   this.tryMove(dx,dz,90);
+   const {dx,dz}=quarterTurn(units.map(o=>cabinetEnvelope(o.meta,undefined,o.box)),this.app.adapter.room,degrees);
+   this.tryMove(dx,dz,degrees);
   }catch(e){this.notice(e.message,true)}
  }
  dragPreview(id,delta,free){
@@ -185,11 +185,16 @@ export class PlacementUI{
   const d=distances(this.app.adapter.room,active);
   let side='left';
   const value=numberField('Отступ, мм',d[side],.25);
-  const source=select('Отступ',[['left','Слева'],['right','Справа'],['back','Сзади'],['floor','От пола']],side,key=>{
+  const source=select('Отступ',[['left','Слева'],['right','Справа'],['back','Сзади'],['front','Спереди'],['floor','От пола'],['ceiling','До потолка']],side,key=>{
    side=key;value.value=d[key];
   });
+  const orientation=select('Угол',[0,90,180,270].map(n=>[String(n),n+'°']),String(active.r),angle=>{
+   const by=(Number(angle)-active.r+360)%360;
+   orientation.querySelector('select').value=String(active.r);
+   if(by)this.turn(by);
+  });
   fields.append(row(source,value,'мм',button('Установить',()=>this.editPosition(()=>
-   positionFurniture(this.app.adapter,this.items,this.anchor,side,value.valueAsNumber))),small('Угол '+active.r+'°')));
+   positionFurniture(this.app.adapter,this.items,this.anchor,side,value.valueAsNumber))),orientation));
  }
  alignmentControls(fields,active){
   let axis='face';

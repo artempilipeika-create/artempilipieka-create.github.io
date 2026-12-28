@@ -169,7 +169,8 @@ export function nearestSnap(adapter,items,id,target,axis='faces',gap=0){
 }
 export function distances(room,u){
  const span=(u.r%180?room.depth:room.width)/2,cross=(u.r%180?room.width:room.depth)/2;
- return {left:u.left+span,right:span-u.right,back:u.back+cross,floor:u.pos.elevation_mm+u.box.minY};
+ return {left:u.left+span,right:span-u.right,back:u.back+cross,front:cross-u.z-u.box.depth/2,
+  floor:u.pos.elevation_mm+u.box.minY,ceiling:room.height-u.pos.elevation_mm-u.box.height};
 }
 
 export function magneticShift(adapter,items,ids,id,delta,threshold,previous){
@@ -214,7 +215,8 @@ export function positionFurniture(adapter,items,id,side,value){
  const list=editableUnits(items,[id]),u=list[0],d=distances(adapter.room,u);
  if(!Object.hasOwn(d,side)||!Number.isInteger(value*4)||value<0)fail('Введите расстояние от стены или пола в миллиметрах.');
  if(side==='floor')return substitute(adapter,items,list,o=>liftUnit(adapter,o,value-d.floor));
- const delta=value-d[side],p=worldPoint({x:side==='left'?delta:side==='right'?-delta:0,z:side==='back'?delta:0},u.r);
+ if(side==='ceiling')return substitute(adapter,items,list,o=>liftUnit(adapter,o,d.ceiling-value));
+ const delta=value-d[side],p=worldPoint({x:side==='left'?delta:side==='right'?-delta:0,z:side==='back'?delta:side==='front'?-delta:0},u.r);
  return shiftFurniture(adapter,items,[id],p.x,p.z);
 }
 

@@ -83,7 +83,9 @@ export function surroundDrawing(built,view,selection){
  for(const f of [...(built.doors??[]),...drawerFacades(s,built.drawerBanks??[]).filter(f=>!f.internal)])
   {art+=board(lo+f.left,feet+f.bottom,f.width,f.height,leaves);
    if(f.frame)art+=board(lo+f.left+19,feet+f.bottom+19,f.width-38,f.height-38,'#d9eaf0');}
- if(a.upper){
+ if(a.upper?.sharedFront&&view!=='surround'){
+  art+='<g data-shared-front=""><title>Общие створки шкафа и антресоли</title>'+line(X(lo),Y(g.bodyTop),X(-lo),Y(g.bodyTop),frame)+'</g>';
+ }else if(a.upper){
   art+=board(lo,g.bodyTop,w,a.upper.height,upper);
   for(const p of built.parts.filter(p=>p.key.startsWith('mezz-door-'))){
    const it=p.item;art+=board(it.x-it.width/2,it.elevation_mm-s.elevation,it.width,it.height,upper);

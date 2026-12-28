@@ -483,6 +483,15 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    }
    if(chosen?.edges||prior?.edges){item.blank_edge_code=generated.blank_edge_code;delete item.blank_edge_overrides;}
   }
+  if(spec.front?.leafMaterials||current?.metadata?.spec?.front?.leafMaterials){
+   const chosen=spec.front?.leafMaterials?.[item.item_id.slice(prefix.length+1)];
+   const prior=old&&current?.metadata?.spec?.front?.leafMaterials?.[old.item_id.slice(prefix.length+1)];
+   if(chosen||prior){
+    const stock=material(generated.body_variant_id);
+    if(stock?.thickness&&Number(stock.thickness)!==blankStockThickness(generated))throw Error(item.name+' · выберите материал фасада толщиной 18 мм.');
+    item.body_variant_id=generated.body_variant_id;
+   }
+  }
   if(spec.partFits||current?.metadata?.spec?.partFits){
    const chosen=spec.partFits?.[item.item_id.slice(prefix.length+1)];
    const prior=old&&current.metadata.spec.partFits?.[old.item_id.slice(prefix.length+1)];
