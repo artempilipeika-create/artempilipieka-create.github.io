@@ -665,11 +665,15 @@ export class AssistantUI{
    updateBodySize(this.fields);
    try{refitFrontWidths(this.fields);}catch{/* The preview reports invalid sizes while typing. */}
   }
+  if(this.fields.drawerReturns){
+   const keep=this.fields.drawerReturns.filter(r=>this.fields.drawerBanks?.[r.slot]?.faces.length===1);
+   if(keep.length)this.fields.drawerReturns=keep;else delete this.fields.drawerReturns;
+  }
   const old=this.layoutAnchor;
   if(old&&!this.isDresser){
     const changed=Object.keys({...old.fields,...this.fields}).filter(k=>!sameAssistantSpec(old.fields[k],this.fields[k]));
     const layout=['sections','sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks','nicheSplits','drawerBanks','dividerPositions','dividerJoints','clearLayout','drawerFixing','rods','fittings','doorFittings','lighting','lightKit','surround','machining'];
-    layout.push('widthLocks','backGrid','cutouts','partFits','feet','width','height','overallWidth','overallHeight','elevation','nichePanels','depth','thickness','backPanels','gluedPanels','glueLayers','builtIn');
+    layout.push('drawerReturns','widthLocks','backGrid','cutouts','partFits','feet','width','height','overallWidth','overallHeight','elevation','nichePanels','depth','thickness','backPanels','gluedPanels','glueLayers','builtIn');
     if(changed.length)this.layoutRedo=[];
     if(changed.includes('surround'))layout.push('width','height');
     if(changed.includes('sectionShelves')||this.acceptingLockChoice)layout.push('front');

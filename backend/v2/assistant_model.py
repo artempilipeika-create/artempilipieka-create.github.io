@@ -7,6 +7,8 @@ from typing import Literal, Annotated
 from uuid import UUID
 from pydantic import ConfigDict, Field, StrictBool, model_validator
 from .auth_api import StrictModel
+from .panel_grain import PanelGrain
+from .panel_tapes import PanelTape
 from . import modus_frames
 from .upper_lift import validate_lift_settings, rod_lift_mounts
 from .wall_dryer_fit import dryer_height_error, dryer_depth_error
@@ -2258,7 +2260,69 @@ class BuiltInFrame(StrictModel):
         default=None,min_length=1,max_length=8,exclude_if=lambda v:v is None)
 
 
+# Only the data affected by a divider join. No recursive project / carcass
+# inside the return record, and no new hardware in the active bill of parts.
+class DrawerReturnLayout(StrictModel):
+    sections: int = Field(strict=True,ge=1,le=4)
+    sectionShelves: list[Annotated[int, Field(ge=0, le=10, strict=True)]] = Field(min_length=1,max_length=4)
+    shelfLevels: list[Annotated[list[ShelfLevel | None], Field(max_length=10)]] | None = Field(default=None, max_length=4, exclude_if=lambda v:v is None)
+    dividerPositions: list[Annotated[int, Field(ge=0,le=2400,strict=True)]] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
+    nicheSplits: list[NicheSplit] | None = Field(default=None,min_length=1,max_length=44,exclude_if=lambda v:v is None)
+    nichePanels: list[NichePanel] | None = Field(default=None,min_length=1,max_length=32,exclude_if=lambda v:v is None)
+    topGaps: list[Gap | None] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
+    gapLocks: list[Annotated[list[LockIndex],Field(max_length=11)]] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
+    widthLocks: list[Annotated[int,Field(ge=100,le=2300,strict=True)] | None] | None = Field(default=None,min_length=2,max_length=4,exclude_if=lambda v:v is None)
+    drawerBanks: list[DrawerBank | None] = Field(min_length=1,max_length=880)
+    shelfChoices: list[Annotated[list[ShelfValue], Field(max_length=10)]] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
+    dividerJoints: list[CarcassJoints] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
+    drawerFixing: Literal['cam_dowel','confirmat','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    rods: list[WardrobeRod] | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
+    fittings: list[WardrobeFitting] | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
+    backDivider: int | None=Field(default=None,ge=0,le=2,strict=True,exclude_if=lambda v:v is None)
+    handleGroups: dict[Literal['doors','upper','drawers'],PullGroup] | None = Field(default=None,exclude_if=lambda v:v is None)
+    lighting: dict[PanelCutKey,Annotated[list[LightingLine],Field(min_length=1,max_length=32)]] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
+    partFits: dict[WardrobeFitKey,WardrobePartFit] | None=Field(default=None,max_length=200,exclude_if=lambda v:v is None)
+    machining: dict[PanelCutKey,PanelCutList] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
+    cutouts: dict[PanelCutKey,PanelOpenings] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
+
+
+class ReturnedShelf(StrictModel):
+    name: str | None = Field(default=None,min_length=1,max_length=160,exclude_if=lambda v:v is None)
+    body_variant_id: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
+    blank_edge_code: str | None = Field(default=None,pattern=r'^[01]{4}$',exclude_if=lambda v:v is None)
+    blank_edge_overrides: str | None = Field(default=None,pattern=r'^[01-]{4}$',exclude_if=lambda v:v is None)
+    blank_edge_thickness_mm: float | None = Field(default=None,ge=.4,le=3,exclude_if=lambda v:v is None)
+    blank_edge_materials: list[PanelTape | None] | None = Field(default=None,min_length=4,max_length=4,exclude_if=lambda v:v is None)
+    blank_grain: PanelGrain | None = Field(default=None,exclude_if=lambda v:v is None)
+
+
+ReturnPartKey=Annotated[str,Field(pattern=r'^[a-zA-Z0-9][a-zA-Z0-9_-]*$',max_length=128)]
+
+
+class DrawerReturn(StrictModel):
+    slot: int = Field(strict=True,ge=0,le=879)
+    origin: int = Field(strict=True,ge=0,le=879)
+    row: int = Field(strict=True,ge=0,le=23)
+    width: float = Field(ge=40,le=2400,multiple_of=.5)
+    before: DrawerReturnLayout
+    joined: DrawerReturnLayout
+    links: dict[ReturnPartKey,ReturnPartKey] | None = Field(default=None,max_length=1000,exclude_if=lambda v:v is None)
+    released: list[ReturnPartKey] | None = Field(default=None,max_length=1000,exclude_if=lambda v:v is None)
+    panels: dict[WardrobeFitKey,ReturnedShelf] | None = Field(default=None,max_length=80,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def addresses(self):
+        for state,slot,row in ((self.before,self.origin,self.row),(self.joined,self.slot,0)):
+            if (len(state.sectionShelves)!=state.sections or slot>=len(state.drawerBanks) or
+                    not (bank:=state.drawerBanks[slot]) or row>=len(bank.faces)):
+                raise ValueError('Проверьте исходную нишу шуфляды.')
+        if len(self.joined.drawerBanks[self.slot].faces)!=1:
+            raise ValueError('Возврат перегородки относится к одной шуфляде.')
+        return self
+
+
 class CarcassDesign(CarcassSpec):
+    drawerReturns: list[DrawerReturn] | None = Field(default=None,min_length=1,max_length=44,exclude_if=lambda v:v is None)
     builtIn: BuiltInFrame | None = Field(default=None,exclude_if=lambda v:v is None)
     glueLayers: dict[Literal['left','right','top','bottom'],GlueLayers] | None = Field(
         default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)

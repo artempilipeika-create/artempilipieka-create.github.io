@@ -166,6 +166,9 @@ export class WardrobePreview{
     const prior=new Map(current?.items.map(it=>[it.item_id.slice(current.metadata.group_id.length+1),it])||[]);
     const materials=new Map(built.parts.map(({key,item})=>{
       const source=changed.previousPartKeys?.get(key);
+      const returned=changed.previousPartKeys?.returnedPanels?.[key];
+      if(!source&&returned?.body_variant_id&&!changed.resetShelfMaterials&&!built.spec.partFits?.[key]?.material)
+       return [item.item_id,returned.body_variant_id];
       const old=source?current?.items.find(i=>i.item_id===source):changed.previousPartKeys?undefined:prior.get(key);
       if(glueLayers(built.spec,key)?.face||old&&glueLayers(current.metadata.spec,old.item_id.slice(current.metadata.group_id.length+1))?.face)
        return [item.item_id,item.body_variant_id];

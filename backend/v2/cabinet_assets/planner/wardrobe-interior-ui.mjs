@@ -25,7 +25,7 @@ const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.
 function action(text,fn){
  const b=el('button',text);b.type='button';b.onclick=fn;return b;
 }
-function millimetres(parent,title,value,commit,{min=0,max=5000,step=1,refreshFields=false}={}){
+function millimetres(parent,title,value,commit,{min=0,max=5000,step=1,refreshFields=false,onFinish=false}={}){
  const label=el('label',title),input=el('input');
  input.type='number';input.step=String(step);input.min=String(min);input.max=String(max);
  input.value=value??'';input.setAttribute('aria-label',title);
@@ -40,10 +40,10 @@ function millimetres(parent,title,value,commit,{min=0,max=5000,step=1,refreshFie
      next?.focus({preventScroll:true});
    }
  }
- input.oninput=()=>apply(refreshFields);
+ input.oninput=()=>{if(!onFinish)apply(refreshFields);};
  if(step===.5){
    input.title='Шаг 0,5 мм';
-   input.onchange=()=>{if(snapPartField(input))apply(true);};
+   input.onchange=()=>{if((snapPartField(input)||onFinish)&&input.isConnected)apply(true);};
  }
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(step===.5)snapPartField(input);if(input.reportValidity())apply(true);}};
  label.append(input);parent.append(label);return input;
@@ -1475,10 +1475,12 @@ export function drawerControls(ui,parent,section){
  const result=el('p');result.className='niche-result';result.dataset.bankResult=String(slot);result.setAttribute('role','status');box.append(result);
  const settings=el('details');settings.append(el('summary','Ширина фасадов'));box.append(settings);
  bank.faces.forEach((face,i)=>{
+   const onFinish=i===0&&bank.faces.length===1&&f.drawerReturns?.some(r=>r.slot===slot);
    const input=millimetres(settings,'Ширина фасада '+(i+1)+', мм',face.width,(n,done)=>{
+     if(done&&onFinish&&ui.returnDrawerWidth?.(slot,i,n))return;
      const faces=bank.faces.map((p,j)=>{const item={...p};if(i===j){if(n==null)delete item.width;else item.width=n;}return item;});
      set({...bank,faces},done);
-   },{min:40,max:1200,step:.5});input.placeholder='По проёму';
+   },{min:40,max:1200,step:.5,onFinish});input.placeholder='По проёму';
  });
  const separate=el('details');separate.append(el('summary','Отдельные шуфляды и зазоры'));box.append(separate);
  separate.open=ui.drawerDetailSlot===slot;

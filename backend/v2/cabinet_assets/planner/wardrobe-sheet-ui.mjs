@@ -4,6 +4,7 @@ import {installBank,swapDrawerFaces,reshapeDrawerBand,resizeDrawerFace} from './
 import {changePartition,choose,stepDistance} from './wardrobe-partition-ui.mjs';
 import {shelfInfo,setSheetFixing,widenSheetRow,moveSheetRow} from './wardrobe-sheet-model.mjs';
 import {insertShelves,keysAfterInsertion} from './wardrobe-cells.mjs';
+import {joinDrawer,drawerReturn,restoreDrawer} from './wardrobe-drawer-return.mjs';
 import {jointPhotos} from './hardware-photos.mjs';
 import {fixedMethod} from './case-fasteners.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -123,11 +124,14 @@ export function wireSheet(ui){
     ['Объединить ряд',()=>attempt(()=>span())]]);return;
   }
   function span(){
-   const result=reshapeDrawerBand(f,{section:s,level:l,column:c,index,mode:'wide'},ui.sourceKeys);
-   apply(result,{section:s,level:result.level,column:null,opening:0},'drawer');
+   const result=joinDrawer(f,slot,index,ui.sourceKeys,ui.current,(draft,keys)=>{
+    const row=reshapeDrawerBand(draft,{section:s,level:l,column:c,index,mode:'wide'},keys);
+    return {...row,cell:{section:s,level:row.level,column:null,opening:0}};
+   });
+   afterDrawer(result);
   }
   if(shared){span();return;}
-  try{afterDrawer(widenSheetRow(f,slot,index,dir,ui.sourceKeys,prefer));}
+  try{afterDrawer(widenSheetRow(f,slot,index,dir,ui.sourceKeys,prefer,ui.current));}
   catch(e){
    if(e.chooseSide)choose(ui,e.message,[['Слева',()=>attempt(()=>widen(slot,index,dir,0))],['Справа',()=>attempt(()=>widen(slot,index,dir,1))]]);
    else if(e.occupied){
@@ -136,8 +140,27 @@ export function wireSheet(ui){
    }else throw e;
   }
  }
+ function narrow(slot,index,width,height){
+  const record=drawerReturn(ui.fields,slot,index);
+  if(!record||width==null||width>record.width)return false;
+  const result=restoreDrawer(ui.fields,slot,index,ui.sourceKeys,width);
+  if(height!=null){
+   const bank=result.fields.drawerBanks[record.origin];
+   result.fields=resizeDrawerFace(result.fields,record.origin,record.row,height,record.row+1<bank.faces.length?'above':'block');
+   checkedBank(result.fields);
+  }
+  afterDrawer(result,result.index);
+  return true;
+ }
+ ui.returnDrawerWidth=(slot,index,width)=>{
+  if(ui.busy||!ui.sheetActions||!drawerReturn(ui.fields,slot,index)||width==null)return false;
+  let handled=true;
+  attempt(()=>{handled=narrow(slot,index,width);});
+  return handled;
+ };
  function resize(slot,index,height,width){
-  const face=ui.previewBuilt.drawerBanks[slot].faces[index],bank=ui.fields.drawerBanks[slot];
+  const face=ui.previewBuilt.drawerBanks[slot].faces[index];
+  if(width<face.width&&narrow(slot,index,width,height!==face.height?height:null))return;
   const fields=height===face.height?structuredClone(ui.fields):resizeDrawerFace(ui.fields,slot,index,height,index+1<bank.faces.length?'above':'block');
   if(width!==face.width)fields.drawerBanks[slot].faces[index].width=width;
   checkedBank(fields);
@@ -158,6 +181,8 @@ export function wireSheet(ui){
   list.append(button('Применить',()=>attempt(()=>{
    if(w.reportValidity()&&h.reportValidity())resize(slot,index,h.valueAsNumber,w.valueAsNumber);
   })));
+  const restore=drawerReturn(ui.fields,slot,index);
+  if(restore)box.append(button('Вернуть перегородку · '+restore.width+' мм',()=>attempt(()=>narrow(slot,index,restore.width))));
   for(const handle of hit.querySelectorAll('[data-across=true]')){
    const dir=Number(handle.dataset.rowWidth);
    box.append(button(dir<0?'Расширить влево до боковины':'Расширить вправо до боковины',()=>{close();attempt(()=>widen(slot,index,dir));}));
@@ -197,7 +222,7 @@ export function wireSheet(ui){
   hit.setPointerCapture(e.pointerId);
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,slot,index,hit,mode,matrix,scale:Number(d.scale)*matrix.a,
    across:handle?.dataset.across==='true',dir:Number(handle?.dataset.rowWidth),rect:hit.firstElementChild.nextElementSibling.getBoundingClientRect(),
-   face:ui.previewBuilt.drawerBanks[slot].faces[index],fields:ui.fields};
+   restore:drawerReturn(ui.fields,slot,index),face:ui.previewBuilt.drawerBanks[slot].faces[index],fields:ui.fields};
  });
  root.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;
@@ -217,7 +242,11 @@ export function wireSheet(ui){
    drag.wide=across&&dir*(e.clientX-(dir<0?rect.left:rect.right))>Math.max(4,ui.fields.thickness*scale/2);
    drag.width=face.width+stepDistance(dir*dx/scale,ui.moveStep);
    hit.querySelector('[data-row-width="'+dir+'"]').setAttribute('transform','translate('+dx/matrix.a+' 0)');
-   ui.description.textContent=drag.wide?'До боковины · общая полка сверху, перегородка над полкой':'Ширина фасада · '+drag.width+' мм';
+   // Snap at the old face edge. The handle sits slightly inside the face.
+   if(drag.restore&&drag.width<face.width&&drag.width<=drag.restore.width+Math.max(3,Math.round(4/scale))){
+    drag.width=drag.restore.width;
+    ui.description.textContent='Вернуть перегородку и разделить полку · '+drag.width+' мм';
+   }else ui.description.textContent=drag.wide?'До боковины · общая полка сверху, перегородка над полкой':'Ширина фасада · '+drag.width+' мм';
   }
  });
  function finish(e){

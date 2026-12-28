@@ -29,3 +29,27 @@ def test_confirmat_dowel_on_one_drawer_cover_roundtrips_with_its_bill_of_materia
         'Конфирмат 7×50': 4,
         'Шкант деревянный 8×35': 4,
     }
+
+
+def test_wide_drawer_keeps_the_return_geometry_out_of_the_active_bill():
+    from backend.v2.assistant_model import DrawerReturn
+    import pytest
+    from pydantic import ValidationError
+
+    bank = dict(kind='internal', layout='equal', gap=30, swingPads={}, railLength=400,
+                faces=[dict(height=None)], coverFixing='confirmat_dowel', bottomOffset=0, height=580)
+    data = dict(slot=0, origin=1, row=0, width=570,
+                before=dict(sections=2, sectionShelves=[1, 1], drawerBanks=[None, bank],
+                            dividerPositions=[573], shelfChoices=[['board/95388'], ['board/confirmat_dowel']],
+                            partFits={'shelf-1-0': dict(shelfFixing='confirmat_dowel')}),
+                joined=dict(sections=1, sectionShelves=[1], drawerBanks=[bank]),
+                links={'shelf-0-0': 'shelf-1-0', 'drawer-0-0-face': 'drawer-1-0-face'},
+                released=['shelf-0-0'], panels={'shelf-0-0': dict(blank_edge_code='1111', blank_grain={'axis':'length'})})
+    row = DrawerReturn.model_validate_json(DrawerReturn.model_validate(data).model_dump_json())
+    assert row.before.dividerPositions == [573]
+    assert row.before.partFits['shelf-1-0'].shelfFixing == 'confirmat_dowel'
+    assert row.panels['shelf-0-0'].blank_edge_code == '1111'
+    with pytest.raises(ValidationError):
+        DrawerReturn.model_validate(dict(data, row=1))
+    with pytest.raises(ValidationError):
+        DrawerReturn.model_validate(dict(data, before={**data['before'], 'drawerReturns':[data]}))

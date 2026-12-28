@@ -7,6 +7,8 @@ import {trimBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {editPartition} from './wardrobe-partition.mjs';
 import {checkedBank,bankCell,relocateBank} from './wardrobe-bank-move.mjs';
 
+import {joinDrawer} from './wardrobe-drawer-return.mjs';
+
 const settings=['lighting','machining','cutouts','partFits'];
 const entries=f=>[...(f.drawerBanks??[]).entries()].filter(([,bank])=>bank);
 const zoneRooms=(f,s,l,c)=>{
@@ -265,10 +267,12 @@ function keepLowerOpening(f,zone,bottom,side,keys,prefer){
 
 // Only the selected row becomes full width. Remaining rows retain the
 // original divider width and their own guides, handles and machining.
-export function widenSheetRow(fields,slot,index,direction,sourceKeys=null,prefer){
- const f=structuredClone(fields),source=bankCell(f,slot),b=f.drawerBanks[slot];
- const built=checkedBank(f),faces=built.drawerBanks[slot].faces;
- if(!faces[index])throw Error('Сначала выберите шуфляду.');
+export function widenSheetRow(fields,slot,index,direction,sourceKeys=null,prefer,current=null){
+ return joinDrawer(fields,slot,index,sourceKeys,current,(f,keys,start)=>expandRow(f,slot,index,direction,keys,prefer,start));
+}
+function expandRow(f,slot,index,direction,sourceKeys,prefer,built){
+ const source=bankCell(f,slot);
+ const faces=built.drawerBanks[slot].faces;
  const main=source.column==null;
  const s=source.section-(main&&direction<0?1:0),c=main?Number(direction<0):source.column,l=main?0:source.level;
  if(s<0||main&&s+1>=f.sections)throw Error('Шуфляда уже у боковины.');
@@ -294,7 +298,7 @@ export function widenSheetRow(fields,slot,index,direction,sourceKeys=null,prefer
  // opposite board has no individual processing or finish.
  const opposite=other.findIndex(r=>r.top===room.top);
  const oppositeKey='shelf-niche-'+s+'-'+l+'-'+(1-c)+'-'+opposite;
- if(prefer==null&&opposite>=0&&!keys?.has(oppositeKey)&&!settings.some(k=>f[k]?.[oppositeKey])&&
+ if(prefer==null&&opposite>=0&&!keys.get(oppositeKey)?.id&&!settings.some(k=>f[k]?.[oppositeKey])&&
    (zone.columns[1-c].choices?.[opposite]??defaultShelf)===defaultShelf)prefer=c;
  const cut=keepLowerOpening(f,zone,room.bottom,c,held.keys,prefer);
  const result=editPartition(f,{section:s,level:cut.level,end:'bottom',mm:high+t,prefer},cut.keys);

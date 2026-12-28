@@ -6,6 +6,7 @@ import {nativeShelfSupports} from '../../backend/v2/cabinet_assets/planner/sekur
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {nicheOpenings} from '../../backend/v2/cabinet_assets/planner/wardrobe-niches.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
+import {restoreDrawer,drawerReturn} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawer-return.mjs';
 import {editSheetPost,moveSheetRow,setSheetFixing,widenSheetRow} from '../../backend/v2/cabinet_assets/planner/wardrobe-sheet-model.mjs';
 
 const bank=(n=1)=>({kind:'internal',layout:'equal',gap:30,swingPads:{},railLength:400,
@@ -126,5 +127,100 @@ test('a wider drawer in the third opening keeps the FAME bar below and the other
   assert.equal(r.keys.get('drawer-'+slot+'-0-face'),index?'top':'bottom');
   assert.equal(after.drawerBanks[slot].faces[0].width,861);
   assert.deepEqual(after.drawerBanks.filter(Boolean).flatMap(d=>d.faces.map(v=>v.width)).sort(),[420,861]);
+  const reverted=restoreDrawer(JSON.parse(JSON.stringify(after.spec)),slot,0,r.keys);
+  assert.equal(reverted.index,index);
+  assert.deepEqual(reverted.keys,keys);
+  const old=checkedBank(reverted.fields);
+  assert.deepEqual(old.fittings[0].box,source.fittings[0].box);
+  assert.deepEqual(old.spec.drawerBanks,source.spec.drawerBanks);
+  assert.deepEqual(old.spec.shelfLevels,source.spec.shelfLevels);
+  assert.deepEqual(old.spec.dividerPositions,[423]);
  }
+});
+
+test('back across either side returns both individual fastenings, depths, edges and the right drawer',()=>{
+ for(const right of [0,1]){
+  const f=fixture(),other=1-right;
+  f.sectionShelves=[1,1];f.shelfLevels=[0,1].map(()=>[{mode:'gap',mm:580}]);
+  f.drawerBanks=right?[null,bank()]:[bank(),null];
+  f.dividerPositions=[507];
+  f.dividerJoints=[{top:'cam_dowel',bottom:'cam_dowel'}];
+  const a='shelf-'+right+'-0',b='shelf-'+other+'-0';
+  f.partFits={[a]:{shelfFixing:'confirmat_dowel',depth:470,anchor:'front',edges:'1101'},
+   [b]:{depth:450,anchor:'back',grain:'width',edges:'1010'}};
+  const keys=new Map([[a,'cap'],[b,'opposite'],['divider-0','post'],['drawer-'+right+'-0-face','drawer']]);
+  const original=checkedBank(structuredClone(f));
+  const wide=widenSheetRow(f,right,0,right?-1:1,keys,right,{items:[
+   {item_id:'opposite',body_variant_id:'b343443b-bef8-4e98-b385-01b4444f5802',blank_edge_code:'1010',blank_grain:{axis:'length'}}]});
+  const data=JSON.parse(JSON.stringify(checkedBank(wide.fields).spec));
+  const memo=drawerReturn(data,0,0);
+  assert.equal(memo.width,original.drawerBanks[right].faces[0].width);
+  assert.equal(memo.panels[b].blank_edge_code,'1010');
+  data.drawerBanks[0].railLength=350;
+  const back=restoreDrawer(data,0,0,wide.keys);
+  assert.equal(back.keys.get(a),'cap');assert.equal(back.keys.get(b),'opposite');
+  assert.equal(back.keys.get('divider-0'),'post');assert.equal(back.keys.get('drawer-'+right+'-0-face'),'drawer');
+  assert.equal(back.keys.returnedPanels[b].body_variant_id,memo.panels[b].body_variant_id);
+  const old=checkedBank(back.fields);
+  assert.deepEqual(old.spec.shelfChoices,original.spec.shelfChoices);
+  assert.deepEqual(old.spec.partFits,original.spec.partFits);
+  assert.deepEqual(old.spec.dividerPositions,[507]);assert.deepEqual(old.spec.dividerJoints,f.dividerJoints);
+  assert.equal(old.spec.drawerBanks[right].railLength,350);
+  assert.equal(old.spec.drawerBanks[right].coverFixing,'confirmat_dowel');
+  assert.equal(old.drawerBanks[right].faces[0].width,memo.width);
+  assert.equal(old.spec.drawerReturns,undefined);
+  assert.equal(nativeShelfSupports(old.items).filter(x=>x.shelf_blank_id.endsWith(':'+b)).length,4);
+ }
+});
+
+test('returning over a previously empty bay leaves a second removable shelf level with the cover',()=>{
+ for(const right of [0,1]){
+  const f=fixture();
+  if(right){f.sectionShelves.reverse();f.shelfLevels.reverse();f.drawerBanks.unshift(null);}
+  const wide=widenSheetRow(f,right,0,right?-1:1);
+  const back=restoreDrawer(wide.fields,0,0,null,520);
+  assert.equal(back.fields.sections,2);
+  assert.deepEqual(back.fields.sectionShelves,[1,1]);
+  assert.equal(nicheOpenings(back.fields,0)[0].top,nicheOpenings(back.fields,1)[0].top);
+  assert.equal(back.fields.shelfChoices[1-right][0],'board/95388');
+  assert.equal(checkedBank(back.fields).drawerBanks[right].faces[0].width,520);
+ }
+});
+
+test('a saved interior post returns to its own opening without resetting later cabinet options',()=>{
+ const f={...newWardrobe(),width:1200,nicheSplits:[{kind:'shelves',section:0,level:0,leftWidth:505,
+   columns:[{gaps:[370,null]},{gaps:[370,null]}]}],drawerBanks:[{...bank(),columnOpening:0}]};
+ const r=widenSheetRow(f,0,0,1);
+ const saved=JSON.parse(JSON.stringify(checkedBank(r.fields).spec));
+ saved.depth+=10;
+ const back=restoreDrawer(saved,0,0);
+ assert.equal(back.fields.depth,saved.depth);
+ assert.equal(back.fields.nicheSplits[0].leftWidth,505);
+ assert.deepEqual(back.fields.nicheSplits[0].columns.map(v=>v.gaps),[[370,null],[370,null]]);
+ assert.equal(back.fields.drawerBanks[0].columnOpening,0);
+ assert.equal(restoreDrawer(f,0,0),null);
+});
+
+test('returning a post must not discard a newly occupied bay or change ordinary drawers',()=>{
+ const f=fixture(),wide=widenSheetRow(f,0,0,1).fields;
+ const copy=structuredClone(wide);
+ wide.nicheSplits[0].columns[0].gaps=[310,null];
+ const modified=structuredClone(wide);
+ assert.throws(()=>restoreDrawer(wide,0,0));
+ assert.deepEqual(wide,modified);assert.deepEqual(f,fixture());
+ assert.equal(drawerReturn(copy,0,1),null);
+ assert.equal(restoreDrawer(f,0,0),null);
+});
+
+test('editing a shelf higher up and the guide after widening survives restoring a single row',()=>{
+ const f=fixture();
+ f.sectionShelves=[2,1];
+ f.shelfLevels=[[{mode:'gap',mm:580},{mode:'gap',mm:310}],[{mode:'gap',mm:580}]];
+ const joined=widenSheetRow(f,0,0,1).fields;
+ const updated=setSheetFixing(joined,{section:0,level:1,column:0,opening:0},'confirmat_dowel').fields;
+ updated.drawerBanks[0].railLength=350;
+ const back=restoreDrawer(updated,0,0);
+ assert.equal(back.fields.shelfChoices[0][1],'board/confirmat_dowel');
+ assert.equal(back.fields.shelfChoices[1][0],'board/95388');
+ assert.equal(back.fields.drawerBanks[0].railLength,350);
 });

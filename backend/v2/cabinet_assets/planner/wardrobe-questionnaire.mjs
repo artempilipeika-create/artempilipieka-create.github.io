@@ -342,6 +342,10 @@ export function wardrobeSpec(f){
  validateJoints(spec);footPlan(spec);
  if(f.shelfChoices)spec.shelfChoices=shelfRows(f);
  if(f.drawerBanks?.some(Boolean))spec.drawerBanks=structuredClone(f.drawerBanks);
+ if(f.drawerReturns?.length&&spec.drawerBanks){
+  const keep=f.drawerReturns.filter(r=>spec.drawerBanks[r.slot]?.faces.length===1);
+  if(keep.length)spec.drawerReturns=structuredClone(keep);
+ }
  for(const bank of spec.drawerBanks??[])if(bank){
   if(bank.kind!=='internal'||!bank.layout||spec.coupeMS161||spec.dresser||spec.desk||spec.kitchenModel){
    delete bank.swingReturn;delete bank.swingPads;
