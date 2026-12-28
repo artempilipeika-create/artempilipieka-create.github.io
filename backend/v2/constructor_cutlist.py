@@ -17,6 +17,7 @@ from .bazis_rates import glued_edge
 from .edging import settings_for
 
 SHEET = 'Деталировка'
+OPENING_BANDS = 'Кромка выреза по А3'
 HEADERS = ('№', 'длина (Х)', 'ширина (У)', 'кол-во', 'Х1', 'Х2', 'Y1', 'Y2', 'Примечание')
 DETAIL_HEADERS = ('Позиция', 'Наименование', 'Длина (Х)', 'Ширина (У)', 'Количество', 'Х1', 'Х2', 'Y1', 'Y2', 'Комментарий')
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -162,11 +163,20 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
             labels = {'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
                       'circle':'Круглое отверстие','oval':'Овальное отверстие'}
             notes.append('Сквозные вырезы согласовать с цехом по А3. Координаты в системе заготовки.')
+            if any(row.get('bands') for row in item['blank_cutouts']):
+                notes.append(OPENING_BANDS+' · X по ширине, Y по длине.\n0 и 1 обозначают минимум и максимум по оси.')
             for data in item['blank_cutouts']:
                 cut = PanelOpening.model_validate(data)
                 x, y, _, _ = cut.bounds(item['blank_width_mm'], item['blank_length_mm'])
                 radius = f' R{cut.r:g}' if cut.r else ''
                 notes.append(f'{labels[cut.kind]} {cut.w:g} × {cut.h:g}{radius} мм, начало габарита X{x:g} Y{y:g}.')
+                if cut.bands:
+                    spans=cut.segment_lengths()
+                    for segment,mm in sorted(cut.bands.items()):
+                        name='Весь контур' if segment=='loop' else ('Дуга ' if len(segment)==4 else '')+segment
+                        tape=f'ПВХ {mm:g} мм'.replace('.',',') if mm else 'без кромки'
+                        span=f'{spans[segment]:.2f}'.rstrip('0').rstrip('.').replace('.',',')
+                        notes.append(f'{name} · {span} мм · {tape}')
         edging = settings_for(item, part)
         if edging and any(edge for edges in sides.values() for edge in edges):
             glue = 'PUR' if edging['adhesive'] == 'pur' else 'EVA'
@@ -240,7 +250,13 @@ def _sheet(groups, name, phone, *, detailed=False):
         row((name, *empty), (11,)+(12,)*filling, merge=True)
         styles = (7,10)+(2,)*7+(10,) if detailed else (7,)+(2,)*7+(10,)
         for *values,note in rows:
-            row((*values,note or None), styles)
+            if note and OPENING_BANDS in note:
+                # Style 16 wraps the segment list inside the existing comments column.
+                row((*values,note), (*styles[:-1],16))
+                lines=sum(1+len(line)//48 for line in note.splitlines())
+                data[-1].attrib.update(ht=str(min(405,13*lines+5)),customHeight='1')
+            else:
+                row((*values,note or None), styles)
     merges = ET.SubElement(sheet, 'mergeCells', {'count': str(len(merged))})
     for ref in merged:
         ET.SubElement(merges, 'mergeCell', {'ref': ref})

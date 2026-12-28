@@ -58,7 +58,158 @@ export function extendShelf(ui,cell){
    ['Нижнюю',()=>changePartition(ui,{...base,end:'top',mm:bounds[opening].top})],
    ['Верхнюю',()=>changePartition(ui,{...base,end:'bottom',mm:bounds[opening+1].bottom})]]);
 }
+// Dimensions in the existing production model are whole millimetres. Keep the
+// step a property of the drawing tool, outside serialized wardrobe settings.
+const increments=[1,5,10];
+export function stepDistance(raw,step){
+ const n=increments.includes(step)?step:1;
+ return Math.round(raw/n)*n;
+}
+export function distanceInput(text,direction){
+ if(!/^[+-]?\d+(?:[.,]\d+)?$/.test(text))return null;
+ const value=Number(text.replace(',','.'));
+ if(!Number.isSafeInteger(value))return null;
+ return /^[+-]/.test(text)?value:value*(direction<0?-1:1);
+}
+export function preciseDrag(ui,drag,preview,finish){
+ const doc=ui.drawing.ownerDocument;
+ let text='',direction=1,active=true;
+ const message=value=>{
+   if(ui.moveReadout){ui.moveReadout.textContent=value;ui.moveReadout.hidden=!value;}
+ };
+ function move(raw,alt){
+   drag.raw=raw;drag.alt=alt;
+   if(!text&&raw)direction=Math.sign(raw);
+   const exact=text?distanceInput(text,direction):null;
+   drag.typed=exact!=null;
+   drag.invalid=!!text&&exact==null;
+   if(drag.invalid){message('Смещение '+text+' · введите целые мм');return;}
+   const delta=exact??stepDistance(raw,ui.moveStep);
+   const applied=preview(delta,alt||!!text);
+   message((applied>0?'+':'')+applied+' мм · '+(text?'Enter — применить':'цифры + Enter')+' · Esc');
+ }
+ function key(e){
+   if(!active||e.ctrlKey||e.metaKey||e.isComposing)return;
+   if(e.key==='Alt'){
+     if(drag.moved&&!drag.through)move(drag.raw??0,e.type==='keydown');
+     return;
+   }
+   if(e.type!=='keydown')return;
+   if(!/^[0-9+.,-]$/.test(e.key)&&!['Escape','Enter','Backspace','Delete'].includes(e.key))return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(drag.through&&e.key!=='Escape')return;
+   if(e.key==='Escape'||e.key==='Enter'){
+     if(e.key==='Enter'&&(!drag.moved||drag.invalid))return;
+     // Keyboard completion precedes the physical release. The click following
+     // that release must not select another shelf or reopen the post editor.
+     ui.endedDrawingPointer=drag.id;
+     finish({pointerId:drag.id},e.key==='Escape');
+     return;
+   }
+   if(e.key==='Backspace')text=text.slice(0,-1);
+   else if(e.key==='Delete')text='';
+   else if(e.key==='-'||e.key==='+')text=e.key+text.replace(/^[+-]/,'');
+   else if(text.length<10)text+=e.key;
+   drag.moved=true;
+   move(drag.raw??0,drag.alt);
+ }
+ const cancel=()=>finish({pointerId:drag.id},true);
+ const release=e=>{
+   // A render can detach the captured SVG node before pointerup.
+   if(e.pointerId===drag.id&&!ui.drawing.contains(e.target))cancel();
+ };
+ doc.addEventListener('keydown',key,true);doc.addEventListener('keyup',key,true);
+ doc.addEventListener('pointerup',release,true);doc.addEventListener('pointercancel',release,true);
+ doc.defaultView.addEventListener('blur',cancel);
+ drag.stop=()=>{
+   active=false;message('');
+   doc.removeEventListener('keydown',key,true);doc.removeEventListener('keyup',key,true);
+   doc.removeEventListener('pointerup',release,true);doc.removeEventListener('pointercancel',release,true);
+   doc.defaultView.removeEventListener('blur',cancel);
+   if(drag.target.hasPointerCapture(drag.id))drag.target.releasePointerCapture(drag.id);
+ };
+ drag.move=move;
+}
+
+export function zoomAt(box,x,y,ratio){
+ return [x+(box[0]-x)/ratio,y+(box[1]-y)/ratio,box[2]/ratio,box[3]/ratio];
+}
+function drawingNavigation(ui){
+ const root=ui.drawing;
+ const controls=element('div'),label=element('label','Шаг '),step=element('select'),reset=element('button');
+ controls.className='drawing-navigation';
+ step.setAttribute('aria-label','Шаг перемещения мышью, мм');
+ for(const mm of increments)step.append(new Option(mm+' мм',String(mm)));
+ step.onchange=()=>{ui.moveStep=Number(step.value);};
+ label.title='При движении введите смещение в мм и нажмите Enter. Alt отключает привязку, Esc отменяет перенос.';
+ label.append(step);
+ reset.type='button';reset.title='Вписать чертёж. Колесо меняет масштаб, зажатое колесо перемещает чертёж.';
+ reset.setAttribute('aria-label','Вписать чертёж');
+ const output=ui.moveReadout=element('output');output.hidden=true;
+ controls.append(label,reset,output);
+ let svg,base,box,view,pan,pressed;
+ const scale=()=>base[2]/box[2];
+ const paint=()=>{
+   const value=box.join(' ');
+   if(svg.getAttribute('viewBox')!==value)svg.setAttribute('viewBox',value);
+   const pct=Math.round(scale()*100)+'%';
+   if(reset.textContent!==pct)reset.textContent=pct;
+ };
+ reset.onclick=()=>{if(svg){box=base;paint();}};
+ const sync=()=>{
+   const next=root.querySelector(':scope > svg[data-view][viewBox]');
+   controls.hidden=!next;
+   if(!next){view=svg=null;return;}
+   svg=next;
+   const incoming=svg.getAttribute('viewBox').trim().split(/[ ,]+/).map(Number);
+   if(view!==svg.dataset.view||!base||incoming.some((v,i)=>v!==box[i])&&incoming.some((v,i)=>v!==base[i])){
+     view=svg.dataset.view;base=box=incoming;
+   }
+   label.hidden=view!=='sections'||!svg.querySelector('[data-drag-mm],[data-post-end]');
+   paint();
+ };
+ // The existing renderer replaces the artwork and restores its original
+ // viewBox on every edit. Reapply the viewport only while on the same view.
+ const observer=new MutationObserver(sync);
+ observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['viewBox']});
+ queueMicrotask(()=>{ui.zoom?.before(controls);sync();});
+ root.addEventListener('click',e=>{
+   if(ui.endedDrawingPointer!=null&&e.pointerId===ui.endedDrawingPointer){
+     delete ui.endedDrawingPointer;e.preventDefault();e.stopImmediatePropagation();
+   }
+ },true);
+ root.addEventListener('wheel',e=>{
+   if(!svg||e.ctrlKey||e.metaKey||!e.deltaY||ui.busy)return;
+   const m=svg.getScreenCTM();if(!m?.a||!m.d)return;
+   e.preventDefault();if(pressed!=null)return;
+   const d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?200:1);
+   const next=Math.max(.5,Math.min(12,scale()*Math.exp(-Math.max(-200,Math.min(200,d))*.002)));
+   box=zoomAt(box,(e.clientX-m.e)/m.a,(e.clientY-m.f)/m.d,next/scale());paint();
+ },{passive:false});
+ root.addEventListener('pointerdown',e=>{
+   delete ui.endedDrawingPointer;
+   if(!svg||ui.busy||pressed!=null)return;
+   pressed=e.pointerId;
+   if(e.button!==1)return;
+   const m=svg.getScreenCTM();if(!m?.a||!m.d)return;
+   e.preventDefault();e.stopPropagation();root.setPointerCapture(e.pointerId);
+   pan={x:e.clientX,y:e.clientY,m,box};root.classList.add('drawing-panning');
+ },true);
+ root.addEventListener('pointermove',e=>{
+   if(!pan||pressed!==e.pointerId||!svg)return;
+   const [x,y,w,h]=pan.box;
+   box=[x+(pan.x-e.clientX)/pan.m.a,y+(pan.y-e.clientY)/pan.m.d,w,h];paint();
+ });
+ const stop=e=>{
+   if(e.type!=='blur'&&e.pointerId!==pressed)return;
+   pressed=pan=null;root.classList.remove('drawing-panning');
+ };
+ for(const type of ['pointerup','pointercancel'])root.ownerDocument.addEventListener(type,stop,true);
+ root.ownerDocument.defaultView.addEventListener('blur',stop);
+ root.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
+}
 export function wirePartition(ui){
+ drawingNavigation(ui);
  const root=ui.drawing;let drag;
  root.addEventListener('pointerdown',e=>{
    const target=e.target.closest('[data-post-end]');
@@ -68,28 +219,34 @@ export function wirePartition(ui){
    const y=nicheOpenings(ui.fields,section)[level][end];
    target.setPointerCapture(e.pointerId);
    drag={target,id:e.pointerId,section,level,end,y,mm:y,scale:Number(d.scale)*matrix.d,start:e.clientY};
+   preciseDrag(ui,drag,preview,finish);
  });
  root.addEventListener('pointermove',e=>{
    if(!drag||drag.id!==e.pointerId)return;
-   const {section,level,end,y,start,scale,target}=drag;
+   const {start,scale}=drag;
    if(!drag.moved&&Math.abs(start-e.clientY)<3)return;
-   if(!drag.moved){
-     drag.moved=true;
+   drag.moved=true;
+   drag.move((start-e.clientY)/scale,e.altKey);
+ });
+ function preview(delta,free){
+   const {section,level,end,y,scale,target}=drag;
+   if(!drag.guide){
      const guide=drag.guide=document.createElementNS('http://www.w3.org/2000/svg','path');
      const c=target.querySelector('circle'),x=Number(c.getAttribute('cx'));
      guide.setAttribute('d','M'+(x-60)+' '+c.getAttribute('cy')+'h120');
      guide.setAttribute('stroke','#1769b5');guide.setAttribute('stroke-dasharray','4 2');guide.setAttribute('pointer-events','none');target.prepend(guide);
    }
-   drag.mm=snapPartition(ui.fields,section,level,end,y+(start-e.clientY)/scale,Math.min(70,7/scale));
+   drag.mm=free?y+delta:snapPartition(ui.fields,section,level,end,y+delta,Math.min(70,7/scale));
    target.setAttribute('transform','translate(0 '+((y-drag.mm)*Number(target.dataset.scale))+')');
    target.classList.add('moving');
    ui.description.textContent=(end==='top'?'Верх':'Низ')+' перегородки · '+(drag.mm+footHeight(ui.fields)+(ui.fields.elevation??0))+' мм от пола';
- });
+   return drag.mm-y;
+ }
  function finish(e,cancel=false){
    if(!drag||e.pointerId!==drag.id)return;
-   const {target,section,level,end,mm,guide,moved,y}=drag;drag=null;
-   guide?.remove();target.removeAttribute('transform');target.classList.remove('moving');
-   if(cancel||!moved||mm===y){ui.draw();return;}
+   const {target,section,level,end,mm,guide,moved,y,stop,invalid}=drag;drag=null;
+   stop();guide?.remove();target.removeAttribute('transform');target.classList.remove('moving');
+   if(cancel||invalid||!moved||mm===y){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
    changePartition(ui,{section,level,end,mm});
  }

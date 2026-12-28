@@ -883,6 +883,10 @@ class RearMount(StrictModel):
 PanelCutList=Annotated[list[PanelCut],Field(min_length=1,max_length=32)]
 
 
+OpeningSegment = Literal['X0','X1','Y0','Y1','X0Y0','X0Y1','X1Y0','X1Y1','loop']
+OpeningTape = Annotated[float, Field(strict=True, ge=0, le=3, allow_inf_nan=False)]
+
+
 class PanelOpening(StrictModel):
     kind: Literal['rect', 'circle', 'oval', 'corner', 'notch']
     x: MachiningSize
@@ -892,6 +896,9 @@ class PanelOpening(StrictModel):
     fromX: bool = Field(strict=True)
     fromY: bool = Field(strict=True)
     r: MachiningSize = Field(default=0, exclude_if=lambda v:v == 0)
+    # Missing means unspecified. Zero explicitly leaves this segment unbanded.
+    bands: dict[OpeningSegment,OpeningTape] | None = Field(default=None,min_length=1,max_length=8,
+                                                        exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def profile(self):
@@ -899,7 +906,31 @@ class PanelOpening(StrictModel):
                 self.r and (self.kind != 'rect' or self.r*2 > min(self.w,self.h)) or
                 (self.x==0)+(self.y==0) != {'corner':2,'notch':1}.get(self.kind,0)):
             raise ValueError('Проверьте форму, радиус и отступы выреза.')
+        if self.bands:
+            available={'loop'} if self.kind in ('circle','oval') else self.segment_lengths().keys()
+            if self.bands.keys()-available:
+                raise ValueError('Кромка назначена отсутствующему участку контура выреза.')
+            if any(mm not in (0,.4,.8,1,2,3) for mm in self.bands.values()):
+                raise ValueError('Для выреза выберите ПВХ 0,4, 0,8, 1, 2 или 3 мм либо оставьте участок без кромки.')
         return self
+
+    def segment_lengths(self):
+        """Nominal lengths in millimetres. Use the actual curves, not render tessellation."""
+        from math import cos, hypot, pi, sin
+        if self.kind=='circle':
+            return {'loop':pi*self.w}
+        if self.kind=='oval':
+            # Midpoint quadrature over a quarter of the ellipse, reflected four times.
+            step=pi/512
+            return {'loop':2*step*sum(hypot(self.w*sin((i+.5)*step),self.h*cos((i+.5)*step)) for i in range(256))}
+        spans={}
+        for axis,offset,flip,span in (('X',self.x,self.fromX,self.h),('Y',self.y,self.fromY,self.w)):
+            for end in (0,1):
+                if (offset>0 or end!=int(flip)) and span>2*self.r:
+                    spans[f'{axis}{end}']=span-2*self.r
+        if self.r:
+            spans.update({f'X{i}Y{j}':pi*self.r/2 for i in (0,1) for j in (0,1)})
+        return spans
 
     def bounds(self, width, length):
         if self.x+self.w >= width or self.y+self.h >= length:

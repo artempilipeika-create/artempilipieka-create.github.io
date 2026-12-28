@@ -4,6 +4,61 @@ export function bounds(op,W,L){
  const x=op.fromX?W-op.x-op.w:op.x,y=op.fromY?L-op.y-op.h:op.y;
  return [x,y,x+op.w,y+op.h];
 }
+// X0/X1 and Y0/Y1 are the low/high sides of the opening in blank coordinates.
+// Each radius is a real segment. A circle or oval has one continuous edge.
+export const openingTape=[0.4,0.8,1,2,3];
+export function openingSegments(op,W,L){
+ const {kind,w,h,r=0}=op;
+ if(![op.x,op.y,w,h,r,W,L].every(Number.isFinite)||w<=0||h<=0||r<0||2*r>Math.min(w,h))return [];
+ const [x,y,a,b]=bounds(op,W,L);
+ if(kind==='circle'||kind==='oval'){
+  const points=openingPoints(op,W,L);
+  return [{id:'loop',points:[...points,points[0]]}];
+ }
+ const result=[];
+ function side(id,start,end){
+  const horizontal=id[0]==='Y',atPanelEdge=horizontal?op.y===0:op.x===0;
+  if(atPanelEdge&&Number(id[1])===Number(horizontal?op.fromY:op.fromX))return;
+  if((horizontal?w:h)>2*r)result.push({id,points:[start,end]});
+ }
+ function corner(id,cx,cy,quarter){
+  if(!r)return;
+  const points=Array.from({length:9},(_,i)=>{
+   const t=(quarter+i/8)*Math.PI/2;
+   return [cx+r*Math.cos(t),cy+r*Math.sin(t)];
+  });
+  result.push({id,points});
+ }
+ side('Y0',[x+r,y],[a-r,y]);
+ corner('X1Y0',a-r,y+r,3);
+ side('X1',[a,y+r],[a,b-r]);
+ corner('X1Y1',a-r,b-r,0);
+ side('Y1',[a-r,b],[x+r,b]);
+ corner('X0Y1',x+r,b-r,1);
+ side('X0',[x,b-r],[x,y+r]);
+ corner('X0Y0',x+r,y+r,2);
+ return result;
+}
+
+export function mirrorOpening(op,axis){
+ const copy={...op,['from'+axis]:!op['from'+axis]};
+ if(op.bands)copy.bands=Object.fromEntries(Object.entries(op.bands).map(([id,tape])=>
+   [id.replace(/([XY])([01])/g,(part,letter,end)=>letter===axis?letter+(1-Number(end)):part),tape]));
+ return copy;
+}
+
+export function nearestOpeningSegment(segments,x,y,limit){
+ let best=null;
+ for(const {id,points} of segments){
+  for(let n=1;n<points.length;n++){
+   const [u,v]=points[n-1],dx=points[n][0]-u,dy=points[n][1]-v;
+   const t=Math.max(0,Math.min(1,((x-u)*dx+(y-v)*dy)/(dx*dx+dy*dy||1)));
+   const d=Math.hypot(x-u-t*dx,y-v-t*dy);
+   if(d<limit){limit=d;best=id;}
+  }
+ }
+ return best;
+}
 export function openingError(item){
  const cuts=item.blank_cutouts;if(!cuts?.length)return '';
  if(!Array.isArray(cuts)||cuts.length>16||item.blank_thickness_mm<10||item.blank_front_material||
@@ -21,6 +76,12 @@ export function openingError(item){
    return 'Проверьте габариты, радиус и отступы выреза. Он должен помещаться в детали.';
   const touched=Number(x===0)+Number(y===0);
   if(touched!==(kind==='corner'?2:kind==='notch'?1:0))return 'Укажите точные отступы. Для выреза в углу нужны два нулевых отступа, для П-образного — один.';
+  if(op.bands!==undefined){
+   const valid=new Set(openingSegments(op,W,L).map(s=>s.id));
+   if(!op.bands||typeof op.bands!=='object'||Array.isArray(op.bands)||!Object.keys(op.bands).length||
+      Object.entries(op.bands).some(([id,tape])=>!valid.has(id)||tape!==0&&!openingTape.includes(tape)))
+    return 'Проверьте кромку выреза. Укажите толщину только для существующих участков контура.';
+  }
   const [a,b,c,d]=bounds(op,W,L);
   if(used.some(([i,j,k,l])=>a<=k&&c>=i&&b<=l&&d>=j))return 'Зоны вырезов пересекаются. Разнесите их.';
   used.push([a,b,c,d]);
@@ -44,5 +105,7 @@ export function openingPoints(op,W,L){
 export function workshopOpening(op,W,L){
  const pts=openingPoints(op,W,L);
  return {kind:'manual-opening',title:openingTitles[op.kind],form:op.kind,radius:op.r||0,bounds:bounds(op,W,L),
+  ...(op.bands?{bands:openingSegments(op,W,L).filter(s=>Object.hasOwn(op.bands,s.id))
+    .map(s=>({...s,thickness:op.bands[s.id]}))}:{}),
   outline:pts.map((p,i)=>({line:[...p,...pts[(i+1)%pts.length]]}))};
 }

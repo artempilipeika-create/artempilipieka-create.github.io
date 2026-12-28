@@ -8,6 +8,7 @@ from reportlab.lib.utils import ImageReader
 
 from .localized_pdf import Canvas
 from .manual_assembly_data import Module, size_text
+from .manual_assembly_lighting import lighting_pages
 from .manual_assembly_views import (
     BLUE, COLORS, INK, LINE, MUTED, ORANGE, PALE, PURPLE, TEAL, WHITE,
     Page, module_views, projection, transparent, width,
@@ -372,5 +373,6 @@ def render(title, reference, source, views, labels, finishes, native_report=None
     for module in modules:
         missing = [line for line in source.unavailable if line.startswith(module.mark+' · ')]
         module_pages(canvas, module, title, reference, bool(panels), len(modules) > 1, missing)
+    lighting_pages(canvas, title, reference, source, modules, lights)
     canvas.save()
     return stream.getvalue()

@@ -43,6 +43,15 @@
 #planner-assistant-dialog .assistant-shelf-mode input{width:16px;height:16px;accent-color:#20583f;margin:0}
 #planner-assistant-dialog .assistant-shelf-mode[hidden],#planner-assistant-dialog .assistant-steps button[hidden]{display:none}
 #planner-assistant-dialog .cell-shelf-actions button{margin:5px 5px 0 0}
+#planner-assistant-dialog .mf-niche-popup{position:fixed;inset:auto;margin:0;padding:7px;max-height:calc(100dvh - 16px);min-width:min(235px,88vw);border:1px solid #d5dad6;background:white;color:#182f2c;border-radius:10px;box-shadow:0 6px 26px #162b2333;overflow:auto}
+#planner-assistant-dialog .mf-niche-popup:popover-open{display:grid;gap:2px}
+#planner-assistant-dialog .mf-niche-popup strong{font-size:13px;font-weight:600;padding:6px 9px;border-bottom:1px solid #e2e8e4}
+#planner-assistant-dialog .mf-niche-popup button{display:block;width:100%;margin:0;text-align:left;background:white;color:#23483f;border:0;font-size:14px;padding:8px 10px}
+#planner-assistant-dialog .mf-niche-popup button:is(:hover,:focus-visible){background:#e8f4eb}
+#planner-assistant-dialog .mf-niche-keys>div{display:grid;gap:4px;padding-block:8px}
+#planner-assistant-dialog .mf-niche-keys label{display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:5px}
+#planner-assistant-dialog .mf-niche-keys select{width:72px;margin:0;padding:4px 8px;min-height:32px}
+#planner-assistant-dialog .mf-niche-keys summary{cursor:pointer;font-size:14px}
 #planner-assistant-dialog .assistant-steps button{margin:0;font-size:13px;padding:8px 12px}
 #planner-assistant-dialog .assistant-steps [aria-current="step"]{background:#236144;color:#fff}
 .assistant-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,.9fr);gap:28px}
@@ -735,3 +744,10 @@ dialog .article-results button{white-space:normal;text-align:left;width:100%;hei
 }
 @media(pointer:coarse){#mf-placement :is(button,select),#mf-placement .fp-switch button,#mf-placement .fp-posts select{min-height:42px}}
 @media(max-height:570px){#mf-placement .fp-head{position:relative}}
+#planner-assistant-dialog .cell-figure-head:has(.drawing-navigation:not([hidden])){flex-wrap:wrap;gap:5px;position:relative}
+#planner-assistant-dialog .drawing-navigation:not([hidden]){display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px}
+#planner-assistant-dialog .drawing-navigation label:not([hidden]){display:flex;gap:4px;align-items:center;font-size:12px;margin:0}
+#planner-assistant-dialog .drawing-navigation :is(button,select){width:auto;margin:0;min-height:30px;font-size:12px;padding:4px 7px}
+#planner-assistant-dialog .drawing-navigation button{min-width:62px}
+#planner-assistant-dialog .drawing-navigation output{position:absolute;top:100%;left:0;right:0;z-index:2;background:#f2f7f4;color:#145346;padding:4px;font-weight:600;pointer-events:none}
+#planner-assistant-dialog .wardrobe-figure.drawing-panning,#planner-assistant-dialog .wardrobe-figure.drawing-panning *{cursor:grabbing}

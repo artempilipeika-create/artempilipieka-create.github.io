@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {blankItem} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
 import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
-import {bounds,openingError} from '../../backend/v2/cabinet_assets/planner/panel-openings.mjs';
+import {bounds,mirrorOpening,nearestOpeningSegment,openingError,openingSegments,workshopOpening} from '../../backend/v2/cabinet_assets/planner/panel-openings.mjs';
 import {machineBoardMeshes} from '../../backend/v2/cabinet_assets/planner/panel-machining-mesh.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
@@ -30,17 +30,63 @@ test('cutout editor opens independently, applies and removes a cut without chang
   const part={item,key:'left',label:'Стойка'};
   const groove={kind:'groove',edge:'x0',face:0,width:4,depth:5,offset:18};
   item.blank_machining=[groove];
-  const ui={fields:{machining:{left:[groove]}},select(){},changed(){}};
+  let focused;
+  const options=new Map();
+  const ui={fields:{machining:{left:[groove]}},select(parent,label,choices,value,change){
+   options.set(label,change);
+   return {focus(){focused=label;this.onfocus?.();}};
+  },changed(){}};
   const root=new Node('div');
   throughControls(ui,root,part,[part]);const details=root.children[0];
   details.open=true;details.ontoggle();
   const find=text=>[...root.all()].find(node=>node.textContent===text);
+  const canvas=[...root.all()].find(n=>n.tag==='canvas');
+  canvas.getBoundingClientRect=()=>({left:0,top:0,width:600,height:374});
+  canvas.setPointerCapture=()=>{};
+  const click={clientX:226.56,clientY:257.56,pointerId:1,preventDefault(){}};
+  canvas.onpointerdown(click);canvas.onpointerup(click);
+  assert.equal(focused,'Кромка · X0 · задний');
+  options.get(focused)('0.8');
+  options.get('Кромка · Y1 · верхний')('0');
   find('Добавить вырез').onclick();
   assert.equal(ui.fields.cutouts.left.length,1);
+  assert.deepEqual(ui.fields.cutouts.left[0].bands,{X0:.8,Y1:0});
   root.replaceChildren();throughControls(ui,root,part,[part]);
+  const reopen=[...root.all()].find(n=>n.tag==='canvas');
+  reopen.getBoundingClientRect=canvas.getBoundingClientRect;reopen.setPointerCapture=()=>{};
+  reopen.onpointerdown(click);reopen.onpointerup(click);
+  assert.ok(find('Сохранить вырез'));
+  options.get('Кромка · X0 · задний')('2');
+  find('Отмена').onclick();
+  assert.equal(ui.fields.cutouts.left[0].bands.X0,.8);
   find('Удалить').onclick();
   assert.deepEqual(ui.fields,{machining:{left:[groove]}});
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('only new contour segments accept tape, including rounded corners and continuous curves',()=>{
+ const shape=op=>openingSegments(op,510,600).map(s=>s.id).sort();
+ const round={...cut,r:10,bands:{X0:.4,X0Y1:2,Y0:0}};
+ assert.deepEqual(shape(round),['X0','X0Y0','X0Y1','X1','X1Y0','X1Y1','Y0','Y1']);
+ const segments=openingSegments(round,510,600);
+ assert.equal(nearestOpeningSegment(segments,373,137,3),'X0Y1');
+ assert.equal(nearestOpeningSegment(segments,400,110,3),null);
+ assert.deepEqual(mirrorOpening(round,'X').bands,{X1:.4,X1Y1:2,Y0:0});
+ assert.deepEqual(mirrorOpening(mirrorOpening(round,'Y'),'Y'),round);
+ assert.deepEqual(shape({...cut,kind:'notch',x:0}),['X0','Y0','Y1']);
+ assert.deepEqual(shape({...cut,kind:'corner',x:0,y:0}),['X0','Y1']);
+ assert.deepEqual(shape({...cut,kind:'oval'}),['loop']);
+ assert.deepEqual(shape({...cut,r:30}),['X0Y0','X0Y1','X1Y0','X1Y1','Y0','Y1']);
+ assert.deepEqual(workshopOpening(round,510,600).bands.map(s=>s.id),['Y0','X0Y1','X0']);
+ for(const bands of [{X0:1.2},{X0:'0.4'},{loop:2},{X0Y1:1},{X0:true},{}])
+  assert.match(openingError(panel({...cut,bands})),/кромку/);
+ assert.match(openingError(panel({...cut,kind:'notch',x:0,bands:{X1:1}})),/кромку/);
+ assert.equal(openingError(panel(round)),'');
+ const fields={width:600,height:2200,depth:510,thickness:18,sections:1,sectionShelves:[1],back:true,cutouts:{left:[round]}};
+ const spec=JSON.parse(JSON.stringify(wardrobeSpec(fields)));
+ const built=buildCarcass(spec,{idPrefix:'unit'}),item=built.parts.find(p=>p.key==='left').item;
+ assert.deepEqual(item.blank_cutouts,[round]);
+ assert.throws(()=>blankNativeItem(item,{name:'ЛДСП',thickness:18},built.items),/БАЗИС/);
 });
 test('cutouts coexist with grooves, stay relative to the selected edge and are blocked in unverified BAZIS exports',()=>{
  const groove={kind:'groove',edge:'x0',face:0,width:4,depth:5,offset:18};

@@ -1,6 +1,8 @@
 import {sameRodCell} from './wardrobe-rods.mjs';
+import {changePartition} from './wardrobe-partition-ui.mjs';
+import {nicheKeySettings,wireNicheCommands} from './wardrobe-commands.mjs';
 import {toggleWidthLock,widthLocked,copyShelf,pasteShelf,deleteShelf,shelfAddress} from './wardrobe-cells.mjs';
-import {extendShelf,wirePartition} from './wardrobe-partition-ui.mjs';
+import {extendShelf,wirePartition,preciseDrag} from './wardrobe-partition-ui.mjs';
 import {editDimension,describe} from './drawing-editor.mjs';
 import {evenOpenings,storedOpenings} from './opening-heights.mjs';
 import {changeOpening,verifyOpening} from './cabinet-openings.mjs';
@@ -199,6 +201,7 @@ export function cellControls(ui,parent){
    const paste=button('Вставить полку',()=>shelfAction(ui,'paste',cell));paste.disabled=!ui.shelfClip;
    paste.dataset.pasteShelf='';actions.append(paste);
    if(hasShelf||ui.shelfClip)box.append(actions);
+   if(!ui.isCoupe)nicheKeySettings(ui,box);
  }
  parent.append(box);
 }
@@ -244,8 +247,46 @@ export function selectCell(ui,{section,level,column=0,opening=0},axis,wholeWidth
  if(field&&matchMedia('(max-width:640px)').matches)field.scrollIntoView({block:'nearest'});
 }
 
+function executeNicheAction(ui,key){
+ const invalid=ui.form.querySelector('input:invalid');
+ if(invalid){invalid.reportValidity();return;}
+ const cell=activeCell(ui),{section,level,column}=cell;
+ const f=ui.fields,zone=splitAt(f,section,level),bank=f.drawerBanks?.[nicheSlot(section,level,column??0)];
+ const show=part=>{ui.interior=part;ui.render();};
+ if(key==='shelf'){
+   if(!ui.form.querySelector('.cell-insert')){show('shelf');return;}
+   change(ui,next=>{insertShelves(next,cell,1);validateDrawing(next);},()=>{
+     ui.sourceKeys=keysAfterInsertion(ui.sourceKeys,cell,1);ui.shelfScopes={};ui.shelfDrafts={};ui.chosenShelf=null;
+   });
+ }else if(key==='split'&&!bank&&!zone)changePartition(ui,{section,level,through:level});
+ else if(key==='split'||key==='editSplit')show('split');
+ else if(key==='drawer'&&!zone&&!bank)installBank(ui,section,level);
+ else if(['rod','drawer','fitting'].includes(key))show(key);
+ else if(key==='front')ui.go(3);
+ else if(key==='lighting'||key==='machining'){
+   const chosen=ui.chosenShelf===shelfAddress(f,cell);
+   ui.partKey=chosen?ui.chosenShelf:null;ui.cutDraft=null;ui.cutIndex=null;ui.lightIndex=0;
+   ui.step=0;ui.view=key;ui.render();
+ }else if(key==='editWidth'||key==='editHeight'){
+   const field=ui.form.querySelector('[data-cell-size="'+(key==='editWidth'?'width':'height')+'"]');
+   field?.focus();field?.select();
+ }else if(key==='lock'){
+   change(ui,next=>toggleHeightLock(next,cell));
+ }else if(key==='duplicate'){
+   try{shelfAction(ui,'paste',cell,copyShelf(f,cell,ui.sourceKeys));}
+   catch(error){ui.output.textContent=error.message;}
+ }else if(['copy','paste','remove'].includes(key))shelfAction(ui,key,cell);
+}
 export function wireCellDrag(ui){
  wirePartition(ui);
+ wireNicheCommands(ui,{
+   select(cell,shelf,post){
+     const globalWidth=post&&!splitAt(ui.fields,cell.section,cell.level);
+     selectCell(ui,cell,post?'width':'height',globalWidth);
+     ui.chosenShelf=shelf?shelfAddress(ui.fields,activeCell(ui)):null;
+   },
+   run:key=>executeNicheAction(ui,key)
+ });
  const root=ui.drawing;let drag=null;
  root.addEventListener('click',e=>{
    const hit=e.target.closest('[data-shelf-index]'),d=hit?.dataset;
@@ -253,9 +294,16 @@ export function wireCellDrag(ui){
  },true);
  ui.dialog.addEventListener('keydown',e=>{
    if(ui.busy||ui.isDesk||ui.isDresser||ui.step!==2||ui.view!=='sections'||e.altKey||e.defaultPrevented||
-       e.target.closest('input,textarea,select,[contenteditable=true]'))return;
+       e.target.closest('.mf-niche-popup'))return;
    const cmd=e.ctrlKey||e.metaKey;
    const selected=ui.chosenShelf&&ui.chosenShelf===shelfAddress(ui.fields,activeCell(ui));
+   const typing=e.target.closest('input,textarea,select,[contenteditable=true]');
+   if(selected&&cmd&&e.code==='KeyD'&&!ui.isCoupe&&!e.shiftKey&&(!typing||typing.dataset.cellSize==='height')){
+     e.preventDefault();e.stopPropagation();
+     if(!e.repeat)executeNicheAction(ui,'duplicate');
+     return;
+   }
+   if(typing)return;
    const action=cmd&&e.code==='KeyV'&&ui.shelfClip?'paste':
      selected&&cmd&&e.code==='KeyC'?'copy':selected&&!cmd&&e.key==='Delete'?'remove':null;
    if(!action)return;
@@ -264,7 +312,7 @@ export function wireCellDrag(ui){
  });
  root.addEventListener('pointerdown',event=>{
    const target=event.target.closest('[data-drag-mm]');
-   if(!target||ui.busy||event.button!==0)return;
+   if(!target||ui.busy||event.button!==0||drag)return;
    const d=target.dataset,svg=target.ownerSVGElement,matrix=svg.getScreenCTM();
    if(!matrix)return;
    const cell={section:Number(d.section),level:Number(d.niche??d.shelfIndex??0),column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)};
@@ -279,6 +327,7 @@ export function wireCellDrag(ui){
      const shown=width?value:cellGeometry(ui.fields,cell,ui.previewBuilt?.installedLevels).sizes[g.index];
      drag={cell,width,value,shown,scale,start:width?event.clientX:event.clientY,id:event.pointerId,target,moved:false,delta:0,startX:event.clientX,rect:target.getBoundingClientRect()};
      if(copy){drag.clip=copyShelf(ui.fields,cell,ui.sourceKeys);return;}
+     preciseDrag(ui,drag,preview,finish);
      if(!width){
        const cy=r=>r.y+r.height/2;
        const origin=cy(drag.rect);
@@ -312,24 +361,29 @@ export function wireCellDrag(ui){
    drag.through=false;
    if(!drag.moved&&Math.abs(delta)<3)return;
    if(!drag.moved){root.setPointerCapture(event.pointerId);drag.moved=true;}
-   drag.delta=Math.round((drag.width?delta:-delta)/drag.scale);
+   drag.move((drag.width?delta:-delta)/drag.scale,event.altKey);
+ });
+ function preview(delta,free){
+   drag.delta=delta;
    if(drag.guide){
      const closest=drag.snap.reduce((a,b)=>Math.abs(a-drag.delta)<Math.abs(b-drag.delta)?a:b,Infinity);
-     const align=!event.altKey&&Math.abs(closest-drag.delta)*drag.scale<=5;
+     const align=!free&&Math.abs(closest-drag.delta)*drag.scale<=5;
      drag.guide.setAttribute('visibility',align?'visible':'hidden');
      if(align){drag.delta=closest;drag.guide.setAttribute('transform','translate(0 '+(-closest*Number(drag.target.dataset.scale))+')');}
    }
    drag.target.setAttribute('transform','translate('+(drag.width?drag.delta*Number(drag.target.dataset.scale):0)+' '+(drag.width?0:-drag.delta*Number(drag.target.dataset.scale))+')');
    drag.target.classList.add('moving');
    ui.description.textContent=(drag.width?'Ширина':'Высота')+' в свету · '+(drag.shown+drag.delta)+' мм';
- });
+   return drag.delta;
+ }
  function finish(event,cancel){
    if(!drag||event.pointerId!==drag.id)return;
-   const {cell,width,value,delta,moved,target,through,clip}=drag;drag.guide?.remove();drag=null;
+   const {cell,width,value,delta,moved,target,through,clip,stop,invalid,typed}=drag;drag.guide?.remove();drag=null;
+   stop?.();
    if(!moved)return;
    target.removeAttribute('transform');target.classList.remove('moving');
    if(root.hasPointerCapture(event.pointerId))root.releasePointerCapture(event.pointerId);
-   if(cancel){ui.draw();return;}
+   if(cancel||invalid){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
    if(through){extendShelf(ui,cell);return;}
    if(clip){
@@ -339,7 +393,18 @@ export function wireCellDrag(ui){
      shelfAction(ui,'paste',{section:Number(d.section),level:Number(d.niche),column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)},clip);
      return;
    }
-   if(change(ui,f=>{(width?setClearWidth:setClearHeight)(f,cell,value+delta);validateDrawing(f);})){
+   if(change(ui,f=>{
+     (width?setClearWidth:setClearHeight)(f,cell,value+delta);
+     const built=validateDrawing(f);
+     if(typed){
+       const position=(fields,levels)=>{
+         const g=cellGeometry(fields,cell,levels);
+         return width?g.widths[g.widthIndex]:g.rooms[g.index].top;
+       };
+       const moved=position(f,built.installedLevels)-position(ui.fields,ui.previewBuilt?.installedLevels);
+       if(Math.abs(moved-delta)>.01)throw Error('Фурнитура не позволяет переместить деталь точно на заданное расстояние.');
+     }
+   })){
      selectCell(ui,{...cell,column:cell.column??0},width?'width':'height',width&&cell.column==null);
    }else ui.draw();
  }

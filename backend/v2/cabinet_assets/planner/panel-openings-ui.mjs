@@ -1,4 +1,4 @@
-import {bounds,openingError,openingPoints,openingTitles} from './panel-openings.mjs';
+import {bounds,mirrorOpening,nearestOpeningSegment,openingError,openingPoints,openingSegments,openingTape,openingTitles} from './panel-openings.mjs';
 import {edgeLabels} from './panel-machining.mjs';
 
 const element=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e;};
@@ -6,7 +6,7 @@ const button=(caption,click)=>{const b=element('button',caption);b.type='button'
 const round=x=>Math.round(x*10)/10;
 const clamp=(x,low,high)=>Math.min(high,Math.max(low,x));
 
-function plan(canvas,op,item,others,changed){
+function plan(canvas,op,item,others,changed,bandEditor){
  const W=item.blank_width_mm,L=item.blank_length_mm;
  const ctx=canvas.getContext('2d'),s=Math.min(516/W,288/L);
  const u=(600-s*W)/2,v=(374+s*L)/2;
@@ -36,6 +36,16 @@ function plan(canvas,op,item,others,changed){
    ctx.fillStyle='#fff';ctx.strokeStyle=current?'#aa4925':'#628078';ctx.lineWidth=current?3:2;
    ctx.beginPath();openingPoints(cut,W,L).forEach(([a,b],i)=>ctx[i?'lineTo':'moveTo'](u+a*s,v-b*s));
    ctx.closePath();ctx.fill();ctx.stroke();
+   for(const {id,points} of openingSegments(cut,W,L)){
+    const active=current&&bandEditor.selected===id,band=cut.bands?.[id];
+    if(!active&&band===undefined)continue;
+    ctx.beginPath();
+    points.forEach(([a,b],i)=>ctx[i?'lineTo':'moveTo'](u+a*s,v-b*s));
+    ctx.strokeStyle=active?'#0c6949':band?'#115ebd':'#606667';
+    ctx.lineWidth=active?7:5;
+    if(band===0)ctx.setLineDash([6,3]);
+    ctx.stroke();ctx.setLineDash([]);
+   }
    if(current){
     const [a,b,c,d]=bounds(op,W,L);
     ctx.fillStyle='#aa4925';ctx.fillRect(u+(cut.fromX?a:c)*s-6,v-(cut.fromY?b:d)*s-6,12,12);
@@ -50,12 +60,20 @@ function plan(canvas,op,item,others,changed){
  canvas.onpointerdown=e=>{
   const [x,y]=position(e),[a,b,c,d]=bounds(op,W,L);
   const resize=Math.hypot((op.fromX?a:c)-x,(op.fromY?b:d)-y)*s<=20;
-  if(!resize&&(x<a||x>c||y<b||y>d))return;
-  start={x,y,resize,old:{...op}};canvas.setPointerCapture(e.pointerId);e.preventDefault();
+  const targets=bandEditor.canSwitch()?(bandEditor.fresh?[...others,op]:[op,...others]):[op];
+  const segments=targets.flatMap(target=>openingSegments(target,W,L).map(({id,points})=>
+    ({id:{segment:id,saved:target===op?null:target},points})));
+  const {segment,saved}=nearestOpeningSegment(segments,x,y,11/s)??{};
+  const canDrag=resize||x>=a&&x<=c&&y>=b&&y<=d;
+  if(!segment&&!canDrag)return;
+  start={x,y,resize,segment,saved,canDrag,old:{...op}};canvas.setPointerCapture(e.pointerId);e.preventDefault();
  };
  canvas.onpointermove=e=>{
   if(!start)return;
   const [x,y]=position(e),{old}=start;
+  if(start.segment&&Math.hypot(x-start.x,y-start.y)*s<4)return;
+  start.segment=null;
+  if(!start.canDrag)return;
   const dx=(x-start.x)*(old.fromX?-1:1),dy=(y-start.y)*(old.fromY?-1:1);
   if(start.resize){
    op.w=round(clamp(old.w+dx,1,W-old.x-1));
@@ -67,7 +85,11 @@ function plan(canvas,op,item,others,changed){
   }
   changed();paint();
  };
- canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=()=>{start=null;};
+ canvas.onpointerup=()=>{
+  const id=start?.segment,saved=start?.saved;start=null;
+  if(id)bandEditor.pick(id,saved);
+ };
+ canvas.onlostpointercapture=canvas.onpointercancel=()=>{start=null;};
  paint();return paint;
 }
 
@@ -78,7 +100,7 @@ export function throughControls(ui,box,part,parts){
  holder.className='panel-openings';holder.append(summary);box.append(holder);
  holder.open=ui.openingKey===key||Boolean(cuts.length);
  const feedback=element('small');feedback.setAttribute('role','status');
- const info=element('small','Вырез проходит через всю плиту. До согласования с цехом экспорт БАЗИС заблокирован. Сверьте кромку, крепёж и присадку по чертежу.');
+ const info=element('small','Для назначения кромки нажмите на участок выреза. Вырез проходит через всю плиту. До согласования с цехом экспорт БАЗИС заблокирован. Сверьте кромку, крепёж и присадку по чертежу.');
  holder.append(info);
  const list=element('div'),form=element('div');holder.append(list,form,feedback);
  const W=item.blank_width_mm,L=item.blank_length_mm;
@@ -100,7 +122,7 @@ export function throughControls(ui,box,part,parts){
   if(!Object.keys(dict).length)delete ui.fields.cutouts;
   ui.openingKey=key;ui.changed(true);
  };
- function edit(op,index=null){
+ function edit(op,index=null,selected=null){
   form.replaceChildren();feedback.textContent='';
   const others=cuts.filter((_,i)=>i!==index);
   const fields={};
@@ -112,20 +134,76 @@ export function throughControls(ui,box,part,parts){
   };
   ui.select(form,'Форма выреза',Object.entries(openingTitles),op.kind,value=>edit(fresh(value),index));
   const edge=(axis,start)=>ui.select(form,'Отсчёт '+axis,[[0,labels[start]+' торец'],[1,labels[start+1]+' торец']],
-            +op['from'+axis],value=>{op['from'+axis]=Boolean(Number(value));paint();});
+            +op['from'+axis],value=>{
+             const next=Boolean(Number(value));
+             if(next===op['from'+axis])return;
+             if(op[axis.toLowerCase()]===0)Object.assign(op,mirrorOpening(op,axis));
+             else op['from'+axis]=next;
+             update();paint();
+            });
   edge('X',0);edge('Y',2);
   if(op.kind==='notch')ui.select(form,'Открытая сторона',[['x','Торец по X'],['y','Торец по Y']],op.x===0?'x':'y',v=>{
-    [op.x,op.y]=[op.y,op.x];edit(op,index);
+    [op.x,op.y]=[op.y,op.x];
+    if(op.bands){
+     const swap=op.fromX!==op.fromY;
+     op.bands=Object.fromEntries(Object.entries(op.bands).map(([id,tape])=>
+       [(id[0]==='X'?'Y':'X')+(swap?1-Number(id[1]):id[1]),tape]));
+    }
+    edit(op,index);
   });
   const canvas=element('canvas');canvas.width=600;canvas.height=374;
   canvas.setAttribute('aria-label','Перемещение и размеры сквозного выреза');
   const status=element('small');
+  const edging=element('details'),headline=element('summary'),choices=element('div');
+  edging.append(headline,element('small','Нажмите на контур или выберите участок в списке. Зелёный — выбранный, синий — с ПВХ, пунктир — без кромки. Толщину и радиус согласуйте с цехом.'),choices);
+  const controls=new Map(),bandEditor={selected:null,fresh:index===null,
+   canSwitch:()=>JSON.stringify(op)===JSON.stringify(index===null?fresh(op.kind):cuts[index]),
+   pick(id,saved){
+   if(saved){edit(structuredClone(saved),cuts.indexOf(saved),id);return;}
+   edging.open=true;this.selected=id;paint();controls.get(id)?.focus();
+  }};
+  function showBands(){
+   const ids=openingSegments(op,W,L).map(s=>s.id);
+   const assigned=Object.keys(op.bands??{}),unused=assigned.filter(id=>!ids.includes(id));
+   headline.textContent='Кромка выреза · задано '+(assigned.length-unused.length)+' из '+ids.length;
+   if(!ids.includes(bandEditor.selected))bandEditor.selected=null;
+   const signature=JSON.stringify([ids,op.bands]);
+   if(signature===bandEditor.signature)return;
+   bandEditor.signature=signature;controls.clear();choices.replaceChildren();
+   const side=id=>labels[(id[0]==='X'?0:2)+Number(id[1])].toLowerCase();
+   for(const id of [...ids,...unused]){
+    const description=id==='loop'?'Весь контур':id+' · '+(id.length===2?side(id):'дуга, '+side(id)+' / '+side(id.slice(2)));
+    const values=[['','Не задано'],['0','Без кромки'],...openingTape.map(mm=>[mm,'ПВХ '+String(mm).replace('.',',')+' мм'])];
+    const select=ui.select(choices,'Кромка · '+description,values,op.bands?.[id]??'',v=>{
+     if(v===''){
+      if(op.bands)delete op.bands[id];
+      if(!Object.keys(op.bands??{}).length)delete op.bands;
+     }else (op.bands??={})[id]=Number(v);
+     bandEditor.selected=id;update(false);paint();
+     controls.get(id)?.focus();
+    });
+    if(select){
+     select.onfocus=()=>{bandEditor.selected=id;paint();};
+     select.onblur=()=>{if(bandEditor.selected===id){bandEditor.selected=null;paint();}};
+     controls.set(id,select);
+    }
+   }
+   if(unused.length){
+    edging.open=true;
+    choices.append(button('Убрать назначения с исчезнувших участков',()=>{
+     for(const id of unused)delete op.bands[id];
+     if(!Object.keys(op.bands).length)delete op.bands;
+     update(false);paint();
+    }));
+   }
+  }
   for(const [k,text] of [['w',op.kind==='circle'?'Диаметр':'Размер по X'],['h','Размер по Y'],['x','Отступ по X'],['y','Отступ по Y'],['r','Радиус углов']]){
    if(k==='h'&&op.kind==='circle'||k==='r'&&op.kind!=='rect'||['x','y'].includes(k)&&
       (op.kind==='corner'||op.kind==='notch'&&op[k]===0))continue;
    field(form,k,text+', мм',op[k]??0,value=>{op[k]=value;if(op.kind==='circle')op.h=op.w;paint();update(false);});
   }
   const update=(refresh=true)=>{
+   showBands();
    if(refresh)for(const [k,node] of Object.entries(fields))node.value=op[k]??0;
    const [x,y,a,b]=bounds(op,W,L);
    const overlap=(item.blank_machining??[]).find(cut=>{
@@ -140,8 +218,9 @@ export function throughControls(ui,box,part,parts){
    status.textContent=issue||'Перетащите вырез или потяните за оранжевый угол. Синим показаны существующие выборки.';
    status.className=issue?'opening-issue':'';
   };
-  const paint=plan(canvas,op,item,others,update);
-  form.append(canvas,status);update();
+  const paint=plan(canvas,op,item,others,update,bandEditor);
+  form.append(canvas,status,edging);update();
+  if(selected)bandEditor.pick(selected);
   const extra=element('details');extra.append(element('summary','Повторить с шагом'));
   let count=1,step=Math.ceil(op.w+10),axis='x';
   field(extra,'count','Количество вместе с первым',count,v=>count=v);
@@ -159,7 +238,7 @@ export function throughControls(ui,box,part,parts){
  }
  for(const [i,cut] of cuts.entries()){
   const row=element('div');row.className='cut-row';
-  row.append(button(openingTitles[cut.kind]+' · '+cut.w+' × '+cut.h,()=>edit({...cut},i)),
+  row.append(button(openingTitles[cut.kind]+' · '+cut.w+' × '+cut.h,()=>edit(structuredClone(cut),i)),
     button('Удалить',()=>commit([[part,cuts.filter((_,j)=>i!==j)]])));list.append(row);
  }
  const sources=parts.filter(p=>p.key!==key&&ui.fields.cutouts?.[p.key]?.length);
@@ -169,7 +248,7 @@ export function throughControls(ui,box,part,parts){
   ui.select(copy,'Исходная деталь',sources.map(p=>[p.key,p.label]),source,v=>source=v);
   ui.select(copy,'Отразить',[['none','Без отражения'],['X','По X'],['Y','По Y']],mirror,v=>mirror=v);
   copy.append(button('Копировать вырезы',()=>commit([[part,[...cuts,...ui.fields.cutouts[source].map(op=>
-       mirror==='none'?op:{...op,['from'+mirror]:!op['from'+mirror]})]]])));list.append(copy);
+       mirror==='none'?op:mirrorOpening(op,mirror))]]])));list.append(copy);
  }
  const shelves=parts.filter(p=>p.key!==key&&p.key.startsWith('shelf-'));
  if(cuts.length&&shelves.length){

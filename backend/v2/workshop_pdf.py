@@ -349,6 +349,16 @@ def cut_detail(canvas, cut, x, y, width, height, *, thickness, top_edge=False, s
             else:
                 canvas.drawRightString(outer,stock_bottom-14,'ПЕРЕДНИЙ ТОРЕЦ')
     hatch(canvas,contour(canvas,cut['outline'],point),(left,bottom,right,top),3.7)
+    if cut.get('bands'):
+        canvas.saveState()
+        for segment in cut['bands']:
+            banded=bool(segment['thickness'])
+            canvas.setStrokeColor(GROOVE_INK if banded else INK)
+            canvas.setLineWidth(2.2 if banded else 1.4)
+            canvas.setDash([] if banded else [3,2])
+            points=[point(p) for p in segment['points']]
+            canvas.lines([(*a,*b) for a,b in zip(points,points[1:])])
+        canvas.restoreState()
     dimension(canvas,left,top+14,right,top+14,number(c-a),extension=((left,top),(right,top)))
     guide=left-19 if mirror or cut['kind']!='gola' else right+21
     datum=left if mirror or cut['kind']!='gola' else right
@@ -434,6 +444,21 @@ def draw_sheet(canvas, jobs, selected, materials, material_name):
                     detail+=' · центр'
                 lines=[f'X от кромки «{a}» {number(x)} мм.',f'Y от кромки «{b}» {number(y)} мм.',
                        'Согласовать присадку, кромку и обработку до запуска.']
+                if op.get('bands'):
+                    lines=[f'X от «{a}» {number(x)} мм, Y от «{b}» {number(y)} мм.',
+                           'Согласовать кромку и присадку в цехе.']
+                    if op['form'] not in ('circle','oval'):
+                        ends='справа / слева' if workpiece_face(first)==0 else 'слева / справа'
+                        lines.append(f'X0 / X1 {ends}, Y0 / Y1 снизу / сверху.')
+                    grouped=defaultdict(list)
+                    for segment in op['bands']:
+                        key=segment['id']
+                        grouped[segment['thickness']].append('контур' if key=='loop' else key)
+                    rules=[]
+                    for mm,ids in sorted(grouped.items()):
+                        rule=f'ПВХ {number(mm)} мм' if mm else 'Без кромки'
+                        rules.append(rule+' — '+', '.join(ids))
+                    lines.append(' · '.join(rules))
             elif op['kind']=='vent':
                 detail=through_title(op)
                 a,_,b,_=EDGE_LABELS[shape['axis']]
@@ -450,9 +475,10 @@ def draw_sheet(canvas, jobs, selected, materials, material_name):
             paragraph(canvas,detail,right,top-3,area,12,True,MARK)
             cut_detail(canvas,op,right+2,top-row+24,split,min(row-59,174),thickness=part['thickness'],
                        top_edge=top_edge,mirror=workpiece_face(first)==0)
-            y=top-48
+            y=top-36 if op.get('bands') else top-48
             for line in lines:
-                y-=paragraph(canvas,line,right+split+10,y,area-split-10,10,color=INK)+3
+                size=8.5 if op.get('bands') and len(selected)==3 else 10
+                y-=paragraph(canvas,line,right+split+10,y,area-split-10,size,color=INK)+3
             continue
         face='внутренняя пласть' if first['shape'].get('hand') and op['face']==workpiece_face(first) else op['face_name']
         paragraph(canvas,f'{op["number"]}. {op["label"]} · {face}',right,top-3,area,12,True,MARK)

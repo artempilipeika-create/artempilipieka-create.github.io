@@ -594,6 +594,19 @@ def panel_costs(scene, book, lines):
         if item.get('blank_cutouts'):
             lines.work(operations,'manualOpening',Decimal(len(item['blank_cutouts'])),
                        'Сквозной вырез · согласовать в цехе',unit='шт.')
+            for opening in item['blank_cutouts']:
+                if not opening.get('bands'):
+                    continue
+                from .assistant_model import PanelOpening
+                cut=PanelOpening.model_validate(opening)
+                spans=cut.segment_lengths()
+                for segment,mm in cut.bands.items():
+                    if mm:
+                        tape=f'{mm:g}'.replace('.',',')
+                        lines.add('work',f'manualOpeningBand:{mm:g}:{thickness}:{material_key}',
+                                  f'Кромка выреза · ПВХ {tape} мм · {label}',
+                                  decimal(spans[segment])/1000,'м',
+                                  reason='Согласовать материал и стоимость кромления выреза в цехе')
         for op in item.get('blank_machining') or []:
             kind = op['kind']
             label_op = {'groove':'Фрезеровка паза','rabbet':'Выборка четверти','miter':'Запил под 45°'}[kind]
