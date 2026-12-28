@@ -50,6 +50,8 @@ export function edgeEdit(item,side,enabled,t){
 }
 export function operation(item,part){
  const list=[];
+ if(item?.blank_site_trim)list.push('Подрезать по месту');
+ if(item?.blank_install)list.push('Монтажная деталь у стены '+item.blank_install.wall.toUpperCase());
  for(const cut of item?.blank_machining??[])list.push(cut.lightSystem?'Подсветка':cutTitles[cut.kind]||'Выборка');
  for(const op of item?.blank_cutouts??[])list.push(openingTitles[op.kind]||'Сквозной вырез');
  if(item?.blank_edge_pull)list.push('Профильная ручка');

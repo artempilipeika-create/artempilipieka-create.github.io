@@ -480,6 +480,11 @@ def panel_costs(scene, book, lines):
         label = decor_label(board) if board else ' '.join(x for x in (identity.get('manufacturer'),identity.get('article')) if x) or name
         label += ' · '+str(stock)+' мм'
         material_key = variant or label
+        # Material, edging and packing use the actual blank, while room
+        # placement and assembly continue to use installed dimensions.
+        if extra:=item.get('blank_site_trim'):
+            length+=decimal(extra['length_mm'])
+            width+=decimal(extra['width_mm'])
         raw_l, raw_w = length, width
         dimensions = {'length':length,'width':width}
         parts = item.get('estimate_edges')

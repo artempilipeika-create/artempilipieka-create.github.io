@@ -1,5 +1,5 @@
 import {editPartition,snapPartition} from './wardrobe-partition.mjs';
-import {columnOpenings,splitAt} from './wardrobe-layout.mjs';
+import {columnOpenings,splitAt,postLayout} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
@@ -40,17 +40,29 @@ export function changePartition(ui,request){
    verifyOpening(built);
  }catch(e){
    if(e.chooseSide)choose(ui,e.message,[['Слева',()=>changePartition(ui,{...request,prefer:0})],['Справа',()=>changePartition(ui,{...request,prefer:1})]]);
-   else{ui.draw();ui.output.textContent=e.message;ui.description.textContent=e.message;}
+   else{
+    if(request.postIndex!=null||request.resetHeights){
+      ui.render();
+      const detail=ui.form?.querySelector?.('[data-post-ranges]');
+      if(detail)detail.open=true;
+    }else ui.draw();
+    ui.output.textContent=e.message;ui.description.textContent=e.message;
+   }
    return;
  }
  ui.fields=result.fields;ui.sourceKeys=result.keys;ui.activeSection=section;
  ui.nicheIndex=result.level;ui.gapIndex=request.remove?result.level:0;ui.column=result.column??0;
  ui.shelfScopes={};ui.shelfDrafts={};ui.wholeWidth=false;
  ui.interior=request.remove?'cell':'split';ui.output.textContent='';ui.changed(true);
+ if(request.postIndex!=null){
+   const detail=ui.form?.querySelector?.('[data-post-ranges]');
+   if(detail)detail.open=true;
+ }
 }
 export function extendShelf(ui,cell){
  const {section,level,opening}=cell,zone=splitAt(ui.fields,section,level);
  if(zone?.kind!=='shelves')return;
+ if(zone.postRanges){ui.output.textContent='Для продления через все колонки сначала верните перегородки на высоту ниши.';return;}
  const {columns}=zone,col=columns[cell.column],room=nicheOpenings(ui.fields,section)[level];
  if(opening>=col.gaps.length-1)return;
  const bounds=columnOpenings(room.bottom,room.top,col,ui.fields.thickness),base={section,level};
@@ -216,9 +228,12 @@ export function wirePartition(ui){
    if(!target||ui.busy||e.button!==0||drag)return;
    const d=target.dataset,section=Number(d.section),level=Number(d.niche),end=d.postEnd;
    const matrix=target.ownerSVGElement.getScreenCTM();if(!matrix)return;
-   const y=nicheOpenings(ui.fields,section)[level][end];
+   const room=nicheOpenings(ui.fields,section)[level],zone=splitAt(ui.fields,section,level);
+   const postIndex=d.postIndex==null?null:Number(d.postIndex);
+   const posts=zone?.postRanges?postLayout(zone,room,ui.fields.thickness).posts:null;
+   const y=posts?.[postIndex]?.[end]??room[end];
    target.setPointerCapture(e.pointerId);
-   drag={target,id:e.pointerId,section,level,end,y,mm:y,scale:Number(d.scale)*matrix.d,start:e.clientY};
+   drag={target,id:e.pointerId,section,level,end,postIndex,room,posts,y,mm:y,scale:Number(d.scale)*matrix.d,start:e.clientY};
    preciseDrag(ui,drag,preview,finish);
  });
  root.addEventListener('pointermove',e=>{
@@ -236,7 +251,12 @@ export function wirePartition(ui){
      guide.setAttribute('d','M'+(x-60)+' '+c.getAttribute('cy')+'h120');
      guide.setAttribute('stroke','#1769b5');guide.setAttribute('stroke-dasharray','4 2');guide.setAttribute('pointer-events','none');target.prepend(guide);
    }
-   drag.mm=free?y+delta:snapPartition(ui.fields,section,level,end,y+delta,Math.min(70,7/scale));
+   const tolerance=Math.min(70,7/scale);
+   if(drag.postIndex!=null){
+    const stops=[drag.room[end],...(drag.posts??[]).filter((_,i)=>i!==drag.postIndex).map(p=>p[end])];
+    const raw=y+delta,near=stops.reduce((a,b)=>Math.abs(a-raw)<=Math.abs(b-raw)?a:b);
+    drag.mm=!free&&Math.abs(raw-near)<=tolerance?near:raw;
+   }else drag.mm=free?y+delta:snapPartition(ui.fields,section,level,end,y+delta,tolerance);
    target.setAttribute('transform','translate(0 '+((y-drag.mm)*Number(target.dataset.scale))+')');
    target.classList.add('moving');
    ui.description.textContent=(end==='top'?'Верх':'Низ')+' перегородки · '+(drag.mm+footHeight(ui.fields)+(ui.fields.elevation??0))+' мм от пола';
@@ -244,11 +264,11 @@ export function wirePartition(ui){
  }
  function finish(e,cancel=false){
    if(!drag||e.pointerId!==drag.id)return;
-   const {target,section,level,end,mm,guide,moved,y,stop,invalid}=drag;drag=null;
+   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex}=drag;drag=null;
    stop();guide?.remove();target.removeAttribute('transform');target.classList.remove('moving');
    if(cancel||invalid||!moved||mm===y){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
-   changePartition(ui,{section,level,end,mm});
+   changePartition(ui,{section,level,end,mm,...(postIndex==null?{}:{postIndex})});
  }
  root.addEventListener('pointerup',e=>finish(e));
  root.addEventListener('pointercancel',e=>finish(e,true));

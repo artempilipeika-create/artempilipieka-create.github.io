@@ -1,4 +1,6 @@
 import {availableRows,checkRail,railSetting} from './hardware-fit.mjs';
+import {checkedBank,transferDrawerSettings,copyBoxOptions} from './wardrobe-bank-move.mjs';
+import {wireBankMoves,bankMoveDialog} from './wardrobe-bank-drag.mjs';
 import {snapPartField,divideParts,onHalfMm} from './part-size.mjs';
 import {splitAt,sectionOf,levelOf,openingBase,returnSide,isRightBank} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
@@ -305,14 +307,6 @@ function coverForDrawers(f,section,level,requiredFaces,kind,occupied,rise){
  return Math.min(max,Math.max(min,belowHardware?Math.min(target,630+rise):target));
 }
 
-function checkedBank(f){
- const prepared=wardrobeSpec(f),built=buildCarcass(prepared,{idPrefix:'drawer-placement'});
- if(built.drawerIssues?.length)throw Error(built.drawerIssues[0]);
- verifyOpening(built);
- for(const field of ['sectionShelves','shelfChoices','shelfLevels','drawerBanks','nicheSplits','drawerFixing'])
-  if(prepared[field]!=null)f[field]=prepared[field];
- return built;
-}
 
 export function resizeDrawerFace(fields,slot,index,height,mode){
  const f=structuredClone(fields),current=checkedBank(f).drawerBanks[slot],bank=f.drawerBanks[slot];
@@ -349,7 +343,7 @@ export function swapDrawerFaces(fields,slot,i,j,sourceKeys=null){
  [faces[i],faces[j]]=[faces[j],faces[i]];
  const prefix=k=>'drawer-'+slot+'-'+k+'-',a=prefix(i),b=prefix(j);
  const remap=key=>key.startsWith(a)?b+key.slice(a.length):key.startsWith(b)?a+key.slice(b.length):key;
- for(const name of ['lighting','machining','cutouts'])if(f[name])
+ for(const name of ['lighting','machining','cutouts','partFits'])if(f[name])
   f[name]=Object.fromEntries(Object.entries(f[name]).map(([k,v])=>[remap(k),v]));
  if(f.handleGroups?.drawers?.manual)f.handleGroups.drawers.manual=f.handleGroups.drawers.manual.map(remap);
  checkedBank(f);
@@ -449,6 +443,30 @@ function drawerBoardControls(ui,container,slot,i,bank){
   if(groove)group.append(action('Вернуть накладное дно',()=>apply(row=>{delete row.floorGroove;})));
   panel.append(group);
  }
+ const similar=bank.faces.flatMap((v,j)=>j!==i&&v.system===face.system?[j]:[]);
+ const options=[['floorGroove','Паз дна и монтажный зазор'],['box','Высота короба и отступы'],['panels','Выбранные материалы и кромление']].filter(([key])=>face[key]);
+ if(similar.length&&options.length){
+  const repeat=el('details'),checks=[];
+  repeat.append(el('summary','Повторить параметры этого короба'),el('small','Отмеченные настройки заменят прежние. Размеры фасадов, ручки и направляющие сохранятся.'));
+  for(const [key,title] of options){
+   const label=el('label',title),check=el('input');check.type='checkbox';check.checked=options.length===1;
+   checks.push([key,check]);label.prepend(check);repeat.append(label);
+  }
+  let target=String(similar[0]);
+  const list=similar.map(j=>[String(j),'Шуфляда '+(j+1)+' снизу']);
+  if(similar.length>1)list.push(['all','Все остальные с таким же коробом']);
+  ui.select(repeat,'Куда перенести настройки короба '+(i+1),list,target,v=>{target=v;});
+  repeat.append(action('Скопировать выбранные параметры',()=>{
+   try{
+    const targets=target==='all'?similar:[Number(target)];
+    const selected=checks.filter(([,check])=>check.checked).map(([key])=>key);
+    ui.fields=copyBoxOptions(ui.fields,slot,i,targets,selected);
+    ui.drawerBoardDetail=prefix;ui.drawerDetailSlot=slot;ui.changed(true);
+    ui.output.textContent='Обновлены короба шуфляд снизу · '+targets.map(j=>j+1).join(', ')+'.';
+   }catch(error){status.textContent=error.message;ui.output.textContent=error.message;}
+  }));
+  panel.append(repeat);
+ }
  const choices=[['sides','Боковины','side-left'],['front','Передняя стенка','front'],['rear','Задняя стенка','rear'],['bottom','Дно','bottom']];
  for(const [role,title,key] of choices){
   const item=ui.previewBuilt?.parts?.find(p=>p.key===prefix+key)?.item;
@@ -524,23 +542,6 @@ function installColumnBank(ui,f,cell,kind,count){
  f.drawerBanks=trimBanks(banks,f.sections);
  checkedBank(f);
  ui.fields=f;ui.sourceKeys=keys;ui.activeSection=section;ui.nicheIndex=level;ui.column=column;ui.gapIndex=index;ui.interior='drawer';ui.changed(true);
-}
-function transferDrawerSettings(f,keys,from,to,move){
- const prefix='drawer-'+from+'-',next='drawer-'+to+'-';
- const shifted=key=>next+key.slice(prefix.length);
- function remap(entries){
-   const out=new Map(entries);
-   for(const [key] of entries)if(key.startsWith(next)||move&&key.startsWith(prefix))out.delete(key);
-   for(const [key,value] of entries)if(key.startsWith(prefix))out.set(shifted(key),structuredClone(value));
-   return out;
- }
- for(const name of ['lighting','machining','cutouts'])if(f[name]){
-   f[name]=Object.fromEntries(remap(Object.entries(f[name])));
-   if(!Object.keys(f[name]).length)delete f[name];
- }
- const manual=f.handleGroups?.drawers?.manual;
- if(manual)f.handleGroups.drawers.manual=[...remap(manual.map(key=>[key,true])).keys()];
- return keys?remap([...keys]):keys;
 }
 export function installBank(ui,section,level,template,convert=false,kind=template?.kind??'internal',options={}){
  try{
@@ -656,7 +657,7 @@ function nicheDrawerFit(bank,system){
 
 // Isolate a horizontal band using real fixed shelves and ordinary drawer
 // banks. Every intermediate operation is performed on a disposable draft.
-export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sourceKeys=null){
+export function reshapeDrawerBand(fields,{section,level,column=0,index,mode,leftWidth=null},sourceKeys=null){
  const f=structuredClone(fields),zone=splitAt(f,section,level),wide=mode==='wide';
  const slot=(at,side=0)=>nicheSlot(section,at,side);
  const banks=[0,1].map(side=>f.drawerBanks?.[slot(level,side)]),picked=banks[column];
@@ -683,8 +684,20 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sou
  const divider='niche-'+section+'-'+level+'-divider';
  const originalSlots=[slot(level),slot(level,1)];
  const related=key=>key===divider||originalSlots.some(n=>key.startsWith('drawer-'+n+'-'));
- for(const name of ['lighting','machining','cutouts'])if(Object.keys(f[name]??{}).some(related))
-  throw Error('На перестраиваемых деталях есть индивидуальная обработка или подсветка. Сначала перенесите её.');
+ if(!wide&&leftWidth!=null&&(!Number.isInteger(leftWidth)||leftWidth<100))throw Error('Для левой колонки укажите целое число от 100 мм.');
+ const detached=[],mapped=new Set();
+ for(const name of ['lighting','machining','cutouts','partFits'])for(const [key,value] of Object.entries(f[name]??{})){
+  if(!related(key))continue;
+  detached.push({name,key,value});delete f[name][key];
+ }
+ function preserve(before,after){
+  for(const {name,key,value} of detached)if(key.startsWith(before)){
+   (f[name]??={})[after+key.slice(before.length)]=structuredClone(value);
+   mapped.add(key);
+  }
+ }
+ if(f.nichePanels?.some(p=>p.section===section&&p.level===level))
+  throw Error('Перенесите дополнительную деталь из ниши перед изменением ряда.');
  if((f.rods??[]).concat(f.fittings??[]).some(v=>v.section===section&&v.level===level))
   throw Error('Перед перестройкой перенесите штангу или механизм из этой ниши.');
  if(zone)f.nicheSplits=f.nicheSplits.filter(z=>z!==zone);
@@ -696,6 +709,7 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sou
   const [a,b]=ranges[j],cell={section,level:level+j};
   const gap=boundary(b)-boundary(a);
   insertShelves(f,cell,1,gap);
+  for(const p of f.nichePanels??[])if(p.section===section&&p.level>cell.level)p.level++;
   keys=keysAfterInsertion(keys,cell,1);
   handles=keysAfterInsertion(handles,cell,1);
  }
@@ -703,6 +717,7 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sou
   const at=level+j,chosen=j===band,paired=chosen?!wide:wide;
   if(paired){
    const split=chosen?{kind:'drawers',section,level:at,edge:'open'}:{...zone,level:at};
+   if(chosen&&leftWidth!=null)split.leftWidth=leftWidth;
    if(chosen&&mode!=='pair')split.emptySide=mode==='left'?'right':'left';
    (f.nicheSplits??=[]).push(split);
    if(sourceKeys?.has(divider))keys.set('niche-'+section+'-'+at+'-divider',sourceKeys.get(divider));
@@ -725,6 +740,7 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sou
      face.height=k===next.faces.length-1?null:value;
     }
    }
+   preserve('drawer-'+slot(level,from)+'-spacer-','drawer-'+to+'-spacer-');
    for(const [key,value] of sourceKeys??[]){
     const prefix='drawer-'+slot(level,from)+'-spacer-';
     if(key.startsWith(prefix))keys.set('drawer-'+to+'-spacer-'+key.slice(prefix.length),value);
@@ -733,11 +749,13 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sou
    f.drawerBanks[to]=next;
    for(let k=a;k<b;k++){
     const oldPrefix='drawer-'+slot(level,from)+'-'+k+'-',newPrefix='drawer-'+to+'-'+(k-a)+'-';
+    preserve(oldPrefix,newPrefix);
     for(const [key,value] of sourceKeys??[])if(key.startsWith(oldPrefix))keys.set(newPrefix+key.slice(oldPrefix.length),value);
     if(manual?.includes(oldPrefix+'face'))handles.set(newPrefix+'face',true);
    }
   }
  }
+ if(detached.some(({key})=>!mapped.has(key)))throw Error('На удаляемой шуфляде или перегородке есть индивидуальная обработка или подсветка. Сначала перенесите её.');
  if(handles)f.handleGroups.drawers.manual=[...handles.keys()];
  if(!f.nicheSplits?.length)delete f.nicheSplits;
  f.drawerBanks=trimBanks(f.drawerBanks,f.sections);
@@ -752,15 +770,19 @@ function resizeDrawerControls(ui,box,section,level,column,bank,shared){
  const panel=el('details');panel.dataset.drawerBandOptions='';panel.append(el('summary',shared?'Продлить шуфляду на всю ширину':'Разделить ряд шуфляд'));box.append(panel);
  const pending=ui.pendingDrawerBand;delete ui.pendingDrawerBand;
  let index=pending?.index??0,mode=shared?'wide':pending?.mode??'pair';
+ let leftWidth=pending?.leftWidth??null;
  panel.open=!!pending;
  ui.select(panel,'Ряд снизу',bank.faces.map((_,i)=>[String(i),String(i+1)]),String(index),v=>{index=Number(v);});
- if(!shared)ui.select(panel,'Что оставить в выбранном ряду',[['pair','Две одинаковые шуфляды'],['left','Шуфляда слева, ниша справа'],['right','Ниша слева, шуфляда справа']],mode,v=>{mode=v;});
+ if(!shared)ui.select(panel,'Что оставить в выбранном ряду',[['pair','Две шуфляды'],['left','Шуфляда слева, ниша справа'],['right','Ниша слева, шуфляда справа']],mode,v=>{mode=v;});
+ const width=!shared&&millimetres(panel,'Ширина левого проёма, мм',leftWidth,v=>{leftWidth=v;},{min:100});
+ if(width)width.placeholder='Поровну';
  const note=el('p');note.setAttribute('role','status');
  const neighbor=shared&&ui.fields.drawerBanks?.[nicheSlot(section,level,1-column)];
  panel.append(el('small',(bank.faces.length>1?'Новые полки займут часть высоты. ':'')+'Фасады и короба пересчитаются.'+(neighbor?' Вторая шуфляда выбранного ряда будет удалена.':'')),note);
  const confirm=action('Применить изменение ряда',()=>{
   try{
-   const result=reshapeDrawerBand(ui.fields,{section,level,column,index,mode},ui.sourceKeys);
+   if(width&&!width.reportValidity())return;
+   const result=reshapeDrawerBand(ui.fields,{section,level,column,index,mode,leftWidth},ui.sourceKeys);
    ui.fields=result.fields;ui.sourceKeys=result.keys;ui.nicheIndex=result.level;ui.column=result.column;
    ui.shelfScopes={};ui.shelfDrafts={};ui.changed(true);
   }catch(e){note.textContent=e.message;ui.output.textContent=e.message;}
@@ -771,13 +793,14 @@ function resizeDrawerControls(ui,box,section,level,column,bank,shared){
 // Drop opens a choice. Until the manager confirms, the paired drawer,
 // current material assignments and source keys all remain untouched.
 export function wireDrawerBand(ui){
+ wireBankMoves(ui);
  const root=ui.drawing;
- function choose(node,delta){
+ function choose(node,delta,leftWidth=null){
   const slot=Number(node.dataset.drawerBand);
   ui.activeSection=sectionOf(slot);ui.nicheIndex=levelOf(slot);ui.column=Number(isRightBank(slot));
-  ui.interior='drawer';ui.pendingDrawerBand={index:Number(node.dataset.row),mode:delta<-3?'left':delta>3?'right':'pair'};
+  ui.interior='drawer';ui.pendingDrawerBand={index:Number(node.dataset.row),mode:delta<-3?'left':delta>3?'right':'pair',leftWidth};
   ui.render();
-  root.parentElement?.querySelector('[data-drawer-band-options]')?.scrollIntoView({block:'nearest'});
+  ui.form.querySelector('[data-drawer-band-options]')?.scrollIntoView({block:'nearest'});
   ui.form.querySelector('[data-drawer-band-options] select')?.focus();
  }
  root.addEventListener('keydown',e=>{
@@ -788,18 +811,51 @@ export function wireDrawerBand(ui){
  root.addEventListener('pointerdown',e=>{
   const node=e.target.closest?.('[data-drawer-band]');
   if(!node||ui.busy||e.button!==0)return;
-  const matrix=node.ownerSVGElement.getScreenCTM();if(!matrix)return;
+  const matrix=node.parentNode.getScreenCTM();if(!matrix)return;
   e.preventDefault();e.stopPropagation();root.setPointerCapture(e.pointerId);
+  const slot=Number(node.dataset.drawerBand),initial=ui.fields,inverse=matrix.inverse();
+  const rows=[...node.ownerSVGElement.querySelectorAll('[data-drawer-band="'+slot+'"]')];
+  const point=p=>new DOMPoint(p.clientX,p.clientY).matrixTransform(inverse);
+  const vertical=p=>Math.abs(p.clientY-e.clientY)>Math.max(6,Math.abs(p.clientX-e.clientX));
+  const hovered=p=>{
+   const {x,y}=point(p);
+   return rows.find(row=>{
+    const [left,top,right,bottom]=row.dataset.rowBox.split(' ').map(Number);
+    return x>=left&&x<=right&&y>=top&&y<=bottom;
+   });
+  };
+  let mark;
   const move=p=>{
    if(p.pointerId!==e.pointerId)return;
-   node.setAttribute('transform','translate('+((p.clientX-e.clientX)/matrix.a)+' 0)');
+   const delta=point(p),start=point(e),swap=vertical(p);
+   node.setAttribute('transform',swap?'translate(0 '+(delta.y-start.y)+')':'translate('+(delta.x-start.x)+' 0)');
+   mark?.removeAttribute('data-row-drop');mark=swap?hovered(p):null;
+   if(mark&&mark!==node)mark.setAttribute('data-row-drop','');
   };
   const done=p=>{
    if(p.pointerId!==e.pointerId)return;
    root.removeEventListener('pointermove',move);root.removeEventListener('pointerup',done);root.removeEventListener('pointercancel',done);
+   root.removeEventListener('lostpointercapture',done);
+   mark?.removeAttribute('data-row-drop');
    node.removeAttribute('transform');
-   if(p.type!=='pointercancel')choose(node,p.clientX-e.clientX);
+   if(p.type==='pointerup'&&initial===ui.fields&&node.isConnected){
+    if(vertical(p)){
+     const target=hovered(p);
+     if(!target||target===node)return;
+     const from=Number(node.dataset.row),to=Number(target.dataset.row);
+     try{
+      const next=swapDrawerFaces(ui.fields,slot,from,to,ui.sourceKeys);
+      ui.fields=next.fields;ui.sourceKeys=next.keys;ui.changed(true);
+      ui.output.textContent='Шуфляды '+(from+1)+' и '+(to+1)+' поменялись местами.';
+     }catch(error){ui.output.textContent=error.message;}
+     return;
+    }
+    const dx=p.clientX-e.clientX;
+    const width=Math.round((point(p).x-Number(node.dataset.left))/Number(node.dataset.scale)-9);
+    choose(node,dx,Math.abs(dx)>3&&Number.isFinite(width)?Math.max(width,100):null);
+   }
   };
+  root.addEventListener('lostpointercapture',done);
   root.addEventListener('pointermove',move);root.addEventListener('pointerup',done);root.addEventListener('pointercancel',done);
  });
 }
@@ -820,7 +876,7 @@ export function drawerControls(ui,parent,section){
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }
  if(pair&&!f.drawerBanks?.[nicheSlot(section,level,column)]){
-   const group=el('details');group.open=local||!emptyDivider(f,zone);
+   const group=el('details');group.open=true;
    group.append(el('summary','Один блок между полками'));
    let side=column,opening=Math.min(ui.gapIndex??0,zone.columns[column].gaps.length-1),count=null,kind='internal';
    const targets=zone.columns.flatMap((col,c)=>f.drawerBanks?.[nicheSlot(section,level,c)]?[]:
@@ -838,6 +894,7 @@ export function drawerControls(ui,parent,section){
  if(shared||local)ui.select(box,'Блок шуфляд',[['0','Левый блок'],['1','Правый блок']],column,v=>{ui.column=Number(v);ui.render();});
  let bank=f.drawerBanks?.[slot];
  if(!bank&&shared&&zone.emptySide){
+  if(!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel)box.append(action('Повторить соседний блок в этой половине',()=>bankMoveDialog(ui,nicheSlot(section,level,1-column),{copy:true,to:{section,level,column,opening:0}})));
   box.append(el('p','Эта половина оставлена свободной.'),action('Вернуться к шуфляде',()=>{ui.column=1-column;ui.render();}));return;
  }
  if(!bank){
@@ -891,6 +948,14 @@ export function drawerControls(ui,parent,section){
  }
  const built=ui.previewBuilt?.drawerBanks?.[slot];
  const canReturn=!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel;
+ if(canReturn&&bank.layout){
+  const move=action('Переместить или скопировать блок',()=>bankMoveDialog(ui,slot));
+  move.dataset.drawerBlockMove='';
+  box.append(el('small','На чертеже тяните за зелёный крест. Для копии удерживайте Ctrl.'),move);
+  if(!local)box.append(el('small','Синюю стрелку тяните вбок для изменения ширины или на другой ряд для обмена шуфлядами.'));
+  if(local&&ui.gapIndex!=null&&bank.columnOpening!==ui.gapIndex)
+   box.append(action('Перенести в этот проём',()=>bankMoveDialog(ui,slot,{to:{section,level,column,opening:ui.gapIndex}})));
+ }
  if(canReturn&&!local)resizeDrawerControls(ui,box,section,level,shared?column:0,bank,shared);
  if(canReturn)drawerSizeActions(ui,box,slot,built,bank);
  const execution=ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>{

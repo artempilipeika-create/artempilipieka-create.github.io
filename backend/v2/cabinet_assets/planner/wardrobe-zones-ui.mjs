@@ -1,6 +1,6 @@
 import {changePartition} from './wardrobe-partition-ui.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {splitAt,columnWidths} from './wardrobe-layout.mjs';
+import {splitAt,columnWidths,postLayout} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,secureNicheSupports} from './wardrobe-niches.mjs';
 import {setClearHeight,setClearWidth} from './wardrobe-cells.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -130,9 +130,36 @@ export function splitControls(ui,parent,section){
    box.append(action('Настроить левый и правый блоки',()=>{ui.interior='drawer';ui.render();}));
  }else{
    const room=nicheOpenings(f,section)[level],floor=footHeight(f)+(f.elevation??0);
-   const edges=element('details');edges.append(element('summary','Границы и крепёж перегородки · '+(room.top-room.bottom)+' мм'));
-   for(const [end,label] of [['bottom','Низ'],['top','Верх']]){
-     number(edges,label+' перегородки от пола, мм',floor+room[end],floor,floor+f.height,
+   const edges=element('details');edges.append(element('summary',multi?'Высоты и крепёж перегородок':'Границы и крепёж перегородки · '+(room.top-room.bottom)+' мм'));
+   if(multi){
+    edges.dataset.postRanges='';
+    for(let i=0;i<total-1;i++){
+     const r=zone.postRanges?.[i],bottom=room.bottom+(r?.bottom??0),top=r?.top!=null?room.bottom+r.top:room.top;
+     const on=(end,mm)=>changePartition(ui,{section,level,end,mm,postIndex:i});
+     edges.append(element('strong','Перегородка '+(i+1)));
+     number(edges,'Высота перегородки '+(i+1)+', мм',top-bottom,100,room.top-bottom,
+       v=>on('top',bottom+v),true);
+     for(const [end,label,value] of [['bottom','Низ',bottom],['top','Верх',top]]){
+       const input=number(edges,label+' перегородки '+(i+1)+' от пола, мм',floor+value,floor+room.bottom,floor+room.top,
+        v=>on(end,v-floor),true);
+       input.dataset.postBound=i+'-'+end;
+     }
+    }
+    if(zone.postRanges){
+     try{
+      for(const b of postLayout(zone,room,f.thickness).bridges){
+       const title='Полок '+(b.end==='top'?'над':'под')+' перегородкой '+(b.owner+1);
+       const maximum=Math.min(10,Math.floor((b.to-b.from-60)/(60+f.thickness)));
+       const field=ui.select(edges,title,Array.from({length:maximum+1},(_,i)=>[i,String(i)]),b.shelves.length,
+         value=>changePartition(ui,{section,level,end:b.end,postIndex:b.owner,bridgeCount:Number(value)}));
+       if(field)field.dataset.bridgeCount=b.owner+'-'+b.end;
+      }
+     }catch(error){edges.append(element('p',error.message));}
+     edges.append(action('Вернуть все перегородки на высоту ниши',()=>changePartition(ui,{section,level,resetHeights:true})));
+    }
+   }
+   if(!zone.postRanges)for(const [end,label] of [['bottom','Низ'],['top','Верх']]){
+     number(edges,label+(multi?' всех перегородок':' перегородки')+' от пола, мм',floor+room[end],floor,floor+f.height,
        v=>changePartition(ui,{section,level,end,mm:v-floor}),true);
    }
    const method=zone.fixing??f.assembly?.fixed??f.drawerFixing??'cam_dowel';
@@ -142,7 +169,7 @@ export function splitControls(ui,parent,section){
        if(multi)(z.postFixings??=Array(total-1).fill(method))[p]=v;
        if(p===0)z.fixing=v;
      }));
-   box.append(element('p',multi?'Перетаскивайте стойки по ширине отдельно. Синие точки меняют высоту всех перегородок этой ниши.':'Тяните синие точки за верх или низ перегородки. В свободном проёме появится опорная полка.'),edges);
+   box.append(element('p',multi?'Синие точки меняют верх и низ каждой перегородки. Опорная полка дойдёт до ближайших стоек. Размеры можно ввести ниже.':'Тяните синие точки за верх или низ перегородки. В свободном проёме появится опорная полка.'),edges);
    sizes(box,'Колонка полок',total,ui.column??0,i=>{ui.column=i;ui.gapIndex=0;ui.render();});
    box.append(action('Разделить выбранную колонку ещё одной перегородкой',()=>changePartition(ui,{section,level,addColumn:ui.column})));
    const col=zone.columns[ui.column??0];

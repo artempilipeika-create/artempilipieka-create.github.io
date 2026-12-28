@@ -26,6 +26,66 @@ export const innerWidth=s=>s.width-panelThickness(s,'left')-panelThickness(s,'ri
 export const openingBase=(s,section)=>s.bottomFit==='none'?(localBaseShelf(s,section)?(s.braceOffset??0)+100+s.thickness:0):panelThickness(s,'bottom');
 export const splitKey=z=>'niche-'+z.section+'-'+z.level;
 export const dividerKey=(zone,i=0)=>splitKey(zone)+(i?'-'+i:'')+'-divider';
+
+// Heights are measured from the supporting surface of the enclosing niche.
+// An omitted upper limit follows its ceiling when a cabinet is resized.
+const reachesBeyond=(a,b,end)=>end==='top'?(a?.top??Infinity)>b:(a?.bottom??0)<b;
+export function postBridge(zone,i,end){
+ const ranges=zone?.postRanges,stop=ranges?.[i]?.[end];
+ if(stop==null)return null;
+ let a=i,b=i;
+ while(a>0&&!reachesBeyond(ranges[a-1],stop,end))a--;
+ while(b+1<ranges.length&&!reachesBeyond(ranges[b+1],stop,end))b++;
+ // Equal stops in one uninterrupted opening share a single shelf and ID.
+ const owner=ranges.findIndex((v,j)=>j>=a&&j<=b&&v?.[end]===stop);
+ const key='shelf-'+splitKey(zone)+'-cap-'+owner+'-'+end;
+ return {key,owner,left:a,right:b+2,end};
+}
+export function postLayout(zone,room,t){
+ const n=zone.columns.length-1,span=room.top-room.bottom;
+ if(n<2||n>19||zone.kind!=='shelves'||zone.postRanges?.length!==n)
+   throw Error('Для отдельных высот укажите границы каждой перегородки.');
+ const posts=zone.postRanges.map((range,i)=>{
+  const {bottom=0,top=span}=range??{};
+  for(const [name,end] of [['above','top'],['below','bottom']])if(range?.[name]!=null&&
+      (!Number.isInteger(range[name])||range[name]<1||range[name]>10||postBridge(zone,i,end)?.owner!==i))
+    throw Error('На опорной полке уже есть дополнительные полки. Перед объединением или удалением опоры перенесите их.');
+  if(!Number.isInteger(bottom)||!Number.isInteger(top)||bottom<0||top>span||top-bottom<100||
+    range?.bottom!=null&&bottom<60+t||range?.top!=null&&top>span-60-t)
+   throw Error('Перегородка '+(i+1)+' · высота от 100 мм. Оставьте для опорной полки '+t+' мм и проём от 60 мм или доведите край до границы ниши.');
+  return {bottom:room.bottom+bottom,top:room.bottom+top};
+ });
+ if(Math.min(...posts.map(p=>p.top))-Math.max(...posts.map(p=>p.bottom))<60)
+   throw Error('Между верхними и нижними опорными полками нужен общий проём от 60 мм.');
+ const bridges=[];
+ for(const [i,p] of posts.entries())for(const end of ['top','bottom']){
+   const cap=postBridge(zone,i,end);
+   if(!cap||cap.owner!==i)continue;
+   const {left,right}=cap,up=end==='top';
+   const low=up?p.top:p.bottom-t,high=low+t;
+   for(const support of [posts[left-1],posts[right-1]])if(support&&
+        (up?support.top-high:low-support.bottom)<60)
+     throw Error('Между опорными полками оставьте 60 мм в свету или совместите края перегородок на одной высоте.');
+   const from=up?high:Math.max(posts[left-1]?.bottom??room.bottom,posts[right-1]?.bottom??room.bottom);
+   const to=up?Math.min(posts[left-1]?.top??room.top,posts[right-1]?.top??room.top):low;
+   const side=up?'above':'below',count=zone.postRanges[i][side]??0;
+   const available=to-from;
+   if(available<count*t+(count+1)*60)
+     throw Error('Над или под опорной полкой недостаточно высоты. Сократите число полок или измените границы.');
+   const shelves=Array.from({length:count},(_,j)=>({
+     key:cap.key+'-'+j,y:from+Math.round((j+1)*(available-count*t)/(count+1))+j*t
+   }));
+   bridges.push({...cap,bottom:low,top:high,side,from,to,shelves});
+ }
+ const columns=zone.columns.map((_,i)=>({
+   bottom:Math.max(posts[i-1]?.bottom??room.bottom,posts[i]?.bottom??room.bottom),
+   top:Math.min(posts[i-1]?.top??room.top,posts[i]?.top??room.top)
+ }));
+ return {posts,columns,bridges};
+}
+export function columnRoom(zone,i,room,t){
+ return zone.postRanges?postLayout(zone,room,t).columns[i]:room;
+}
 export const fittedPanelKey=key=>/^(?:left|right|top|bottom|divider-\d+|shelf-\d+-\d+|shelf-niche-\d+-\d+-\d+-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key);
 export function panelDepthSpan(option,rear,front){
  const {depth,anchor}=option,space=front-rear;

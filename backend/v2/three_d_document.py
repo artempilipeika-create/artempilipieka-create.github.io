@@ -782,6 +782,8 @@ def _panel_hardware(it):
         _,section,level,*number,_=key.split('-')
         ends=1+int(int(level)>0 or spec.get('bottomFit')!='none' or bool(dict(enumerate(spec.get('drawerBanks') or [])).get(int(section))))
         zone=next((z for z in spec.get('nicheSplits') or [] if z['section']==int(section) and z['level']==int(level)),{})
+        if zone.get('postRanges') and (zone['postRanges'][int(number[0]) if number else 0] or {}).get('bottom'):
+            ends=2
         method='cam_dowel' if spec.get('kitchenDryer') else zone.get('fixing') or (spec.get('assembly') or {}).get('fixed') or spec.get('drawerFixing') or 'cam_dowel'
         if zone.get('postFixings'):
             method=zone['postFixings'][int(number[0]) if number else 0]

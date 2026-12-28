@@ -62,8 +62,18 @@ def item_panels(item, geometry):
             width, depth = sink_cutout(item['blank_length_mm'], item['blank_width_mm'])
             extra['productionNote'] = (f'П-образный вырез по центру сзади {width:g} × {depth:g} мм. '
                                        'Боковые полосы 111 мм, перемычка спереди 138 мм.')
+        length,width=item['blank_length_mm'],item['blank_width_mm']
+        if trim:=item.get('blank_site_trim'):
+            note=f'Подрезать по месту. После монтажа {length:g} × {width:g} мм.'
+            length+=trim['length_mm']
+            width+=trim['width_mm']
+            extra['productionNote']=' '.join(filter(None,[extra.get('productionNote'),note,
+                f'Заготовка {length:g} × {width:g} мм. Сверить сторону подрезки, кромку и присадку перед изготовлением.']))
+        if installation:=item.get('blank_install'):
+            extra['productionNote']=' '.join(filter(None,[extra.get('productionNote'),
+                'Монтажная деталь у стены '+installation['wall'].upper()+'. Крепление уточнить по месту.']))
         return [dict(id=ident, name='Общий цоколь' if item.get('blank_plinth_run') and ((item.get('assistant_carcass') or {}).get('row') or {}).get('plinth')=='shared' else item['name'], role='blank', cuts=[], **extra,
-                     length=item['blank_length_mm'], width=item['blank_width_mm'],
+                     length=length, width=width,
                      thickness=item['blank_thickness_mm'], variant=item.get('body_variant_id'),
                      laminated=item.get('blank_lamination')=='glued_18_18',
                      materialName='Стекло' if glass else None, glass=glass, edges=edges)]
@@ -165,7 +175,8 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
             from .assistant_model import PanelOpening
             labels = {'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
                       'circle':'Круглое отверстие','oval':'Овальное отверстие','slope':'Скос'}
-            notes.append('Сквозные вырезы согласовать с цехом по А3. Координаты в системе заготовки.')
+            notes.append('Сквозные вырезы согласовать с цехом по А3. Координаты от краёв готовой детали после подрезки.'
+                         if item.get('blank_site_trim') else 'Сквозные вырезы согласовать с цехом по А3. Координаты в системе заготовки.')
             if any(row.get('bands') for row in item['blank_cutouts']):
                 notes.append(OPENING_BANDS+' · X по ширине, Y по длине.\n0 и 1 обозначают минимум и максимум по оси.')
             for data in item['blank_cutouts']:

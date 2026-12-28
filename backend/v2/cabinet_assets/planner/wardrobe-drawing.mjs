@@ -1,3 +1,4 @@
+import {drawerMoveHandle} from './wardrobe-bank-drag.mjs';
 import {selection as frameSelection,colors as frameColors,glass as insertGlass,REED_PITCH_MM} from './modus-options.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
@@ -22,7 +23,7 @@ import {widthBands} from './wardrobe-row-fronts.mjs';
 export const drawingTitles={surround:'Фальшпланки и антресоль','upper-fronts':'Фасады антресоли',lighting:'Подсветка',machining:'Выбор детали',body:'Корпус',sections:'Секции и полки',feet:'Опоры',plinth:'Цоколь',back:'Задняя стенка',fronts:'Фасады'};
 const edge='#495b54',accent='#19664f',wood='#e6dcc9',end='#c4b8a2';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {openingBase,splitAt,columnWidths,fittedPanelKey} from './wardrobe-layout.mjs';
+import {openingBase,splitAt,columnWidths,fittedPanelKey,postLayout} from './wardrobe-layout.mjs';
 const num=n=>Number(n.toFixed(2));
 const points=p=>p.map(([x,y])=>num(x)+','+num(y)).join(' ');
 const polygon=(p,fill)=>'<polygon points="'+points(p)+'" fill="'+fill+'" stroke="'+edge+'" stroke-width=".9" stroke-linejoin="round"/>';
@@ -237,12 +238,14 @@ function elevationView(built,view,section,front,selectedShelf,selection){
          const bank=built.drawerBanks?.[slot],sub=built.spec.drawerBanks?.[slot]?.columnOpening;
          if(bank){
            const faces=bank.faces,at=footHeight(s),last=faces.at(-1);
-            if(selection?.drawerDetail&&sub==null&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161&&s.drawerBanks[slot].layout==='equal'){
+            const editable=selection?.drawerDetail&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161&&s.drawerBanks[slot].layout;
+            if(editable&&(sub==null||sub===(selection.opening??0)))ends+=drawerMoveHandle(slot,X(bank.left),X(bank.right),Y(at+last.y+last.height),Y(at+faces[0].y),k,side);
+            if(editable&&sub==null){
              const x=X(side?bank.left+(bank.right-bank.left)*.28:bank.right-(bank.right-bank.left)*.28);
              for(const [i,face] of faces.entries()){
               const y=Y(at+face.y+face.height/2);
-              ends+='<g data-drawer-band="'+slot+'" data-row="'+i+'" role="button" tabindex="0" aria-label="Изменить ширину шуфляды '+(i+1)+'">'+
-               '<title>Потяните или нажмите, чтобы изменить ширину ряда '+(i+1)+'</title>'+
+              ends+='<g data-drawer-band="'+slot+'" data-row="'+i+'" data-left="'+X(bank.left)+'" data-scale="'+k+'" data-row-box="'+[X(bank.left),Y(at+face.y+face.height),X(bank.right),Y(at+face.y)].join(' ')+'" role="button" tabindex="0" aria-label="Изменить ширину шуфляды '+(i+1)+'">'+
+               '<title>Потяните вбок для изменения ширины или по вертикали для обмена рядами</title>'+
                '<rect x="'+num(x-7)+'" y="'+num(y-4)+'" width="14" height="8" rx="2" fill="#eff7ff" stroke="#1b5286" stroke-width=".6"/>'+
                '<path d="M'+num(x-5)+' '+num(y)+'h10m-3 -2 3 2 -3 2m-4 -4 -3 2 3 2" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
              }
@@ -267,6 +270,14 @@ function elevationView(built,view,section,front,selectedShelf,selection){
        if(editor&&zone){
          let l=start;
          const spans=columnWidths(zone,width);
+         const stepped=zone.postRanges?postLayout(zone,{top,bottom:base},s.thickness):null;
+         for(const b of stepped?.bridges??[]){
+           const x=start+spans.slice(0,b.left).reduce((a,v)=>a+v+18,0);
+           const w=spans.slice(b.left,b.right).reduce((a,v)=>a+v+18,-18);
+           const label='Полки '+(b.end==='top'?'над':'под')+' перегородкой '+(b.owner+1)+' · проём '+(b.to-b.from)+' мм';
+           drawing+='<g tabindex="0" role="button" data-section="'+sec+'" data-niche="'+level+'" data-bridge-slot="'+b.owner+'-'+b.end+'" aria-label="'+label+'" cursor="pointer"><title>'+label+'</title>'+
+            rect(X(x),Y(b.to),w*k,(b.to-b.from)*k,'transparent','none')+'</g>';
+         }
          for(const [c,w] of spans.entries()){
            const col=zone.columns?.[c],rooms=col?columnRooms(c):[{bottom:base,top}];
            for(const [j,r] of rooms.entries()){
@@ -284,12 +295,14 @@ function elevationView(built,view,section,front,selectedShelf,selection){
            }
            if(active)dimensions+=widthDimension(sec,l,w,Y(top)+12,level,c);
            if(c<spans.length-1){
-             handles+=dividerHandle(sec,level,l+w+9,base,top,true,c);
-             if(c===0&&zone.kind==='shelves'&&(active||selection.level==null)){
-               const x=X(l+w+9),r=Math.max(2,Math.min(4,(top-base)*k/5));
-               for(const [end,y] of [['top',top],['bottom',base]]){
-                 const title=(end==='top'?'Верх':'Низ')+(spans.length>2?' всех перегородок ниши':' перегородки')+' · потяните по высоте';
-                 ends+='<g role="button" class="mf-partition-end" tabindex="0" aria-label="'+title+'" data-post-end="'+end+'" data-section="'+sec+'" data-niche="'+level+'" data-scale="'+k+'"><title>'+title+'</title>'+
+             const post=stepped?.posts[c]??{bottom:base,top};
+             handles+=dividerHandle(sec,level,l+w+9,post.bottom,post.top,true,c);
+             if(zone.kind==='shelves'&&(active||selection.level==null)){
+               const x=X(l+w+9),r=Math.max(2,Math.min(4,(post.top-post.bottom)*k/5));
+               for(const [end,y] of [['top',post.top],['bottom',post.bottom]]){
+                 const title=(end==='top'?'Верх':'Низ')+' перегородки'+(spans.length>2?' '+(c+1)+' · высота '+(post.top-post.bottom)+' мм':'')+' · потяните по высоте';
+                 const attrs=spans.length>2?' data-post-index="'+c+'"':'';
+                 ends+='<g role="button" class="mf-partition-end" tabindex="0" aria-label="'+title+'" data-post-end="'+end+'"'+attrs+' data-section="'+sec+'" data-niche="'+level+'" data-scale="'+k+'"><title>'+title+'</title>'+
                    '<circle cx="'+num(x)+'" cy="'+num(Y(y))+'" r="'+num(r+2)+'" fill="transparent"/>'+
                    '<circle cx="'+num(x)+'" cy="'+num(Y(y))+'" r="'+num(r)+'" fill="#1769b5" stroke="white" stroke-width="1"/>'+
                    '<path d="M'+num(x-2)+' '+num(Y(y))+'h4" stroke="white" stroke-width="1.2"/></g>';

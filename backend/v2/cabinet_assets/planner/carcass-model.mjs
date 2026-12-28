@@ -23,7 +23,7 @@ import {fittedPanelKey,panelDepthSpan} from './wardrobe-layout.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts,drawerFloorCut,drawerPanelFinish} from './wardrobe-drawers.mjs';
-import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,dividerKey,drawerSupportKey,returnSide,bankSupportKey} from './wardrobe-layout.mjs';
+import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,dividerKey,drawerSupportKey,returnSide,bankSupportKey,postLayout} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush,fitBoredPushShelves} from './wardrobe-hinges.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
@@ -431,19 +431,38 @@ export function buildCarcass(input={},options={}){
     const z=isDrawers?front-depth/2:shelfCentre;
     const postSetback=reserve||(s.dividerSetback??s.shelfSetback);
     if(halves.length>2&&(isDrawers||bank))throw Error('Для блока шуфляд доступна ниша с одной перегородкой.');
+    const stepped=zone.postRanges?postLayout(zone,room,t):null;
+    if(stepped){
+      if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||room.bottom!==nominalRoom.bottom||room.top!==nominalRoom.top)
+        throw Error('Для разных высот перегородок нужна ниша обычного шкафа без профиля Gola.');
+      if([...(s.rods??[]),...(s.fittings??[]),...(s.nichePanels??[])].some(r=>r.section===sec&&r.level===zone.level))
+        throw Error('Проверьте штанги, механизмы и отдельные детали в этой нише перед изменением высот.');
+    }
     let start=leftEdge;
     const posts=[a];
     for(let i=0;i<halves.length-1;i++){
       const mid=start+halves[i]+9;
-      posts.push(add(dividerKey(zone,i),'Перегородка '+(isDrawers?'между шуфлядами':'для полок')+(halves.length>2?' '+(i+1):'')+' · секция '+(sec+1),'side',room.top-room.bottom,
-        isDrawers?depth:D-innerRear-postSetback,18,mid,room.bottom,isDrawers?z:(innerRear-postSetback)/2,edge()));
+      const bounds=stepped?.posts[i]??room;
+      posts.push(add(dividerKey(zone,i),'Перегородка '+(isDrawers?'между шуфлядами':'для полок')+(halves.length>2?' '+(i+1):'')+' · секция '+(sec+1),'side',bounds.top-bounds.bottom,
+        isDrawers?depth:D-innerRear-postSetback,18,mid,bounds.bottom,isDrawers?z:(innerRear-postSetback)/2,edge()));
       start=mid+9;
     }
     posts.push(b);
+    if(stepped)for(const cap of stepped.bridges){
+      const left=posts[cap.left],right=posts[cap.right],span=right.x-right.width/2-left.x-left.width/2;
+      const scheme=zone.postFixings?.[cap.owner]??zone.fixing??s.assembly?.fixed??s.drawerFixing??'cam_dowel';
+      const value=scheme.startsWith('cam')?'board/cam_dowel':'board/confirmat';
+      add(cap.key,'Опорная полка '+(cap.end==='top'?'над':'под')+' перегородкой '+(cap.owner+1)+' · секция '+(sec+1),'horizontal',
+        span,depth,t,openingX(left,right),cap.bottom,z,edge(),binding(left,right,0,z-left.z),value);
+      const gap=shelfSideGap(s,choice(defaultShelf,t));
+      for(const [j,row] of cap.shelves.entries())add(row.key,'Полка '+(j+1)+(cap.end==='top'?' над':' под')+' перегородкой '+(cap.owner+1)+' · секция '+(sec+1),'horizontal',
+        span-2*gap,depth,t,openingX(left,right),row.y,z,edge(),binding(left,right,gap,z-left.z));
+    }
     if(!isDrawers){
       if(zone.columns?.length!==halves.length)throw Error('Укажите полки левой и правой части.');
       for(const [i,col] of zone.columns.entries()){
-        const bounds=columnOpenings(nominalRoom.bottom,nominalRoom.top,col,t),sides=[posts[i],posts[i+1]];
+        const opening=stepped?.columns[i]??nominalRoom;
+        const bounds=columnOpenings(opening.bottom,opening.top,col,t),sides=[posts[i],posts[i+1]];
         for(const [j,gap] of bounds.slice(0,-1).entries()){
           const value=col.choices?.[j]??defaultShelf,c=choice(value,t),glass=c.kind==='glass';
           const clearance=shelfSideGap(s,c);
@@ -451,7 +470,7 @@ export function buildCarcass(input={},options={}){
             halves[i]-2*clearance,depth,c.thickness,openingX(...sides),gap.top,z,glass?'0000':edge(),
             binding(...sides,clearance,z-sides[0].z),value===defaultShelf?null:value);
         }
-        if(installedLevels.size)checkOpenings(installedOpenings(bounds,installedLevels,k=>'shelf-'+id+'-'+i+'-'+k,room.bottom,room.top));
+        if(installedLevels.size&&!stepped)checkOpenings(installedOpenings(bounds,installedLevels,k=>'shelf-'+id+'-'+i+'-'+k,room.bottom,room.top));
       }
     }
   }
@@ -645,10 +664,11 @@ export function buildCarcass(input={},options={}){
   verifyProfileSupports(s,parts,runs,s.elevation+legHeight);
   installPanels(s,installedLevels,supports,parts,add);
   const items=resolveBlankBindings(parts.map(p=>p.item),mount,s.kitchenKB);
-  if(s.partFits){
-    for(const key of Object.keys(s.partFits))if(!depthBounds.has(key))
+  const steppedNiches=s.nicheSplits?.some(zone=>zone.postRanges);
+  if(s.partFits||steppedNiches){
+    for(const key of Object.keys(s.partFits??{}))if(!depthBounds.has(key))
       throw Error('Не найдена деталь с индивидуальными настройками. Верните её или удалите настройку в обработке деталей.');
-    if(fittedDepth){
+    if(fittedDepth||steppedNiches){
       const installed=items.map(p=>({...p,assistant_carcass:{spec:s,group_id:prefix}}));
       nativeCarcassJoints(installed);
       for(const part of installed)if(part.blank_binding){

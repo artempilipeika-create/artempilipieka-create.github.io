@@ -8,6 +8,54 @@ def local_point(item, rotation):
     return {0: (x, z), 90: (z, -x), 180: (-x, -z), 270: (-z, x)}[rotation]
 
 
+def _validate_post_ranges(roof, zone, by_id):
+    """Verify every end and actual host of a stepped set of partitions."""
+    spec=roof.assistant_carcass.spec
+    prefix=str(roof.assistant_carcass.group_id)+':'
+    floor=roof.elevation_mm+roof.height-spec.height
+    section,level=zone.section,zone.level
+    low,high=spec.niche_bounds(section,True)[level]
+    limits,bridges=zone.post_layout(low,high,spec.thickness)
+    widths=zone.spans(spec.clear_widths()[section])
+    ids=[prefix+('left' if not section else 'divider-'+str(section-1))]
+    ids.extend(prefix+f'niche-{section}-{level}'+(f'-{j}' if j else '')+'-divider' for j in range(len(limits)))
+    ids.append(prefix+('right' if section+1==spec.sections else 'divider-'+str(section)))
+    supports=[by_id.get(key) for key in ids]
+    if any(not p or p.rotation!=roof.rotation or p.blank_axis!='side' for p in supports):
+        raise ValueError('У перегородки отсутствует опорная стойка.')
+    for (a,b),post in zip(limits,supports[1:-1]):
+        if post.width!=18 or post.height!=b-a or post.elevation_mm!=floor+a:
+            raise ValueError('Границы перегородки расходятся с её размерами.')
+    for left,right,width in zip(supports,supports[1:],widths):
+        lx,_=local_point(left,roof.rotation)
+        rx,_=local_point(right,roof.rotation)
+        if abs(rx-right.width/2-lx-left.width/2-width)>.001:
+            raise ValueError('Ширина проёма не совпадает с положением стоек.')
+
+    def shelf(key, indices, y):
+        panel=by_id.get(prefix+key)
+        binding=panel and panel.blank_binding
+        if (not binding or (binding.left_id,binding.right_id)!=tuple(ids[i] for i in indices) or
+                panel.blank_axis!='horizontal' or panel.elevation_mm!=floor+y):
+            raise ValueError('Проверьте высоту и опорные стойки полки между перегородками.')
+        return panel
+    for key,(a,b,y) in bridges.items():
+        panel=shelf(key,[a,b],y)
+        if (panel.height!=spec.thickness or key.endswith(('-top','-bottom')) and (
+                panel.blank_shelf not in ('board/cam_dowel','board/confirmat') or
+                panel.blank_binding.gap_left_mm or panel.blank_binding.gap_right_mm)):
+            raise ValueError('Требуется закреплённая опорная полка под перегородку.')
+    sides=[(low,high),*limits,(low,high)]
+    for i,col in enumerate(zone.columns):
+        base=max(sides[i][0],sides[i+1][0])
+        ceiling=min(sides[i][1],sides[i+1][1])
+        openings=col.openings(base,ceiling,spec.thickness)
+        for j,(_,y) in enumerate(openings[:-1]):
+            panel=shelf(f'shelf-niche-{section}-{level}-{i}-{j}',[i,i+1],y)
+            if panel.height!=openings[j+1][0]-y:
+                raise ValueError('Толщина полки не совпадает с высотами проёмов.')
+
+
 def validate_bindings(items):
     if not any(item.blank_binding for item in items):
         return
@@ -48,6 +96,10 @@ def validate_bindings(items):
 
     for roof in items:
         cabinet=roof.assistant_carcass
+        if cabinet and roof.item_id==str(cabinet.group_id)+':top':
+            for zone in cabinet.spec.nicheSplits or []:
+                if zone.postRanges:
+                    _validate_post_ranges(roof,zone,by_id)
         if not cabinet or not cabinet.spec.rods or roof.item_id!=str(cabinet.group_id)+':top' or not cabinet.spec.has_grip_at_shelf():
             continue
         spec=cabinet.spec

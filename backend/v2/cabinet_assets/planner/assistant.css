@@ -219,7 +219,8 @@
 #planner-assistant-dialog .wardrobe-figure [data-drag-mm=width]{cursor:ew-resize}
 #planner-assistant-dialog .wardrobe-figure [data-hinge-index]{cursor:ns-resize;touch-action:none}
 #planner-assistant-dialog .wardrobe-figure [data-front-seam]{cursor:ew-resize;touch-action:none}
-#planner-assistant-dialog .wardrobe-figure [data-drawer-band]{cursor:ew-resize;touch-action:none}
+#planner-assistant-dialog .wardrobe-figure [data-drawer-band]{cursor:move;touch-action:none}
+#planner-assistant-dialog .wardrobe-figure [data-row-drop] rect{fill:#b5eddb;stroke:#146149;stroke-width:1.6}
 #mf-placement input.fp-width-slider{width:min(300px,48vw);cursor:ew-resize;accent-color:#1b553d;padding:0}
 #planner-assistant-dialog .mf-partition-end{touch-action:none;cursor:ns-resize}
 #planner-assistant-dialog .mf-partition-end:is(:hover,:focus-visible,.moving) circle:nth-of-type(2){fill:#0a7155;stroke-width:1.6}
@@ -871,3 +872,16 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 #planner-assistant-dialog [data-foot-editor] input[readonly]{background:#f0f3f1;color:#56625c}
 #planner-assistant-dialog [data-foot-message]:empty{display:none}
 #planner-assistant-dialog [data-foot-message]{color:#894116}
+#planner-assistant-dialog [data-drawer-move]{cursor:grab;touch-action:none}
+#planner-assistant-dialog [data-bank-drop] rect{fill:#208c67!important;fill-opacity:.24;stroke:#156d58}
+#planner-assistant-dialog [data-bank-shadow]{fill:#146149;fill-opacity:.1;stroke:#146149;stroke-width:1;stroke-dasharray:3 2}
+#planner-assistant-dialog[data-zoom]>dialog.mf-bank-move[open],
+#planner-assistant-dialog dialog.mf-bank-move[open]{display:grid;gap:12px;width:min(430px,92vw);max-height:90dvh;overflow:auto;box-sizing:border-box;padding:20px;margin:auto;border:1px solid #c9d6df;border-radius:16px;background:white;color:#24374a;box-shadow:0 12px 48px #13253440}
+#planner-assistant-dialog dialog.mf-bank-move::backdrop{background:#15263a55}
+#planner-assistant-dialog dialog.mf-bank-move [hidden]{display:none}
+#planner-assistant-dialog dialog.mf-bank-move :is(h2,p){margin:0}
+#planner-assistant-dialog dialog.mf-bank-move :is(select,input){width:100%;margin-top:5px}
+#planner-assistant-dialog dialog.mf-bank-move [role=status]{background:#e8f4ef;padding:12px;border-radius:10px;font-size:14px;line-height:1.55}
+#planner-assistant-dialog dialog.mf-bank-move [data-valid=no]{color:#914221;background:#ffefe0}
+#planner-assistant-dialog dialog.mf-bank-move>div:last-child{display:flex;justify-content:end;flex-wrap:wrap;gap:10px}
+#planner-assistant-dialog dialog.mf-bank-move button:last-child{background:#146149;color:white}

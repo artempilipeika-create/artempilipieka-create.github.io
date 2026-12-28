@@ -137,6 +137,7 @@ export function useSettings(fields,part,data){
 export const newSettings=(ui,fields)=>preferred(productOf(ui)).reduce((f,d)=>useSettings(f,d.part,d.settings),fields);
 
 import {keySettings} from './wardrobe-commands.mjs';
+import {installationGapSettings} from './room-niche.mjs';
 const endpoint='/constructor-presets';
 const names={case:'Конструктив',joints:'Крепёж',hardware:'Фурнитура'};
 export function element(tag,text=''){const e=document.createElement(tag);e.textContent=text;return e;}
@@ -151,6 +152,7 @@ export function personalBar(parent,bridge,product,get,apply){
   const b=button(title,()=>picker(key));b.dataset.casePart=key;b.setAttribute('aria-label','Мои настройки · '+title);block.append(b);
  }
  if(product!=='kitchen')block.append(button('Клавиши',()=>keySettings(parent)));
+ block.append(button('Монтажные зазоры',()=>installationGapSettings(parent,bridge)));
  block.append(button('Чертёж и мышь',()=>mousePreferences(parent)));
  parent.append(block);
  function picker(part){

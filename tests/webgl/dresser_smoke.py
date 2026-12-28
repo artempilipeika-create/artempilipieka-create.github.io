@@ -19,6 +19,7 @@ def open_saved(page, project_id):
     page.evaluate('id=>MF_PLANNER.bridge.open(id)', project_id)
     page.locator('#cabinet-edit').click()
     form=page.locator('#planner-assistant-dialog')
+    form.get_by_role('heading', name='Комод', exact=True).wait_for(state='visible', timeout=45000)
     expect(form.get_by_role('heading', name='Комод', exact=True)).to_be_visible()
     expect(field(form, 'Действие с комодом')).to_have_value('update')
     return form
@@ -315,6 +316,8 @@ def scenario(page, projects, project_id):
     page.locator('#planner-dresser').click()
     page.locator('#planner-dresser-standard').click()
     form=page.locator('#planner-assistant-dialog')
+    # Await the lazy questionnaire module before asserting the default value.
+    field(form, 'Название изделия').wait_for(state='visible', timeout=45000)
     expect(field(form, 'Название изделия')).to_have_value('Комод 01')
     expect(form.locator('.wardrobe-live canvas')).to_be_visible()
     page.wait_for_function('''()=>MF_PLANNER.assistant.livePreview.studio?.decor?.root.children

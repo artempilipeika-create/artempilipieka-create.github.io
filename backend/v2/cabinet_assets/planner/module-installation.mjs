@@ -1,6 +1,7 @@
 import {assembledWorktopMember,bounds,rotateXZ,sourceProduction} from './furniture-core.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
-import {nichePlacement} from './room-niche.mjs';
+import {nicheEnvelope,nichePlacement} from './room-niche.mjs';
+import {checkLift,installationBox} from './installation-layout.mjs';
 
 const appliances={dishwasher:'ПММ',oven:'Духовка',microwave:'СВЧ',refrigerator:'Холодильник'};
 const dimensions={width:'Ширина',height:'Высота',depth:'Глубина'};
@@ -100,8 +101,14 @@ export function installationIssues(scene,plans=[]){
     const group=item.assistant_carcass,spec=group?.spec;
     if(group&&room.measurements?.walls.some(row=>row.niche)){
       const wall=['a','b','c','d'][(group.position.rotation||0)/90];
-      const result=nichePlacement(room,wall,envelope(parts,room));
+      const box=installationBox(parts,room),result=nichePlacement(room,wall,box);
       if(result?.problems.length)add('niche-fit','warning','Ниша на стене '+wall.toUpperCase()+' · не хватает места. '+result.problems.join(' · ')+'.',item);
+      if(result?.assembly==='lift'){
+        const n=room.measurements.walls.find(row=>row.wall===wall).niche;
+        const ceiling=Math.min(measuredCeiling(room,box,wall,Infinity),nicheEnvelope(n).top);
+        const path=checkLift(room,parts,scene.items,wall,ceiling);
+        if(path.problems.length)add('niche-lift','warning','Подъём шкафа на спинке, верх у стены '+wall.toUpperCase()+' · '+path.problems.join(' · ')+'. Сверьте габарит с опорами и порядок сборки.',item);
+      }
     }
     if(mezzanine){
       const box=envelope(parts,room),wall=({0:'a',90:'b',180:'c',270:'d'})[item.rotation||0];

@@ -68,7 +68,8 @@ def sheet(page, mark, title, name, reference, note):
     header(page, mark, title, name+'   /   '+reference, 'Ручная сборка · А4')
     page.line(9, 190, 288, 190, INK, .28)
     page.text(9, 195, note, 3.18, True, INK, limit=279)
-    page.text(9, 201, 'Схема для сверки. Стрелки показывают положение деталей в сборке. Сверлить только по подтверждённой карте присадки.',
+    page.text(9, 201, ('Привязки приведены для сверки по замеру. Перед монтажом проверьте стены, коммуникации и точки крепления.' if mark=='МОНТАЖ' else
+              'Схема для сверки. Стрелки показывают положение деталей в сборке. Сверлить только по подтверждённой карте присадки.'),
               2.85, False, ORANGE, limit=277)
 
 
@@ -180,9 +181,11 @@ def install_pages(canvas, title, reference, source, modules):
         if points:
             box = tuple((min(a), max(a)) for a in zip(*points))
             boxes.append((m, box))
-    if len(boxes)<2:
-        return
     room = source.scene.get('room') or {}
+    measured = room.get('measurements') or {}
+    detailed = bool(room.get('height') and (measured or room.get('features') or room.get('setup_complete')))
+    if not boxes or (len(boxes)<2 and not detailed):
+        return
     w, d = room.get('width'), room.get('depth')
     if not w or not d:
         return
@@ -218,4 +221,10 @@ def install_pages(canvas, title, reference, source, modules):
             tags = [s.part['mark'] for s in m.view.solids if stage(s) in ('top', 'finish') and s.part.get('mark')]
             if tags:
                 page.text(163, y+9.4, 'Планки и цоколи · '+', '.join(tags), 2.8, True, MUTED, limit=124)
+        if detailed:
+            from .installation_elevations import plan_lines
+            plan_lines(page, room, x, z, scale)
         canvas.showPage()
+    if detailed:
+        from .installation_elevations import pages
+        pages(canvas, title, reference, source, boxes)

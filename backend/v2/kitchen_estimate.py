@@ -103,6 +103,9 @@ def audit_parts(panels, book):
         key = str(panel.get('body_variant_id') or panel.get('front_variant_id') or '')
         board = boards.get(key, {})
         length, width, thick = (float(panel['blank_'+prop+'_mm']) for prop in ('length','width','thickness'))
+        if extra:=panel.get('blank_site_trim'):
+            length+=extra['length_mm']
+            width+=extra['width_mm']
         special = special_front(panel)
         glass = bool(panel.get('estimate_glass') or panel.get('blank_shelf') and
                      not panel['blank_shelf'].startswith('board/'))

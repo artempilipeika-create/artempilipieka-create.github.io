@@ -52,6 +52,16 @@ export function retainedBlankMaterial(item,previous,lookup){
 }
 export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount,kb=input.assistant_carcass?.spec.kitchenKB,installed=input.assistant_carcass?.spec.kitchenModusFit){
   const b=normalizeBlank(input);
+  if(input.blank_install||input.blank_site_trim){
+    if(b.thickness<10||input.blank_front_frame||input.blank_front_material||input.blank_shelf&&!input.blank_shelf.startsWith('board/'))
+      return 'Подрезка по месту и монтажная планка предназначены для плитных деталей.';
+    if(input.blank_install&&(input.assistant_carcass||input.kitchen_trim||input.blank_binding))return 'Монтажная планка должна быть отдельной деталью.';
+    if(input.blank_site_trim){
+      const {length_mm:l,width_mm:w}=input.blank_site_trim;
+      if(![l,w].every(v=>Number.isInteger(v)&&v>=0&&v<=1000)||!l&&!w)return 'Припуски от 0 до 1000 мм. Заполните хотя бы один.';
+      if(b.length+l>3000||b.width+w>3000)return 'Размер заготовки с припуском не больше 3000 мм.';
+    }
+  }
   const step=input.blank_ceiling_step;
   if(step&&(b.axis!=='side'||b.thickness!==18||!Number.isInteger(step.height)||step.height<40||step.height>1200||
     step.height>=b.length||!Number.isInteger(10*step.projection)||step.projection<=0||step.projection>100||b.width-step.projection<40))
@@ -146,6 +156,8 @@ export function blankItem(input={}){
     ...(input.blank_front_frame?{blank_front_frame:input.blank_front_frame}:{}),
     ...(input.blank_vent?{blank_vent:{...input.blank_vent}}:{}),
     ...(input.blank_cutouts?.length?{blank_cutouts:structuredClone(input.blank_cutouts)}:{}),
+    ...(input.blank_site_trim?{blank_site_trim:{...input.blank_site_trim}}:{}),
+    ...(input.blank_install?{blank_install:{...input.blank_install}}:{}),
     ...(input.blank_grain?{blank_grain:structuredClone(input.blank_grain)}:{}),
     ...(input.blank_ceiling_step?{blank_ceiling_step:{...input.blank_ceiling_step}}:{}),
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
@@ -176,6 +188,7 @@ export function edgeMeters(blank){
   // On a ceiling step the front spans total the blank length.
   // The shortened bottom plus the ledge total the full stock width.
   const b=normalizeBlank(blank);
+  if(blank.blank_site_trim)Object.assign(b,cuttingSize(blank));
   const r=blank.blank_plinth_notch?.radius??0;
   return Math.round((r*((Math.PI/2-1)*Number(b.code[0])-Number(b.code[2]))+b.length*(Number(b.code[0])+Number(b.code[1]))+
     b.width*(Number(b.code[2])+Number(b.code[3])))/10)/100;
@@ -193,7 +206,7 @@ export function blanksCSV(items,materialLookup=()=>null){
        ...[it.height,it.height,it.width,it.width].map((l,i)=>row((i<2?'Стойка':'Перекладина')+' Z1',l,19,20.5,'Алюминиевый профиль, рез 45°','Z1'))];
     }
     const b=normalizeBlank(it),material=it.body_variant_id?materialLookup(it.body_variant_id):null;
-    return [[[it.name,ceilingStepNote(it),toeNotchNote(it)].filter(Boolean).join(' · '),b.length,b.width,b.thickness,...b.code.split(''),b.code,edgeMeters(it).toFixed(2).replace('.',','),material?.name||(it.blank_shelf&&!it.blank_shelf.startsWith('board/')?'Стекло '+b.thickness+' мм':''),material?.article||'',it.body_variant_id||'',cuttingSize(it).length,cuttingSize(it).width,b.edgeThickness]];
+    return [[[it.name,it.blank_site_trim?'Подрезать по месту':'',ceilingStepNote(it),toeNotchNote(it)].filter(Boolean).join(' · '),b.length,b.width,b.thickness,...b.code.split(''),b.code,edgeMeters(it).toFixed(2).replace('.',','),material?.name||(it.blank_shelf&&!it.blank_shelf.startsWith('board/')?'Стекло '+b.thickness+' мм':''),material?.article||'',it.body_variant_id||'',cuttingSize(it).length,cuttingSize(it).width,b.edgeThickness]];
   });
   return '\ufeff'+[header,...rows].map(row=>row.map(quote).join(';')).join('\r\n')+'\r\n';
 }
@@ -202,7 +215,7 @@ export function cuttingSize(input){
   // Every band has equal trim and pre-milling allowance. Do not round a
   // finished dimension here: fractional shelves, plinths and fronts are valid.
   const {length,width}=normalizeBlank(input);
-  return {length,width};
+  return {length:length+(input.blank_site_trim?.length_mm??0),width:width+(input.blank_site_trim?.width_mm??0)};
 }
 export function detachCornerPlinth(source){
  if(!source.blank_plinth_joint)return source;

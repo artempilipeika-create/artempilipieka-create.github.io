@@ -5,10 +5,44 @@ const modes=[['upright','Вертикально'],['lift','Лёжа с подъ�
 const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 const spread=values=>Math.max(...values)-Math.min(...values);
 const reverse=wall=>wall==='c'||wall==='d';
+const validGaps=data=>gaps.every(([key])=>integer(data?.[key],0,1000));
+const preferenceKey=account=>'mf.installation.gaps.v1.'+String(account);
+const copyGaps=source=>Object.fromEntries(gaps.map(([key])=>[key,source[key]]));
+export function readInstallationGaps(account,storage){
+  if(!account)return null;
+  try{
+    const saved=JSON.parse((storage??globalThis.localStorage).getItem(preferenceKey(account)));
+    if(validGaps(saved))return copyGaps(saved);
+  }catch{/* An unavailable preference must not prevent opening a saved survey. */}
+  return null;
+}
+export function saveInstallationGaps(account,values,storage){
+  if(!account)throw Error('Для сохранения зазоров войдите в свой аккаунт.');
+  if(!validGaps(values))throw Error('Укажите все пять зазоров целыми числами от 0 до 1000 мм.');
+  try{(storage??globalThis.localStorage).setItem(preferenceKey(account),JSON.stringify(copyGaps(values)));}
+  catch{throw Error('Браузер заблокировал сохранение. Зазоры в проекте можно задать отдельно.');}
+}
+export function installationGapSettings(parent,bridge){
+  const account=bridge.userId?.(),values=readInstallationGaps(account)??{};
+  const dialog=node('dialog'),status=node('p'),inputs={};
+  dialog.className='case-picker';dialog.setAttribute('aria-label','Мои настройки · Монтажные зазоры');
+  dialog.append(node('h2','Монтажные зазоры, мм'),node('p','Эти значения применяются к новым нишам на этом устройстве. Текущие замеры сохраняются.'));
+  const group=grid(dialog);
+  for(const [key,caption] of gaps)inputs[key]=field(group,caption,{type:'number',step:1,min:0,max:1000,value:values[key]??0},()=>{status.textContent='';});
+  status.setAttribute('role','status');
+  dialog.append(status,action('Сохранить зазоры',()=>{
+    try{
+      if(account!==bridge.userId?.())throw Error('Сменился аккаунт. Откройте настройки заново.');
+      saveInstallationGaps(account,Object.fromEntries(gaps.map(([key])=>[key,inputs[key].valueAsNumber])));
+      status.textContent='Зазоры сохранены. Для текущей ниши нажмите «Применить мои зазоры» в замере.';
+    }catch(error){status.textContent=error.message;}
+  }),action('Закрыть',()=>dialog.close()));
+  dialog.onclose=()=>dialog.remove();parent.append(dialog);dialog.showModal();
+}
 
-export function newNiche(room,wall){
+export function newNiche(room,wall,defaults){
   return {offset_mm:0,widths_mm:Array(3).fill(wallLength(room,wall)),heights_mm:Array(3).fill(room.height),
-    lean_side:'right',assembly:'upright',gaps:Object.fromEntries(gaps.map(([key])=>[key,0]))};
+    lean_side:'right',assembly:'upright',gaps:validGaps(defaults)?copyGaps(defaults):Object.fromEntries(gaps.map(([key])=>[key,0]))};
 }
 
 export function nicheError(room,wall,n){
@@ -53,7 +87,7 @@ export function nicheWallPoint(n,wall,x){
 }
 
 export function nichePlacement(room,wall,box){
-  const row=room.measurements?.walls.find(w=>w.wall===wall),n=row?.niche;
+  const row=room.measurements?.walls?.find(w=>w.wall===wall),n=row?.niche;
   if(!n||nicheError(room,wall,n))return null;
   const horizontal=['a','c'].includes(wall),s=wallLength(room,wall)/2;
   const a=s+(horizontal?box.minX:box.minZ),b=s+(horizontal?box.maxX:box.maxZ);
@@ -98,9 +132,10 @@ function sketch(n,e){
 
 export function renderNiche(editor,content,room,data){
   const wall=data.wall,n=data.niche,span=wallLength(room,wall);
+  const account=()=>editor.setup?.app?.bridge?.userId?.();
   const rebuild=()=>{editor.changed();editor.render();};
   if(!n){
-    const add=action('Добавить нишу и перепад стены',()=>{data.niche=newNiche(room,wall);rebuild();});
+    const add=action('Добавить нишу и перепад стены',()=>{data.niche=newNiche(room,wall,readInstallationGaps(account()));rebuild();});
     add.disabled=!integer(span,1,12000)||!integer(room.height,1,5000);
     content.append(add);return;
   }
@@ -149,6 +184,17 @@ export function renderNiche(editor,content,room,data){
   card.append(node('p','Плюс сужает нишу кверху или опускает потолок справа. Точный размер можно ввести в полях.'),node('strong','Монтажные зазоры, мм'));
   const clear=grid(card);
   for(const [id,label] of gaps)numeric(clear,label,n.gaps[id],0,1000,v=>n.gaps[id]=v);
+  if(account()){
+    const status=node('small');status.setAttribute('role','status');
+    card.append(action('Применить мои зазоры',()=>{
+      const saved=readInstallationGaps(account());
+      if(!saved){status.textContent='На этом устройстве ещё нет сохранённых зазоров.';return;}
+      n.gaps=saved;rebuild();
+    }),action('Сохранить как мои зазоры',()=>{
+      try{saveInstallationGaps(account(),n.gaps);status.textContent='Сохранено для новых ниш на этом устройстве.';}
+      catch(error){status.textContent=error.message;}
+    }),status);
+  }
   select(clear,'Сборка',modes,n.assembly,v=>{n.assembly=v;changed();});
   card.append(results,action('Убрать замер ниши',()=>{delete data.niche;rebuild();}));refresh();
 }

@@ -921,7 +921,14 @@ def column_widths(width, count, sizes, left):
             extra-=1
     return spans
 
+class PostRange(StrictModel):
+    bottom: int | None = Field(default=None,ge=1,le=3000,strict=True,exclude_if=lambda v:v is None)
+    top: int | None = Field(default=None,ge=100,le=3000,strict=True,exclude_if=lambda v:v is None)
+    above: int | None = Field(default=None,ge=1,le=10,strict=True,exclude_if=lambda v:v is None)
+    below: int | None = Field(default=None,ge=1,le=10,strict=True,exclude_if=lambda v:v is None)
+
 class NicheSplit(StrictModel):
+    postRanges: list[PostRange | None] | None = Field(default=None,min_length=2,max_length=19,exclude_if=lambda v:v is None)
     emptySide: Literal['left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lockedLeft: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     lockedRight: int | None = Field(default=None,ge=100,le=2300,strict=True,exclude_if=lambda v:v is None)
@@ -942,9 +949,54 @@ class NicheSplit(StrictModel):
     def spans(self, width):
         return column_widths(width,len(self.columns or []) or 2,self.columnSizes,self.leftWidth)
 
+    def post_layout(self, low, high, thickness):
+        """Return upright limits and the fixed shelf and removable shelf supports."""
+        posts=[]
+        for r in self.postRanges:
+            a=low+(r.bottom if r and r.bottom else 0)
+            b=low+r.top if r and r.top else high
+            if (b-a<100 or r and r.bottom and a-low<60+thickness or
+                    r and r.top and high-b<60+thickness):
+                raise ValueError('Проверьте высоту перегородки и место под опорную полку.')
+            posts.append((a,b))
+        if min(b for a,b in posts)-max(a for a,b in posts)<60:
+            raise ValueError('Для переменной высоты нужен общий проём от 60 мм.')
+        supports=[(low,high),*posts,(low,high)]
+        shelves={}
+        for i,r in enumerate(self.postRanges):
+            if r is None:
+                continue
+            for upper,stop,count in ((True,r.top,r.above or 0),(False,r.bottom,r.below or 0)):
+                if stop is None:
+                    if count:
+                        raise ValueError('Нужна опорная полка под дополнительными полками.')
+                    continue
+                y=low+stop
+                def passes(pair):
+                    return pair[1]>y if upper else pair[0]<y
+                left=max(j for j in range(i+1) if passes(supports[j]))
+                right=next(j for j in range(i+2,len(supports)) if passes(supports[j]))
+                if any(p[int(upper)]==y for p in posts[left:i]):
+                    if count:
+                        raise ValueError('У совпадающих перегородок должна быть общая опорная полка.')
+                    continue
+                start=y+thickness if upper else max(supports[left][0],supports[right][0])
+                end=min(supports[left][1],supports[right][1]) if upper else y-thickness
+                free=end-start-count*thickness
+                if free<(count+1)*60:
+                    raise ValueError('Между опорными полками нужны проёмы от 60 мм.')
+                name=f'shelf-niche-{self.section}-{self.level}-cap-{i}-'+('top' if upper else 'bottom')
+                shelves[name]=(left,right,y if upper else y-thickness)
+                for j in range(count):
+                    shelves[name+'-'+str(j)]=(left,right,start+int((j+1)*free/(count+1)+.5)+j*thickness)
+        return posts,shelves
+
     @model_validator(mode='after')
     def validate_columns(self):
         n=len(self.columns or [])
+        if self.postRanges and (n<3 or len(self.postRanges)!=n-1 or
+                 not any(r and (r.top or r.bottom) for r in self.postRanges)):
+            raise ValueError('Укажите границы ряда из нескольких перегородок.')
         if n>2:
             if self.kind!='shelves' or self.leftWidth or self.lockedLeft or self.lockedRight:
                 raise ValueError('Для нескольких перегородок задайте ширины всех колонок.')
@@ -2984,13 +3036,23 @@ class CarcassDesign(CarcassSpec):
                 if not zone.columns or zone.edge or any(
                         i<len(banks) and banks[i] and banks[i].columnOpening is None for i in (slot,right_slot)):
                     raise ValueError('Проверьте полки в разделённой нише.')
-                for col in zone.columns:
+                limits=[(low,high)]*len(zone.columns)
+                if zone.postRanges:
+                    if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or
+                            self.front and (self.front.topProfile or self.front.division and self.front.division.gola) or
+                            any(r.section==zone.section and r.level==zone.level
+                                for r in [*(self.rods or []),*(self.fittings or []),*(self.nichePanels or [])])):
+                        raise ValueError('Проверьте привязки механизмов и профилей при разных высотах перегородок.')
+                    posts,_=zone.post_layout(low,high,self.thickness)
+                    sides=[(low,high),*posts,(low,high)]
+                    limits=[(max(a[0],b[0]),min(a[1],b[1])) for a,b in zip(sides,sides[1:])]
+                for col,(floor,ceiling) in zip(zone.columns,limits):
                     choices=col.choices if col.choices is not None else ['board/95388']*(len(col.gaps)-1)
                     if len(choices)!=len(col.gaps)-1 or any(not shelf_valid(v,self.thickness) for v in choices):
                         raise ValueError('Проверьте материал полок колонки.')
                     if any(i>=len(col.gaps) for i in col.locks or []):raise ValueError('Проверьте закреплённые проёмы колонки.')
                     total=sum(self.thickness if v.startswith('board/') else int(v.split('/')[0]) for v in choices)
-                    free=high-low-total-sum(g or 0 for g in col.gaps)
+                    free=ceiling-floor-total-sum(g or 0 for g in col.gaps)
                     n=col.gaps.count(None)
                     if free<60*n or not n and free!=0:raise ValueError('Проверьте чистую высоту полок в колонке.')
             elif zone.emptySide:

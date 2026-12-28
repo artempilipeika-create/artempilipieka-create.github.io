@@ -475,6 +475,17 @@ class PA02Frame(StrictModel):
             raise ValueError('Крепления KPP 02 должны примыкать к стенам.')
 
 
+class SiteTrim(StrictModel):
+    """Extra stock only. Installed panel dimensions and all coordinates stay unchanged."""
+    length_mm: int = Field(strict=True,ge=0,le=1000)
+    width_mm: int = Field(strict=True,ge=0,le=1000)
+
+
+class InstallationBoard(StrictModel):
+    kind: Literal['rail','strip','block','support']
+    wall: Literal['a','b','c','d']
+
+
 class FurnitureItem(StrictModel):
     modus_pa02: PA02Frame | None = Field(default=None, exclude_if=lambda v:v is None)
     modus_partition: ModusPartition | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -533,6 +544,8 @@ class FurnitureItem(StrictModel):
     blank_vent: VentCut|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_machining: PanelCutList|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_cutouts: PanelOpenings|None=Field(default=None,exclude_if=lambda v:v is None)
+    blank_site_trim: SiteTrim|None=Field(default=None,exclude_if=lambda v:v is None)
+    blank_install: InstallationBoard|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_grain: PanelGrain|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_pull: InsetEdgeGrip|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_binding: BlankBinding|None=None
@@ -561,6 +574,18 @@ class FurnitureItem(StrictModel):
 
     @model_validator(mode='after')
     def separated_heights(self):
+        if self.blank_site_trim or self.blank_install:
+            if (self.module_type!='blank' or not self.blank_length_mm or not self.blank_width_mm
+                    or (self.blank_thickness_mm or 0)<10 or self.blank_front_material or self.blank_front_frame
+                    or self.blank_shelf and not self.blank_shelf.startswith('board/')):
+                raise ValueError('Монтажная планка и подрезка предназначены для плитных деталей.')
+            if self.blank_install and (self.assistant_carcass or self.kitchen_trim or self.blank_binding):
+                raise ValueError('Монтажная планка должна быть отдельной деталью.')
+            if self.blank_site_trim:
+                extra=self.blank_site_trim
+                if (not (extra.length_mm or extra.width_mm)
+                        or self.blank_length_mm+extra.length_mm>3000 or self.blank_width_mm+extra.width_mm>3000):
+                    raise ValueError('Укажите припуск. Размер заготовки с припуском не больше 3000 мм.')
         if self.kitchenGolaReview:
             src={'bazis_id':self.bazis_id,'bazis_sha256':self.bazis_sha256}
             oven=self.bazis_id=='bazis.9e77f4333545' and self.bazis_sha256=='7de5d86b28ad697749e0e47f5f313da2df667817910500dfe4fd569641680206'
@@ -1887,7 +1912,13 @@ def router(settings):
     def list_versions(project_id:UUID,request:Request):
         with transaction(settings) as conn:
             user=identity(conn,request);own(conn,user,project_id)
-            rows=conn.execute('SELECT version_id,label,kind,project_version,name,created_at FROM mf_3d_project_versions WHERE project_id=%s ORDER BY created_at DESC,version_id', (project_id,)).fetchall()
+            rows=conn.execute("""SELECT v.version_id,v.label,v.kind,v.project_version,v.name,v.created_at,
+                    e.language AS assembly_language
+                FROM mf_3d_project_versions v LEFT JOIN mf_project_assembly_editions e USING(project_id,version_id)
+                WHERE v.project_id=%s ORDER BY v.created_at DESC,v.version_id""", (project_id,)).fetchall()
+            for entry in rows:
+                if entry['assembly_language'] is None:
+                    entry.pop('assembly_language')
             from .project_timeline import page
             return {'items':rows,'timeline':page(conn,project_id,2147483647)}
 
@@ -2059,6 +2090,22 @@ def router(settings):
         return Response(data,media_type='application/pdf',headers={
             'Content-Disposition':'attachment; filename=MF_04_Purchase_A3.pdf','Cache-Control':'private, no-store'})
 
+    @api.get('/3d-projects/{project_id}/versions/{version_id}/assembly-original.pdf')
+    def original_assembly(project_id:UUID,version_id:UUID,request:Request):
+        with transaction(settings) as conn:
+            user=identity(conn,request)
+            if not can_export_assembly(conn,user):
+                error(403,'ASSEMBLY_PDF_ACCESS_REQUIRED')
+            own(conn,user,project_id)
+            row=conn.execute("""SELECT language,pdf FROM mf_project_assembly_editions
+                            WHERE project_id=%s AND version_id=%s""",(project_id,version_id)).fetchone()
+            if not row:
+                error(404,'ASSEMBLY_EDITION_NOT_FOUND')
+        return Response(bytes(row['pdf']),media_type='application/pdf',headers={
+            'Content-Disposition':'attachment; filename=MF_Assembly_Original_A4.pdf',
+            'Content-Language':row['language'],'Cache-Control':'private, no-store'})
+
+    @api.post('/3d-projects/{project_id}/assembly-steps.pdf')
     @api.get('/3d-projects/{project_id}/assembly-book.pdf')
     @api.get('/3d-projects/{project_id}/manual-assembly.pdf')
     @api.get('/3d-projects/{project_id}/assembly-steps.pdf')
@@ -2073,6 +2120,9 @@ def router(settings):
         book={'assembly-book.pdf':'assembly','xray-2d.pdf':'xray',
               'manual-assembly.pdf':'manual','assembly-steps.pdf':'steps'}.get(request.url.path.rsplit('/',1)[-1])
         package=bool(book) or request.url.path.endswith('/drawing-package.zip')
+        issue=request.method=='POST'
+        if issue and checkpoint is not None:
+            error(422,'Выберите текущую редакцию для выпуска.')
         with transaction(settings) as conn:
             user=identity(conn,request)
             if not can_export_assembly(conn,user):
@@ -2102,7 +2152,34 @@ def router(settings):
                 return panel_response(row['name'],row['scene'],materials,row['version'],
                                       item_id=request.query_params.get('item',''))
             if package:
-                return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'],book=book,edition=True)
+                output=production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'],book=book,edition=True)
+                if issue:
+                    language=output.headers['Content-Language']
+                    # The calculation runs outside the project lock. Recheck both
+                    # the permission and the revision before saving the exact PDF.
+                    with transaction(settings) as conn:
+                        actor=identity(conn,request)
+                        if not can_export_assembly(conn,actor):
+                            error(403,'ASSEMBLY_PDF_ACCESS_REQUIRED')
+                        current=own(conn,actor,project_id,True)
+                        if current['version']!=version:
+                            error(409,'Проект изменился. Выпустите чертежи заново.')
+                        previous=conn.execute("""SELECT pdf FROM mf_project_assembly_editions
+                            WHERE project_id=%s AND project_version=%s AND language=%s""",
+                            (project_id,version,language)).fetchone()
+                        if previous:
+                            return Response(bytes(previous['pdf']),media_type='application/pdf',
+                                            headers={k:v for k,v in output.headers.items() if k!='content-length'})
+                        vid=uuid4()
+                        label=f'Сборка А4 · версия {version} · {language.upper()}'
+                        conn.execute("""INSERT INTO mf_3d_project_versions(version_id,project_id,label,kind,project_version,name,scene)
+                           VALUES(%s,%s,%s,'named',%s,%s,%s)""",(vid,project_id,label,version,row['name'],Jsonb(row['scene'])))
+                        conn.execute("""INSERT INTO mf_project_assembly_editions
+                            (version_id,project_id,project_version,language,pdf) VALUES(%s,%s,%s,%s,%s)""",
+                            (vid,project_id,version,language,output.body))
+                        record_event(conn,settings,actor=actor['user_id'],action='3d.project.version.created',
+                            object_type='3d_project',object_id=project_id,reason='Released assembly PDF',version=version)
+                return output
             return response(row['name'],row['scene'],materials,version=row['version'],
                             machining=request.url.path.endswith('/machining.pdf'))
 

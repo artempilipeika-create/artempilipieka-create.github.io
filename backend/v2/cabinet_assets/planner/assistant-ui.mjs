@@ -388,10 +388,17 @@ export class AssistantUI{
   const hit=event.target.closest?.('[data-clear-width],[data-clear-level],[data-split-section],[data-shelf-index],[data-niche],[data-hinge],[data-door-shelf-pick],[data-door-id]');
   if(!hit)return;
   const d=hit.dataset,section=Number(d.section);
+  if(d.bridgeSlot){
+   this.step=2;this.interior='split';this.view='sections';this.activeSection=section;
+   this.nicheIndex=Number(d.niche);this.gapIndex=0;this.column=Number(d.bridgeSlot.split('-')[0]);this.render();
+   const field=this.form.querySelector('[data-bridge-count="'+d.bridgeSlot+'"]');
+   if(field){field.closest('details').open=true;field.focus();}return;
+  }
   if(d.postEnd){
    this.step=2;this.interior='split';this.view='sections';this.activeSection=section;
-   this.nicheIndex=Number(d.niche);this.gapIndex=0;this.column=0;this.render();
-   const input=this.form.querySelector('input[aria-label^="'+(d.postEnd==='top'?'Верх':'Низ')+' перегородки от пола"]');
+   this.nicheIndex=Number(d.niche);this.gapIndex=0;this.column=Number(d.postIndex??0);this.render();
+   const input=this.form.querySelector(d.postIndex==null?'input[aria-label^="'+(d.postEnd==='top'?'Верх':'Низ')+' перегородки от пола"]':
+     '[data-post-bound="'+this.column+'-'+d.postEnd+'"]');
    if(input){input.closest('details').open=true;input.focus({preventScroll:true});input.select();}return;
   }
   if(d.fittingId){

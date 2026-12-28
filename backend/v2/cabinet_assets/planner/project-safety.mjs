@@ -231,11 +231,12 @@ export class ProjectSafety {
         catch(error){this.versionStatus.textContent=message(error);}finally{restore.disabled=false;}
       });row.append(info,restore);
       if(document.getElementById('download-assembly')?.hidden===false){
-        const sheet=button('Сборка А4',async()=>{
+        const sheet=button(v.assembly_language?'Исходный PDF · А4':'Сборка А4',async()=>{
           sheet.disabled=true;
           try{
             const query=new URLSearchParams({version:v.project_version,checkpoint:v.version_id});
-            const response=await fetch('/api/v2/3d-projects/'+encodeURIComponent(id)+'/assembly-steps.pdf?'+query,{credentials:'same-origin',cache:'no-store'});
+            const file=v.assembly_language?'versions/'+encodeURIComponent(v.version_id)+'/assembly-original.pdf':'assembly-steps.pdf?'+query;
+            const response=await fetch('/api/v2/3d-projects/'+encodeURIComponent(id)+'/'+file,{credentials:'same-origin',cache:'no-store'});
             if(!response.ok)throw Error('Не удалось получить листы этой версии. Проверьте доступ и сохранённые детали.');
             const link=document.createElement('a'),url=URL.createObjectURL(await response.blob());
             link.href=url;link.download='Сборка А4 · версия '+v.project_version+'.pdf';

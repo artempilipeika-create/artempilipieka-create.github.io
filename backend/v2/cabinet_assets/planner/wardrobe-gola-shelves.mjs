@@ -1,4 +1,4 @@
-import {columnOpenings,splitAt,splitKey} from './wardrobe-layout.mjs';
+import {columnOpenings,columnRoom,splitAt,splitKey} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 // Work from the original facade seam. Feeding the installed shelf height back
 // into the seam would lift the same shelf again on every edit.
@@ -39,6 +39,8 @@ export function measuredRooms(spec,section,level,column,levels){
  const main=installedOpenings(nominal,levels,i=>'shelf-'+section+'-'+i);
  const zone=column==null?null:splitAt(spec,section,level),col=zone?.columns?.[column];
  if(!col)return main;
- const rooms=columnOpenings(nominal[level].bottom,nominal[level].top,col,spec.thickness);
- return installedOpenings(rooms,levels,i=>'shelf-'+splitKey(zone)+'-'+column+'-'+i,main[level].bottom,main[level].top);
+ const span=columnRoom(zone,column,nominal[level],spec.thickness);
+ const rooms=columnOpenings(span.bottom,span.top,col,spec.thickness);
+ const overall=zone.postRanges?span:main[level];
+ return installedOpenings(rooms,levels,i=>'shelf-'+splitKey(zone)+'-'+column+'-'+i,overall.bottom,overall.top);
 }

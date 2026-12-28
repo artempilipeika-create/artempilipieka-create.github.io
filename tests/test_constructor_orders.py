@@ -170,6 +170,13 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     snapshot=api.post(endpoint+'/versions',json={'version':project['version'],'label':'Сборка А4','request_id':str(uuid4())})
     assert snapshot.status_code==201
     query=dict(version=project['version'],checkpoint=snapshot.json()['version_id'])
+    issue=endpoint+'/assembly-steps.pdf?version='+str(project['version'])
+    frozen=api.post(issue)
+    assert frozen.status_code==200 and frozen.content.startswith(b'%PDF'),frozen.text[:100] if not frozen.is_success else ''
+    assert api.post(issue).content==frozen.content
+    version,=[v for v in api.get(endpoint+'/versions').json()['items'] if v.get('assembly_language')]
+    original=endpoint+'/versions/'+version['version_id']+'/assembly-original.pdf'
+    assert api.get(original).content==frozen.content
     assert api.get(endpoint+'/assembly-steps.pdf',params=dict(query,checkpoint=str(uuid4()))).status_code==404
     assert sheet.status_code==200 and sheet.headers['content-type']=='application/pdf'
     assert 'no-store' in sheet.headers['cache-control']
@@ -180,6 +187,8 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     assert api.get(endpoint+'/manual-assembly.pdf',params={'version':project['version']}).status_code==409
     assert api.get(endpoint+'/panel-a4.pdf',params=pick).status_code==409
     old=api.get(endpoint+'/assembly-steps.pdf',params=query)
+    assert api.get(original).content==frozen.content
+    assert api.post(issue).status_code==409
     assert old.status_code==200 and old.content.startswith(b'%PDF')
     assert api.get(endpoint).json()['name']=='Новая кухня'
     current=api.get(endpoint+'/drawing-package.zip',params={'version':changed.json()['version']})

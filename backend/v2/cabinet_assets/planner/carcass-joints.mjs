@@ -10,7 +10,7 @@ import {backTrim} from './panel-machining.mjs';
 import {anchoredShelf,hasFacadeProfiles} from './wardrobe-door-layout.mjs';
 import {rowFrontMode} from './wardrobe-row-fronts.mjs';
 import {nicheSlot,supportsNicheDivider} from './wardrobe-layout.mjs';
-import {localBaseShelf} from './wardrobe-layout.mjs';
+import {localBaseShelf,postBridge} from './wardrobe-layout.mjs';
 import {localPoint,worldPoint,shelfBearing} from './blank-bindings.mjs';
 import {blankStockThickness} from './blanks-model.mjs';
 
@@ -102,7 +102,9 @@ export function dividerEnds(it){
    const last=spec.kitchenDryer?.full?'top':level<count?'shelf-'+section+'-'+level:'top';
    const post=spec.nicheSplits?.find(z=>z.section===section&&z.level===level);
    const scheme=spec.kitchenDryer?'cam_dowel':post?.postFixings?.[Number(partial[4]??0)]??post?.fixing??fixedMethod(spec,spec.drawerFixing??'cam_dowel');
-   return [[first,'bottom',90],[last,'top',-90]].filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme}));
+   const index=Number(partial[4]??0);
+   return [[postBridge(post,index,'bottom')?.key??first,'bottom',90],[postBridge(post,index,'top')?.key??last,'top',-90]]
+     .filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme}));
  }
  const mezz=spec?.surround?.upper;
  if((mezz?.sharedSides||mezz?.followDividers||mezz?.postOffsets||mezz?.shelfCounts)&&/:mezz-divider(?:-own-\d+|-\d+)?$/.test(it.item_id)){

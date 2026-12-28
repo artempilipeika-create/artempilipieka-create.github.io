@@ -5,6 +5,7 @@ import {edgeCaption} from './edging.mjs';
 import {openingPoints} from './panel-openings.mjs';
 import {grainControls} from './part-grain-ui.mjs';
 import {grainNote} from './part-grain.mjs';
+import {siteTrimControls} from './installation-controls.mjs';
 import {productId,category,categories,isPanel,edgeEditable,edgeEdit,registerEdges,colors,tapeColor,
  operation,rename,groupRows,enclosed,elevationRects,replaceDecor,estimateScene} from './part-register.mjs';
 
@@ -50,6 +51,14 @@ export class PartRegister{
    c.onchange=()=>{toggle(this.hiddenTypes,id);this.mask();this.draw();};wrap.append(c,' '+title);this.blocks.append(wrap);
   }
   this.scheme=button('Кромление',()=>{this.plan=true;this.edges=!this.edges;this.draw();});
+  actions.append(button('Подрезка по месту',()=>{
+    if(!edgeEditable(this.app.adapter.selected)){
+      this.message.textContent='Выберите плитную деталь в таблице или в 3D.';return;
+    }
+    this.plan=true;this.draw();
+    const form=this.details.querySelector('[data-site-trim]');
+    if(form){form.open=true;form.querySelector('input')?.focus();}
+  }));
   fields.append(this.query,this.scope,this.sort,this.planButton,this.scheme,actions,this.blocks,this.message);
   const menu=document.querySelector('#download-assembly')?.parentElement;
   if(menu){
@@ -261,6 +270,7 @@ export class PartRegister{
    if(m)box.append(el('p',[m.name,m.article].filter(Boolean).join(' · ')));
    if(m?.auto_edges&&metrics.code.includes('1'))box.append(el('small',edgeCaption(m,metrics.t)));
    grainControls(this,it,box,m);
+   if(edgeEditable(it))siteTrimControls(this,it,box);
    if(this.edges&&edgeEditable(it))this.edgeEditor(it,metrics);
   }
   const edit=el('details');edit.append(el('summary','Название и примечание для цеха'));

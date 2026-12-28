@@ -1394,8 +1394,9 @@ function cutlistItem(it){
     [it.name+' · стекло',it.height-27.5,it.width-27.5,1,'fixed',it,'Стекло 4 мм'],
     [it.name+' · стойка',it.height,19,2,'fixed',it,'Профиль Z1, рез 45°'],
     [it.name+' · перекладина',it.width,19,2,'fixed',it,'Профиль Z1, рез 45°']];
-  if(it.module_type==='blank')return [[it.name+(it.blank_lamination?' · Склейка 18 + 18 = 36 мм':'')+' · ПВХ '+it.blank_edge_code,
-    it.blank_length_mm,it.blank_width_mm,1,'body',it]];
+  if(it.module_type==='blank')return [[it.name+(it.blank_lamination?' · Склейка 18 + 18 = 36 мм':'')+' · ПВХ '+it.blank_edge_code+
+    (it.blank_site_trim?' · Подрезать по месту · после монтажа '+it.blank_length_mm+' × '+it.blank_width_mm+' мм':''),
+    it.blank_length_mm+(it.blank_site_trim?.length_mm??0),it.blank_width_mm+(it.blank_site_trim?.width_mm??0),1,'body',it]];
   const a=[],prefix=it.name+' · ';
   const parts=globalThis.MF_FURNITURE_CORE.productionParts(it,templateFor(it),id=>materials.get(String(id)));
   if(parts){
@@ -1660,6 +1661,10 @@ function exportBazisProject(liraProfiles=[], documentOptions=null, selection=nul
   return buildBazisProject(selection?.scene||state,liraProfiles,documentOptions,selection);
 }
 function buildBazisProject(state,liraProfiles,documentOptions,selection){
+  if(state.items.some(p=>p.blank_site_trim)){
+    status('В проекте есть припуски на подрезку. Согласуйте торцы и присадку по деталировке до передачи в БАЗИС.');
+    return;
+  }
   if(state.items.some(p=>p.blank_cutouts?.length||Object.keys(p.assistant_carcass?.spec?.cutouts??{}).length)){
     status('Сквозные вырезы требуют согласования в цехе. Экспорт БАЗИС остановлен. Скачайте чертежи деталей А3.');
     return;
@@ -2358,7 +2363,7 @@ async function downloadWorkshopDocument(button,file,title,item=''){
     await saveProject();
     const savedId=project.project_id,savedVersion=project.version;
     const url='/api/v2/3d-projects/'+encodeURIComponent(savedId)+'/'+file+'?version='+savedVersion+(item?'&item='+encodeURIComponent(item):'');
-    const result=await fetch(url,{credentials:'same-origin',cache:'no-store'});
+    const result=await fetch(url,{method:file==='assembly-steps.pdf'?'POST':'GET',credentials:'same-origin',cache:'no-store'});
     if(!result.ok){
       const code=(await result.json().catch(()=>({})))?.detail?.code;
       throw Error(result.status===403?'Доступ к чертежам выдаёт администратор.':code||'Не удалось скачать чертежи.');
@@ -2367,15 +2372,7 @@ async function downloadWorkshopDocument(button,file,title,item=''){
     link.href=href;link.download=title;document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(href),30000);
     if(file==='assembly-steps.pdf'){
-      const path='/3d-projects/'+encodeURIComponent(savedId)+'/versions';
-      try{
-        const label='Сборка А4 · версия '+savedVersion;
-        const versions=await api(path);
-        if(!versions.items.some(v=>v.label===label&&v.project_version===savedVersion)){
-          await api(path,'POST',{label,version:savedVersion,request_id:crypto.randomUUID()});
-        }
-        status('Чертежи сформированы. Снимок проекта доступен в «Версиях» для сравнения и повторного выпуска.');
-      }catch{status('PDF скачан. Сохранить редакцию чертежей не удалось. Проверьте версии проекта.');}
+      status('Сборка А4 · версия '+savedVersion+'. Исходный PDF и сравнение редакций доступны в «Версиях проекта».');
     }
   }catch(error){status(error.message);}finally{button.disabled=false;}
 }
