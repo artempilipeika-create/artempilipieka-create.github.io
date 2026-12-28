@@ -455,8 +455,8 @@ export function buildCarcass(input={},options={}){
     const stepped=zone.postRanges?postLayout(zone,room,t):null;
     const tree=branchLayout(zone,room,t,widths[sec]);
     if(tree.nodes.length&&(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||s.bottomFit==='none'||bank||
-       [...(s.rods??[]),...(s.fittings??[]),...(s.nichePanels??[])].some(r=>r.section===sec&&r.level===zone.level)))
-      throw Error('Для вложенных перегородок нужна ниша шкафа с дном, без шуфляд, отдельных деталей, механизмов и профиля Gola.');
+       (s.nichePanels??[]).some(r=>r.section===sec&&r.level===zone.level)))
+      throw Error('Для вложенных перегородок нужна ниша шкафа с дном, без шуфляд, отдельных деталей и профиля Gola.');
     if(stepped){
       if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||room.bottom!==nominalRoom.bottom||room.top!==nominalRoom.top)
         throw Error('Для разных высот перегородок нужна ниша обычного шкафа без профиля Gola.');

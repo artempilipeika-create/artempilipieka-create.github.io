@@ -141,7 +141,12 @@ def validate_bindings(items):
             upper=by_id.get(prefix+key+str(rod.level))
             if lower:low=lower.elevation_mm+lower.height
             if upper:high=upper.elevation_mm
-            if rod.column is not None:
+            if rod.nested is not None or rod.bridge:
+                zone=next(z for z in spec.nicheSplits if z.section==rod.section and z.level==rod.level)
+                low,high,_=zone.hardware_space((low-origin,high-origin),spec.thickness,spec.clear_widths()[rod.section],rod)
+                low+=origin
+                high+=origin
+            elif rod.column is not None:
                 column=f'{prefix}shelf-niche-{rod.section}-{rod.level}-{rod.column}-'
                 below=by_id.get(column+str(rod.opening-1))
                 above=by_id.get(column+str(rod.opening))

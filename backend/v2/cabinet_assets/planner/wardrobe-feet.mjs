@@ -121,13 +121,25 @@ function positionedFeet(s,auto,trim){
  const clip=frontPlinth(s);
  for(const [k,v] of Object.entries(settings)){
    if(!/^(?:[lrm][fr]|c|extra(?:[1-9]|[12]\d|3[0-2]))$/.test(k)||!v||!Object.keys(v).length||
-    Object.entries(v).some(([a,n])=>!['x','z'].includes(a)||typeof n!=='number'||!Number.isInteger(2*n)||n<0||n>(a==='x'?2400:1200))||
-    k.startsWith('extra')&&(!leg.plinth||v.x==null||v.z==null)||
+    Object.entries(v).some(([a,n])=>a==='axis'?leg.category!=='end'||!k.startsWith('extra')||!['l','r','m'].includes(n):
+      !['x','z'].includes(a)||typeof n!=='number'||!Number.isInteger(2*n)||n<0||n>(a==='x'?2400:1200))||
+    k.startsWith('extra')&&(v.z==null||(leg.category==='end'?!v.axis||v.x!=null:v.x==null))||
     (k==='c'||k.startsWith('m'))&&(leg.category==='decor')!==(k==='c'))
     throw Error('Проверьте координаты опор и выбранную серию.');
  }
  const out=keys.map((k,i)=>{
-  const p={...(auto[i]??{host:'bottom'})},v=settings[k]??{};
+  const v=settings[k]??{};
+  const p={...(auto[i]??{host:'bottom'})};
+  if(k.startsWith('extra')&&leg.category==='decor'){
+   const centre=centralFoot(leg.height);
+   if(!centre)throw Error('Для этой высоты в каталоге нет дополнительной опоры.');
+   Object.assign(p,{article:centre.article,yaw:0,centre:true});
+  }
+  if(k.startsWith('extra')&&leg.category==='end'){
+   const ref=auto[keys.indexOf(v.axis+'f')];
+   if(!ref)throw Error('Выберите существующую ось для дополнительного регулятора М6.');
+   Object.assign(p,ref);
+  }
   const {rx,rz,sx,sz}=reference(s,k,p,leg);
   if(v.x!=null){
    if(leg.category==='end')throw Error('Ось М6 привязана к стойке или к центральной линии дна.');
@@ -135,7 +147,8 @@ function positionedFeet(s,auto,trim){
    p.x=rx+v.x*sx;
   }
   if(v.z!=null)p.z=rz+v.z*sz;
-  if(s.cutouts?.[p.host]||s.machining?.[p.host]||s.partFits?.[p.host])
+  if(s.cutouts?.[p.host]||s.machining?.[p.host]||s.partFits?.[p.host]||
+     k.startsWith('extra')&&leg.category==='end'&&p.host.startsWith('divider-'))
     throw Error('Панель под опорой изменена или обработана. Для ручной установки нужна целая панель.');
   const [x0,x1,z0,z1]=footBounds(leg,p),l=p.x+x0,r=p.x+x1,b=p.z+z0,f=p.z+z1;
   const lateral=leg.category==='end'?w/2+10:w/2-margin;
@@ -172,6 +185,7 @@ export function editFoot(spec,key,patch,{side=false,row=false}={}){
   for(const k of keys){
    const next={...positions[k]};
    if(patch.x!=null&&(k===key||side&&isCorner(key)&&k[0]===key[0]))next.x=patch.x;
+   if(k===key&&patch.axis!=null)next.axis=patch.axis;
    if(patch.z!=null&&(k===key||row&&(isRear(key)&&isRear(k)||isFront(key)&&isFront(k))))next.z=patch.z;
    if(Object.keys(next).length)positions[k]=next;
   }
@@ -180,7 +194,7 @@ export function editFoot(spec,key,patch,{side=false,row=false}={}){
  footPlan({...spec,feet});return feet;
 }
 
-export function addFoot(spec){
+export function addFoot(spec,axis='l'){
  const keys=footKeys(spec);
  let n=1;while(keys.includes('extra'+n))n++;
  if(n>32)throw Error('Доступно до 32 дополнительных опор.');
@@ -191,9 +205,10 @@ export function addFoot(spec){
   return [...new Set([span/2,...pts.slice(1).map((p,i)=>Math.round(span+p+pts[i])/2),...pts.map(p=>span/2+p)])];
  };
  let reason='';
- for(const x of axes(w,'x'))for(const y of axes(d,'z')){
+ const m6=spec.feet.article==='118779';
+ for(const x of m6?[null]:axes(w,'x'))for(const y of axes(d,'z')){
   const key='extra'+n;
-  try{return {key,feet:editFoot(spec,key,{x,z:d-y})};}catch(e){reason=e.message;}
+  try{return {key,feet:editFoot(spec,key,m6?{axis,z:d-y}:{x,z:d-y})};}catch(e){reason=e.message;}
  }
  throw Error('Не удалось разместить дополнительную опору. '+reason);
 }
@@ -237,13 +252,15 @@ function planAtDepth(spec,depth){
  for(const axis of axes){
    const host=spec.bottomFit==='none'&&axis.divider?'divider-'+innerAxes(spec).find(a=>a.x===axis.x).index:spec.bottomFit==='overlay'?'bottom':axis.key;
    if(host==='bottom'&&t<=fitting.drillDepth)throw Error('Для глухой присадки опоры Ø8 × 16 мм в пласть нужно дно толще 16 мм.');
+   const prefix=axis.key==='bottom'?'m':axis.key[0];
    for(const [i,base] of [depth/2-front,-depth/2+rear].entries()){
      const key=(axis.key==='bottom'?'m':axis.key[0])+(i?'r':'f');
      const v=spec.feet.positions?.[key]?.z;
      const z=v==null?base:i?-depth/2+v-(spec.depth-depth):depth/2-v;
      if(axis.scheme&&axis.scheme!=='none'){
        const inset=axis.divider?(spec.dividerSetback??0):0;
-       if(jointRows(endMethod(spec,axis.scheme,axis.key),depth-inset,Boolean(axis.divider),false,!!axis.divider,spec.assembly).some(row=>Math.abs(z-(row.z-inset/2))<9))
+       const offsets=[z,...Object.values(spec.feet.positions??{}).filter(v=>v?.axis===prefix).map(v=>depth/2-v.z)];
+       if(jointRows(endMethod(spec,axis.scheme,axis.key),depth-inset,Boolean(axis.divider),false,!!axis.divider,spec.assembly).some(row=>offsets.some(value=>Math.abs(value-(row.z-inset/2))<9)))
          throw Error('Опора совпадает с присадкой дна. Измените передний или задний отступ.');
      }
      rows.push({host,x:axis.x-width/2,z:base});

@@ -40,3 +40,27 @@ def test_fame_height_checked_against_short_support():
     CarcassDesign(**design(), fittings=[top])
     with pytest.raises(ValidationError):
         CarcassDesign(**design(), fittings=[dict(top,opening=2)])
+
+
+def test_nested_rods_width_for_estimate_lighting_and_hardware(monkeypatch):
+    def col(count=0):
+        return dict(gaps=[None]*(count+1))
+
+    zone=dict(kind='shelves',section=0,level=0,columns=[col(),col()],branches=[
+        dict(id=0,column=0,opening=0,columns=[col(1),col()],fixing='cam_dowel'),
+        dict(id=1,parent=0,column=0,opening=1,columns=[col(),col()],fixing='cam_dowel')])
+    fields=dict(design(),width=2000,nicheSplits=[zone])
+    rod=dict(section=0,level=0,id='tube',article='22109',anchor='top',offset=100,
+             column=0,opening=0,nested=102)
+    top=dict(section=0,level=0,id='f',variant='113750-top',offset=0,column=0,opening=0,nested=100)
+    spec=CarcassDesign(**fields,rods=[rod],fittings=[top]).model_dump(mode='json',exclude_none=True)
+    assert spec['rods'][0] == rod
+    expected=230-ROD_CATALOGUE['22109']['cutAllowance']
+    assert list(rod_lengths(spec))[0][1] == expected
+    monkeypatch.setitem(ROD_CATALOGUE['22109'],'lightSystem',next(iter(LIGHTING)))
+    assert list(rod_light_runs(spec))[0]['length']==expected
+    for broken in [dict(nested=None),dict(nested=100,opening=1),dict(nested=112),
+                   dict(column=1),dict(bridge='top')]:
+        for key,part in [('rods',rod),('fittings',top)]:
+            with pytest.raises(ValidationError):
+                CarcassDesign(**fields,**{key:[dict(part,**broken)]})

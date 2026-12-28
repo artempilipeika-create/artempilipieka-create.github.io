@@ -13,7 +13,7 @@ export const components=p=>(p.components??[]).map(c=>{
 function apply(ui,result){
  const {item,fit}=result;
  ui.fields={...ui.fields,fittings:result.fittings};
- ui.hardwareBridge=item.bridge?item:null;
+ ui.hardwareBridge=item.bridge||item.nested!=null?item:null;
  ui.activeSection=item.section;ui.nicheIndex=item.level;ui.column=item.column??0;ui.gapIndex=item.opening??item.level;
  ui.interior=isFittedRod(item)?'rod':'fitting';
  if(ui.interior==='rod'){ui.rodFamily='fame';ui.fameId=item.id;ui.fameMount=fit.p.mount;ui.replaceRodId=null;}

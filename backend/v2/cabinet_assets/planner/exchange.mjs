@@ -1,4 +1,5 @@
 import {productId,rename,isPanel} from './part-register.mjs';
+import {evidenceView} from './import-review.mjs';
 import {validateChanges,applyChanges} from './mobility.mjs';
 import {updateBlank} from './blanks-model.mjs';
 import {arrangeBlocks,detachable,detachPanel,exportHistory,panelWarning,reviewedProducts,signature,compareMaps} from './exchange-parts.mjs';
@@ -98,7 +99,7 @@ export function openExchange(app,scene,current,project,download,owner){
  };
  const history=exportHistory(scene,owner,project),last=history.last,all=products(scene.items,last);
  const dialog=element('dialog','','mf-exchange'),top=element('div','','mf-ex-row');
- const close=()=>dialog.close();
+ const close=()=>{dialog.close();dialog.remove();};
  top.append(element('h2','Сверка с БАЗИС'),button('Закрыть',close));
  const selection=new Map(),table=element('section'),message=element('p'),results=element('section');
  message.setAttribute('role','status');
@@ -221,6 +222,6 @@ export function openExchange(app,scene,current,project,download,owner){
   }catch(e){message.textContent=e.message;}
  };
  dialog.append(top,element('p','Сравнение с последней выгрузкой через это окно. Для сохранённого проекта сравнение доступно до закрытия вкладки, если в браузере достаточно места. Нумерация в неполном комплекте своя.'),controls,table,options,details,
-  element('h3','Проверить изменения в БАЗИС'),file,results,maps,element('p','Обе команды создают файл для штатного импортёра. Для замены блока сохраните копию исходной модели и подтвердите замену в БАЗИС вручную.'),message,actions);
+  element('h3','Проверить изменения в БАЗИС'),file,results,maps,evidenceView(element),element('p','Обе команды создают файл для штатного импортёра. Для замены блока сохраните копию исходной модели и подтвердите замену в БАЗИС вручную.'),message,actions);
  document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
 }

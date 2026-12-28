@@ -58,6 +58,26 @@ def test_openings_reach_a3_manual_a4_and_cut_list_with_the_same_geometry():
     assert 'Круглое отверстие' in notes and 'согласовать' in notes
 
 
+def test_internal_arcs_and_exact_edge_lengths():
+    from math import pi
+    from backend.v2.part_pricing import operations
+    data=dict(kind='polygon',x=50,y=40,w=90,h=60,fromX=True,fromY=False,r=6,cutterDiameter=12,
+              vertices=[[0,0],[90,0],[90,30],[50,30],[50,60],[0,60]], bands={'A1':.8,'P1':1})
+    cut=PanelOpening.model_validate(data)
+    segments=cut.segment_lengths()
+    assert len(segments)==11 and 'A4' not in segments
+    assert segments['A1']==pytest.approx(3*pi) and segments['P1']==pytest.approx(78)
+    assert segments['P4']==pytest.approx(24)
+    for bad in ({'r':16},{'cutterDiameter':13},{'bands':{'A4':1}},{'r':0}):
+        with pytest.raises(ValidationError):
+            PanelOpening.model_validate({**data,**bad})
+    source=scene()
+    source['items'][0]['blank_cutouts']=[data]
+    assert any('R6' in text and 'Ø12' in text for text in operations({},source['items'][0]))
+    notes=str(constructor_cutlist.groups_for(source, {}))
+    assert 'Дуги R6' in notes and 'Дуга A1' in notes and 'Ø12' in notes
+
+
 def test_unapproved_openings_never_enter_workshop_queue():
     class Connection:
         def execute(self, query, values):

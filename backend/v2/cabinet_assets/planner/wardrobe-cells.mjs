@@ -231,10 +231,10 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  const bank=column?f.drawerBanks?.[nicheSlot(section,level,cell.column)]:null;
  if(bank?.columnOpening===index)throw Error('Этот проём занимает блок шуфляд. Выберите проём над ним.');
  const fittingField=column?'opening':'level';
- const affectedFittings=(f.fittings??[]).filter(r=>r.section===section&&(column?r.level===level&&r.column===cell.column:true));
+ const affectedFittings=(f.fittings??[]).filter(r=>r.section===section&&(column?r.level===level&&r.column===cell.column&&r.nested==null&&!r.bridge:true));
  const retained=affectedFittings.filter(r=>r[fittingField]===index);
  if(retained.length&&lowerDrawerGap==null)throw Error('В этой нише установлена фурнитура AKS. Для разделения выберите свободную нишу или уберите механизм.');
- const affected=(f.rods??[]).filter(r=>r.section===section&&(column?r.level===level&&r.column===cell.column:true));
+ const affected=(f.rods??[]).filter(r=>r.section===section&&(column?r.level===level&&r.column===cell.column&&r.nested==null&&!r.bridge:true));
  const hits=affected.filter(r=>column?r.opening===index:r.level===level);
  const gaps=clearGaps(sizes[index],Array(count).fill(f.thickness),lowerDrawerGap==null?Array(count+1).fill(null):[lowerDrawerGap,null]);
  // Reassign a rail in the divided opening to the new opening containing its original axis.
@@ -357,7 +357,7 @@ export function deleteShelf(f,cell,keys){
  const neighboring=n=>n===i||n===i+1;
  const inside=row=>row.section===s&&(!column||row.level===l&&row.column===c);
  const field=column?'opening':'level';
- const fittings=[...(f.rods??[]),...(f.fittings??[])].filter(inside);
+ const fittings=[...(f.rods??[]),...(f.fittings??[])].filter(r=>inside(r)&&(!column||r.nested==null&&!r.bridge));
  if(fittings.some(r=>neighboring(r[field])))throw Error('Полка ограничивает нишу с фурнитурой.');
  const key=shelfAddress(f,cell);
  if(Object.values(f.lighting??{}).some(rows=>rows.some(r=>r.niche===key)))throw Error('Эта полка ограничивает подсветку на стойке.');

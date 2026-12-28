@@ -209,13 +209,16 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
                 if cut.vertices:
                     coords=[(x+(cut.w-a if cut.fromX else a), y+(cut.h-b if cut.fromY else b)) for a,b in cut.vertices]
                     notes.append('Вершины от X0 и Y0 в мм. Замкнуть последнюю с первой.')
+                    if cut.r:
+                        arcs=', '.join(k for k in cut.segment_lengths() if k.startswith('A'))
+                        notes.append(f'Вершины до скругления. Дуги R{cut.r:g} по касательной к сторонам · {arcs}. Номер дуги соответствует вершине.')
                     notes.extend(f'P{i+1} · X{a:g} Y{b:g}' for i,(a,b) in enumerate(coords))
                 if cut.kind == 'slope':
                     notes.append(f'Снять угол X{int(cut.fromX)} Y{int(cut.fromY)}. Длина скоса {cut.segment_lengths()["slope"]:.2f} мм.')
                 if cut.bands:
                     spans=cut.segment_lengths()
                     for segment,mm in sorted(cut.bands.items()):
-                        name='Наклонный торец' if segment=='slope' else 'Весь контур' if segment=='loop' else ('Дуга ' if len(segment)==4 else '')+segment
+                        name='Наклонный торец' if segment=='slope' else 'Весь контур' if segment=='loop' else ('Дуга ' if len(segment)==4 or segment.startswith('A') else '')+segment
                         tape=f'ПВХ {mm:g} мм'.replace('.',',') if mm else 'без кромки'
                         span=f'{spans[segment]:.2f}'.rstrip('0').rstrip('.').replace('.',',')
                         notes.append(f'{name} · {span} мм · {tape}')

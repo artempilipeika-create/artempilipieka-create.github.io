@@ -146,6 +146,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  section.append(brands);
  const tabs=el('div');tabs.className='wardrobe-subsections';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Тип петли');
  for(const [kind,label] of Object.entries(hingeKinds)){
+  if(f.coverage&&kind!==(f.coverage.supportDivider==null?'overlay':'half'))continue;
   if(rowFrontMode(f.swing)&&kind!=='inset'&&kind!==(rowInnerHinge(f,key)?'half':'overlay'))continue;
   const next=chooseHinge(kind,current.push,product.brand==='Blum'?current.article:({overlay:'112595',half:'112644',inset:'112650'})[kind]);
   const tab=button(label,()=>{
@@ -165,7 +166,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   });
  }
  const row=rowFrontMode(f.swing),mounted=onDivider(f,key),side=row?installedSide(f,key):nominalSide(key);
- if(mounted&&s.sections>1&&!row){
+ if(mounted&&s.sections>1&&!row&&!f.coverage){
   const axes=dividerAxes(s);ui.select(section,'Общая стойка',axes.map((x,i)=>[i,'Перегородка '+(i+1)+' · '+x+' мм от левого края']),middleDivider(s).index,v=>{f.hingeDivider=Number(v);ui.changed(true);});
  }
  section.append(el('small',product.kind==='inset'?'По 1,5 мм между фасадом и стойками, глубина от переднего торца до лица двери.':

@@ -148,6 +148,7 @@ DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
 FootKey = Annotated[str, Field(pattern=r'^(?:[lrm][fr]|c|extra(?:[1-9]|[12]\d|3[0-2]))$')]
 
 class FootPosition(StrictModel):
+    axis: Literal['l','r','m'] | None = Field(default=None, exclude_if=lambda v:v is None)
     x: float | None = Field(default=None, ge=0, le=2400, multiple_of=.5, strict=True, exclude_if=lambda v:v is None)
     z: float | None = Field(default=None, ge=0, le=1200, multiple_of=.5, strict=True, exclude_if=lambda v:v is None)
 
@@ -190,7 +191,8 @@ class WardrobeFeet(StrictModel):
                 raise ValueError('Для координат опор выберите расстановку по ширине.')
             for key,point in self.positions.items():
                 if (point.x is None and point.z is None or
-                        key.startswith('extra') and (self.article not in PLINTH_FEET or point.x is None or point.z is None) or
+                        point.axis and (not key.startswith('extra') or self.article!='118779') or
+                        key.startswith('extra') and (point.z is None or (not point.axis if self.article=='118779' else point.x is None)) or
                         self.article=='118779' and point.x is not None or
                         (key=='c' or key.startswith('m')) and (self.article in DECOR_FEET)!=(key=='c')):
                     raise ValueError('Проверьте координаты и тип опоры.')
@@ -233,7 +235,10 @@ def manual_foot_boxes(s):
     for key in keys:
         p=feet.positions.get(key)
         corner=key in ('lf','lr','rf','rr')
-        right=corner and key.startswith('r')
+        axis=p.axis if p else None
+        if axis=='m' and (w<=800 or s.bottomFit=='none'):
+            raise ValueError('У этой конструкции нет оси для дополнительного регулятора по центру дна.')
+        right=corner and key.startswith('r') or axis=='r'
         front=key in ('lf','mf','rf')
         rear=key in ('lr','mr','rr')
         sx,sz=(1 if right else -1),(-1 if rear else 1)
@@ -259,7 +264,7 @@ def manual_foot_boxes(s):
             x0,x1=-radius,radius
             dz_limit=max(30,radius) if plinth else radius
             z0,z1=-dz_limit,dz_limit
-            if corner:
+            if corner or axis in ('l','r'):
                 default=margin+radius if plinth else s.thickness/2
                 x=sx*(w/2-default)
                 if not plinth and s.bottomFit!='overlay':
@@ -611,6 +616,7 @@ class LeafReveal(StrictModel):
 
 
 class FacadeCoverage(StrictModel):
+    supportDivider: int | None = Field(default=None, strict=True, ge=0, le=2, exclude_if=lambda v:v is None)
     followSections: int | None = Field(default=None, strict=True, ge=1, le=4, exclude_if=lambda v:v is None)
     followLevel: int | None = Field(default=None, strict=True, ge=0, le=20, exclude_if=lambda v:v is None)
     span: float = Field(strict=True, gt=0, le=630, multiple_of=.5)
@@ -655,9 +661,12 @@ class OverlayFront(StrictModel):
 
     @model_validator(mode='after')
     def check_row_options(self):
+        half=self.coverage and self.coverage.supportDivider is not None
+        if half and (self.hingeDivider!=self.coverage.supportDivider or 'door-'+self.swing not in (self.hinges or {})):
+            raise ValueError('Укажите совпадающие опоры для двери и полунакладной петли.')
         if self.coverage and (self.swing not in ('left','right') or self.division or self.widthMode or
                 self.topProfile or self.edgeProfiles or any(isinstance(v,FacadeProfile) for v in (self.handles or {}).values())
-                or any(h.special or h.modusFrame or h.article in Z1_HINGES or DOOR_HINGES[h.article]['kind']!='overlay'
+                or any(h.special or h.modusFrame or h.article in Z1_HINGES or DOOR_HINGES[h.article]['kind']!=('half' if half else 'overlay')
                        for h in (self.hinges or {}).values())):
             raise ValueError('Для выбранной области нужна одна накладная дверь без профиля Gola.')
         if self.widthMode or self.leafWidths is not None:
@@ -1124,6 +1133,29 @@ class NicheSplit(StrictModel):
             raise ValueError('Укажите свободный проём для штанги или механизма.')
         spans = self.spans(width)
         low, high = room
+        if part.nested is not None:
+            if part.bridge or not self.branches:
+                raise ValueError('Проверьте вложенную нишу для штанги или механизма.')
+            nodes,cells,_=self.nested_layout(width,low,high,thickness)
+            index=part.nested
+            if index not in cells:
+                raise ValueError('У этой штанги или механизма нет вложенной перегородки.')
+            root=index
+            while root>=100:
+                root=nodes[(root-100)//2][0]
+            _,w,col,rooms=cells[index]
+            if root!=column or opening>=len(rooms) or any(
+                    b.parent is not None and 100+2*b.parent+b.column==index and b.opening==opening
+                    for b in self.branches):
+                raise ValueError('Выберите свободный проём вложенной ниши.')
+            if hasattr(part,'variant'):
+                mount=(WARDROBE_FITTINGS.get(part.variant) or {}).get('mount')
+                k=opening if mount in ('spanTop','top') else opening-1 if mount=='bottom' else -1
+                if 0<=k<len(rooms)-1 and col.choices and not col.choices[k].startswith('board/'):
+                    raise ValueError('Для крепления нужна полка из плиты.')
+            return *rooms[opening],w
+        if not part.bridge and any(b.parent is None and b.column==column and b.opening==opening for b in self.branches or ()):
+            raise ValueError('Этот проём разделён вложенной перегородкой.')
         if self.postRanges:
             posts, shelves = self.post_layout(low, high, thickness)
             sides = [(low, high), *posts, (low, high)]
@@ -1185,6 +1217,7 @@ LightCircuitKey = Annotated[str, Field(pattern=r'^g[1-8]$')]
 
 
 class WardrobeFitting(StrictModel):
+    nested: int | None = Field(default=None,ge=100,le=20099,strict=True,exclude_if=lambda v:v is None)
     bridge: Literal['top','bottom'] | None = Field(default=None, exclude_if=lambda v:v is None)
     axisX: int | None = Field(default=None,ge=0,le=8000,strict=True,exclude_if=lambda v:v is None)
     travelMm: int | None = Field(default=None,ge=1,le=3000,strict=True,exclude_if=lambda v:v is None)
@@ -1207,6 +1240,7 @@ class DoorStraightener(StrictModel):
 
 
 class WardrobeRod(StrictModel):
+    nested: int | None = Field(default=None,ge=100,le=20099,strict=True,exclude_if=lambda v:v is None)
     bridge: Literal['top','bottom'] | None = Field(default=None, exclude_if=lambda v:v is None)
     id: str = Field(pattern=r'^[A-Za-z0-9_-]{1,64}$')
     article: str = Field(min_length=1,max_length=12)
@@ -1338,7 +1372,7 @@ class RearMount(StrictModel):
 PanelCutList=Annotated[list[PanelCut],Field(min_length=1,max_length=32)]
 
 
-OpeningSegment = Annotated[str,Field(pattern=r'^(?:X[01](?:Y[01])?|Y[01]|loop|slope|round|P(?:[1-9]|1\d|2[0-4]))$')]
+OpeningSegment = Annotated[str,Field(pattern=r'^(?:X[01](?:Y[01])?|Y[01]|loop|slope|round|[PA](?:[1-9]|1\d|2[0-4]))$')]
 OpeningTape = Annotated[float, Field(strict=True, ge=0, le=3, allow_inf_nan=False)]
 
 
@@ -1362,6 +1396,42 @@ def _validate_contour(points,w,h):
                 raise ValueError('Контур выреза пересекает сам себя.')
 
 
+def _rounded_contour_lengths(points, radius):
+    """Lengths of the tangent spans and internal arcs in the original vertex order."""
+    from math import atan2, hypot, tan
+    n = len(points)
+    area = sum(x*points[(i+1)%n][1]-y*points[(i+1)%n][0] for i,(x,y) in enumerate(points))
+    turns, setbacks, edges = [], [], []
+    for i,(x,y) in enumerate(points):
+        a,b = points[i-1]
+        c,d = points[(i+1)%n]
+        length, span = hypot(x-a,y-b), hypot(c-x,d-y)
+        u,v = (x-a)/length,(y-b)/length
+        p,q = (c-x)/span,(d-y)/span
+        angle = atan2(u*q-v*p,u*p+v*q)
+        turn = abs(angle) if angle*area>0 else 0
+        turns.append(turn)
+        setbacks.append(radius*tan(turn/2))
+        edges.append((x,y,p,q,span))
+    spans = {}
+    for i,(x,y,_,_,span) in enumerate(edges):
+        straight = span-setbacks[i]-setbacks[(i+1)%n]
+        if straight < -1e-8:
+            raise ValueError('Уменьшите радиус. Дуги соседних вершин пересекаются.')
+        if straight>1e-8:
+            spans[f'P{i+1}'] = straight
+        if not turns[i]:
+            continue
+        for j,(a,b,p,q,length) in enumerate(edges):
+            if i in (j,(j+1)%n):
+                continue
+            t = max(0,min(length,(x-a)*p+(y-b)*q))
+            if hypot(x-a-t*p,y-b-t*q)<setbacks[i]-1e-8:
+                raise ValueError('Уменьшите радиус. Дуга слишком близко к другому участку контура.')
+        spans[f'A{i+1}'] = turns[i]*radius
+    return spans
+
+
 class PanelOpening(StrictModel):
     kind: Literal['rect', 'circle', 'oval', 'corner', 'notch', 'slope','round','polygon']
     cutterDiameter: MachiningSize | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1375,13 +1445,13 @@ class PanelOpening(StrictModel):
     fromY: bool = Field(strict=True)
     r: MachiningSize = Field(default=0, exclude_if=lambda v:v == 0)
     # Missing means unspecified. Zero explicitly leaves this segment unbanded.
-    bands: dict[OpeningSegment,OpeningTape] | None = Field(default=None,min_length=1,max_length=24,
+    bands: dict[OpeningSegment,OpeningTape] | None = Field(default=None,min_length=1,max_length=48,
                                                         exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def profile(self):
         if (not self.w or not self.h or self.kind in ('circle','round') and self.w != self.h or
-                self.r and (self.kind not in ('rect','corner','notch') or self.r > min(self.w/(2 if self.x else 1), self.h/(2 if self.y else 1))) or
+                self.r and self.kind!='polygon' and (self.kind not in ('rect','corner','notch') or self.r > min(self.w/(2 if self.x else 1), self.h/(2 if self.y else 1))) or
                 (self.kind=='polygon')!=(self.vertices is not None) or
                 (self.x==0)+(self.y==0) != {'corner':2,'slope':2,'round':2,'notch':1}.get(self.kind,0)):
             raise ValueError('Проверьте форму, радиус и отступы выреза.')
@@ -1389,6 +1459,8 @@ class PanelOpening(StrictModel):
             raise ValueError('Диаметр фрезы должен быть положительным и не больше двойного радиуса угла.')
         if self.vertices:
             _validate_contour(self.vertices,self.w,self.h)
+            if self.r:
+                _rounded_contour_lengths(self.vertices,self.r)
         if self.bands:
             available={'loop'} if self.kind in ('circle','oval') else self.segment_lengths().keys()
             if self.bands.keys()-available:
@@ -1405,6 +1477,8 @@ class PanelOpening(StrictModel):
         if self.kind=='round':
             return {'round':pi*self.w/2}
         if self.kind=='polygon':
+            if self.r:
+                return _rounded_contour_lengths(self.vertices,self.r)
             return {f'P{i+1}':hypot(a[0]-b[0],a[1]-b[1])
                     for i,(a,b) in enumerate(zip(self.vertices,self.vertices[1:]+self.vertices[:1]))}
         if self.kind=='circle':
@@ -2652,18 +2726,27 @@ class CarcassDesign(CarcassSpec):
             roof+=self.surround.upper.height
         if f.coverage:
             region=f.coverage
+            bounds=[0,*self.door_divider_axes(),self.width]
+            inner=region.supportDivider is not None
+            if inner and (region.supportDivider>=self.sections-1 or self.thickness!=18):
+                raise ValueError('Для выбранной области нужна существующая перегородка 18 мм.')
+            left_hinge=(f.swing=='left')!=inner
+            pivot=region.supportDivider+1 if inner else (0 if left_hinge else self.sections)
+            a=bounds[pivot] if left_hinge else bounds[pivot]-region.span
+            if a<0 or a+region.span>self.width:
+                raise ValueError('Область двери выходит за границы шкафа.')
             if region.followSections is not None:
                 n=region.followSections
-                if n>self.sections:
+                opposite=pivot+(n if left_hinge else -n)
+                if opposite<0 or opposite>self.sections:
                     raise ValueError('У двери нет выбранной секции. Перепривяжите её или задайте размеры вручную.')
-                bounds=[0,*self.door_divider_axes(),self.width]
-                span=bounds[n] if f.swing=='left' else self.width-bounds[-1-n]
+                span=abs(bounds[opposite]-bounds[pivot])
                 if region.span!=span or region.followLevel is None and (region.high!=self.height or region.low):
                     raise ValueError('Проверьте границы двери относительно секций.')
             if region.followLevel is not None and region.followSections!=1:
                 raise ValueError('Привязка к нише доступна в одной секции.')
             if region.followLevel is not None:
-                bays=self.niche_bounds(0 if f.swing=='left' else self.sections-1,False)
+                bays=self.niche_bounds(pivot if left_hinge else pivot-1,False)
                 if region.followLevel>=len(bays) or bays[region.followLevel]!=(region.low,region.high):
                     raise ValueError('Проверьте границы двери относительно полок.')
             if (self.kitchenModel or self.dresser or self.desk or self.coupeMS161 or zones or self.feet and self.feet.floorGap
@@ -2671,7 +2754,6 @@ class CarcassDesign(CarcassSpec):
                     region.span<103 or region.span>603 or region.low and region.low<30 or
                     region.high!=self.height and region.high>self.height-30):
                 raise ValueError('Проверьте границы выбранной области распашного фасада.')
-            a=0 if f.swing=='left' else self.width-region.span
             leaves=band('',f.swing,a+1.5,a+region.span-1.5,region.low+1.5,region.high-1.5)
         elif f.swing in ROW_FRONT_KEYS:
             if d or self.dresser or self.kitchenModel:raise ValueError('Раскладка в ряд относится к шкафу с распашными дверями.')
@@ -2877,11 +2959,11 @@ class CarcassDesign(CarcassSpec):
             width=widths[f.section]
             if z:
                 low,high,width=z.hardware_space(bounds[f.level],self.thickness,width,f)
-                if z.postRanges:
+                if z.postRanges or z.branches:
                     y=low+f.offset if p['mount'] in ('bottom','tray') else high-f.offset
                     if y+p['bounds'][0][1]-p['anchor'][1]<low-.05 or y+p['bounds'][1][1]-p['anchor'][1]>high+.05:
                         raise ValueError('Механизм AKS выходит за высоту проёма у перегородки.')
-            elif f.column is not None or f.opening is not None or f.bridge:
+            elif f.column is not None or f.opening is not None or f.bridge or f.nested is not None:
                 raise ValueError('Для механизма указана отсутствующая колонка.')
             if p.get('span') and not p['span'][0]<=width<=p['span'][1]:
                 raise ValueError('Ширина ниши вне диапазона '+p['name']+'.')
@@ -2928,7 +3010,7 @@ class CarcassDesign(CarcassSpec):
                 low,high,_=zone.hardware_space(rooms[r.level],self.thickness,self.clear_widths()[r.section],r)
                 height=high-low
             else:
-                if r.column is not None or r.opening is not None or r.bridge:
+                if r.column is not None or r.opening is not None or r.bridge or r.nested is not None:
                     raise ValueError('Для штанги указан отсутствующий проём.')
                 height=high-low
             # A grip can raise the upper boundary by at most one extrusion height.
@@ -3427,7 +3509,7 @@ class CarcassDesign(CarcassSpec):
                             or self.front and (self.front.topProfile or self.front.division and self.front.division.gola)
                             or any(i<len(banks) and banks[i] for i in (slot,right_slot))
                             or any(r.section==zone.section and r.level==zone.level
-                                   for r in [*(self.rods or []),*(self.fittings or []),*(self.nichePanels or [])])):
+                                   for r in self.nichePanels or [])):
                         raise ValueError('Проверьте конструкцию шкафа с вложенными нишами.')
                     zone.nested_layout(widths[zone.section],low,high,self.thickness)
             elif zone.emptySide:

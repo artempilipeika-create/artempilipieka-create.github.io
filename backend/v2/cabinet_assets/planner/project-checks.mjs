@@ -1,6 +1,6 @@
 import {angleLimit,clearanceSession,viewingDoor,viewingDoorLabel} from './wardrobe-clearance.mjs';
 import {frameInfo} from './modus-frame.mjs';
-import {approachGaps,accessMessages} from './room-access.mjs';
+import {approachGaps,accessMessages,plateAxes} from './room-access.mjs';
 import {grainIssues} from './part-grain.mjs';
 import {mountedPlan} from './modus-runs.mjs';
 import {integralFront,pullBoxes,workshopFronts,machineBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
@@ -8,6 +8,7 @@ import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,pl
 import {finishError,resolvedPanels,resolvedFinishError} from './wall-finishes.mjs';
 import {modulePriceBreakdown,kitchenPriceBreakdown} from './pricing.mjs';
 import {roomError,featureBox,FEATURES,roomDoorPose} from './room-plan.mjs';
+import {openingAlerts} from './panel-opening-hardware.mjs';
 import {blankNativeItem} from './blanks-native.mjs';
 import {msPlan} from './modus-ms161.mjs';
 import {blankMaterialError} from './blanks-model.mjs';
@@ -215,15 +216,21 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
   const plinthPlans=globalThis.MF_ACCESSORIES?.plans(scene,material)||[];
   for(const issue of installationIssues(scene,plinthPlans))add(issue.code,issue.severity,issue.message,issue.item,'',issue.fix);
   const dividers=new Map();
+  for(const {item,message} of openingAlerts(items))
+   add('cutout-hardware','warning',message,item,'Откройте обработку детали и перенесите вырез или крепление. Сверьте присадку с производственным чертежом.');
   for(const item of items){
     const group=item.assistant_carcass;
-    if(!group?.spec||!(group.spec.sections>1||group.spec.joints))continue;
+    if(!group?.spec||!(group.spec.sections>1||group.spec.joints||group.spec.front))continue;
     if(!dividers.has(group.group_id))dividers.set(group.group_id,[]);
     dividers.get(group.group_id).push(item);
   }
   for(const parts of dividers.values()){
     try{
       const joints=nativeCarcassJoints(parts);
+      if(!re&&parts[0]?.assistant_carcass?.spec?.front){
+        try{joints.push(...plateAxes(parts));}
+        catch(error){add('drill-check','warning','Проверьте доступ к ответным планкам.',parts[0],error.message);}
+      }
       if(!re&&joints.length){
         const warnings=accessMessages(approachGaps(items,room,parts,joints));
         for(const issue of warnings)add('fastener-access','warning',issue.message,issue.item,'Уточните длину инструмента в окне «Доступ к крепежу».');

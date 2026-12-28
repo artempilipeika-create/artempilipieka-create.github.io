@@ -27,18 +27,30 @@ export function nicheOpenings(spec,section){
   }));
 }
 
+// A half-overlay hinge sits on the centre line of an existing post. The
+// legacy key denotes the half of the case, opposite the actual hinge side.
+export function coverageAnchor(s,side,divider){
+ const edges=sectionSpans(s),inside=divider!=null;
+ if(inside&&(!Number.isInteger(divider)||divider<0||divider>=edges.length-1))
+  throw Error('У двери нет выбранной стойки. Выберите опору на схеме фасадов.');
+ const left=side==='left',i=inside?divider+Number(left):left?0:s.sections-1;
+ return {i,x:inside?edges[divider].right:left?0:s.width,step:left?1:-1,edges};
+}
+
 // Keep absolute millimetres in the saved spec as well as a live anchor. Older
 // projects have only the former and retain their exact authored dimensions.
 export function resolvedCoverage(s,region=s.front?.coverage,side=s.front?.swing){
   if(region?.followSections==null)return region;
   const {followSections:n,followLevel:level}=region;
-  const left=side==='left',edge=sectionSpans(s)[left?n-1:s.sections-n];
+  const {supportDivider}=region;
+  const {i,x,step,edges}=coverageAnchor(s,supportDivider==null?side:side==='left'?'right':'left',supportDivider);
+  const edge=edges[i+step*(n-1)];
   if(!edge||!Number.isInteger(n)||n<1)throw Error('Секции для двери больше нет. Выберите другую область фасада.');
-  const span=left?edge.right:s.width-edge.left;
-  if(level==null)return {span,low:0,high:s.height,followSections:n};
-  const bay=n===1&&nicheOpenings(s,left?0:s.sections-1)[level];
+  const span=step===1?edge.right-x:x-edge.left,base={span,followSections:n,...(supportDivider==null?{}:{supportDivider})};
+  if(level==null)return {...base,low:0,high:s.height};
+  const bay=n===1&&nicheOpenings(s,i)[level];
   if(!bay)throw Error('Ниши для двери больше нет. Выберите другую область фасада.');
-  return {span,low:bay.overlayBottom,high:bay.overlayTop,followSections:n,followLevel:level};
+  return {...base,low:bay.overlayBottom,high:bay.overlayTop,followLevel:level};
 }
 
 export function trimBanks(banks,sections){

@@ -251,12 +251,13 @@ function elevationView(built,view,section,front,selectedShelf,selection){
     }
     if(selected&&!(selection.doors?.length>1)&&selected.height*k>=42&&selected.width*k>=21){
      const cuts=frontSplitOptions(s,selected.key).filter(mode=>mode!=='rows');
+     if(!s.front?.division&&freeFrontAllowed(s)&&!s.drawerBanks?.some(Boolean)&&selected.height*k>=76)cuts.push('sizes');
      for(const [index,mode] of cuts.entries()){
-      const vertical=mode==='vertical',text='Разделить выбранный фасад по '+(vertical?'вертикали':'горизонтали');
+      const vertical=mode==='vertical',text=mode==='sizes'?'Задать количество и размеры створок':'Разделить выбранный фасад по '+(vertical?'вертикали':'горизонтали');
       const x=X(selected.left+selected.width/2-W/2),y=Y(footHeight(s)+selected.bottom+selected.height*.65)+(index-(cuts.length-1)/2)*17;
       drawing+='<g data-front-cut="'+mode+'" data-front-key="'+selected.key+'" tabindex="0" role="button" aria-label="'+text+'" transform="translate('+num(x)+' '+num(y)+')"><title>'+text+'</title>'+
        '<rect x="-9" y="-7" width="18" height="14" rx="3" fill="#f3f8fe" stroke="#1b5286" stroke-width=".65"/>'+
-       '<path d="M-5 -4h10v8h-10z'+(vertical?'M0 -4v8':'M-5 0h10')+'" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
+       '<path d="M-5 -4h10v8h-10z'+(mode==='sizes'?'M-2 -4v8M2 -4v8':vertical?'M0 -4v8':'M-5 0h10')+'" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
      }
     }
    }
@@ -335,7 +336,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
            const col=zone.columns?.[c],rooms=col?columnRooms(c):[{bottom:base,top}];
            for(const [j,r] of rooms.entries()){
              const attrs=' data-section="'+sec+'" data-niche="'+level+'" data-split-section="'+level+'" data-column="'+c+'" data-opening="'+j+'"';
-             const selected=active&&selection.column===c&&(selection.opening??0)===j;
+             const selected=active&&!selection.hardwareBridge&&selection.column===c&&(selection.opening??0)===j;
              const caption=title+(spans.length>2?', колонка '+(c+1):c?' справа':' слева')+', проём '+(j+1);
              drawing+='<g class="niche-target" role="button" tabindex="0"'+attrs+' aria-label="'+caption+'"><title>'+caption+'</title>'+
                rect(X(l),Y(r.top),w*k,(r.top-r.bottom)*k,selected?'rgba(38,114,189,.12)':'transparent','none')+'</g>';
@@ -374,6 +375,17 @@ function elevationView(built,view,section,front,selectedShelf,selection){
                '<circle cx="'+num(X(start+axis))+'" cy="'+num(Y((bottom+upper)/2))+'" r="3" fill="#1769b5" stroke="white"/></g>';
              for(const side of [0,1]){
                const part=tree.cells.get(branchSlot(b.id,side));
+               if(selection?.hardwareMode||selection?.hardwareBridge?.nested!=null){
+                const nested=branchSlot(b.id,side);
+                for(const [j,gap] of part.rooms.entries()){
+                 if(tree.nodes.some(n=>n.slot===nested&&n.b.opening===j))continue;
+                 const chosen=selection.hardwareBridge;
+                 const hit=chosen?.section===sec&&chosen.level===level&&chosen.nested===nested&&chosen.opening===j;
+                 const label='Вложенная ниша '+(b.id+1)+(side?' справа':' слева')+' · проём '+(j+1)+' · '+part.w+' × '+(gap.top-gap.bottom)+' мм';
+                 drawing+='<g class="mf-rod-bay" role="button" tabindex="0" data-section="'+sec+'" data-niche="'+level+'" data-column="'+root+'" data-bridge-slot="nested-'+nested+'" data-opening="'+j+'" aria-label="'+label+'" cursor="pointer"><title>'+label+'</title>'+
+                  rect(X(start+part.x),Y(gap.top),part.w*k,(gap.top-gap.bottom)*k,hit?'rgba(38,114,189,.12)':'transparent',hit?'#1769b5':'none')+'</g>';
+                }
+               }
                for(const r of part.rooms.slice(0,-1))
                  handles+='<g role="button" cursor="pointer"'+attrs+' aria-label="'+label+'"><title>'+label+'</title>'+
                   rect(X(start+part.x),Y(r.top+s.thickness/2)-3,part.w*k,6,'transparent','none')+'</g>';

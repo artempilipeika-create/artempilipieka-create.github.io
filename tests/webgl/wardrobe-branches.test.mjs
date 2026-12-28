@@ -5,6 +5,8 @@ import {wardrobeSpec,newWardrobe} from '../../backend/v2/cabinet_assets/planner/
 import {editPartition} from '../../backend/v2/cabinet_assets/planner/wardrobe-partition.mjs';
 import {insertShelves,deleteShelf} from '../../backend/v2/cabinet_assets/planner/wardrobe-cells.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
+import {newRod,nativeRods,rodRoom} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods.mjs';
+import {defaultFitting,nativeFittings} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {nativeCarcassJoints,dividerEnds} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {shelfSupportPlan} from '../../backend/v2/cabinet_assets/planner/sekura.mjs';
@@ -88,7 +90,10 @@ test('Locked parent shelf, unsupported and overlapping edits preserve source',()
  assert.equal(tree(p,{id:0,remove:true}).nicheSplits[0].branches,undefined);
 });
 for(const rotation of [0,90,180,270])test('Saved branches and native drilling '+rotation,()=>{
- const f=multiple(),spec=wardrobeSpec(f);
+ const f=multiple(),slot={section:0,level:0,column:0,nested:105,opening:0};
+ f.rods=[newRod(slot,rodRoom(f,slot))];
+ f.fittings=[defaultFitting('113750-top',{...slot,nested:102})];
+ const spec=wardrobeSpec(f);
  const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
  const adapter=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),
   select:id=>{state.selected_item_id=id;},refresh(){},material:()=>null});
@@ -96,6 +101,8 @@ for(const rotation of [0,90,180,270])test('Saved branches and native drilling '+
   frontMaterialId:DEFAULT_MATERIALS.front_variant_id,rowPosition:{rotation,x:0,z:0,elevation_mm:0}}).next;
  const get=k=>state.items.find(i=>i.item_id.endsWith(':'+k));
  const post=get('niche-0-0-102-divider');
+ assert.equal(nativeRods(state.items)[0].host_blank_id,post.item_id);
+ assert.equal(nativeFittings(state.items)[0].host_blank_id,get('shelf-niche-0-0-cap-0-top').item_id);
  adapter.select(post.item_id);
  const current=selectedCarcass(adapter);assert.deepEqual(current.metadata.spec.nicheSplits,spec.nicheSplits);
  const ends=dividerEnds(post);
@@ -107,5 +114,6 @@ for(const rotation of [0,90,180,270])test('Saved branches and native drilling '+
  assert.equal(shelfSupportPlan(get('shelf-niche-0-0-105-0'),state.items).parts.length,4);
  if(process.env.MF_BRANCH_TEST_OUTPUT&&rotation===90)writeFileSync(process.env.MF_BRANCH_TEST_OUTPUT,JSON.stringify({schema_version:2,room:state.room,items:state.items}));
  state.items=prepareAssistantPlan(adapter,{action:'update',spec:wardrobeSpec({...f,width:2100})},{}).next;
+ assert.equal(nativeRods(state.items)[0].span_mm,rodRoom({...f,width:2100},slot).width);
  assert.equal(get('niche-0-0-102-divider').height,285);
 });

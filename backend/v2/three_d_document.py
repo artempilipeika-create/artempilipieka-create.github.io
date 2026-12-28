@@ -514,6 +514,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
     feet=spec.get('feet')
     inner=inner_foot_pairs(spec['width'],spec['sections'],feet.get('layout')) if feet else 0
     decor=DECOR_FEET.get((feet or {}).get('article'))
+    additional=[p for k,p in ((feet or {}).get('positions') or {}).items() if k.startswith('extra')]
     if decor:
         if key=='bottom':
             rows=[*rows,_row('Опора '+decor['name']+' · '+decor['finish']+' · '+str(decor['height'])+' мм',4,'pcs',decor['article'])]
@@ -524,21 +525,22 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 # STATE has three per foot. The other marker-only models have four.
                 pilots = 3 if decor['name']=='STATE' else 4
                 rows.append(_row('Саморез 4×16 мм · декоративные опоры',4*pilots,'pcs','36936'))
-            if spec['width']>800:
+            if count:=int(spec['width']>800)+len(additional):
                 centre=DECOR_CENTRES[str(decor['height'])]
-                rows.append(_row('Центральная опора · '+centre['name']+' · '+str(decor['height'])+' мм',1,'pcs',centre['article']))
+                rows.append(_row('Центральная опора · '+centre['name']+' · '+str(decor['height'])+' мм',count,'pcs',centre['article']))
                 if centre.get('socket'):
-                    rows.append(_row('Подпятник Hettich Planform под прикручивание',1,'pcs',centre['socket']))
+                    rows.append(_row('Подпятник Hettich Planform под прикручивание',count,'pcs',centre['socket']))
                 else:
-                    rows.append(_row('Саморез 4×20',centre['screws'],'pcs',centre['screw']))
+                    rows.append(_row('Саморез 4×20',count*centre['screws'],'pcs',centre['screw']))
     elif leg and key=='bottom':
-        count=2*(2+inner)+int(extra_plinth_foot)+sum(k.startswith('extra') for k in feet.get('positions') or {})
+        count=2*(2+inner)+int(extra_plinth_foot)+len(additional)
         screw=leg['screw']
         rows=[*rows,_row('Опора '+leg['name']+' '+str(leg['height'])+' мм',count,'pcs',leg['article']),
               _row('Саморез '+('3,5×16' if screw=='20646' else '4×20'),count*leg['screws'],'pcs',screw)]
     elif not leg and spec.get('feet') and key in ('left','right','bottom'):
         overlay=spec.get('bottomFit')=='overlay'
         count=2*(inner+2*int(overlay)) if key=='bottom' else (0 if overlay else 2)
+        count+=sum(('bottom' if overlay or p.get('axis')=='m' else 'left' if p.get('axis')=='l' else 'right')==key for p in additional)
         if count:
             rows=[*rows,_row('Регулятор уровня М6 чёрный',count,'pcs','118779'),_row('Муфта регулятора М6 вбиваемая',count,'pcs','106466')]
     return rows,description

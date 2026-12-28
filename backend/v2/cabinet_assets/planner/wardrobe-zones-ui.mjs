@@ -237,7 +237,7 @@ export function splitControls(ui,parent,section){
      if(bank?.columnOpening>=n){
        ui.render();ui.output.textContent='Эта полка ограничивает шуфляды. Сначала уберите блок шуфляд.';return;
      }
-     if(n<col.gaps.length-1&&[...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===(ui.column??0)&&r.opening>=n)){
+     if(n<col.gaps.length-1&&[...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===(ui.column??0)&&r.nested==null&&!r.bridge&&r.opening>=n)){
        ui.render();ui.output.textContent='Удаляемая полка ограничивает проём со штангой. Сначала уберите штангу.';return;
      }
      if(col.choices)col.choices=Array.from({length:n},(_,i)=>col.choices[i]??'board/95388');

@@ -65,7 +65,12 @@ def operations(part, item):
                 text.append(title+' '+str(c[field]))
         result.append(' · '.join(text))
     for c in item.get('blank_cutouts') or ():
-        result.append(names.get(c['kind'], c['kind'])+' · по чертежу')
+        text=names.get(c['kind'], c['kind'])
+        if c.get('r'):
+            text+=' · R'+display(c['r'])
+        if c.get('cutterDiameter'):
+            text+=' · фреза Ø'+display(c['cutterDiameter'])+' мм'
+        result.append(text+' · по чертежу')
     for c in part.get('cuts') or ():
         result.append((c.get('name') or c.get('key') or 'Обработка')+
                       (' · '+display(c['mm'])+' мм' if c.get('mm') is not None else ''))

@@ -1,6 +1,7 @@
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
 import {projectDesk,revisionChoices} from './project-desk.mjs';
 import {hardwareReadiness,readinessLabels} from './hardware-readiness.mjs';
+import {auditOpenings} from './opening-audit.mjs';
 import {checkProject} from './project-checks.mjs?v=20261212-assist';
 import {showTechnology} from './technology-preview.mjs?v=20261212-assist';
 import {fitSavedKitchenDrawers,fitSavedBlindHinges} from './assistant-model.mjs';
@@ -185,8 +186,8 @@ export class ProjectSafety {
     this.checkList=el('div',null,'mf-version-list');this.checksDialog.append(this.checkList);
   }
   showChecks(){
-    let issues;
-    try{issues=this.fullReport();}catch(error){this.bridge.status(message(error));return;}
+    let issues,motions;
+    try{({issues,motions}=this.productionReview());}catch(error){this.bridge.status(message(error));return;}
     this.checkList.replaceChildren();
     const badges=el('div');badges.className='mf-readiness';badges.setAttribute('role','status');
     for(const [name,value,state] of readinessLabels(this.bridge.state(),issues,this.app.estimate?.quote)){
@@ -195,6 +196,21 @@ export class ProjectSafety {
      row.append(mark,el('span',value));badges.append(row);
     }
     this.checkList.append(badges);
+    if(motions.length){
+      const details=el('details'),contacts=motions.filter(m=>m.contact).length;
+      details.append(el('summary','Открывание и выдвижение · '+motions.length+' движений · препятствий '+contacts));
+      details.append(el('p','Проверка по геометрии проекта. Соседние модули закрыты. Для совместного открывания проверьте нужные положения в 3D.'));
+      for(const row of motions){
+        const line=el('article',null,'mf-version-row'),info=el('div');
+        info.append(el('strong',row.name),el('small',row.message));line.append(info);
+        const locate=id=>{this.checksDialog.close();this.app.adapter.select(id);this.app.scene.fit('selected');};
+        line.append(button('Показать деталь',()=>locate(row.itemId)));
+        if(row.obstacleId&&this.bridge.state().items.some(it=>it.item_id===row.obstacleId))
+          line.append(button('Показать препятствие',()=>locate(row.obstacleId)));
+        details.append(line);
+      }
+      this.checkList.append(details);
+    }
     if(!issues.length)this.checkList.append(el('p','Замечаний по текущему проекту нет.'));
     const severity={error:'Исправить',warning:'Проверить',info:'Уточнить'};
     for(const issue of issues){
@@ -368,11 +384,29 @@ export class ProjectSafety {
     }catch(error){this.bridge.status(message(error));}
   }
   report(scene=this.bridge.state()){return checkProject(scene,{template:this.bridge.template,material:this.bridge.material,estimate:this.app.estimate?.quote});}
-  fullReport(){
-    const report=this.report(),extra=hardwareReadiness(this.bridge.state(),this.app?.scene?.entries);
+  productionReview(selection=null){
+    const scene=this.bridge.state(),entries=this.app?.scene?.entries;
+    const report=this.report(),extra=hardwareReadiness(scene,entries);
     const swings=new Set(extra.issues.filter(i=>i.code==='swing').map(i=>i.itemId));
-    return [...extra.issues,...report.issues.filter(i=>i.code!=='modus-opening'||!swings.has(i.itemId))];
+    const issues=[...extra.issues,...report.issues.filter(i=>i.code!=='modus-opening'||!swings.has(i.itemId))];
+    let motions=[];
+    try{
+      const audit=auditOpenings(scene,entries,this.bridge.template);
+      motions=audit.rows;
+      const shown=new Set(issues.filter(i=>['swing','opening-lift','travel','opening-coupe'].includes(i.code)).map(i=>i.itemId));
+      for(const issue of audit.issues)if(!shown.has(issue.itemId))issues.push(issue);
+    }catch(error){
+      issues.push({code:'opening-motion',name:'Проект',severity:'warning',message:'Проверьте ход механизмов вручную. '+error.message});
+    }
+    // Keep the rest of the room in the sweep for a partial download.
+    // A selected product can hit a cabinet which is not being exported.
+    if(selection){
+      const ids=new Set(selection.items.map(it=>it.item_id));
+      return {issues:issues.filter(i=>!i.itemId||ids.has(i.itemId)),motions:motions.filter(i=>ids.has(i.itemId))};
+    }
+    return {issues,motions};
   }
+  fullReport(){return this.productionReview().issues;}
   orderError(){
     if(!this.bridge.state().items.length)return 'Добавьте мебель в проект.';
     const issue=this.fullReport().find(issue=>issue.severity==='error');

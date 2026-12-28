@@ -51,7 +51,7 @@ def router(*,track_usage=False,planner_build=None):
         return Response('window.MF_CATALOGUE_DRILLING='+json.dumps(sorted(sources))+';',
                         media_type='application/javascript', headers={'Content-Security-Policy':CSP})
     planner_files={
-        'kitchen-launcher.mjs','wardrobe-panels.mjs','mesh-source.mjs','hardware-fit.mjs','front-alignment.mjs','opening-tour.mjs',
+        'kitchen-launcher.mjs','wardrobe-panels.mjs','mesh-source.mjs','hardware-fit.mjs','front-alignment.mjs','opening-tour.mjs','opening-audit.mjs',
         'duct-joints.mjs','cabinet-openings.mjs','cabinet-sheet.mjs','drawing-editor.mjs','opening-heights.mjs','kitchen-sheet-ui.mjs',
         'part-size.mjs','production-ui.mjs','production-kitchen.mjs','standards-editor.mjs','workshop-rules.mjs','kitchen-library.mjs','production-product.mjs','production-profile.mjs','production.css','facade-gaps.mjs',
         'personal-hardware.mjs','personal-hardware-ui.mjs','personal-materials-ui.mjs',
@@ -83,7 +83,7 @@ def router(*,track_usage=False,planner_build=None):
         'part-grain.mjs','part-grain-ui.mjs',
         'history-ui.mjs','wardrobe-custom-panel.mjs','cabinet-workspace.mjs','cabinet-inspection.mjs',
         'wardrobe-bank-move.mjs','wardrobe-bank-drag.mjs',
-        'exchange.mjs','exchange-parts.mjs',
+        'exchange.mjs','exchange-parts.mjs','import-review.mjs',
         'sloped-panels.mjs',
         'favourites.mjs',
         'wardrobe-light-crossings.mjs',
@@ -131,7 +131,7 @@ def router(*,track_usage=False,planner_build=None):
     from .assistant_model import ASSETS
     import json
     planner_files.update({'wardrobe-z1-data.json','wardrobe-z1-meshes.json','blum-applications.json',
-                          'blum-application-meshes.json','hardware-readiness.mjs'})
+                          'blum-application-meshes.json','hardware-readiness.mjs','panel-opening-hardware.mjs'})
     planner_files.update(v['photo'] for v in json.loads((ASSETS.parent.parent/'estimate_data/hardware.json').read_text()).values()
                          if v.get('photo','').startswith('hardware-photos/') and (ASSETS/v['photo']).is_file())
     blum_catalogue = json.loads((ASSETS/'wardrobe-z1-data.json').read_text())

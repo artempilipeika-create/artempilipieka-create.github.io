@@ -1,7 +1,59 @@
 /** Additional through cuts. Same origin as the existing machining and BAZIS panels. */
 export const openingTitles={rect:'Прямоугольный вырез',corner:'Г-образный вырез',notch:'П-образный вырез',circle:'Круглое отверстие',oval:'Овальное отверстие',slope:'Скос под углом',round:'Скругление угла',polygon:'Контур по точкам'};
-export const radiusAllowed=op=>['rect','corner','notch'].includes(op.kind);
-export const radiusLimit=op=>Math.min(op.w/(op.x===0?1:2),op.h/(op.y===0?1:2));
+export const radiusAllowed=op=>['rect','corner','notch','polygon'].includes(op.kind);
+export const radiusLimit=op=>op.kind==='polygon'?polygonCorners(op).limit:Math.min(op.w/(op.x===0?1:2),op.h/(op.y===0?1:2));
+
+// Only convex turns of the cutout are internal corners of the remaining board.
+// The tangency distance is R tan(turn/2), including on oblique segments.
+function polygonCorners(op){
+ const vertices=op.vertices;
+ if(polygonError(vertices))return {limit:0,corners:[]};
+ const n=vertices.length,at=i=>vertices[(i+n)%n];
+ const sign=Math.sign(vertices.reduce((sum,[x,y],i)=>sum+x*at(i+1)[1]-y*at(i+1)[0],0));
+ const corners=vertices.map(([x,y],i)=>{
+  const [a,b]=at(i-1),[c,d]=at(i+1),len=Math.hypot(x-a,y-b),next=Math.hypot(c-x,d-y);
+  const u=(x-a)/len,v=(y-b)/len,p=(c-x)/next,q=(d-y)/next;
+  const turn=Math.atan2(u*q-v*p,u*p+v*q);
+  const factor=turn*sign>0?Math.tan(Math.abs(turn)/2):0;
+  return {x,y,u,v,p,q,turn,factor,next};
+ });
+ let limit=Infinity;
+ for(const [i,c] of corners.entries()){
+  const total=c.factor+corners[(i+1)%n].factor;
+  if(total)limit=Math.min(limit,c.next/total);
+  if(!c.factor)continue;
+  // Keep the triangle removed at this turn clear of nonincident sides.
+  for(const [j,s] of corners.entries()){
+   if(i===j||i===(j+1)%n)continue;
+   const dx=c.x-s.x,dy=c.y-s.y,t=Math.max(0,Math.min(s.next,dx*s.p+dy*s.q));
+   limit=Math.min(limit,Math.hypot(dx-t*s.p,dy-t*s.q)/c.factor);
+  }
+ }
+ return {limit:Math.round(limit*1e8)/1e8,corners};
+}
+function roundedSegments(op,W,L){
+ const {r}=op,{corners,limit}=polygonCorners(op);
+ if(!r||r>limit)return [];
+ const arcs=corners.map(({x,y,u,v,p,q,turn,factor})=>{
+  if(!factor)return [[x,y]];
+  const d=factor*r,a=x-u*d,b=y-v*d,side=Math.sign(turn);
+  const cx=a-v*side*r,cy=b+u*side*r,start=Math.atan2(b-cy,a-cx);
+  const n=Math.max(2,Math.ceil(Math.abs(turn)*16/Math.PI));
+  return Array.from({length:n+1},(_,k)=>{
+   if(!k)return [a,b];
+   if(k===n)return [x+p*d,y+q*d];
+   const phi=start+turn*k/n;
+   return [cx+Math.cos(phi)*r,cy+Math.sin(phi)*r];
+  });
+ }).map(row=>row.map(point=>anchored(op,W,L,point)));
+ const result=[];
+ for(const [i,points] of arcs.entries()){
+  if(points.length>1)result.push({id:'A'+(i+1),points});
+  const a=points.at(-1),b=arcs[(i+1)%arcs.length][0];
+  if(Math.hypot(b[0]-a[0],b[1]-a[1])>1e-8)result.push({id:'P'+(i+1),points:[a,b]});
+ }
+ return result;
+}
 const radiusAt=(op,i,j)=>(op.x===0&&i===Number(op.fromX)||op.y===0&&j===Number(op.fromY))?0:op.r??0;
 const anchored=(op,W,L,[x,y])=>[op.fromX?W-op.x-x:op.x+x,op.fromY?L-op.y-y:op.y+y];
 export function polygonError(points){
@@ -40,6 +92,7 @@ export function openingSegments(op,W,L){
  const [x,y,a,b]=bounds(op,W,L);
  if(kind==='round')return [{id:'round',points:openingPoints(op,W,L).slice(1)}];
  if(kind==='polygon'){
+  if(r)return roundedSegments(op,W,L);
   const points=openingPoints(op,W,L);
   return points.map((p,i)=>({id:'P'+(i+1),points:[p,points[(i+1)%points.length]]}));
  }
@@ -134,7 +187,10 @@ export function openingError(item){
 }
 export function openingPoints(op,W,L){
  const [x,y,a,b]=bounds(op,W,L),{w,h,r=0}=op;
- if(op.kind==='polygon')return (op.vertices??[]).map(p=>anchored(op,W,L,p));
+ if(op.kind==='polygon'){
+  if(r>0&&r<=radiusLimit(op))return roundedSegments(op,W,L).flatMap(s=>s.points.slice(0,-1));
+  return (op.vertices??[]).map(p=>anchored(op,W,L,p));
+ }
  if(op.kind==='round')return [[0,0],...Array.from({length:17},(_,i)=>{
    const t=i*Math.PI/32;return [w*(1-Math.sin(t)),w*(1-Math.cos(t))];
  })].map(p=>anchored(op,W,L,p));

@@ -3,10 +3,37 @@ import {nativeCarcassJoints} from './carcass-joints.mjs';
 import {worldPoint} from './blank-bindings.mjs';
 import {contourWalls,wallPieces} from './room-contour.mjs';
 import {wallPanels} from './room-plan.mjs';
+import {doorHinges} from './wardrobe-hinges.mjs';
+import {hingeProduct} from './wardrobe-hinge-layout.mjs';
+import {viewingDoor,leafKey} from './wardrobe-clearance.mjs';
 
 // The origin is the external screw head or cam cup on a finished panel.
 // Use only the resolved carcass joints. No fasteners or drills are added.
 const axes=['x','y','z'];
+// The plate catalogue gives the pilot offsets from the hinge origin in
+// cabinet space. Check only a resolved plate against its actual host face.
+export function plateAxes(parts){
+ const result=[],byId=new Map(parts.map(it=>[it.item_id,it]));
+ for(const leaf of parts){
+  if(leaf.blank_axis!=='front'||!viewingDoor(leaf))continue;
+  const front=leaf.assistant_carcass?.spec?.front,key=leafKey(leaf);
+  if(!front||key.startsWith('mezz-'))continue;
+  const fit=hingeProduct(front,key);
+  if(!fit.plate?.pilots?.length||fit.kind==='blind')continue;
+  for(const h of doorHinges(leaf,parts)){
+   const host=byId.get(h.host_blank_id);
+   if(host?.blank_axis!=='side'||!h.position||h.plate_sku!==fit.plate.sku||!['left','right'].includes(h.door_side))continue;
+   for(const [dz,dy] of fit.plate.pilots){
+    if(!Number.isFinite(dz)||!Number.isFinite(dy))continue;
+    const d=worldPoint({x:0,z:-dz},h.rotation);
+    result.push({joint_part:'hinge-plate',host_blank_id:host.item_id,joined_panel_id:leaf.item_id,
+     joint_roll_deg:h.door_side==='left'?0:180,rotation:h.rotation,plate:fit.plate.sku,
+     position:{x:h.position.x+d.x,y:h.position.y+dy,z:h.position.z+d.z}});
+   }
+  }
+ }
+ return result;
+}
 function face(joint,part,host,room){
  if(!part||!host||!joint.position)return;
  const q={...joint.position},roll=joint.joint_roll_deg??0;
@@ -14,7 +41,9 @@ function face(joint,part,host,room){
  const vertical=Math.abs(roll)===90,sign=roll===180||roll===-90?-1:1;
  const inward=vertical?{x:0,y:sign,z:0}:{...worldPoint({x:sign,z:0},joint.rotation),y:0};
  let normal,board;
- if(joint.joint_part==='confirmat'){
+ if(joint.joint_part==='hinge-plate'){
+  normal=inward;board=host;
+ }else if(joint.joint_part==='confirmat'){
   normal=Object.fromEntries(axes.map(k=>[k,-inward[k]]));
   board=host;
  }else if(joint.joint_part==='cam'){
@@ -102,7 +131,7 @@ export function approachGaps(items,room,parts,joints=nativeCarcassJoints(parts),
    if((b[(dir>0?'max':'min')+s]-q[axis])*dir<=start+.001)continue;
    hit(Math.max(start,(b[(dir>0?'min':'max')+s]-q[axis])*dir),b.name);
   }
-  results.push({part:board,gap,obstacle,kind:j.joint_part==='cam'?'Эксцентрик':'Конфирмат',point:q});
+  results.push({part:board,gap,obstacle,kind:j.joint_part==='hinge-plate'?'Ответная планка '+j.plate:j.joint_part==='cam'?'Эксцентрик':'Конфирмат',point:q});
  }
  return results;
 }
@@ -136,13 +165,18 @@ export function accessControl(app){
    if(!Number.isFinite(length)||length<0)throw Error('Укажите длину инструмента в мм.');
    const tool={diameter:diameter.value===''?0:diameter.valueAsNumber,tip:tip.value===''?0:tip.valueAsNumber};
    if(tool.tip>length||tool.diameter>0&&!length)throw Error('Укажите полную длину инструмента с битой.');
-   const rows=approachGaps(items,room,items.filter(p=>p.assistant_carcass?.group_id===id),undefined,tool);
+   const parts=items.filter(p=>p.assistant_carcass?.group_id===id);
+   const joints=nativeCarcassJoints(parts);
+   try{joints.push(...plateAxes(parts));}
+   catch(error){result.append(el('p','Проверьте доступ к ответным планкам вручную. '+error.message));}
+   const rows=approachGaps(items,room,parts,joints,tool);
    if(!rows.length)throw Error('У этого шкафа нет доступных осей для автоматической проверки. Проверьте крепёж вручную.');
    const messages=accessMessages(rows,length);
    for(const issue of messages)result.append(el('p',issue.message));
    const nearest=rows.slice().sort((a,b)=>a.gap-b.gap)[0];
    result.append(el('p','Проверено осей — '+rows.length+'. '+(Number.isFinite(nearest.gap)?'Минимальный просвет '+mm(nearest.gap)+' мм · '+nearest.obstacle+'.':'На линии доступа нет препятствий.')));
-   result.append(el('small','Учитываются конфирматы и доступные эксцентрики, габариты наполнения, соседних изделий и помещения. Бита проверяется по оси, корпус инструмента по диаметру. Вырезы, положение руки и другие виды крепежа проверьте отдельно.'));
+   const count=rows.filter(r=>r.kind.startsWith('Ответная планка')).length;
+   result.append(el('small','Учитываются конфирматы, доступные эксцентрики и оси ответных планок по каталогу ('+count+'). Бита проверяется по оси, корпус инструмента по диаметру. Можно увеличить диаметр на запас для руки. Вырезы, положение руки и остальные крепления проверьте отдельно.'));
   }catch(error){result.textContent=error.message;}
  };
  const clear=()=>{result.textContent='';};

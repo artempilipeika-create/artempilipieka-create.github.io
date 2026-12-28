@@ -297,6 +297,7 @@ function editBranch(f,request,sourceKeys,data){
  const {zone,room}=data,{branch:r}=request;
  if(zone?.kind!=='shelves')throw Error('Выберите проём колонки с полками.');
  const list=zone.branches??=[],mapping=new Map(),width=sectionWidths(f)[zone.section];
+ const fittings=[...(f.rods??[]),...(f.fittings??[])].filter(p=>p.section===zone.section&&p.level===zone.level&&!p.bridge);
  const checkDelete=key=>{
    const assigned=request.assigned?.(key);
    if(['machining','cutouts','lighting','partFits'].some(k=>f[k]?.[key])||
@@ -307,12 +308,16 @@ function editBranch(f,request,sourceKeys,data){
  };
  let b=list.find(b=>b.id===r.id);
  if(r.add){
+   if(fittings.some(p=>(p.nested??p.column)===branchSlot(r.parent,r.column)&&p.opening===r.opening))
+    throw Error('Сначала перенесите штангу или механизм из разделяемого проёма.');
    let id=0;while(list.some(p=>p.id===id))id++;
    b={id,column:r.column,opening:r.opening,...(r.parent!=null?{parent:r.parent}:{}),
      fixing:f.assembly?.fixed??zone.fixing??f.drawerFixing??'cam_dowel',columns:[{gaps:[null]},{gaps:[null]}]};
    list.push(b);
  }else if(!b)throw Error('Выберите вложенную перегородку.');
  else if(r.remove){
+   if(fittings.some(p=>p.nested!=null&&Math.floor((p.nested-100)/2)===b.id))
+    throw Error('Сначала перенесите штангу или механизм с вложенной перегородки.');
    if(list.some(p=>p.parent===b.id)||b.columns.some(c=>c.gaps.length>1))
      throw Error('Сначала уберите зависимые перегородки и полки этой вложенной ниши.');
    checkDelete(branchPost(zone,b.id));
@@ -323,6 +328,8 @@ function editBranch(f,request,sourceKeys,data){
  }else{
    const col=b.columns[r.column];
    if(r.count!=null){
+     if(r.count!==col.gaps.length-1&&fittings.some(p=>p.nested===branchSlot(b.id,r.column)&&p.opening>=Math.min(r.count,col.gaps.length-1)))
+      throw Error('В изменяемом проёме есть штанга или механизм. Сначала перенесите его.');
      if(!Number.isInteger(r.count)||r.count<0||r.count>10)throw Error('Выберите от 0 до 10 полок.');
      if(list.some(p=>p.parent===b.id&&p.column===r.column&&p.opening>=Math.min(r.count,col.gaps.length-1)))
        throw Error('Последний проём удерживает вложенную перегородку. Сначала уберите её.');
@@ -335,6 +342,10 @@ function editBranch(f,request,sourceKeys,data){
  }
  if(!list.length)delete zone.branches;
  const tree=branchLayout(zone,room,f.thickness,width);
+ if(fittings.length){
+  const rods=planRods(f),mechanisms=planFittings(f);
+  if(mechanisms.some(m=>touchingStandardRod(m,rods)))throw Error('После изменения вложенной ниши штанга пересекает механизм.');
+ }
  const node=tree.nodes.find(n=>n.b===b);
  return {fields:f,keys:rekey(f,sourceKeys,mapping,new Map()),level:zone.level,column:node?.root??0};
 }

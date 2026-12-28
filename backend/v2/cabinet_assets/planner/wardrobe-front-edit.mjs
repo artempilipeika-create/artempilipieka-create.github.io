@@ -1,8 +1,9 @@
 import {anchoredShelf,isFacadeProfile} from './wardrobe-door-layout.mjs';
-import {activeLeafKeys,nominalSide,hingeProduct} from './wardrobe-hinge-layout.mjs';
-import {rowFrontMode,setFrontWidths} from './wardrobe-row-fronts.mjs';
-import {sectionSpans} from './wardrobe-layout.mjs';
-import {nicheOpenings} from './wardrobe-niches.mjs';
+import {activeLeafKeys,nominalSide,hingeProduct,chooseHinge,settingFor} from './wardrobe-hinge-layout.mjs';
+import {rowFrontMode,setFrontWidths,rowLeafKeys,rowInnerHinge,rowDividerAxes} from './wardrobe-row-fronts.mjs';
+import {panelThickness,sectionOf,levelOf,splitAt} from './wardrobe-layout.mjs';
+import {resizeSections} from './wardrobe-cells.mjs';
+import {nicheOpenings,coverageAnchor} from './wardrobe-niches.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {requireFit} from './hardware-fit.mjs';
@@ -24,28 +25,29 @@ export function frontAxis(s){
  return d.axisMm??(anchoredShelf(s).y+s.thickness/2+
   (d.above==='open'?s.thickness/2:d.below==='open'?-s.thickness/2:0));
 }
-export function frontRegions(s,side){
- const edges=sectionSpans(s);
- const left=side==='left',i=left?0:s.sections-1;
+export function frontRegions(s,side,supportDivider){
+ const {edges,i,x,step}=coverageAnchor(s,side,supportDivider),left=step===1;
+ const mount=supportDivider==null?{}:{supportDivider};
  const options=[];
- for(const [index,p] of (left?edges:[...edges].reverse()).entries()){
-  const span=left?p.right:s.width-p.left;
+ for(const [index,p] of (left?edges.slice(i):edges.slice(0,i+1).reverse()).entries()){
+  const span=left?p.right-x:x-p.left;
   if(span>603)break;
   const range=index?Math.min(i+1,i+1+(left?index:-index))+'–'+Math.max(i+1,i+1+(left?index:-index)):String(i+1);
   const name=index?'Секции '+range:'Секция '+range;
-  options.push({name,span,low:0,high:s.height,followSections:index+1});
+  options.push({...mount,name,span,low:0,high:s.height,followSections:index+1});
   if(!index)for(const [n,b] of nicheOpenings(s,i).entries()){
    if(b.overlayBottom===0&&b.overlayTop===s.height)continue;
-   options.push({name:name+' · ниша '+(n+1),span,low:b.overlayBottom,high:b.overlayTop,followSections:1,followLevel:n});
+   options.push({...mount,name:name+' · ниша '+(n+1),span,low:b.overlayBottom,high:b.overlayTop,followSections:1,followLevel:n});
   }
  }
  return options;
 }
-export function coveredFront(fields,side,{span,low,high,followSections,followLevel}){
+export function coveredFront(fields,side,{span,low,high,followSections,followLevel,supportDivider}){
  const draft=structuredClone(fields);
  draft.front??={swing:side,offset:90};
  if(draft.front.swing!==side||draft.front.division)throw Error('Сначала выберите одну дверь с петлями на нужной боковине.');
  draft.front.coverage={span,low,high};
+ if(supportDivider!=null)draft.front.coverage.supportDivider=supportDivider;
  if(followSections!=null)draft.front.coverage.followSections=followSections;
  if(followLevel!=null)draft.front.coverage.followLevel=followLevel;
  build(draft);
@@ -149,9 +151,81 @@ export function splitSelectedFront(fields,built,key,direction,keys,anchor){
  }
  return {fields:draft,sourceKeys,focus};
 }
+// A row needs a supporting post at the seam carrying the inner hinges.
+// The remaining seams can be anywhere within their own side of that post.
+export function supportedRowPlan(s,columns,pairSide='left',divider=0){
+ if(![3,4].includes(columns)||!['left','right'].includes(pairSide))throw Error('Выберите три или четыре двери в ряд.');
+ const pivot=columns===3&&pairSide==='right'?1:2;
+ const axes=rowDividerAxes(s);
+ const x=axes.length?axes[divider]:Math.round(s.width*pivot/columns);
+ if(!Number.isFinite(x))throw Error('Выберите опорную стойку для стыка.');
+ return {pivot,x,seams:[...(pivot===2?[Math.round(x)/2]:[]),x,...(columns-pivot===2?[Math.round(s.width+x)/2]:[])]};
+}
+
+function splitSupportedRow(fields,key,{columns,rows,pairSide='left',divider=0,seams,addPost},keys){
+ const current=fields.front;
+ if(rows!==1||!freeFrontAllowed(fields)||current.division||!activeLeafKeys(current).includes(key)||fields.drawerBanks?.some(Boolean))
+  throw Error('Выберите одну дверь или пару накладных дверей без шуфляд.');
+ const draft=structuredClone(fields),f=draft.front,sourceKeys=keys&&new Map(keys);
+ const plan=supportedRowPlan(fields,columns,pairSide,divider),joints=seams??plan.seams;
+ if(!Array.isArray(joints)||joints.length!==columns-1||joints.some(n=>!Number.isFinite(n)||!Number.isInteger(2*n)))
+  throw Error('Укажите все стыки в миллиметрах с шагом 0,5 мм.');
+ const x=joints[plan.pivot-1];
+ if(fields.sections===1){
+  if(!addPost||fields.sectionShelves[0]||fields.nicheSplits?.length||fields.rods?.length||fields.fittings?.length||
+    fields.nichePanels?.length||fields.builtIn||fields.backPanels||fields.widthLocks?.some(v=>v!=null))
+   throw Error('Для этой разбивки сначала установите опорную стойку на шаге «Полки». Автоматически стойка добавляется только в пустую секцию.');
+  resizeSections(draft,2);
+  draft.dividerPositions=[x-panelThickness(draft,'left')-draft.thickness/2];
+  divider=0;
+ }else if(!near(plan.x,x))
+  throw Error('Стык с внутренними петлями должен совпасть с осью стойки. Передвиньте стойку на шаге «Полки».');
+ const axes=rowDividerAxes(draft);
+ const original=activeLeafKeys(current);
+ for(const from of original)if([draft.machining,draft.lighting,draft.cutouts,draft.partFits,draft.doorFittings].some(map=>map?.[from]!=null))
+  throw Error('Перед делением проверьте индивидуальную обработку и выравниватели на дверях.');
+ delete f.widthMode;delete f.leafWidths;delete f.rowOpenings;delete f.pairSide;
+ f.swing=columns===3?'triple':'four';
+ if(columns===3)f.pairSide=pairSide;
+ f.hingeDivider=divider;
+ const targets=rowLeafKeys(f),outer=source=>source.endsWith('left')?targets[0]:targets.at(-1);
+ for(const name of ['hinges','leafMaterials','handles','reveals'])delete f[name];
+ for(const [i,target] of targets.entries()){
+  const from=original.length===1?key:original[Number(i>=plan.pivot)],keep=outer(from)===target;
+  const inner=rowInnerHinge(f,target),kind=inner?'half':'overlay',old=settingFor(current,from);
+  const preferred=(!old.manual&&!old.push&&draft.savedHinges?.[kind])||old.article;
+  const product=chooseHinge(kind,old.push,preferred);
+  if(!product)throw Error('Не найдена подходящая петля для выбранной опоры.');
+  const hinge={...old,article:product.article};delete hinge.central;
+  (f.hinges??={})[target]=hinge;
+  if(current.leafMaterials?.[from])(f.leafMaterials??={})[target]=current.leafMaterials[from];
+  if(current.handles?.[from]&&keep)(f.handles??={})[target]=structuredClone(current.handles[from]);
+  const reveal={...current.reveals?.[from]};
+  if(i)delete reveal.left;
+  if(i<targets.length-1)delete reveal.right;
+  if(Object.keys(reveal).length)(f.reveals??={})[target]=reveal;
+  if(sourceKeys?.has(from))sourceKeys.set(target,sourceKeys.get(from));
+ }
+ for(const from of original)sourceKeys?.delete(from);
+ for(const group of Object.values(draft.handleGroups??{}))if(group?.manual)
+  group.manual=group.manual.map(old=>original.includes(old)?outer(old):old);
+ const widths=Object.fromEntries(joints.map((v,i)=>[targets[i],v-(joints[i-1]??0)-3]));
+ // A triple preset normally redistributes an unfixed divider. Preserve the
+ // exact axes the manager saw before choosing the count.
+ draft.dividerPositions=axes.map(v=>v-panelThickness(draft,'left')-draft.thickness/2);
+ setFrontWidths(draft,'manual',widths);
+ if(rowDividerAxes(draft).some((v,i)=>!near(v,axes[i])))throw Error('При делении смещается опорная стойка.');
+ const result=build(draft);
+ if(result.doors.length!==columns||result.doors.some(d=>d.width<100))
+  throw Error('Для каждой створки оставьте не менее 100 мм с учётом зазоров.');
+ return {fields:draft,sourceKeys,focus:outer(key)};
+}
+
 // One operation in the undo stack. Width and height are seam coordinates,
 // measured from the outside faces, independently of the visible edge gaps.
-export function sizedFrontDivision(fields,built,key,{columns,rows,x,y},keys){
+export function sizedFrontDivision(fields,built,key,options,keys){
+ const {columns,rows,x,y}=options;
+ if([3,4].includes(columns))return splitSupportedRow(fields,key,options,keys);
  const f=fields.front;
  if(!f||f.division||!freeFrontAllowed(fields)||!activeLeafKeys(f).includes(key)||
     ![1,2].includes(rows)||![1,2].includes(columns)||rows*columns===1||
@@ -177,12 +251,33 @@ export function sizedFrontDivision(fields,built,key,{columns,rows,x,y},keys){
  return {fields:draft,sourceKeys,focus:'door-'+(rows===2?'lower-':'')+side};
 }
 
+// Swap only a physical bank staying behind a single reversed leaf. When a
+// hinge changes sections, each unrelated bank retains its own manual choices.
+export function mirrorBankPads(fields,section,accept=()=>true){
+ if(fields.coupeMS161)return;
+ for(const [slot,bank] of (fields.drawerBanks??[]).entries()){
+  if(bank?.kind!=='internal'||sectionOf(slot)!==section||splitAt(fields,section,levelOf(slot))||!accept(slot))continue;
+  for(const pads of [bank.swingPads,bank.swingReturn]){
+   if(!pads||typeof pads!=='object')continue;
+   for(const suffix of ['','Width','Depth']){
+    const a='left'+suffix,b='right'+suffix,left=pads[a],right=pads[b];
+    if(right==null)delete pads[a];else pads[a]=right;
+    if(left==null)delete pads[b];else pads[b]=left;
+   }
+  }
+ }
+}
+
 export function rekeyBand(fields,mode,value,width,mirror,keys){
  const draft=structuredClone(fields),f=draft.front,d=f.division,sourceKeys=keys&&new Map(keys);
  const row=mode==='above'?'upper':'lower',before=d[mode];
  if(d.scope!=='all'||!['left','right'].includes(before)||!['left','right'].includes(value)||before===value)
   throw Error('Выберите одиночную дверь в ряду.');
  const from='door-'+row+'-'+before,to='door-'+row+'-'+value;
+ if(fields.sections===1&&fields.drawerBanks?.some(b=>b?.kind==='internal')){
+  const spec=build(fields).spec,cut=anchoredShelf(spec);
+  mirrorBankPads(draft,0,slot=>(spec.thickness+(spec.drawerBanks[slot].bottomOffset??0)>=cut.y)===(mode==='above'));
+ }
  for(const map of [f.hinges,f.handles,f.reveals,f.edgeProfiles,f.leafMaterials,draft.doorFittings,draft.machining,draft.cutouts,draft.lighting,draft.partFits]){
   if(map?.[from]==null)continue;
   map[to]=map===f.handles?mirror(map[from],width):map[from];

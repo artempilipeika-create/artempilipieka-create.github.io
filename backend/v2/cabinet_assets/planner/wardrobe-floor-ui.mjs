@@ -144,14 +144,22 @@ export function drawFootEditor(ui,spec,issue){
  if(p.lockX)box.append(el('small',spec.feet.article==='118779'?'Ось М6 фиксирована. Меняется только отступ по глубине.':'Боковая площадка привязана к цоколю.'));
  if(p.lockZ)box.append(el('small','Передние ножки держат цоколь. Меняйте общий передний отступ выше.'));
  const message=el('small');message.dataset.footMessage='';message.setAttribute('role','status');box.append(message);
- if(plinthFoot(spec))box.append(action('Добавить опору',()=>{
-  try{const a=addFoot(spec);saveFeet(ui,a.feet,a.key);}catch(error){footMessage(ui,error.message);}
+ const axis=el('select');
+ if(spec.feet.article==='118779'){
+  axis.setAttribute('aria-label','Ось дополнительной опоры М6');
+  axis.append(new Option('Левая ось М6','l'),new Option('Правая ось М6','r'));
+  if(spec.width>800&&spec.bottomFit!=='none')axis.append(new Option('Центральная ось М6','m'));
+  axis.value=spec.feet.positions?.[key]?.axis??(/^[lr]/.test(key)?key[0]:'l');
+  box.append(axis);
+ }else if(!plinthFoot(spec))box.append(el('small','Дополнительно устанавливается скрытая центральная опора из комплекта выбранной высоты.'));
+ box.append(action('Добавить опору',()=>{
+  try{const a=addFoot(spec,axis.value);saveFeet(ui,a.feet,a.key);}catch(error){footMessage(ui,error.message);}
  }));
  if(spec.feet.positions?.[key])box.append(action(extra?'Удалить дополнительную опору':'Сбросить отступы этой опоры',()=>{
   try{saveFeet(ui,editFoot(spec,key,null),extra?null:key);}catch(error){footMessage(ui,error.message);}
  }));
  if(spec.feet.positions)box.append(reset);
- box.append(el('small','Основные опоры ('+rows.filter(r=>!r.key.startsWith('extra')).length+') обязательны. Общие отступы выше заменяют индивидуальные по глубине в выбранном ряду.'));
+ box.append(el('small','Всего опор · '+rows.length+'. Основные опоры ('+rows.filter(r=>!r.key.startsWith('extra')).length+') обязательны. Общие отступы выше заменяют индивидуальные по глубине в выбранном ряду. Проверка расстановки учитывает геометрию. Несущую способность уточните у изготовителя.'));
 }
 
 function normalizeFaces(feet){

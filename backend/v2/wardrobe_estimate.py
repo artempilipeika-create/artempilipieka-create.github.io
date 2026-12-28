@@ -734,7 +734,7 @@ def rod_lengths(spec):
     design = None
     for rod in spec.get('rods') or []:
         width = widths[rod['section']]
-        if rod.get('bridge'):
+        if rod.get('bridge') or rod.get('nested') is not None:
             from .assistant_model import CarcassDesign
             design = design or CarcassDesign.model_validate(spec)
             part = next(p for p in design.rods if p.id == rod['id'])

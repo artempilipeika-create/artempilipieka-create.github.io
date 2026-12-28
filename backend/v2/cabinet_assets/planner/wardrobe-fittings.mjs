@@ -42,6 +42,7 @@ export function fittingTransfer(s,item,target,action,levels){
  if(!key||!products[key])throw Error('Для этой модели нет парного артикула.');
  const cell=action==='mirror'?source:target;
  const next=defaultFitting(key,cell);
+ if(action==='add'&&item.travelMm!=null)next.travelMm=item.travelMm;
  if(action!=='add'){
   next.offset=source.offset;
   if(source.frontInset!=null)next.frontInset=source.frontInset;
@@ -65,10 +66,10 @@ export function defaultFitting(key,cell){
 function faceOfOpening(spec,f,top,room){
  const zone=splitAt(spec,f.section,f.level);
  if(zone&&!f.bridge&&f.column!=null){
-   const column=zone.columns[f.column],shelf=top?f.opening:f.opening-1;
+   const column=room.columnBoard??zone.columns[f.column],shelf=top?f.opening:f.opening-1;
    if(shelf>=0&&shelf<column.gaps.length-1){
      if(column.choices?.[shelf]&&!column.choices[shelf].startsWith('board/'))throw Error('Для крепления нужна полка из плиты.');
-     return 'shelf-'+splitKey(zone)+'-'+f.column+'-'+shelf;
+     return 'shelf-'+splitKey(zone)+'-'+(f.nested??f.column)+'-'+shelf;
    }
  }
  const mount=top?room.topMount:room.bottomMount;

@@ -56,7 +56,8 @@ export function operation(item,part){
  if(item?.blank_site_trim)list.push('Подрезать по месту');
  if(item?.blank_install)list.push('Монтажная деталь у стены '+item.blank_install.wall.toUpperCase());
  for(const cut of item?.blank_machining??[])list.push(cut.lightSystem?'Подсветка':cutTitles[cut.kind]||'Выборка');
- for(const op of item?.blank_cutouts??[])list.push(openingTitles[op.kind]||'Сквозной вырез');
+ for(const op of item?.blank_cutouts??[])list.push((openingTitles[op.kind]||'Сквозной вырез')+
+   (op.r?' · R'+op.r:'')+(op.cutterDiameter?' · фреза Ø'+op.cutterDiameter+' мм':''));
  if(item?.blank_edge_pull)list.push('Профильная ручка');
  if(item?.blank_vent)list.push('Вентиляция');
  if(item?.blank_ceiling_step||item?.blank_plinth_notch)list.push('Ступень');

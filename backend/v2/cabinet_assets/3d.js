@@ -1693,6 +1693,19 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   }
   for(const name of documentOptions?.missingMaterials||[])notice('Материал не найден. '+name);
   const gate=globalThis.MF_BLANKS_NATIVE?.hardwareReadiness;
+  let reviewNote='';
+  const checks=globalThis.MF_PROJECT_SAFETY;
+  if(checks?.productionReview){
+    try{
+      const review=checks.productionReview(selection?state:null);
+      const attention=review.issues.filter(i=>i.severity!=='info'&&i.code!=='price'&&i.code!=='shared-price');
+      if(attention.length){
+        const first=attention.find(i=>i.severity==='error')||attention[0];
+        reviewNote='В «Проверить проект» замечаний по конструкции и монтажу · '+attention.length+'. '+first.name+' · '+first.message;
+      }
+    }catch(e){reviewNote='Не удалось завершить проверку проекта. '+e.message;}
+    if(editable&&reviewNote)notice(reviewNote);
+  }
   if(editable&&state.items.some(p=>p.assistant_carcass?.spec?.coupeMS161)){
     try{globalThis.MF_COUPE_ACCESS.requireCoupeAccess(state.items);}
     catch(e){status('Проверка фурнитуры · '+e.message);return;}
@@ -2133,6 +2146,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(selection?.panelMessage){status(selection.panelMessage);return;}
   const adjusted=payload.items.filter(x=>x.construction?.native_adjustment);
   const guidance=[];
+  if(reviewNote)guidance.push(reviewNote);
   if(payload.minimum_importer)guidance.push('Для этого файла нужен импортёр БАЗИС '+payload.minimum_importer+' или новее. Скачать его можно в разделе «Инструменты производства».');
   if(hingeItems.some(it=>it.wardrobe_blum_part))guidance.push('Петли Blum и ответные планки выгружены отдельными деталями. Скачайте актуальный комплект фрагментов в «Инструментах производства».');
   if(hingeItems.some(it=>it.push_install))guidance.push('Типоны AKS и присадка включены в экспорт.');

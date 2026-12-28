@@ -12,6 +12,27 @@ import * as THREE from '../../backend/v2/cabinet_assets/planner/vendor/three.mod
 
 const cut={kind:'rect',w:90,h:60,x:50,y:80,fromX:true,fromY:false};
 const panel=op=>blankItem({axis:'side',item_id:'unit:left',length:600,partWidth:510,thickness:18,blank_cutouts:[op]});
+test('Fillets are tangent on internal corners, stay on the same vertex after mirroring and retain edging',()=>{
+ const op={...cut,kind:'polygon',r:6,cutterDiameter:12,bands:{A1:.8,P1:1},
+  vertices:[[0,0],[90,0],[90,30],[50,30],[50,60],[0,60]]};
+ const part=panel(op);
+ assert.equal(openingError(part),'');
+ const segments=openingSegments(op,510,600);
+ assert.equal(segments.length,11);
+ assert(!segments.some(s=>s.id==='A4'));
+ assert.deepEqual(segments.find(s=>s.id==='P1').points,[[454,80],[376,80]]);
+ const mirror=mirrorOpening(op,'X');
+ assert.deepEqual(openingSegments(mirror,510,600).find(s=>s.id==='P1').points,[[56,80],[134,80]]);
+ const shape=workshopOpening(op,510,600);
+ assert.equal(shape.radius,6);assert.equal(shape.bands.length,2);
+ assert.match(shape.title,/Ø12/);assert(shape.outline.length>30);
+ for(const change of [{r:16},{cutterDiameter:13},{bands:{A4:1}},{r:0}]){
+  assert(openingError({...part,blank_cutouts:[{...op,...change}]}));
+ }
+ const triangle={...op,vertices:[[0,0],[90,0],[0,60]]};
+ assert.equal(openingError({...part,blank_cutouts:[triangle]}),'');
+ assert(openingSegments(triangle,510,600).find(s=>s.id==='P1').points[1][0]>376);
+});
 test('cutout editor opens independently, applies and removes a cut without changing a previous groove',()=>{
  class Node{
   constructor(tag){this.tag=tag;this.children=[];}
@@ -115,6 +136,7 @@ test('rejects invalid anchors, overlaps, circle diameters and stock overruns',()
 test('through cuts remove the intended volume from each mounted plane',()=>{
  for(const axis of ['side','horizontal','front','back']){
   for(const [op,area] of [[cut,5400],[{...cut,kind:'notch',x:0},5400],
+      [{...cut,kind:'polygon',r:6,cutterDiameter:12,vertices:[[0,0],[90,0],[90,30],[50,30],[50,60],[0,60]]},4200-5*(1-Math.PI/4)*36],
       [{...cut,kind:'corner',x:0,y:0},5400],[{...cut,kind:'circle',w:60},900*Math.PI],
       [{...cut,kind:'oval'},1350*Math.PI],[{...cut,r:10},5400-(4-Math.PI)*100]]){
    const item=blankItem({axis,length:600,partWidth:510,thickness:18,blank_cutouts:[op]});

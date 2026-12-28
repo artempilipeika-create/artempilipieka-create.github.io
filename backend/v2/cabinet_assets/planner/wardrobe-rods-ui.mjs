@@ -4,7 +4,7 @@ import {newRod,planRods,rodCatalogue,rodFinish,rodLabel,rodLimits,rodRoom,sameRo
 import {fitIssue} from './hardware-fit.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {wireFittingDrag} from './wardrobe-fitting-drag.mjs';
-import {cellLabel,bridgeTarget} from './wardrobe-hardware-bays.mjs';
+import {cellLabel,bridgeTarget,chooseHardwareSlot} from './wardrobe-hardware-bays.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {fittingCatalogue,isFittedRod,planFitting,touchingStandardRod} from './wardrobe-fittings.mjs';
 
@@ -63,6 +63,7 @@ export function rodControls(ui,parent,cell){
  const f=ui.fields;
  const box=el('fieldset');box.className='rod-editor';
  box.append(el('legend','Штанги · '+cellLabel(cell)));parent.append(box);
+ chooseHardwareSlot(ui,box,cell);
  let room;
  try{room=rodRoom(f,cell,ui.previewBuilt?.installedLevels);}catch(e){box.append(el('p',e.message));return;}
  const list=(f.rods??[]).filter(r=>sameRodCell(r,cell));
@@ -167,6 +168,7 @@ export function rodControls(ui,parent,cell){
    try{checkPlacement(f,next,ui.previewBuilt?.installedLevels);}catch(e){message.textContent=e.message;return;}
    (f.rods??=[]).push(next);ui.rodId=next.id;ui.changed(true);
  }));
+ if(saved)box.append(el('small','Перетяните штангу в другой проём. Удерживайте Ctrl в начале переноса для копирования.'));
  if(saved)actions.append(button('Убрать штангу',()=>{
    f.rods=f.rods.filter(r=>r.id!==rod.id);if(!f.rods.length)delete f.rods;
    ui.rodId=null;ui.rodDraft=null;ui.changed(true);
@@ -177,7 +179,7 @@ export function rodControls(ui,parent,cell){
 
 export function selectRod(ui,id){
  const r=ui.fields.rods?.find(r=>r.id===id);if(!r)return;
- ui.hardwareBridge=r.bridge?r:null;
+ ui.hardwareBridge=r.bridge||r.nested!=null?r:null;
  ui.zoomDiagram(false);ui.activeSection=r.section;ui.nicheIndex=r.level;ui.column=r.column??0;
  ui.gapIndex=r.column==null?r.level:r.opening;ui.rodId=id;ui.rodFamily='classic';ui.interior='rod';ui.step=2;ui.view='sections';ui.render();
 }
@@ -185,6 +187,7 @@ export function movedRod(spec,rod,cell,axis,levels){
  if(rod.lockHeight)throw Error('Сначала снимите фиксацию высоты штанги.');
  const target={...rod,section:cell.section,level:cell.level};
  if(cell.bridge)target.bridge=cell.bridge;else delete target.bridge;
+ if(cell.nested!=null)target.nested=cell.nested;else delete target.nested;
  if(cell.column==null){delete target.column;delete target.opening;}
  else{target.column=cell.column;target.opening=cell.opening??0;}
  const room=rodRoom(spec,target,levels),bounds=rodLimits(room,rod.article,rod.anchor);
@@ -205,7 +208,7 @@ export function wireRodDrag(ui){
    if(!rod||!matrix||rod.lockHeight)return;
    const k=Number(target.dataset.scale),room=rodRoom(ui.fields,rod,ui.previewBuilt?.installedLevels);
    const placed=resolvedRod(ui.fields,rod,room);
-   drag={id:e.pointerId,rod,target,start:e.clientY,x:e.clientX,k,scale:k*matrix.d,placed,
+   drag={id:e.pointerId,rod,copy:e.ctrlKey||e.metaKey?crypto.randomUUID():null,target,start:e.clientY,x:e.clientX,k,scale:k*matrix.d,placed,
      axis:placed.anchor==='top'?room.high-placed.offset:room.low+placed.offset,moved:false};
    target.setPointerCapture(e.pointerId);
  });
@@ -219,10 +222,11 @@ export function wireRodDrag(ui){
    d.target.setAttribute('transform','translate('+((e.clientX-d.x)*d.k/d.scale)+' '+(delta*d.k/d.scale)+')');
    try{
     if(!cell)throw Error('Для переноса выберите проём на чертеже.');
-    const r=movedRod(ui.fields,d.rod,cell,d.axis-delta/d.scale,ui.previewBuilt?.installedLevels);
+    if(d.copy&&ui.fields.rods.length>=128)throw Error('В шкафу уже 128 штанг.');
+    const r=movedRod(ui.fields,d.copy?{...d.rod,id:d.copy}:d.rod,cell,d.axis-delta/d.scale,ui.previewBuilt?.installedLevels);
     d.candidate=r;
     const field=ui.form.querySelector('[data-rod-offset]');if(field&&ui.rodId===d.rod.id)field.value=r.floorMm??r.roofMm??r.offset;
-    ui.description.textContent='Секция '+(r.section+1)+' · ниша '+(r.level+1)+' · '+(r.anchor==='top'?'от верха':'от низа')+' до оси '+r.offset+' мм';
+    ui.description.textContent=(d.copy?'Копия · ':'')+cellLabel(r)+' · '+(r.anchor==='top'?'от верха':'от низа')+' до оси '+r.offset+' мм';
    }catch(error){d.candidate=null;d.reason=error.message;ui.description.textContent=d.reason;}
  });
  function finish(e,cancel){
@@ -236,8 +240,8 @@ export function wireRodDrag(ui){
      const message=ui.form.querySelector('.rod-message');if(message)message.textContent=d.reason;
      return;
    }
-   ui.fields.rods=ui.fields.rods.map(r=>r.id===d.rod.id?d.candidate:r);
-   ui.changed(true);selectRod(ui,d.rod.id);
+   ui.fields.rods=d.copy?[...ui.fields.rods,d.candidate]:ui.fields.rods.map(r=>r.id===d.rod.id?d.candidate:r);
+   ui.changed(true);selectRod(ui,d.candidate.id);
  }
  root.addEventListener('pointerup',e=>finish(e,false));
  root.addEventListener('pointercancel',e=>finish(e,true));

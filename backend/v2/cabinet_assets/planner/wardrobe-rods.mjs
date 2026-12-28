@@ -1,5 +1,5 @@
 import {rearClearance} from './panel-machining.mjs';
-import {bridgeTag,supportBay} from './wardrobe-hardware-bays.mjs';
+import {bridgeTag,supportBay,nestedBay} from './wardrobe-hardware-bays.mjs';
 import catalogue from './wardrobe-rods.json' with {type:'json'};
 import {columnWidths,nicheSlot,sectionWidths,splitAt,dividerKey,panelThickness} from './wardrobe-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -13,7 +13,7 @@ export function rodLabel(article){
  return (p.family==='round'?'Круглая Ø25':'Овальная 30×15')+' · '+rodFinish[p.finish]+' · '+String(p.wallMm).replace('.',',')+' мм';
 }
 export function sameRodCell(a,b){
- return a.section===b.section&&a.level===b.level&&(a.bridge??null)===(b.bridge??null)&&(a.column??null)===(b.column??null)&&(a.column==null||(a.opening??0)===(b.opening??0));
+ return a.section===b.section&&a.level===b.level&&(a.nested??null)===(b.nested??null)&&(a.bridge??null)===(b.bridge??null)&&(a.column??null)===(b.column??null)&&(a.column==null||(a.opening??0)===(b.opening??0));
 }
 import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export function rodRoom(s,cell,levels){
@@ -21,17 +21,21 @@ export function rodRoom(s,cell,levels){
  if(!Number.isInteger(section)||section<0||section>=s.sections)throw Error('Выберите секцию для штанги.');
  const base=measuredRooms(s,section,level,null,levels)[level],zone=splitAt(s,section,level);
  if(!base)throw Error('Выберите существующую нишу для штанги.');
- if(zone?.branches?.length)throw Error('Выберите нишу без вложенной перегородки.');
- const bay=supportBay(zone,base,cell,s.thickness);
+ let bay=supportBay(zone,base,cell,s.thickness);
  const old=s.drawerBanks?.[nicheSlot(section,0)];
  if(old&&!old.layout)throw Error('Сначала привяжите блок шуфляд этой секции к нише.');
  const bank=s.drawerBanks?.[nicheSlot(section,level,cell.column??0)];
  if(zone?.kind==='drawers'||bank&&(bank.columnOpening==null||bank.columnOpening===(cell.opening??0)))
    throw Error('Эту нишу занимают шуфляды. Выберите проём над ними.');
- let left=-s.width/2+s.thickness+widths.slice(0,section).reduce((x,w)=>x+w+s.thickness,0);
+ let left=-s.width/2+panelThickness(s,'left')+widths.slice(0,section).reduce((x,w)=>x+w+s.thickness,0);
  let width=widths[section],low=base.bottom,high=base.top;
  let lhs=section===0?'left':'divider-'+(section-1),rhs=section===s.sections-1?'right':'divider-'+section;
- if(zone){
+ const sub=nestedBay(zone,base,cell,s.thickness,width,lhs,rhs);
+ if(sub){
+   left+=sub.left;
+   ({width,low,high,lhs,rhs}=sub);
+   bay=sub;
+ }else if(zone){
    const column=zone.columns?.[cell.column];
    if(!column)throw Error('Выберите проём слева или справа от перегородки.');
    const room=cell.bridge?bay:measuredRooms(s,section,level,cell.column,levels)[cell.opening??0];
@@ -45,7 +49,7 @@ export function rodRoom(s,cell,levels){
  const innerRear=rearClearance(s)+(s.bottomFit==='none'&&s.sections>1?s.thickness:0);
  const frontSetback=s.coupeMS161?SLIDING_RESERVE:zone?(s.dividerSetback??s.shelfSetback??1):s.sections>1?(s.dividerSetback??1):0;
  return {left,width,low,high,lhs,rhs,rear:-s.depth/2+innerRear,usableDepth:s.depth-innerRear-frontSetback,
-   ...(bay?{topMount:bay.topMount,bottomMount:bay.bottomMount}:{})};
+   ...(bay?{topMount:bay.topMount,bottomMount:bay.bottomMount}:{}),...(sub?{columnBoard:sub.columnBoard}:{})};
 }
 export function rodLimits(room,article,anchor){
  const [minY,maxY,minZ,maxZ]=catalogue[article].bounds;

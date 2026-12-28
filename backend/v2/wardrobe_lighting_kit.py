@@ -155,7 +155,7 @@ def rod_light_runs(spec):
             span = design.clear_widths()[section]
             if rod.get('column') is not None:
                 zone = next(z for z in design.nicheSplits if z.section == section and z.level == rod['level'])
-                if rod.get('bridge'):
+                if rod.get('bridge') or rod.get('nested') is not None:
                     part = next(p for p in getattr(design, key) if p.id == rod['id'])
                     bounds = design.niche_bounds(section, True)[part.level]
                     _, _, span = zone.hardware_space(bounds, design.thickness, span, part)

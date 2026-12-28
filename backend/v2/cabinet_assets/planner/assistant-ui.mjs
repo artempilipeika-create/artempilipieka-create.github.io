@@ -286,6 +286,7 @@ export class AssistantUI{
   this.wardrobeRoute=null;this.wardrobeAnswers=null;this.readyPick=null;this.refreshReady=null;this.railSnapshot=null;this.railUpdates=new Map();this.railNotice.replaceChildren();this.railNotice.hidden=true;
   this.rodId=null;this.rodDraft=null;this.rodFamily=null;this.fameId=undefined;this.fameMount=null;this.fittingCategory=null;
   this.hardwareBridge=null;this.clearanceCell=null;this.freeInFrontMm=null;
+  this.fittingStrokes=new Map();this.strokeVariant=null;this.filterStroke=false;
   this.wholeWidth=false;this.layoutUndo=[];this.layoutRedo=[];this.layoutAnchor=null;this.zoomDiagram(false);
   this.shelfClip=null;this.chosenShelf=null;this.resetShelfMaterials=false;
   if(c&&s.front&&!s.front.autoHinges&&s.drawerBanks){
@@ -424,7 +425,7 @@ export class AssistantUI{
   if(d.fittingId){
    const item=this.fields.fittings?.find(f=>f.id===d.fittingId);if(!item)return;
    const product=fittingCatalogue[item.variant];this.zoomDiagram(false);
-   this.hardwareBridge=item.bridge?item:null;
+   this.hardwareBridge=item.bridge||item.nested!=null?item:null;
    this.activeSection=item.section;this.nicheIndex=item.level;this.column=item.column??0;this.gapIndex=item.opening??item.level;
    this.step=2;this.view='sections';this.interior=product.category==='rods'?'rod':'fitting';
    if(product.category==='rods'){this.rodFamily='fame';this.fameId=item.id;this.fameMount=product.mount;}
@@ -1488,6 +1489,7 @@ export class AssistantUI{
      {editFeet:view==='feet'&&this.step===0&&!issue,footKey:this.footKey,lighting:view==='lighting',lightIndex:this.lightIndex,partKey:this.partKey,showFronts:this.showMachiningFronts,rodId:this.interior==='rod'?this.rodId:null,editor:view==='sections',level:selected?cell.level:null,column:cell.column,opening:cell.opening,door:this.selectedDoor,internalFronts:!!this.inspectInternalFronts,
        fameId:selected&&this.interior==='rod'&&this.rodFamily!=='classic'?this.fameId:null,
        hardwareBridge:selected&&['rod','fitting'].includes(this.interior)?this.hardwareBridge:null,
+       hardwareMode:selected&&['rod','fitting'].includes(this.interior),
        doors:this.selectedDoors?.includes(this.selectedDoor)?this.selectedDoors:[],dimensions:view==='sections',splitLevel:selected?cell.level:null,drawerDetail:selected&&this.interior==='drawer',
        bodyParts:!this.isDesk&&!this.isDresser&&!this.isCoupe,
        bodySizing:!this.isDesk&&!this.isDresser&&!this.isCoupe&&!(this.current?.metadata.row?.arranged&&this.current.metadata.row.plinthGroup)});

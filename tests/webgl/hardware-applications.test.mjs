@@ -9,6 +9,7 @@ import {hingeGeometry} from '../../backend/v2/cabinet_assets/planner/wardrobe-hi
 import {doorHinges,nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 import {angleLimit} from '../../backend/v2/cabinet_assets/planner/wardrobe-clearance.mjs';
 import {fitAutomaticHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
+import {plateAxes,approachGaps} from '../../backend/v2/cabinet_assets/planner/room-access.mjs';
 const importer=readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
 
 function cabinet(setting,internal=false,rotation=0){
@@ -22,6 +23,22 @@ function cabinet(setting,internal=false,rotation=0){
  const leaf=items.find(i=>i.item_id.endsWith(':door-left'));
  return {spec,items,leaf};
 }
+test('Tool clearance uses only installed plate pilots, points into the box and rotates with the side',()=>{
+ for(const angle of [0,90,180,270]){
+  const {items}=cabinet({article:'71B3550',manual:true},false,angle);
+  const room={width:5000,depth:3600,height:2700,setup_complete:true};
+  const before=structuredClone(items),axes=plateAxes(items);
+  assert.ok(axes.length>=4);
+  const rows=approachGaps(items,room,items,axes,{diameter:0,tip:0});
+  assert.equal(rows.length,axes.length);
+  for(const row of rows){
+   assert.match(row.kind,/Ответная планка/);
+   assert.ok(row.gap>100&&row.gap<1100,String(row.gap));
+   assert.match(row.part.item_id,/:left$/);
+  }
+  assert.deepEqual(items,before);
+ }
+});
 test('Blum application changes only hinged fronts covering internal pullouts',()=>{
  const s={front:{hinges:{'door-left':{article:'71B3550'},'door-right':{article:'71B3550',manual:true}}},sections:1,drawerBanks:[{kind:'internal'}]};
  fitAutomaticHinges(s);

@@ -1,5 +1,6 @@
 import {bounds,mirrorOpening,nearestOpeningSegment,openingError,openingPoints,openingSegments,openingTape,openingTitles,radiusAllowed,radiusLimit,tracedOpening} from './panel-openings.mjs';
 import {edgeLabels} from './panel-machining.mjs';
+import {previewMounts,openingWarning,hitOpening} from './panel-opening-hardware.mjs';
 
 const element=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e;};
 const button=(caption,click)=>{const b=element('button',caption);b.type='button';b.onclick=click;return b;};
@@ -94,6 +95,15 @@ function plan(canvas,op,item,others,changed,bandEditor){
     }
    }
   }
+  if(bandEditor.mounts?.length){
+   const contour=openingPoints(op,W,L);
+   for(const p of bandEditor.mounts){
+    const x=u+p.u*s,y=v-p.v*s,hit=hitOpening(contour,p);
+    ctx.beginPath();ctx.arc(x,y,Math.max(3,p.r*s),0,Math.PI*2);
+    ctx.strokeStyle=hit?'#b21e18':'#624098';ctx.lineWidth=hit?3:1.5;
+    ctx.moveTo(x-5,y);ctx.lineTo(x+5,y);ctx.moveTo(x,y-5);ctx.lineTo(x,y+5);ctx.stroke();
+   }
+  }
   ctx.restore();
  }
  const position=e=>{
@@ -142,6 +152,13 @@ export function throughControls(ui,box,part,parts){
  const info=element('small','Для назначения кромки нажмите на участок выреза. Вырез проходит через всю плиту. До согласования с цехом экспорт БАЗИС заблокирован. Сверьте кромку, крепёж и присадку по чертежу.');
  if(item.blank_thickness_mm<10)info.textContent='Сквозной вырез ХДФ без кромки. Проверьте координаты на чертеже. До согласования с цехом экспорт БАЗИС заблокирован.';
  holder.append(info);
+ const mounting=previewMounts(ui.previewBuilt,part);
+ if(mounting.points.length)holder.append(element('small','Фиолетовые метки показывают известные оси крепежа. Красные попадают в вырез. Размеры всех площадок и длины сверления проверяйте по монтажной схеме.'));
+ if(mounting.unchecked.length)holder.append(element('small','Проверьте вручную · '+mounting.unchecked.join(', ')+'.'));
+ for(const [i,cut] of cuts.entries()){
+  const message=openingWarning(item,cut,mounting.points);
+  if(message){const warning=element('p','Вырез '+(i+1)+'. '+message);warning.className='opening-issue';holder.append(warning);}
+ }
  const list=element('div'),form=element('div');holder.append(list,form,feedback);
  const W=item.blank_width_mm,L=item.blank_length_mm;
  const labels=edgeLabels[item.blank_axis];
@@ -202,7 +219,7 @@ export function throughControls(ui,box,part,parts){
   const edging=element('details'),headline=element('summary'),choices=element('div');
   if(item.blank_thickness_mm<10)edging.hidden=true;
   edging.append(headline,element('small','Нажмите на контур или выберите участок в списке. Зелёный — выбранный, синий — с ПВХ, пунктир — без кромки. Толщину и радиус согласуйте с цехом.'),choices);
-  const controls=new Map(),bandEditor={selected:null,fresh:index===null,
+  const controls=new Map(),bandEditor={selected:null,fresh:index===null,mounts:mounting.points,
    canSwitch:()=>JSON.stringify(op)===JSON.stringify(index===null?fresh(op.kind):cuts[index]),
    pick(id,saved){
    if(saved){edit(structuredClone(saved),cuts.indexOf(saved),id);return;}
@@ -218,7 +235,7 @@ export function throughControls(ui,box,part,parts){
    bandEditor.signature=signature;controls.clear();choices.replaceChildren();
    const side=id=>labels[(id[0]==='X'?0:2)+Number(id[1])].toLowerCase();
    for(const id of [...ids,...unused]){
-    const description=id==='round'?'Скруглённый торец':id.startsWith('P')?'Отрезок от вершины '+id:id==='slope'?'Наклонный торец':id==='loop'?'Весь контур':id+' · '+(id.length===2?side(id):'дуга, '+side(id)+' / '+side(id.slice(2)));
+    const description=id==='round'?'Скруглённый торец':id.startsWith('A')?'Дуга у вершины P'+id.slice(1):id.startsWith('P')?'Отрезок от вершины '+id:id==='slope'?'Наклонный торец':id==='loop'?'Весь контур':id+' · '+(id.length===2?side(id):'дуга, '+side(id)+' / '+side(id.slice(2)));
     const values=[['','Не задано'],['0','Без кромки'],...openingTape.map(mm=>[mm,'ПВХ '+String(mm).replace('.',',')+' мм'])];
     const select=ui.select(choices,'Кромка · '+description,values,op.bands?.[id]??'',v=>{
      if(v===''){
@@ -256,7 +273,7 @@ export function throughControls(ui,box,part,parts){
    };
   }
   for(const [k,text] of [['w',op.kind==='circle'?'Диаметр':op.kind==='round'?'Радиус скругления':'Размер по X'],['h','Размер по Y'],['x','Отступ по X'],['y','Отступ по Y'],['r','Радиус углов']]){
-   if(contour||k==='h'&&['circle','round'].includes(op.kind)||k==='r'&&!radiusAllowed(op)||['x','y'].includes(k)&&
+   if(contour&&k!=='r'||k==='h'&&['circle','round'].includes(op.kind)||k==='r'&&!radiusAllowed(op)||['x','y'].includes(k)&&
       (['corner','slope','round'].includes(op.kind)||op.kind==='notch'&&op[k]===0))continue;
    field(form,k,text+', мм',op[k]??0,value=>{op[k]=value;if(['circle','round'].includes(op.kind))op.h=op.w;paint();update(false);});
   }
@@ -266,7 +283,18 @@ export function throughControls(ui,box,part,parts){
     if(fields.cutterDiameter.value==='')delete op.cutterDiameter;else op.cutterDiameter=value;
     update(false);paint();
    });
-   form.append(tool);
+   if(contour)form.append(element('small','Радиус применяется к внутренним углам детали. Положение вершин задаётся до скругления. Каждую дугу можно кромить отдельно.'));
+   const diameters=[...new Set(Object.values(ui.fields.cutouts??{}).flat().map(c=>c.cutterDiameter).filter(d=>Number.isFinite(d)&&d>0))];
+   if(diameters.length)ui.select(form,'Фреза из вырезов этого шкафа',[['','Ввести вручную'],...diameters.map(d=>[d,'Ø'+d+' мм'])],'',v=>{
+    if(!v)return;
+    op.cutterDiameter=Number(v);fields.cutterDiameter.value=v;update(false);paint();
+   });
+   form.append(button('Установить радиус по фрезе',()=>{
+    const d=op.cutterDiameter;
+    if(!(d>0&&Number.isFinite(d))){feedback.textContent='Укажите диаметр фрезы цеха.';return;}
+    if(d/2>radiusLimit(op)){feedback.textContent='Для этой фрезы не хватает места между вершинами.';return;}
+    feedback.textContent='';op.r=d/2;fields.r.value=op.r;update(false);paint();
+   }),tool);
   }
   const update=(refresh=true)=>{
    showBands();
@@ -275,7 +303,7 @@ export function throughControls(ui,box,part,parts){
     contour.value=op.vertices.map(([x,y])=>[+(x+op.x).toFixed(5),+(y+op.y).toFixed(5)].join(' ')).join('\n');
     contourError='';contour.setCustomValidity('');
    }
-   if(radiusAllowed(op))tool.textContent='Допустимый радиус от '+((op.cutterDiameter??0)/2)+' до '+radiusLimit(op)+' мм. '+
+   if(radiusAllowed(op))tool.textContent='Допустимый радиус от '+((op.cutterDiameter??0)/2)+' до '+(Math.floor(radiusLimit(op)*1000)/1000)+' мм. '+
      (op.cutterDiameter?'Проверьте наличие фрезы в цехе.':'Для проверки по инструменту укажите фактический диаметр фрезы.');
    const [x,y,a,b]=bounds(op,W,L);
    const overlap=(item.blank_machining??[]).find(cut=>{
@@ -286,6 +314,7 @@ export function throughControls(ui,box,part,parts){
     return x<(along?p+thick:W-(cut.end||0))&&a>p&&y<(along?L-(cut.end||0):q+thick)&&b>q;
    });
    const issue=contourError||openingError({...item,blank_cutouts:[...others,op]})||
+     openingWarning(item,op,mounting.points)||
      (overlap?'Габарит выреза пересекает '+(overlap.lightSystem?'паз подсветки':'другую обработку')+'. Сверьте положение перед сохранением.':'');
    status.textContent=issue||'Перетащите вырез или потяните за оранжевые отметки. Синим показаны существующие выборки.';
    status.className=issue?'opening-issue':'';

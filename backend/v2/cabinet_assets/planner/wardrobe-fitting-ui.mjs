@@ -6,7 +6,7 @@ import {splitAt} from './wardrobe-layout.mjs';
 import {fameAxisDrop,fittingLimits,fittingSupport,occupiedHardware} from './wardrobe-fitting-motion.mjs';
 import {components,fittingDepth,moveFitting} from './wardrobe-fitting-drag.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
-import {bridgeTarget,cellLabel} from './wardrobe-hardware-bays.mjs';
+import {bridgeTarget,cellLabel,freeSlots,chooseHardwareSlot} from './wardrobe-hardware-bays.mjs';
 import {horizontalLimits,slidesStraight,travelCheck} from './wardrobe-fittings.mjs';
 import {footHeight} from './plinth-options.mjs';
 
@@ -34,7 +34,8 @@ const categories=[
 ];
 export function fittingControls(ui,parent,cell,fame=false){
  const f=ui.fields,message=el('p');message.setAttribute('role','status');const installed=el('div');
- if(cell.bridge)parent.append(el('p',cellLabel(cell)));
+ if(cell.bridge||cell.nested!=null)parent.append(el('p',cellLabel(cell)));
+ if(!fame)chooseHardwareSlot(ui,parent,cell);
  const inCell=(f.fittings??[]).filter(x=>sameRodCell(x,cell)&&isFittedRod(x)===fame);
  const selected=fame&&ui.fameId!==null?(inCell.find(x=>x.id===ui.fameId)??inCell[0]):null;
  if(selected)ui.fameId=selected.id;
@@ -53,12 +54,35 @@ export function fittingControls(ui,parent,cell,fame=false){
   }
   return check;
  }
+ const strokeSummary=el('p');
  if(!fame){
   const row=el('label','Свободно перед нишей, мм'),input=el('input');
   Object.assign(input,{type:'number',step:1,min:0,max:20000,value:ui.freeInFrontMm??'',placeholder:'Для проверки выдвижения'});
   input.setAttribute('aria-label','Свободно перед нишей, мм');
   input.onchange=()=>{if(input.reportValidity()){ui.freeInFrontMm=input.value===''?null:input.valueAsNumber;ui.render();}};
   row.append(input);parent.append(row,el('small','Укажите свободное место перед открытой нишей. Ход каждой модели задаётся по её паспорту. Проверка прямого выхода учитывает габарит механизма, соседние модели и оси петель. Угол открывания проверяйте отдельно.'));
+  const strokes=ui.fittingStrokes??=new Map(),check=el('details');
+  check.append(el('summary','Проверить выдвижение перед установкой'));
+  const models=Object.entries(fittingCatalogue).filter(([,p])=>slidesStraight(p)&&p.mount!=='door');
+  if(!models.some(([key])=>key===ui.strokeVariant))ui.strokeVariant=models[0]?.[0];
+  const variant=ui.strokeVariant;
+  check.open=!!ui.strokeExpanded;
+  check.ontoggle=()=>{if(check.isConnected)ui.strokeExpanded=check.open;};
+  ui.select(check,'Модель для проверки хода',models.map(([key,p])=>[key,'AKS '+p.article+' · '+p.name]),variant,key=>{
+   ui.strokeVariant=key;ui.strokeExpanded=true;ui.render();
+  });
+  const size=number(check,'Ход выбранной модели, мм',strokes.get(variant)??'',3000,()=>{});
+  size.min=1;size.placeholder='По паспорту';
+  size.onchange=()=>{
+   if(!size.reportValidity())return;
+   if(size.value==='')strokes.delete(variant);else strokes.set(variant,size.valueAsNumber);
+   ui.strokeExpanded=true;ui.fittingCategory=fittingCatalogue[variant].category;ui.render();
+  };
+  const toggle=el('label'),limit=el('input');limit.type='checkbox';limit.checked=!!ui.filterStroke;
+  limit.onchange=()=>{ui.filterStroke=limit.checked;ui.strokeExpanded=true;ui.render();};
+  toggle.append(limit,document.createTextNode('Скрыть варианты с препятствием или нехваткой места'));
+  check.append(toggle,el('small','Ход сохраняется в новой модели при установке. Действующие механизмы сохраняют прежние значения. У моделей без указанного хода проверяется только габарит.'));
+  check.append(strokeSummary);parent.append(check);
  }
  function transfer(v,target,action){
   try{
@@ -119,6 +143,8 @@ export function fittingControls(ui,parent,cell,fame=false){
      if(active){
        fittingSupport(active,ui.previewBuilt?.parts,f);
        if(rods.length&&touchingStandardRod(active,planRods(spec,levels)))throw Error('На этом месте установлена штанга. Измените отступ или высоту.');
+       ui.hardwareBridge=active.bridge||active.nested!=null?active:null;
+       ui.activeSection=active.section;ui.nicheIndex=active.level;ui.column=active.column??0;ui.gapIndex=active.opening??active.level;
      }
      if(replaceRod){if(rods.length)f.rods=rods;else delete f.rods;}
      if(next.length)f.fittings=next;else delete f.fittings;
@@ -204,7 +230,7 @@ export function fittingControls(ui,parent,cell,fame=false){
       options.push({target,title:cellLabel(target)});
      };
      if(!zone)add({section,level});
-     else if(zone.columns)zone.columns.forEach((column,i)=>column.gaps.forEach((_,opening)=>add({section,level,column:i,opening})));
+     else if(zone.columns)freeSlots(zone).forEach(add);
      zone?.postRanges?.forEach((range,column)=>{
       for(const bridge of ['top','bottom'])if(range?.[bridge]!=null){
        const count=range[bridge==='top'?'above':'below']??0;
@@ -246,6 +272,7 @@ export function fittingControls(ui,parent,cell,fame=false){
      const candidate=()=>{
        if(!selected&&(f.fittings?.length??0)>=128)throw Error('В шкафу уже 128 механизмов.');
        const item=defaultFitting(key,cell);
+       if(slidesStraight(p)&&ui.fittingStrokes?.has(key))item.travelMm=ui.fittingStrokes.get(key);
        if(selected){
          item.id=selected.id;
          if(selected.lockHeight&&p.mount!==fittingCatalogue[selected.variant].mount)throw Error('Для смены крепления снимите фиксацию высоты.');
@@ -281,6 +308,7 @@ export function fittingControls(ui,parent,cell,fame=false){
      };
      const issue=fitIssue(candidate);
      if(issue){
+      if(!fame&&key===ui.strokeVariant&&ui.strokeExpanded)strokeSummary.textContent='AKS '+p.article+' · '+issue;
       declined.push(p.article+' · '+issue);
       if(selected?.variant===key)fitNotice(group,p.article+' · '+issue);
       continue;
@@ -290,11 +318,20 @@ export function fittingControls(ui,parent,cell,fame=false){
        if(fame)ui.fameMount=id;else ui.fittingCategory=id;
        commit(next,item.id);
      });
-     if(!selected&&!replaceRod)draggable(pick,{variant:key},'add');
      const fitted=candidate().planned;
+     if(!selected&&!replaceRod)draggable(pick,{variant:key,travelMm:fitted.travelMm},'add');
      const size=fitted.box[1].map((n,i)=>Number((n-fitted.box[0][i]).toFixed(2))).join(' × ')+' мм';
      pick.append(el('small',size));
      const exit=checkExit(fitted);
+     if(exit){
+      const summary=exit.needed==null?'Ход не задан':('Ход '+fitted.travelMm+' мм · нужно перед нишей '+exit.needed+' мм');
+      pick.append(el('small',summary));
+      if(key===ui.strokeVariant&&ui.strokeExpanded)strokeSummary.textContent='AKS '+p.article+' · '+[summary,...exit.warnings].join(' ');
+      if(ui.filterStroke&&exit.warnings.length){
+       declined.push(p.article+' · '+exit.warnings.join(' '));
+       continue;
+      }
+     }
      if(exit?.warnings.length)pick.append(el('small',exit.warnings.join(' ')));
      if(p.components?.length)pick.append(el('small',components(p)));
      if(fame)pick.setAttribute('aria-pressed',String(key===selected?.variant));
