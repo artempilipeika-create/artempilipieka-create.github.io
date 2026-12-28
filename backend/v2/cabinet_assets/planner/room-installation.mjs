@@ -1,4 +1,5 @@
 import {bounds} from './furniture-core.mjs';
+import {mountsFor,mountError} from './room-mounts.mjs';
 import {contourWalls,rounded} from './room-contour.mjs';
 import {featureBox,FEATURES} from './room-plan.mjs';
 import {nicheEnvelope,nicheOutline,nicheWallPoint} from './room-niche.mjs';
@@ -79,13 +80,19 @@ function elevation(room,e,units){
    art+=poly(levels.map(p=>[X(along(p.offset_mm)),Y(base+p[key])]),floor?'#12619a':'#aa6024');
    for(const p of levels)art+=text(X(along(p.offset_mm)),Y(base+p[key])+(floor?14:-14),(p[key]>0?'+':'')+p[key],12);
  }
- let notes='';
+ const marks=mountsFor(room,e);
+ for(const p of marks){
+   const x=X(p.offset_mm),y=Y(p.elevation_mm);
+   art+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="#673491"/>'+text(x+13,y-8,p.mark,12);
+ }
+ let notes=marks.length?'<h3>Места крепления по замеру</h3><p>Проверьте основание и скрытые коммуникации на месте. Для сверления нужна отдельная карта.</p>'+
+   table(['№','Назначение','X от начала участка','Y от пола'],marks.map(p=>[p.mark,p.label||'Уточнить',mm(p.offset_mm),mm(p.elevation_mm)])):'';
  const n=undrawn?.niche;
  if(n&&along(n.offset_mm)>=0&&along(n.offset_mm)<=e.length){
    const f=nicheEnvelope(n),point=([x,y])=>[X(along(nicheWallPoint(n,e.wall,x))),Y(y)];
    art+=poly(nicheOutline(n).map(point),'#a8652a');
    art+=poly([[f.left,f.bottom],[f.left,f.top],[f.right,f.top],[f.right,f.bottom],[f.left,f.bottom]].map(point),'#236941');
-   notes='<h3>Ниша · свободный проём '+mm(f.width)+' × '+mm(f.height)+'</h3><p>Ширина снизу вверх '+n.widths_mm.join(' / ')+' мм. Высота слева направо '+n.heights_mm.join(' / ')+' мм.</p><p>Зазоры слева '+n.gaps.left+', справа '+n.gaps.right+', снизу '+n.gaps.bottom+', сверху '+n.gaps.top+', сзади '+n.gaps.rear+' мм.</p>';
+   notes+='<h3>Ниша · свободный проём '+mm(f.width)+' × '+mm(f.height)+'</h3><p>Ширина снизу вверх '+n.widths_mm.join(' / ')+' мм. Высота слева направо '+n.heights_mm.join(' / ')+' мм.</p><p>Зазоры слева '+n.gaps.left+', справа '+n.gaps.right+', снизу '+n.gaps.bottom+', сверху '+n.gaps.top+', сзади '+n.gaps.rear+' мм.</p>';
  }
  return '<section>'+border+'<p>Вид из помещения. Начало X / Z — '+coordinates(e.a)+' мм, конец — '+coordinates(e.b)+' мм. Показаны проекции изделий перед стеной. Размеры в мм.</p><svg viewBox="0 0 950 408">'+art+'</svg>'+
  table(['№','Изделие','Слева','Справа','До стены','От пола','До потолка'],rows)+
@@ -93,6 +100,8 @@ function elevation(room,e,units){
  table(['Отступ слева','Перепад пола','Перепад потолка'],levels.map(p=>[mm(along(p.offset_mm)),p.floor_delta_mm,p.ceiling_delta_mm]))+notes+'</section>';
 }
 export function installationSheet(room,items){
+ const invalid=mountError(room);
+ if(invalid)throw Error(invalid);
  const w=room.width,d=room.depth,k=Math.min(816/w,414/d),X=x=>(950-w*k)/2+x*k,Y=z=>38+z*k;
  const edges=contourWalls(room),units=cabinetsForPlan(room,items);
  let plan='';
@@ -103,6 +112,9 @@ export function installationSheet(room,items){
  });
  for(const e of edges){
    plan+=poly([e.a,e.b].map(([x,z])=>[X(x),Y(z)]),'#224939');
+   for(const p of mountsFor(room,e)){
+     plan+='<circle cx="'+X(e.a[0]+p.offset_mm*e.dx)+'" cy="'+Y(e.a[1]+p.offset_mm*e.dz)+'" r="4" fill="#673491"/>';
+   }
    plan+=text(X(w/2+e.x)+18*e.dz,Y(d/2+e.z)-18*e.dx,'С'+(e.i+1));
  }
  const page='<section><small>MARTIN FOREST · МОНТАЖ</small><h1>План помещения</h1><p>Габарит '+w+' × '+d+' мм, высота '+room.height+' мм. Отсчёт X / Z от верхнего левого угла плана. Координаты в мм.</p>'+

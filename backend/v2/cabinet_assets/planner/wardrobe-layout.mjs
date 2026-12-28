@@ -4,16 +4,19 @@ import {choice,defaultShelf} from './shelf-choices.mjs';
 // appends eleven levels per column after the two original blocks of 33.
 export const rightBankOffset=33;
 export function nicheSlot(section,level,column=0){
- if(column>1)return -1; // Extra shelf columns must never alias the fourth section's drawer slots.
+ // Keep every original slot. Each further column adds four sections by eleven levels.
+ if(column>1)return column>=20?-1:column*44+level*4+section;
  return section===3?66+level+11*column:section+3*level+rightBankOffset*column;
 }
-export const sectionOf=slot=>slot<66?slot%3:3;
+export const sectionOf=slot=>slot>=88?slot%4:slot<66?slot%3:3;
 export function drawerSupportKey(s,section,side){
  return side==='left'?(section===0?'left':'divider-'+(section-1)):
   (section===s.sections-1?'right':'divider-'+section);
 }
-export const levelOf=slot=>slot<66?Math.floor((slot%rightBankOffset)/3):(slot-66)%11;
+export const levelOf=slot=>slot>=88?Math.floor(slot%44/4):slot<66?Math.floor((slot%rightBankOffset)/3):(slot-66)%11;
 export const isRightBank=slot=>slot<66?slot>=rightBankOffset:slot>=77;
+export const bankColumn=slot=>slot>=88?Math.floor(slot/44):Number(isRightBank(slot));
+export const outerBankSide=(split,slot,side)=>bankColumn(slot)===(side==='left'?0:(split?.columns?.length??2)-1);
 export const splitAt=(s,section,level)=>s.nicheSplits?.find(z=>z.section===section&&z.level===level);
 export const splitDrawer=(split,bank)=>split?.kind==='drawers'||split?.kind==='shelves'&&bank?.columnOpening!=null;
 export const supportsNicheDivider=(s,section,shelf)=>
@@ -23,16 +26,50 @@ export const GLUE_PARTS=['top','bottom','left','right'];
 export const gluePartKey=(s,key)=>s?.desk&&/^shelf-base-\d+$/.test(key)?'bottom':key;
 export const glueLayers=(s,key)=>s?.glueLayers?.[gluePartKey(s,key)];
 export const gluedPanel=(s,key)=>Boolean(s.gluedPanels?.includes(gluePartKey(s,key)));
-export const panelThickness=(s,key)=>gluedPanel(s,key)?36:GLUE_PARTS.includes(key)?s.partFits?.[key]?.stock??s.thickness:s.thickness;
+export const omittedFrame=(s,key)=>s.builtIn?.omit?.includes(key)??false;
+export const panelThickness=(s,key)=>omittedFrame(s,key)?0:gluedPanel(s,key)?36:GLUE_PARTS.includes(key)?s.partFits?.[key]?.stock??s.thickness:s.thickness;
+export const wallSupports={manual:'По монтажной схеме',bracket:'Уголки',rail:'Опорная рейка'};
+export function checkBuiltIn(s){
+ if(!s.builtIn)return;
+ const {omit,mount}=s.builtIn;
+ if(!Array.isArray(omit)||!omit.length||new Set(omit).size!==omit.length||omit.some(k=>!GLUE_PARTS.includes(k))||
+    !Object.hasOwn(wallSupports,mount))throw Error('Выберите исключаемые детали и крепление к стене.');
+ if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.workshop||s.gluedPanels?.length||
+    s.feet||s.hanger||s.surround||s.liftFront||s.rods?.length||s.fittings?.length||
+    s.drawerBanks?.some(Boolean)||s.nichePanels?.length||s.nicheSplits?.length||s.front)
+  throw Error('Встроенный режим доступен для открытых секций с полками и стойками, без опор и механизмов.');
+ if(s.back||s.backMount||s.backThickness||s.backPanels||s.backGrid)
+  throw Error('Сначала отключите заднюю стенку в настройках корпуса.');
+ if(s.bottomFit==='none'||s.bottomFit==='overlay'||s.topFit==='overlay')
+  throw Error('Сначала выберите крышу и дно между боковинами. Снятие панелей задаётся отдельно.');
+ for(const key of omit){
+  if([s.partFits,s.lighting,s.cutouts,s.machining].some(map=>map?.[key]!=null))
+   throw Error('На исключаемой детали есть индивидуальные настройки. Сначала проверьте обработку, размеры и подсветку.');
+ }
+ if(omit.length===4&&s.sections===1&&!s.shelves)
+  throw Error('Перед снятием всех панелей добавьте полку или перегородку.');
+ const marks=s.builtIn.frontOffsets;
+ if(marks&&(!Array.isArray(marks)||!marks.length||marks.length>8||!omit.some(k=>k==='left'||k==='right')||
+   marks.some((n,i)=>!Number.isFinite(n)||!Number.isInteger(2*n)||n<=(marks[i-1]??0)||n>=s.depth-s.shelfSetback)))
+   throw Error('Проверьте отметки опор от переднего края полки. Нужны возрастающие размеры в пределах глубины, шаг 0,5 мм.');
+ for(const [section,row] of (s.shelfChoices??[]).entries()){
+  if((section===0&&omit.includes('left')||section===s.sections-1&&omit.includes('right'))&&row.some(k=>k!=='board/95388'))
+   throw Error('У стены допускаются полки из плиты со стандартным зазором. Снимите специальный крепёж в этой секции.');
+ }
+}
 export const individualStock=s=>GLUE_PARTS.some(key=>s.partFits?.[key]?.stock!=null&&s.partFits[key].stock!==s.thickness);
 export function checkFrameStock(s){
+ checkBuiltIn(s);
  if(!individualStock(s))return;
+ // A different roof gauge has no effect on a plinth or a bottom brace.
+ const roofOnly=['left','right','bottom'].every(k=>!s.partFits?.[k]?.stock||s.partFits[k].stock===s.thickness);
  if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.workshop||s.gluedPanels?.length||
-    s.feet||s.hanger||s.bottomFit==='none'||s.surround||s.liftFront||s.rods?.length||s.fittings?.length||
+    !roofOnly&&(s.feet||s.bottomFit==='none')||s.hanger||s.surround||s.liftFront||s.rods?.length||s.fittings?.length||
     s.drawerBanks?.some(Boolean)||s.nichePanels?.length||s.nicheSplits?.length||s.front?.topProfile||
     s.front?.edgeProfiles&&Object.keys(s.front.edgeProfiles).length||s.front?.division?.gola)
-  throw Error('Разная толщина деталей доступна для простого шкафа с полками и стойками, без опор, обрамления, шуфляд, местных перегородок и механизмов.');
+  throw Error('Разная толщина деталей доступна для простого шкафа с полками и стойками, без обрамления, шуфляд, местных перегородок и механизмов. При наличии опор или заднего ребра можно менять только толщину крыши.');
  for(const key of GLUE_PARTS){
+  if(omittedFrame(s,key))continue;
   if(![16,18,25].includes(panelThickness(s,key)))throw Error('Для деталей корпуса выберите плиту 16, 18 или 25 мм.');
  }
 }
@@ -173,7 +210,7 @@ export function panelDepthSpan(option,rear,front){
 }
 export function bankSupportKey(spec,slot,side){
  const section=sectionOf(slot),split=splitAt(spec,section,levelOf(slot));
- if(splitDrawer(split,spec.drawerBanks[slot])&&isRightBank(slot)===(side==='left'))return splitKey(split)+'-divider';
+ if(splitDrawer(split,spec.drawerBanks[slot])&&!outerBankSide(split,slot,side))return dividerKey(split,bankColumn(slot)-Number(side==='left'));
  return drawerSupportKey(spec,section,side);
 }
 // Legacy swing returns occupied every supported side. New banks may have

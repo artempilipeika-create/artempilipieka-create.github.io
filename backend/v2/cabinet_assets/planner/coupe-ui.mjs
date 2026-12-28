@@ -1,6 +1,6 @@
 import {accessText,coupeReport,mmLabel,safeGap,returnMinimum} from './coupe-access.mjs';
 import {evaluateLayout,sectionAccess,setPads,installedPads,suggestions} from './coupe-options.mjs';
-import {levelOf,isRightBank} from './wardrobe-layout.mjs';
+import {levelOf,bankColumn} from './wardrobe-layout.mjs';
 import {msCabinetPlan} from './modus-ms161.mjs';
 
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -52,7 +52,7 @@ function scheme(f,row){
  return svg;
 }
 function selectDrawer(ui,row){
- ui.activeSection=row.section;ui.nicheIndex=levelOf(row.slot);ui.column=Number(isRightBank(row.slot));
+ ui.activeSection=row.section;ui.nicheIndex=levelOf(row.slot);ui.column=bankColumn(row.slot);
  ui.gapIndex=ui.fields.drawerBanks[row.slot].columnOpening??0;
  ui.interior='drawer';ui.wholeWidth=false;
 }

@@ -4,7 +4,7 @@ from math import hypot
 
 from reportlab.lib.units import mm
 
-from .manual_assembly_views import Page, BLUE, INK, LINE, MUTED, ORANGE, PALE, TEAL, WHITE
+from .manual_assembly_views import Page, BLUE, INK, LINE, MUTED, ORANGE, PALE, TEAL, WHITE, PURPLE
 from .production_drawing_assembly import centered_explosion
 from .production_drawing_layout import fitted, project_iso, project_solids, projection_bounds
 from .workshop_pdf import number
@@ -12,6 +12,7 @@ from .customer_hardware import module_rows
 
 # The sequence is guidance. Do not infer drill depths, fixtures or purchased quantities from solids.
 TITLES = {
+    'mount': ('Монтажная деталь у стены', 'Сверьте положение с развёрткой и точками замера. Основание, места и тип крепления уточнить до установки.'),
     'case': ('Корпус', 'Сопоставьте стойки, дно и крышу. Сверьте диагонали и посадку на опоры.'),
     'back': ('Задние стенки и рёбра', 'Сверьте пазы, четверти и стыки. Проверьте прямоугольность корпуса.'),
     'inside': ('Перегородки и полки', 'Проверьте высоты от низа стойки и сторону каждой выборки.'),
@@ -33,6 +34,8 @@ HARDWARE = (
 
 
 def stage(solid):
+    if solid.part.get('installation'):
+        return 'mount'
     key = str(solid.part.get('id') or '').split(':')[-1].lower()
     name = solid.part.get('name', '').lower()
     if 'spacer' in key or 'проставк' in name:
@@ -106,9 +109,10 @@ def illustration(page, view, fixed, moving, shifts):
         last = 38
         for i, (y, x, tag) in enumerate(sorted(entries)):
             cy = max(last, min(y, 179-8*(len(entries)-i-1)))
-            page.line(px, cy, x, y, BLUE, .17)
-            page.rect(px-9.5, cy-2.7, 19, 5.4, INK)
-            page.text(px, cy, tag, 2.9, True, WHITE, 'center', 18)
+            page.line(px, cy, x, y, PURPLE, .17)
+            page.dot(x,y,.49,PURPLE,PURPLE)
+            page.rect(px-9.5, cy-2.7, 19, 5.4, WHITE, PURPLE)
+            page.text(px, cy, tag, 2.9, True, PURPLE, 'center', 18)
             last = cy+8
 
 
@@ -137,11 +141,13 @@ def step_fasteners(module, selected):
     return assigned
 
 
-def fastener_continuation(canvas, module, label, title, reference, rows):
+def fastener_continuation(canvas, module, label, title, reference, rows, *, explicit=False):
     for start in range(6, len(rows), 17):
         page = Page(canvas, wide=True)
         sheet(page, module.mark, label+' · крепёж', title+' · '+module.name, reference,
+              'Номер по ведомости модуля. Количество назначено в проекте на весь шаг.' if explicit else
               'Номер фурнитуры приведён по ведомости модуля. Количество относится к деталям предыдущего разнесённого вида.')
+        page.link(9,6,279,15,'mod-'+module.mark)
         for x, name in [(10,'№'), (33,'Фурнитура и крепёж по деталям шага'), (246,'Количество')]:
             page.text(x, 29, name, 3.65, True, TEAL)
         for i, (pos, desc, qty) in enumerate(rows[start:start+17]):
@@ -154,17 +160,10 @@ def fastener_continuation(canvas, module, label, title, reference, rows):
         canvas.showPage()
 
 
-def build_pages(canvas, module, title, reference):
-    view = module.view
-    solids = [s for s in view.solids if s.part.get('mark')]
-    if not solids:
-        return
-    shifts = {id(s): p for s, p in zip(solids, centered_explosion(solids, view))}
+def ordered_steps(solids):
     by_key = defaultdict(list)
     for solid in solids:
         by_key[stage(solid)].append(solid)
-    hardware = families(module, by_key)
-    fixed = []
     order = []
     for key in TITLES:
         if key == 'drawer' and by_key.get(key):
@@ -175,6 +174,22 @@ def build_pages(canvas, module, title, reference):
                 order.append((key, parts, ' · группа '+str(n) if len(boxes)>1 else ''))
         elif by_key.get(key):
             order.append((key, by_key[key], ''))
+    return order
+
+
+def build_pages(canvas, module, title, reference):
+    from .assembly_distribution import saved_for, distribution_pages
+    view = module.view
+    solids = [s for s in view.solids if s.part.get('mark')]
+    if not solids:
+        return
+    shifts = {id(s): p for s, p in zip(solids, centered_explosion(solids, view))}
+    order = ordered_steps(solids)
+    hardware = families(module, {key for key,_,_ in order})
+    allocation = saved_for(module,order)
+    if allocation:
+        distribution_pages(canvas,module,title,reference,allocation)
+    fixed = []
     for step, (key, chosen, suffix) in enumerate(order, 1):
         caption, note = TITLES[key]
         for start in range(0, len(chosen), 9):
@@ -184,9 +199,14 @@ def build_pages(canvas, module, title, reference):
             if start:
                 label += ' · продолжение'
             sheet(page, module.mark, label, title+' · '+module.name, reference, note)
+            page.link(9,6,279,15,'mod-'+module.mark)
+            if not start:
+                target='step-'+module.mark+'-'+str(step)
+                canvas.bookmarkPage(target)
+                canvas.addOutlineEntry(module.mark+' · '+label,target)
             page.text(9, 29, 'Разнесённый вид', 3.9, True)
             page.text(158, 29, 'Цветом выделен текущий шаг', 2.9, True, TEAL, 'right')
-            illustration(page, view, fixed, selected, shifts)
+            illustration(page, view, [*fixed,*chosen[:start]], selected, shifts)
             page.line(162, 26, 162, 185)
             page.text(167, 29, 'Позиции по сборочному листу', 3.9, True)
             for i, s in enumerate(selected):
@@ -197,28 +217,45 @@ def build_pages(canvas, module, title, reference):
                 page.text(169, y+.6, p['mark'], 3, True, TEAL, limit=20)
                 page.text(190, y+.6, p['name'], 3.15, True, INK, limit=95)
                 dims = ' × '.join(number(p[k]) for k in ('length','width','thickness'))
+                if trim:=p.get('site_trim'):
+                    stock=number(p['length']+trim['length_mm'])+' × '+number(p['width']+trim['width_mm'])
+                    dims='После подрезки '+dims+' · заготовка '+stock
                 page.text(190, y+4.5, dims+' мм', 2.9, False, MUTED, limit=95)
             linked = step_fasteners(module, selected)
-            options = linked or hardware.get(key, [])
-            if not linked and key=='drawer' and 'pad' in hardware:
+            explicit = bool(allocation and not allocation.get('stale') and step in allocation['by_step'])
+            if explicit:
+                linked = [] if start else allocation['by_step'][step]
+            options = linked if explicit else linked or hardware.get(key, [])
+            if not explicit and not linked and key=='drawer' and 'pad' in hardware:
                 options = hardware['pad'] + options
             page.line(167, 126, 288, 126)
-            page.text(167, 132, 'Крепёж и фурнитура по деталям шага' if linked else
+            page.text(167, 132, 'Крепёж по назначению в проекте' if explicit else
+                      'Крепёж и фурнитура по деталям шага' if linked else
                       'Проверить по ведомости модуля', 3.55, True, TEAL)
             if options:
                 for i, (pos, name, amount) in enumerate(options[:6]):
-                    y = 140+i*6
+                    from .manual_assembly import wrap
+                    y = 139+i*6.8
                     page.text(167, y, pos, 3, True, MUTED, limit=10)
-                    page.text(178, y, name, 3, True, INK, limit=85)
+                    lines=wrap(name,85,2.85,True)
+                    page.text(178, y-(1.5 if len(lines)>1 else 0), lines[0], 2.85, True, INK, limit=85)
+                    if len(lines)>1:
+                        page.text(178,y+1.5,' '.join(lines[1:]),2.85,True,INK,limit=85)
                     page.text(288, y, str(amount), 3, True, INK, 'right', 23)
                 legend = ('Остальные позиции шага на следующем листе.' if len(linked)>6 else
+                          'Количество на весь шаг. Сверьте остаток по таблице распределения.' if explicit else
                           'Количество по деталям листа. Общий крепёж см. в ведомости модуля.' if linked else
                           'Количество на весь модуль. Полная ведомость на листе сборки.')
                 page.text(167, 181, legend, 2.75, False, MUTED, limit=121)
+            elif explicit:
+                hint = ('См. первый лист этого шага.' if start else 'На шаг ничего не назначено. Сверьте остаток по таблице распределения.')
+                page.text(167,141,hint,3,False,MUTED,limit=120)
             else:
                 page.text(167, 141, 'Крепёж уточнить по спецификации и карте присадки.', 3, False, MUTED, limit=120)
+            if allocation and allocation.get('stale'):
+                page.text(167,185.6,'Распределение устарело. Сверьте ведомость заново.',2.85,True,ORANGE,limit=121)
             canvas.showPage()
-            fastener_continuation(canvas, module, label, title, reference, linked)
+            fastener_continuation(canvas, module, label, title, reference, linked, explicit=explicit)
         fixed.extend(chosen)
 
 

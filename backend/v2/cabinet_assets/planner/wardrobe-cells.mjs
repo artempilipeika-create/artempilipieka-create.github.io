@@ -4,7 +4,7 @@ import {rodCatalogue} from './wardrobe-rods.mjs';
 import {fittingCatalogue} from './wardrobe-fittings.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {clearGaps,columnWidths,isRightBank,levelOf,nicheSlot,sectionOf,splitAt,writeColumnWidths,innerWidth} from './wardrobe-layout.mjs';
+import {clearGaps,columnWidths,bankColumn,levelOf,nicheSlot,sectionOf,splitAt,writeColumnWidths,innerWidth} from './wardrobe-layout.mjs';
 import {nicheOpenings,trimBanks} from './wardrobe-niches.mjs';
 import {defaultShelf,designShelfGap,shelfRows} from './shelf-choices.mjs';
 import {resizeDividerChoices} from './wardrobe-questionnaire.mjs';
@@ -116,7 +116,7 @@ export function setSectionShelfCount(f,section,count){
  if(f.drawerBanks){
    const banks=[];
    f.drawerBanks.forEach((bank,slot)=>{
-     if(bank)banks[sectionOf(slot)===section?nicheSlot(section,shifted(levelOf(slot)),Number(isRightBank(slot))):slot]=bank;
+     if(bank)banks[sectionOf(slot)===section?nicheSlot(section,shifted(levelOf(slot)),bankColumn(slot)):slot]=bank;
    });
    f.drawerBanks=trimBanks(banks,f.sections);
  }
@@ -276,7 +276,7 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
    if(f.drawerBanks){
      const banks=[];
      f.drawerBanks.forEach((bank,slot)=>{
-       if(bank)banks[sectionOf(slot)===section&&levelOf(slot)>level?nicheSlot(section,levelOf(slot)+count,Number(isRightBank(slot))):slot]=bank;
+       if(bank)banks[sectionOf(slot)===section&&levelOf(slot)>level?nicheSlot(section,levelOf(slot)+count,bankColumn(slot)):slot]=bank;
      });
      f.drawerBanks=trimBanks(banks,f.sections);
    }
@@ -375,7 +375,7 @@ export function deleteShelf(f,cell,keys){
    for(const [slot,bank] of (f.drawerBanks??[]).entries())if(bank){
      const level=levelOf(slot);
      if(sectionOf(slot)===s&&(!bank.layout||neighboring(level)))throw Error('Полка ограничивает шуфляды.');
-     const target=sectionOf(slot)===s&&level>i?nicheSlot(s,level-1,Number(isRightBank(slot))):slot;
+     const target=sectionOf(slot)===s&&level>i?nicheSlot(s,level-1,bankColumn(slot)):slot;
      banks[target]=bank;
    }
    if(f.drawerBanks)f.drawerBanks=trimBanks(banks,f.sections);
@@ -431,7 +431,7 @@ export function keysAfterInsertion(keys,cell,count){
    }else{
      moved=key.replace(/^shelf-(\d+)-(\d+)$/,(all,s,i)=>+s===section&&+i>=level?'shelf-'+s+'-'+(+i+count):all)
        .replace(/^(shelf-)?niche-(\d+)-(\d+)-/,(all,prefix,s,i)=>+s===section&&+i>level?(prefix??'')+'niche-'+s+'-'+(+i+count)+'-':all)
-       .replace(/^drawer-(\d+)-/,(all,id)=>sectionOf(+id)===section&&levelOf(+id)>level?'drawer-'+nicheSlot(section,levelOf(+id)+count,Number(isRightBank(+id)))+'-':all);
+       .replace(/^drawer-(\d+)-/,(all,id)=>sectionOf(+id)===section&&levelOf(+id)>level?'drawer-'+nicheSlot(section,levelOf(+id)+count,bankColumn(+id))+'-':all);
    }
    result.set(moved,original);
  }

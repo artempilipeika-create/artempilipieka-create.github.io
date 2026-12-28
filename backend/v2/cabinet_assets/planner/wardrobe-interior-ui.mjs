@@ -3,7 +3,7 @@ import {checkedBank,transferDrawerSettings,copyBoxOptions} from './wardrobe-bank
 import {drawerGuide,guideCode,withGuide,customGuides,railDescription} from './drawer-guides.mjs';
 import {wireBankMoves,bankMoveDialog} from './wardrobe-bank-drag.mjs';
 import {snapPartField,divideParts,onHalfMm} from './part-size.mjs';
-import {splitAt,sectionOf,levelOf,openingBase,returnSide,isRightBank} from './wardrobe-layout.mjs';
+import {splitAt,sectionOf,levelOf,openingBase,returnSide,bankColumn} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
 import {wardrobeSpec,automaticSwingPads,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
@@ -328,7 +328,7 @@ export function resizeDrawerFace(fields,slot,index,height,mode){
  if(mode==='block'){
   if(!Number.isInteger(delta))throw Error('Полка перемещается на целые миллиметры. Измените высоту на целое число мм.');
   const section=sectionOf(slot),level=levelOf(slot),cell={section,level};
-  if(bank.columnOpening!=null)Object.assign(cell,{column:Number(isRightBank(slot)),opening:bank.columnOpening});
+  if(bank.columnOpening!=null)Object.assign(cell,{column:bankColumn(slot),opening:bank.columnOpening});
   const data=cellGeometry(f,cell);
   setClearHeight(f,cell,data.sizes[data.index]+delta);
  }else if(mode==='others'&&n>1){
@@ -430,6 +430,8 @@ export function changeDrawerGuide(fields,slot,index,guide){
  if(face.floorGroove&&drawerGuide(bank,index).railFamily==='concealed')
   throw Error('Для PRIME требуется штатное дно ЛДСП 18 мм. Верните накладное дно ЛХДФ в настройках этой шуфляды перед сменой системы.');
  const resolved=drawerGuide(bank,index),concealed=resolved.railFamily==='concealed';
+ if(face.rearStock&&concealed)
+  throw Error('Для PRIME верните заднюю стенку 16 мм к штатной толщине 18 мм.');
  if(face.panels?.bottom&&face.panels.bottom.thickness!==(concealed?18:3))
   throw Error('Для дна вручную выбран материал другой толщины. Сначала верните настройки дна по умолчанию или оставьте прежние направляющие.');
  if(face.panels?.front&&concealed&&resolved.faceFixing!=='plank')
@@ -483,11 +485,12 @@ function individualRails(ui,container,slot,index,bank,built){
    guide.faceFixing,value=>choose({...guide,faceFixing:value}));
  }
  const hidden=guide.railFamily==='concealed';
- const structure=hidden?'Боковины, стенки и дно ЛДСП 18 мм.':face.floorGroove?'Стенки 18 мм, дно ЛХДФ 3 мм в пазу.':'Стенки 18 мм, накладное дно ЛХДФ 3 мм.';
+ const walls=face.rearStock?'Задняя стенка 16 мм, остальные 18 мм':'Стенки 18 мм';
+ const structure=hidden?'Боковины, стенки и дно ЛДСП 18 мм.':walls+(face.floorGroove?', дно ЛХДФ 3 мм в пазу.':', накладное дно ЛХДФ 3 мм.');
  status.append(el('small',railDescription(current)+(current?' · ':'')+structure));
  control.append(status);container.append(control);
 }
-function drawerBoardControls(ui,container,slot,i,bank){
+export function drawerBoardControls(ui,container,slot,i,bank){
  const face=bank.faces[i],prefix='drawer-'+slot+'-'+i+'-',label='Шуфляда '+(i+1);
  const panel=el('details'),status=el('p');
  panel.open=ui.drawerBoardDetail===prefix;
@@ -508,12 +511,38 @@ function drawerBoardControls(ui,container,slot,i,bank){
   sketch.setAttribute('role','img');sketch.setAttribute('aria-label','Разрез боковины с накладным дном слева и дном в пазу справа');
   sketch.innerHTML='<g fill="#e0c498" stroke="#60492d"><path d="M22 4h23v32H22Z"/><path d="M162 4h23v13h-8v6h8v13h-23Z"/></g><g fill="#385e58"><rect x="25" y="36" width="82" height="4"/><rect x="178" y="19" width="77" height="4"/></g><g fill="currentColor" font-size="11"><text x="21" y="54">Накладное</text><text x="162" y="54">В пазу</text></g>';
   group.append(sketch,el('small','Пазы в четырёх стенках. Отступ от низа стенки. Проверьте монтажный зазор до дна каждого паза.'));
-  for(const [key,text,min,max] of [['width','Ширина',3,16],['depth','Глубина',2,17],['offset','Отступ',1,14]]){
+  for(const [key,text,min,max] of [['width','Ширина',3,16],['depth','Глубина',2,(face.rearStock??18)-1],['offset','Отступ',1,14]]){
    values[key]=millimetres(group,text+' паза, мм',groove?.[key],()=>{},{min,max});
   }
   values.clearance=millimetres(group,'Монтажный зазор, мм',groove?.clearance??1,()=>{},{min:0,max:16});
+  const report=el('small'),profile=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  report.setAttribute('role','status');
+  profile.setAttribute('viewBox','0 0 280 72');profile.setAttribute('width','100%');
+  profile.setAttribute('role','img');profile.setAttribute('aria-label','Разрез паза в задней стенке и посадка дна');
+  group.append(profile,report);
+  const preview=()=>{
+   const {width,offset,depth,clearance}=Object.fromEntries(Object.entries(values).map(([k,input])=>[k,input.valueAsNumber]));
+   profile.replaceChildren();profile.style.display='none';
+   if(Object.values(values).some(item=>item.value===''||!item.validity.valid)){
+    report.textContent='Укажите ширину, глубину, отступ и зазор. Максимальная глубина '+values.depth.max+' мм.';return false;
+   }
+   if(width+offset>17||clearance>=depth){
+    report.textContent=width+offset>17?'Сумма отступа и ширины до 17 мм под направляющей.':'Зазор должен быть меньше глубины паза.';return false;
+   }
+   const rear=face.rearStock??18,x=10+rear*3,y=65-offset*3;
+   profile.style.display='';
+   profile.innerHTML='<path fill="#e0c498" stroke="#60492d" d="M10 3H'+x+'V'+(y-width*3)+'h-'+depth*3+'v'+width*3+'h'+depth*3+'V65H10Z"/>'+
+    '<rect x="'+(x-(depth-clearance)*3)+'" y="'+(y-9)+'" width="95" height="9" fill="#385e58"/>'+
+    '<g fill="currentColor" font-size="11"><text x="164" y="21">Стенка '+rear+' мм</text><text x="164" y="39">Паз '+width+' × '+depth+' мм</text><text x="164" y="57">Отступ '+offset+' мм</text></g>';
+   const side=ui.previewBuilt?.parts?.find(p=>p.key===prefix+'side-left')?.item;
+   const back=ui.previewBuilt?.parts?.find(p=>p.key===prefix+'rear')?.item;
+   const seat=depth-clearance;
+   report.textContent='Дно заходит в паз на '+seat+' мм.'+(side&&back?' Раскрой ЛХДФ '+(back.width+2*seat)+' × '+(side.depth-18-rear+2*seat)+' × 3 мм.':'');
+   return true;
+  };
+  group.addEventListener('input',preview);preview();
   group.append(action(groove?'Изменить размеры пазов':'Установить дно в паз',()=>{
-   if(Object.values(values).some(item=>item.value===''||!item.reportValidity())){status.textContent='Укажите все три размера паза.';return;}
+   if(!preview()){status.textContent=report.textContent;return;}
    apply(row=>{row.floorGroove=Object.fromEntries(Object.entries(values).map(([k,item])=>[k,item.valueAsNumber]));});
   }));
   if(groove)group.append(action('Вернуть накладное дно',()=>apply(row=>{delete row.floorGroove;})));
@@ -543,7 +572,7 @@ function drawerBoardControls(ui,container,slot,i,bank){
   }));
   panel.append(repeat);
  }
- const choices=[['sides','Боковины','side-left'],['front','Передняя стенка','front'],['rear','Задняя стенка','rear'],['bottom','Дно','bottom']];
+ const choices=[['sides','Боковины','side-left'],['side-left','Левая боковина','side-left'],['side-right','Правая боковина','side-right'],['front','Передняя стенка','front'],['rear','Задняя стенка','rear'],['bottom','Дно','bottom']];
  for(const [role,title,key] of choices){
   const item=ui.previewBuilt?.parts?.find(p=>p.key===prefix+key)?.item;
   if(!item)continue;
@@ -551,36 +580,53 @@ function drawerBoardControls(ui,container,slot,i,bank){
   const setting=stored?.thickness===thickness?stored:{thickness};
   const detail=el('details'),results=el('div'),fields=el('div'),input=el('input');
   const old=ui.current?.items?.find(it=>it.item_id===ui.sourceKeys?.get(prefix+key));
-  const material=setting.material??(old?.blank_thickness_mm===thickness?old.body_variant_id:null)??item.body_variant_id;
+  const individual=role.startsWith('side-'),paired=role==='sides'&&(face.panels?.['side-left']||face.panels?.['side-right']);
+  const material=setting.material??(individual?face.panels?.sides?.material:null)??(paired?null:(old?.blank_thickness_mm===thickness?old.body_variant_id:null)??item.body_variant_id);
   const chosen=material&&ui.app?.bridge?.material?.(material);
   detail.append(el('summary',title+' · '+thickness+' мм'),el('small',chosen?.name??(setting.material?'Выбран свой материал':'По настройкам шкафа')));
   if(stored&&setting!==stored)detail.append(el('small','Предыдущий выбор сохранён для толщины '+stored.thickness+' мм.'));
+  if(paired)detail.append(el('small','Индивидуальные материалы и кромки боковин имеют приоритет над парной настройкой.'));
+  if(individual)detail.append(el('small','Без личного выбора применяются настройки пары боковин.'));
+  const rear=role==='rear'&&!face.system&&drawerGuide(bank,i).railFamily!=='concealed';
   const update=value=>apply(row=>{
+   if(rear){
+    if(value.thickness===16)row.rearStock=16;
+    else delete row.rearStock;
+   }
    row.panels={...row.panels};
    if(value.material||value.edges)row.panels[role]=value;
    else delete row.panels[role];
    if(!Object.keys(row.panels).length)delete row.panels;
   });
   input.type='search';input.placeholder='Артикул или название';input.setAttribute('aria-label',label+' · '+title+' · материал');
-  let serial=0;
+  let serial=0,stock=thickness;
+  if(rear){
+   ui.select(detail,label+' · толщина задней стенки',[['18','18 мм'],['16','16 мм']],String(thickness),v=>{
+    ++serial;stock=Number(v);results.textContent=stock===thickness?'':'Выберите материал '+stock+' мм для изменения толщины.';
+   });
+   detail.append(el('small','Толщина меняется после выбора материала. Наружная глубина короба сохраняется.'));
+  }
   const find=action('Найти материал',async()=>{
    const bridge=ui.app.bridge,token=++serial;
    results.textContent='Поиск…';
    try{
-    const list=await searchQuestionnaireMaterials(bridge,input.value,thickness);
+    const list=await searchQuestionnaireMaterials(bridge,input.value,stock);
     if(!detail.isConnected||token!==serial)return;
     results.textContent=list.length?'':'Материалы этой толщины по запросу не найдены.';
-    for(const entry of list)results.append(action(entry.name+' · '+thickness+' мм',()=>{
-     if(!detail.isConnected)return;
-     bridge.cacheMaterial(entry);update({...setting,material:entry.variant_id});
+    for(const entry of list)results.append(action(entry.name+' · '+stock+' мм',()=>{
+     if(!detail.isConnected||token!==serial)return;
+     bridge.cacheMaterial(entry);update({...setting,thickness:stock,material:entry.variant_id});
     }));
    }catch{if(token===serial)results.textContent='Проверьте подключение к каталогу и повторите поиск.';}
   });
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();find.click();}};
   results.className='assistant-material-results';detail.append(input,find,results);
-  if(setting.material)detail.append(action('Материал по умолчанию',()=>{const v={...setting};delete v.material;update(v);}));
+  if(setting.material)detail.append(action(rear&&face.rearStock?'Вернуть материал 18 мм по умолчанию':'Материал по умолчанию',()=>{
+   const v={...setting};delete v.material;if(rear)v.thickness=18;update(v);
+  }));
+  if(individual&&stored)detail.append(action('Вернуть настройки пары',()=>update({thickness})));
   if(thickness>=10){
-   const required=blankEdgeCode(item,'0000'),code=blankEdgeCode(item),checks=[];
+   const required=blankEdgeCode(item,'0000'),code=paired?setting.edges??'0101':blankEdgeCode(item),checks=[];
    fields.append(el('small','Оклеить торцы'));
    for(const [j,k] of [1,0,2,3].entries()){
     const wrap=el('label',edgeLabels[item.blank_axis][k]),check=el('input');
@@ -600,7 +646,7 @@ function installColumnBank(ui,f,cell,kind,count,heightMm=null,position='bottom')
  const {section,level,column,opening}=cell,slot=nicheSlot(section,level,column);
  const {zone,sizes,index:selected}=cellGeometry(f,cell);
  let index=selected;
- if(zone?.columns?.length!==2||slot<0||!sizes[index])throw Error('Выберите проём у одной перегородки.');
+ if(!zone?.columns?.[column]||slot<0||!sizes[index])throw Error('Выберите проём между перегородками.');
  if(f.drawerBanks?.[slot])throw Error('В колонке уже установлен блок шуфляд.');
  if([...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===column&&r.opening===opening))
    throw Error('Проём занят. Переместите фурнитуру или выберите другой проём.');
@@ -888,7 +934,7 @@ export function wireDrawerBand(ui){
  const root=ui.drawing;
  function choose(node,delta,leftWidth=null){
   const slot=Number(node.dataset.drawerBand);
-  ui.activeSection=sectionOf(slot);ui.nicheIndex=levelOf(slot);ui.column=Number(isRightBank(slot));
+  ui.activeSection=sectionOf(slot);ui.nicheIndex=levelOf(slot);ui.column=bankColumn(slot);
   ui.interior='drawer';ui.pendingDrawerBand={index:Number(node.dataset.row),mode:delta<-3?'left':delta>3?'right':'pair',leftWidth};
   ui.render();
   ui.form.querySelector('[data-drawer-band-options]')?.scrollIntoView({block:'nearest'});
@@ -953,7 +999,7 @@ export function wireDrawerBand(ui){
 
 export function drawerControls(ui,parent,section){
  const f=ui.fields,level=Math.min(ui.nicheIndex??0,f.sectionShelves[section]),zone=splitAt(f,section,level),shared=zone?.kind==='drawers';
- const column=Math.min(ui.column??0,(zone?.columns?.length??2)-1),local=zone?.kind==='shelves'&&[0,1].some(c=>f.drawerBanks?.[nicheSlot(section,level,c)]?.columnOpening!=null);
+ const column=Math.min(ui.column??0,(zone?.columns?.length??2)-1),local=zone?.kind==='shelves'&&zone.columns.some((_,c)=>f.drawerBanks?.[nicheSlot(section,level,c)]?.columnOpening!=null);
  if(zone)ui.column=column;
  const slot=nicheSlot(section,level,shared||local?column:0);
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
@@ -962,8 +1008,9 @@ export function drawerControls(ui,parent,section){
  const levels=Array.from({length:f.sectionShelves[section]+1},(_,i)=>[i,'Ниша '+(i+1)+(i===0?' · нижняя':'')]);
  if(levels.length>1)ui.select(box,'Ниша снизу вверх',levels,level,v=>selectNiche(ui,section,Number(v)));
  const pair=zone?.kind==='shelves';
- if(zone?.columns?.length>2){
-   box.append(el('p','Для шуфляд выберите нишу с одной перегородкой или без неё.'),
+ const multi=zone?.columns?.length>2;
+ if(multi&&(zone.postRanges||zone.branches?.length||f.coupeMS161||f.bottomFit==='none')){
+   box.append(el('p','Выберите нишу обычного шкафа с дном и перегородками на всю высоту ниши.'),
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }
  if(pair&&!f.drawerBanks?.[nicheSlot(section,level,column)]){
@@ -971,9 +1018,9 @@ export function drawerControls(ui,parent,section){
    group.append(el('summary','Один блок между полками'));
    let side=column,opening=Math.min(ui.gapIndex??0,zone.columns[column].gaps.length-1),count=null,kind='internal';
    const targets=zone.columns.flatMap((col,c)=>f.drawerBanks?.[nicheSlot(section,level,c)]?[]:
-     col.gaps.map((_,j)=>[c+'-'+j,(c?'Справа':'Слева')+' · проём '+(j+1)+' снизу']));
+     col.gaps.map((_,j)=>[c+'-'+j,(multi?'Колонка '+(c+1):c?'Справа':'Слева')+' · проём '+(j+1)+' снизу']));
    ui.select(group,'Выбранный проём',targets,side+'-'+opening,v=>{[side,opening]=v.split('-').map(Number);});
-   ui.select(group,'Тип фасада',f.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,kind,v=>{kind=v;});
+   ui.select(group,'Тип фасада',f.coupeMS161||multi?drawerExecutions.slice(0,1):drawerExecutions,kind,v=>{kind=v;});
    ui.select(group,'Количество в проёме',[['auto','По высоте проёма'],...Array.from({length:24},(_,i)=>[i+1,String(i+1)])],'auto',v=>{count=v==='auto'?null:Number(v);});
    const height=millimetres(group,'Высота проёма под блок, мм',null,()=>{},{min:103,max:3000});
    height.placeholder='По выбранному проёму';
@@ -986,11 +1033,12 @@ export function drawerControls(ui,parent,section){
    }));
    box.append(group);
  }
+ if(multi&&!local)return;
  if(pair&&!local&&!emptyDivider(f,zone)){
    box.append(el('p','В этой нише перегородка с наполнением. Для двух блоков шуфляд с общей стойкой освободите обе колонки или выберите другую секцию.'),
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }
- if(shared||local)ui.select(box,'Блок шуфляд',[['0','Левый блок'],['1','Правый блок']],column,v=>{ui.column=Number(v);ui.render();});
+ if(shared||local)ui.select(box,'Блок шуфляд',multi?zone.columns.map((_,c)=>[String(c),'Колонка '+(c+1)]):[['0','Левый блок'],['1','Правый блок']],column,v=>{ui.column=Number(v);ui.render();});
  let bank=f.drawerBanks?.[slot];
  if(!bank&&shared&&zone.emptySide){
   if(!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel)box.append(action('Повторить соседний блок в этой половине',()=>bankMoveDialog(ui,nicheSlot(section,level,1-column),{copy:true,to:{section,level,column,opening:0}})));
@@ -1033,6 +1081,9 @@ export function drawerControls(ui,parent,section){
    if(next?.faces.some((face,i)=>face.floorGroove&&(face.system||drawerGuide(next,i).railFamily==='concealed'))){
      ui.render();ui.output.textContent='Перед сменой системы верните накладное дно у шуфляд с пазами.';return;
    }
+   if(next?.faces.some((face,i)=>face.rearStock&&(face.system||drawerGuide(next,i).railFamily==='concealed'))){
+     ui.render();ui.output.textContent='Перед сменой системы верните штатные задние стенки 18 мм.';return;
+   }
    if(!local&&bank?.kind==='internal'&&next?.kind!=='internal'&&f.thickness!==18&&f.shelfChoices?.[section]){
      f.shelfChoices[section][level]='board/95388';
    }
@@ -1060,7 +1111,7 @@ export function drawerControls(ui,parent,section){
  }
  if(canReturn&&!local)resizeDrawerControls(ui,box,section,level,shared?column:0,bank,shared);
  if(canReturn)drawerSizeActions(ui,box,slot,built,bank);
- const execution=ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>{
+ const execution=ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161||multi?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>{
    const next={...bank,kind:value,faces:bank.faces.map(({system,guideLength,...face})=>face)};
    if(value==='external')delete next.coverFixing;
    else if(canReturn&&!next.swingReturn)next.swingPads??={};

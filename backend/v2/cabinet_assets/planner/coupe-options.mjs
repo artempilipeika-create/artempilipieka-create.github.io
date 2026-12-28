@@ -1,6 +1,6 @@
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {nicheSlot,levelOf,sectionOf,isRightBank,sectionWidths} from './wardrobe-layout.mjs';
+import {nicheSlot,levelOf,sectionOf,bankColumn,sectionWidths} from './wardrobe-layout.mjs';
 import {tracks,msCabinetPlan} from './modus-ms161.mjs';
 import {accessWindows,bestAccess,coupeReport,safeGap,mmLabel} from './coupe-access.mjs';
 
@@ -14,7 +14,7 @@ export function sectionAccess(spec){
  });
 }
 
-const moveSlot=(slot,exchange)=>nicheSlot(exchange(sectionOf(slot)),levelOf(slot),Number(isRightBank(slot)));
+const moveSlot=(slot,exchange)=>nicheSlot(exchange(sectionOf(slot)),levelOf(slot),bankColumn(slot));
 function swapContents(f,exchange){
  for(const key of ['sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks']){
    if(f[key])f[key]=Array.from({length:f.sections},(_,i)=>f[key][exchange(i)]??(key==='topGaps'?null:[]));

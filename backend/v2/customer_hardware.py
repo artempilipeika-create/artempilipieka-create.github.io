@@ -100,7 +100,7 @@ def module_components(item):
             yield row, row['qty'], row['unit'], None
 
 
-def module_rows(parts, *, source_ids=None):
+def module_rows(parts, *, source_ids=None, quantities=False):
     counts = {}
     for item in with_installed_drawer_depths(parts):
         # Determine slide and Gola lengths in the complete assembly before
@@ -117,6 +117,8 @@ def module_rows(parts, *, source_ids=None):
         installed = measured(qty, unit)
         purchase = pack_text(purchase_qty, *pack) if pack else installed
         result.append(dict(name=name, article=article, installed=installed, purchase=purchase))
+        if quantities:
+            result[-1].update(qty=str(qty) if qty is not None else None,unit=unit)
     return result
 
 

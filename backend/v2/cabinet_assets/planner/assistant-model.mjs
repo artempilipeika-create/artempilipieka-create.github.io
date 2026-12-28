@@ -6,7 +6,7 @@ import {furnitureMeasures,sizeLines} from './photo-dimensions.mjs';
 import {drawerBottom,drawerMember,drawerPanelFinish} from './wardrobe-drawers.mjs';
 import {rodLabel} from './wardrobe-rods.mjs';
 import {isFittedRod} from './wardrobe-fittings.mjs';
-import {isRightBank,levelOf} from './wardrobe-layout.mjs';
+import {bankColumn,isRightBank,levelOf} from './wardrobe-layout.mjs';
 import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
@@ -28,7 +28,7 @@ import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
 import {msCabinetPlan} from './modus-ms161.mjs';
-const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','glueLayers','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
+const optionalSpecKeys=['kitchenHood','kitchenVent','builtIn','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','glueLayers','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','nichePanels','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','partFits','backMount','backDivider','backPanels','backGrid','surround','liftFront','overallHeight','overallWidth'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
@@ -252,7 +252,7 @@ export function fillingSummary(built){
    ' · '+rod.cut+' мм · 2 держателя'),
   ...banks.map(bank=>{
    const split=built.spec.nicheSplits?.find(zone=>zone.section===bank.section&&zone.level===levelOf(bank.slot));
-   const column=split?' · '+(isRightBank(bank.slot)?'справа':'слева'):'';
+   const column=split?.columns?.length>2?' · колонка '+(bankColumn(bank.slot)+1):split?' · '+(isRightBank(bank.slot)?'справа':'слева'):'';
    const guides=new Map();
    for(const face of bank.faces){
     const rail=face.rail??bank.rail,metal=face.metal;
@@ -286,6 +286,10 @@ export function findAssistantCabinetPosition(adapter,spec,box){
 export function bodyReferenceBoard(current){
  const options=current?.metadata?.spec?.partFits;
  const left=current?.items.find(i=>i.item_id.endsWith(':left'));
+ if(!left&&current?.metadata?.spec?.builtIn){
+  const t=current.metadata.spec.thickness;
+  return current.items.find(i=>i.blank_thickness_mm===t&&!options?.[i.item_id.split(':').at(-1)]?.material&&i.body_variant_id);
+ }
  if(!options?.left?.material&&!glueLayers(current?.metadata?.spec,'left')?.face)return left;
  return current.items.find(i=>{
   const key=i.item_id.slice(current.metadata.group_id.length+1);
@@ -570,7 +574,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    return 'Стойка '+(i+1)+' · сверху: '+jointOptions[ends.top]+(spec.bottomFit==='none'?'':' · снизу: '+jointOptions[ends.bottom]);
   }),
   ...(spec.joints&&(spec.assembly?.visibleLeft||spec.assembly?.visibleRight||spec.assembly?.count||spec.assembly?.front||spec.assembly?.rear)?
-   ['top','bottom'].filter(k=>!(k==='bottom'&&spec.bottomFit==='none')).map(k=>
+   ['top','bottom'].filter(k=>!spec.builtIn?.omit.includes(k)&&!(k==='bottom'&&spec.bottomFit==='none')).map(k=>
     (k==='bottom'?'Дно':spec.dresser?'Крышка':'Крыша')+' · '+['left','right'].map(side=>
      (side==='left'?'слева — ':'справа — ')+jointOptions[endMethod(spec,spec.joints[k],side)]).join(', ')):
     spec.joints?[(spec.dresser?'Крышка':'Крыша')+' · '+jointQuantity(spec.joints.top,

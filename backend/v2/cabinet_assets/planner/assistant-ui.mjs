@@ -36,7 +36,7 @@ import {fitIssue,checkHinge} from './hardware-fit.mjs';
 import {fitsPull} from './handle-groups.mjs';
 import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.mjs';
 import {keysAfterInsertion,minimumClearWidth,setClearWidth,setSectionShelfCount} from './wardrobe-cells.mjs';
-import {GLUE_PARTS,nicheSlot,splitAt} from './wardrobe-layout.mjs';
+import {GLUE_PARTS,nicheSlot,splitAt,wallSupports} from './wardrobe-layout.mjs';
 import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
 import {footHeight,plinthFoot,plinthPanel,plinthGap,plinthHeight} from './plinth-options.mjs';
 import {floorControls,plinthSettings,colorSetting,drawFloor,drawFootEditor,changeFootRow} from './wardrobe-floor-ui.mjs';
@@ -650,7 +650,7 @@ export class AssistantUI{
   if(old&&!this.isDresser){
     const changed=Object.keys({...old.fields,...this.fields}).filter(k=>!sameAssistantSpec(old.fields[k],this.fields[k]));
     const layout=['sections','sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks','nicheSplits','drawerBanks','dividerPositions','dividerJoints','clearLayout','drawerFixing','rods','fittings','doorFittings','lighting','lightKit','surround','machining'];
-    layout.push('widthLocks','backGrid','cutouts','partFits','feet','width','height','overallWidth','overallHeight','elevation','nichePanels','depth','thickness','backPanels','gluedPanels','glueLayers');
+    layout.push('widthLocks','backGrid','cutouts','partFits','feet','width','height','overallWidth','overallHeight','elevation','nichePanels','depth','thickness','backPanels','gluedPanels','glueLayers','builtIn');
     if(changed.length)this.layoutRedo=[];
     if(changed.includes('surround'))layout.push('width','height');
     if(changed.includes('sectionShelves'))layout.push('front');
@@ -869,6 +869,7 @@ export class AssistantUI{
    });
    this.wardrobePanels.startWardrobeControls(this,this.form);
    const division=el('fieldset');division.append(el('legend','Деление корпуса'));sectionChoices(this,division);this.form.append(division);
+   if(!sliding&&!this.isDesk&&!this.isDresser)this.builtInControls();
    for(const [key,title,overlay] of [['bottomFit','Конструкция дна','Накладное дно'],['topFit','Конструкция крыши','Накладная крыша']])
     this.select(this.form,title,[['inset','Между боковинами'],['overlay',overlay],...(key==='bottomFit'?[['none','Без дна · заднее ребро 100 мм']]:[])],this.fields[key]??'inset',v=>{this.fields[key]=v;this.changed();this.render();});
    if(this.fields.bottomFit==='none'){
@@ -1287,6 +1288,71 @@ export class AssistantUI{
    }
    parent.append(group);
   }
+ }
+ builtInControls(){
+  const f=this.fields,b=f.builtIn,box=el('details'),notice=el('small');
+  notice.setAttribute('role','status');
+  box.className='production-gaps';box.dataset.builtInFrame='';box.open=!!b||!!this.showBuiltIn;
+  box.ontoggle=()=>{if(box.isConnected)this.showBuiltIn=box.open;};
+  box.append(el('summary','Встроенный шкаф и опоры у стен'),el('small','Для открытых секций без задней стенки. Габариты задают проём. Исключённые детали не попадают в раскрой.'));
+  const update=(edit,rollback)=>{
+   const draft=structuredClone(f);
+   try{
+    edit(draft);
+    if(draft.builtIn)wardrobeSpec(draft);
+    this.showBuiltIn=true;this.fields=draft;this.changed(true);
+   }catch(error){rollback?.();notice.textContent=error.message;}
+  };
+  if(f.back&&!f.backMount&&!f.backThickness&&!f.backPanels&&!f.backGrid&&f.backDivider==null&&
+     ![f.partFits,f.cutouts,f.machining,f.lighting].some(map=>map?.back)){
+   box.append(button('Снять накладную заднюю стенку',()=>update(d=>{d.back=false;})));
+  }
+  const titles={left:'Без левой боковины',right:'Без правой боковины',top:'Без крыши',bottom:'Без дна и заднего ребра'};
+  for(const [key,title] of Object.entries(titles)){
+   const input=el('input'),label=el('label');input.type='checkbox';input.checked=!!b?.omit.includes(key);
+   input.setAttribute('aria-label',title);
+   input.onchange=()=>update(d=>{
+    const next=d.builtIn??={omit:[],mount:'manual'};
+    if(input.checked)next.omit.push(key);else next.omit=next.omit.filter(k=>k!==key);
+    if(!next.omit.some(k=>k==='left'||k==='right'))delete next.frontOffsets;
+    if(!next.omit.length)delete d.builtIn;
+   },()=>{input.checked=!input.checked;});
+   label.append(input,el('span',title));box.append(label);
+  }
+  if(b?.omit.length!==4)box.append(button('Оставить только наполнение',()=>update(d=>{
+   d.builtIn={mount:'manual',...d.builtIn,omit:Object.keys(titles)};
+  })));
+  if(b){
+   this.select(box,'Крепление к стене',Object.entries(wallSupports),b.mount,v=>update(d=>{d.builtIn.mount=v;}));
+   if(b.omit.includes('left')||b.omit.includes('right')){
+    const title='Отметки опор от переднего края полки, мм';
+    const label=el('label',title),marks=el('input');marks.type='text';marks.setAttribute('aria-label',title);
+    marks.value=(b.frontOffsets??[]).join(' ');marks.placeholder='Через пробел, до 8 отметок';
+    label.append(marks);
+    const apply=()=>update(d=>{
+     const value=marks.value.trim().replaceAll(',','.');
+     if(!value)delete d.builtIn.frontOffsets;
+     else d.builtIn.frontOffsets=value.split(/\s+/).map(Number);
+    });
+    marks.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply();}};
+    box.append(label,button('Применить отметки',apply));
+    try{
+     const built=buildCarcass(wardrobeSpec(f),{idPrefix:'wall-schedule'});
+     const list=el('details');list.append(el('summary','Опоры полок · высоты от пола'));
+     for(const {item,key} of built.parts){
+      const m=/^shelf-(\d+)-(\d+)$/.exec(key);
+      if(!m||item.blank_binding)continue;
+      const section=Number(m[1]);
+      const sides=[section===0&&b.omit.includes('left')?'слева':'',section===f.sections-1&&b.omit.includes('right')?'справа':''].filter(Boolean).join(' и ');
+      list.append(el('p','Секция '+(section+1)+' · полка '+(Number(m[2])+1)+' · '+sides+' · низ от пола '+item.elevation_mm+' мм · глубина '+item.depth+' мм'));
+     }
+     if(list.childElementCount>1)box.append(list);
+    }catch(error){notice.textContent=error.message;}
+   }
+   box.append(el('small','Полки возле стен монтируются вручную. Проверьте прилегание стен и выберите крепёж по основанию. Отметки показываются в монтажных примечаниях без автоматического сверления и расчёта анкеров.'));
+   box.append(button('Вернуть снятые панели корпуса',()=>update(d=>{delete d.builtIn;})));
+  }
+  box.append(notice);this.form.append(box);
  }
  materialPicker(role,title,thickness,parent=this.form,picked,selected=this.materials[role]){
   this.serial[role]??=0;

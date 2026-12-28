@@ -1,7 +1,7 @@
 import {divideParts,halfMm,onHalfMm} from './part-size.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
-import {columnOpenings,isRightBank,levelOf,openingBase,nicheSlot,panelThickness,sectionOf,sectionSpans,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
+import {columnOpenings,bankColumn,levelOf,openingBase,nicheSlot,panelThickness,sectionOf,sectionSpans,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 
 export {nicheSlot};
@@ -68,7 +68,7 @@ export function fitNicheBanks(spec,banks){
     const opening=openings.get(section)[level];
     if(!opening)throw Error('Секция '+(section+1)+': для выбранной ниши не хватает полок.');
     if(bank.columnOpening!=null){
-      const col=splitAt(spec,section,level)?.columns?.[Number(isRightBank(slot))];
+      const col=splitAt(spec,section,level)?.columns?.[bankColumn(slot)];
       const cell=col&&columnOpenings(opening.bottom,opening.top,col,spec.thickness)[bank.columnOpening];
       if(!cell||bank.columnOpening>=col.gaps.length-1)throw Error('Над блоком шуфляд нужна полка в выбранной колонке.');
       return {...bank,bottomOffset:cell.bottom-(bank.kind==='internal'?spec.thickness:0),height:cell.top-cell.bottom};
@@ -104,7 +104,7 @@ export function prepareDrawerCovers(spec){
     const section=sectionOf(slot),level=levelOf(slot),row=rows[section];
     if(!row||level>row.length)throw Error('Для выбранной ниши не хватает полок.');
     if(bank.columnOpening!=null){
-      const col=splitAt(spec,section,level)?.columns?.[Number(isRightBank(slot))],index=bank.columnOpening;
+      const col=splitAt(spec,section,level)?.columns?.[bankColumn(slot)],index=bank.columnOpening;
       if(!col||!Number.isInteger(index)||index<0||index>=col.gaps.length-1)throw Error('Над шуфлядами в колонке нужна закреплённая полка.');
       col.choices??=Array(col.gaps.length-1).fill(defaultShelf);
       const fixing=spec.drawerFixing??bank.coverFixing??(col.choices[index]==='board/confirmat'?'confirmat':'cam_dowel');

@@ -1,4 +1,4 @@
-import {columnWidths,writeColumnWidths,levelOf,nicheSlot,isRightBank,postBridge} from './wardrobe-layout.mjs';
+import {columnWidths,writeColumnWidths,levelOf,nicheSlot,bankColumn,postBridge} from './wardrobe-layout.mjs';
 import {mirrorHandle} from './wardrobe-door-layout.mjs';
 import {mirrorOpening} from './panel-openings.mjs';
 
@@ -13,7 +13,10 @@ function mirrorBank(bank){
  for(const key of ['Width','Depth'])swap(bank.swingPads,'left'+key,'right'+key);
  swap(bank,'spacerLeftMm','spacerRightMm');
  swap(bank,'coupeLeft','coupeRight');
- for(const face of bank.faces)if(face.handle?.edge)face.handle=mirrorHandle(face.handle);
+ for(const face of bank.faces){
+  if(face.handle?.edge)face.handle=mirrorHandle(face.handle);
+  swap(face.panels,'side-left','side-right');
+ }
 }
 
 export function mirrorContents(original,width){
@@ -39,7 +42,7 @@ export function mirrorContents(original,width){
  }
  for(const r of [...s.rods,...s.fittings])if(r.column!=null)r.column=last(r.level)-r.column;
  for(const b of s.banks){
-  if(zones.has(b.level))b.column=1-b.column;
+  if(zones.has(b.level))b.column=last(b.level)-b.column;
   mirrorBank(b.bank);
  }
  const part=key=>{
@@ -58,7 +61,7 @@ export function mirrorContents(original,width){
   m=/^drawer-(\d+)-(.*)$/.exec(key);
   if(m){
    const slot=+m[1],level=levelOf(slot);
-   const id=zones.has(level)?nicheSlot(0,level,isRightBank(slot)?0:1):slot;
+   const id=zones.has(level)?nicheSlot(0,level,last(level)-bankColumn(slot)):slot;
    return 'drawer-'+id+'-'+m[2].replace(/-(left|right)(?=-|$)/,(_,x)=>x==='left'?'-right':'-left');
   }
   return key;

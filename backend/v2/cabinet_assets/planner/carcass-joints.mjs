@@ -124,7 +124,7 @@ export function dividerEnds(it){
  const match=/^(.*):divider-(\d+)$/.exec(it.item_id);
  if(!match||(it.width!==18&&!spec?.dividerJoints))return [];
  const joints=dividerScheme(it.assistant_carcass?.spec,Number(match[2]));
- return ['bottom','top'].filter(level=>joints[level]!=='none'&&(level!=='bottom'||spec?.bottomFit!=='none')).map(level=>({
+ return ['bottom','top'].filter(level=>!spec?.builtIn?.omit.includes(level)&&joints[level]!=='none'&&(level!=='bottom'||spec?.bottomFit!=='none')).map(level=>({
    level,hostId:match[1]+':'+level,scheme:joints[level],roll:level==='bottom'?90:-90
  }));
 }
@@ -427,7 +427,9 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
     for (const side of ['left','right']) {
       const asymmetric=level==='bottom'&&meta.spec.workshop?.cornerFinish==='vmud'&&!meta.spec.backMount&&!meta.spec.backThickness;
       if(asymmetric&&side===meta.spec.front.swing)continue;
-      const host=byId.get(asymmetric?meta.group_id+':'+side:binding?.[side+'_id']), sign=side==='left'?-1:1;
+      const wallEdge=level&&meta?.spec.builtIn;
+      if(wallEdge&&wallEdge.omit.includes(side))continue;
+      const host=byId.get(asymmetric||wallEdge?meta.group_id+':'+side:binding?.[side+'_id']), sign=side==='left'?-1:1;
       const face=centre.x+sign*panel.width/2;
       if (!host || host.blank_axis!=='side' || ![16,18,25].includes(blankStockThickness(host)) || host.rotation!==panel.rotation ||
           (binding?.['gap_'+side+'_mm']||0)!==0 ||

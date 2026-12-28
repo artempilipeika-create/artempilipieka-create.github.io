@@ -487,7 +487,25 @@ class InstallationBoard(StrictModel):
     wall: Literal['a','b','c','d']
 
 
+class AssemblyShare(StrictModel):
+    row: int = Field(strict=True,ge=1,le=500)
+    step: int = Field(strict=True,ge=1,le=100)
+    quantity: float = Field(strict=True,gt=0,le=1000000,allow_inf_nan=False)
+
+
+class AssemblyDistribution(StrictModel):
+    stamp: str = Field(pattern=r'^[a-f0-9]{64}$',max_length=64)
+    shares: list[AssemblyShare] = Field(min_length=1,max_length=1500)
+
+    @model_validator(mode='after')
+    def unique(self):
+        if len({(s.row,s.step) for s in self.shares})!=len(self.shares):
+            raise ValueError('Повторная позиция крепежа на шаге.')
+        return self
+
+
 class FurnitureItem(StrictModel):
+    assembly_distribution: AssemblyDistribution | None = Field(default=None,exclude_if=lambda v:v is None)
     modus_pa02: PA02Frame | None = Field(default=None, exclude_if=lambda v:v is None)
     modus_partition: ModusPartition | None = Field(default=None, exclude_if=lambda v:v is None)
     modus_ms161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1041,11 +1059,15 @@ class FurnitureItem(StrictModel):
                         raise ValueError('Деталь шуфляды отсутствует в анкете шкафа.')
                     wood=not hidden and not banks[section].faces[index].system
                     guide = (banks[section].faces[index].guide or banks[section]) if wood else None
+                    rear_stock = banks[section].faces[index].rearStock if wood else None
+                    if rear_stock and drawer[3]=='rear' and (t!=rear_stock or self.blank_axis!='back'
+                            or self.body_variant_id!=banks[section].faces[index].panels['rear'].material):
+                        raise ValueError('Проверьте толщину и материал задней стенки шуфляды.')
                     if wood and guide.railLength and drawer[3] in ('side-left','side-right','bottom'):
                         deduction=10 if guide.railFamily=='concealed' else 4 if drawer[3]=='bottom' else 0
                         groove=banks[section].faces[index].floorGroove
                         if drawer[3]=='bottom' and groove:
-                            deduction=36-2*(groove.depth-(1 if groove.clearance is None else groove.clearance))
+                            deduction=18+(rear_stock or 18)-2*(groove.depth-(1 if groove.clearance is None else groove.clearance))
                         if w!=guide.railLength-deduction:
                             raise ValueError('Глубина детали не соответствует зафиксированной направляющей.')
                     if wood and guide.railFamily=='concealed' and t!=18:
@@ -1666,6 +1688,22 @@ class Scene(StrictModel):
                 raise ValueError('Проверьте границы проёма шкафа-купе.')
         from .wardrobe_plinth import validate_row_plinths
         validate_row_plinths(self.items)
+        for panel in self.items:
+            owner=panel.assistant_carcass
+            if not owner or not owner.spec.builtIn:
+                continue
+            removed=owner.spec.builtIn.omit
+            key=panel.item_id.split(':')[-1]
+            if key in removed or key=='back':
+                raise ValueError('В проекте присутствует исключённая деталь встроенного шкафа.')
+            if shelf:=re.fullmatch(r'shelf-(\d+)-\d+',key):
+                section=int(shelf[1])
+                if ((section==0 and 'left' in removed or section==owner.spec.sections-1 and 'right' in removed)
+                        and (panel.blank_binding or panel.blank_shelf)):
+                    raise ValueError('Для полки возле стены не предусмотрена автоматическая присадка в боковины.')
+                marks=owner.spec.builtIn.frontOffsets
+                if marks and not panel.blank_binding and marks[-1]>=panel.depth:
+                    raise ValueError('Отметка опоры выходит за фактическую глубину полки у стены.')
         from .wardrobe_caps import validate_row_caps
         validate_row_caps(self.items)
         _validate_back_seams(self.items)
@@ -2182,6 +2220,21 @@ def router(settings):
         activity_note(request,user,'pdf',project_id)
         return Response(data,media_type='application/pdf',headers={
             'Content-Disposition':'attachment; filename=MF_04_Purchase_A3.pdf','Cache-Control':'private, no-store'})
+
+    @api.post('/3d-projects/assembly-distribution/preview')
+    def assembly_distribution_preview(request:Request,body:Scene,item_id:str):
+        from .assembly_distribution import preview
+        with transaction(settings) as conn:
+            user=identity(conn,request)
+            require_design(conn,user)
+            if not can_export_assembly(conn,user):
+                error(403,'ASSEMBLY_PDF_ACCESS_REQUIRED')
+        try:
+            return preview(body.model_dump(mode='json',exclude_none=True),item_id)
+        except ValueError as exc:
+            error(422,str(exc))
+        except (OSError, SubprocessError):
+            error(503,'Не удалось подготовить ведомость. Попробуйте ещё раз.')
 
     @api.get('/3d-projects/{project_id}/versions/{version_id}/assembly-original.pdf')
     def original_assembly(project_id:UUID,version_id:UUID,request:Request):

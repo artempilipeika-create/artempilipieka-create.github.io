@@ -233,6 +233,10 @@ dialog.mf-price-register[open],.mf-price-register section{display:flex;flex-dire
 .mf-price-register td:first-child{min-width:180px;max-width:300px}
 .mf-price-register td:last-child{font-weight:600;min-width:107px}
 .mf-price-register summary{cursor:pointer;color:#154e38;font-weight:600}
+.mf-bom-allocation .mf-pr-table table{min-width:100%}
+.mf-bom-allocation .mf-pr-table input{box-sizing:border-box;min-width:78px;width:86px;padding:7px;border-radius:6px;border:1px solid #b1c6b8;background:white;color:#18392e}
+.mf-bom-allocation .mf-pr-table td:first-child{position:sticky;left:0;min-width:190px;background:#f5f8f6}
+.mf-bom-allocation details[open]{max-height:22vh;overflow:auto;flex-shrink:0}
 .mf-price-register section>details{max-height:26vh;overflow:auto;flex-shrink:0}
 .mf-price-register button,.mf-price-register input[type=search]{border:1px solid #acc1b4;background:#fff;border-radius:8px;padding:8px 11px;color:#174e38;max-width:100%;font-size:14px}
 .mf-price-register button{cursor:pointer}

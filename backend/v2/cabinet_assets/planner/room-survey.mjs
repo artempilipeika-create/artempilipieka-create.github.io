@@ -1,5 +1,6 @@
 import {FEATURES,ORIGINS,wallLength} from './room-plan.mjs';
 import {nicheError,renderNiche} from './room-niche.mjs';
+import {mountError,renderMounts} from './room-mounts.mjs';
 
 const walls=['a','b','c','d'];
 const maxLevels=8,maxOpenings=24;
@@ -32,6 +33,8 @@ export function openingClearSize(opening){
 export function measurementError(room){
   const survey=room.measurements;
   if(!survey)return '';
+  const invalid=mountError(room);
+  if(invalid)return invalid;
   const features=new Map((room.features||[]).filter(openingFeature).map(feature=>[feature.id,feature]));
   const seen=new Set();
   for(const entry of survey.walls){
@@ -102,7 +105,7 @@ export class RoomSurveyEditor{
     this.data=room.measurements||{walls:[]};this.context=surveyContext(room);this.wall=this.data.walls.find(row=>row.niche)?.wall??'a';
     this.confirmed=Boolean(this.data.confirmation);this.measurer=this.data.confirmation?.measurer||'';
     this.date=this.data.confirmation?.measured_on||localDate();this.pending=false;this.photoRequest=0;
-    this.root.open=this.data.walls.length>0;
+    this.root.open=this.data.walls.length>0||!!this.data.mounts?.length;
     this.render();
   }
   update(room){
@@ -117,8 +120,9 @@ export class RoomSurveyEditor{
   collect(){
     if(this.pending)throw Error('Дождитесь загрузки фотографии замера.');
     const values=this.data.walls.filter(activeWall);
-    if(!values.length&&!this.confirmed&&!this.data.contour)return undefined;
-    return {walls:values,...(this.data.contour?{contour:this.data.contour}:{}),...(this.confirmed?{confirmation:{measurer:this.measurer,measured_on:this.date}}:{})};
+    const mounts=this.data.mounts;
+    if(!values.length&&!this.confirmed&&!this.data.contour&&!mounts?.length)return undefined;
+    return {walls:values,...(mounts?.length?{mounts}:{}),...(this.data.contour?{contour:this.data.contour}:{}),...(this.confirmed?{confirmation:{measurer:this.measurer,measured_on:this.date}}:{})};
   }
   wallData(){
     let data=this.data.walls.find(row=>row.wall===this.wall);
@@ -144,6 +148,7 @@ export class RoomSurveyEditor{
     for(const wall of walls){const option=node('option','Стена '+wall.toUpperCase());option.value=wall;select.append(option);}
     select.value=this.wall;select.onchange=()=>{this.wall=select.value;this.render();};label.append(select);content.append(label);
     renderNiche(this,content,room,data);
+    renderMounts(this,content,{...room,measurements:this.data});
     content.append(node('h4','Перепады пола и потолка'),node('p','Запишите отметки в нескольких точках. Отступ — от '+ORIGINS[wall]+'. Плюс — выше исходного уровня, минус — ниже.'));
     for(const [index,point]of data.levels.entries()){
       const row=node('fieldset');row.className='room-survey-card';row.append(node('legend','Точка '+(index+1)));

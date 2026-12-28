@@ -51,7 +51,7 @@ export function installPanels(s,levels,supports,parts,add){
 
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,run)=>Object.assign(node('button',text),{type:'button',onclick:run});
-export function panelEditor(ui,cell,spec,apply,selected=null){
+export function panelEditor(ui,cell,spec,apply,selected=null,quiet=false){
  ui.form.querySelector('.mf-own-panel')?.remove();
  const box=node('fieldset'),title=node('legend','Собственная деталь'),form=node('div'),info=node('small');
  box.className='cell-editor mf-own-panel';box.append(title);
@@ -95,10 +95,16 @@ export function panelEditor(ui,cell,spec,apply,selected=null){
   mount.hidden=axis.value!=='horizontal';fixing.value=existing?.fixing??'';form.append(mount);
   axis.onchange=()=>{refresh();mount.hidden=axis.value!=='horizontal';};refresh();
   field('left','От левой границы, мм',existing?.left??0);
+  fields.left.dataset.offset='';
   field('floor','От низа ниши, мм',existing?.floor??0);
   field('front','От переднего торца, мм',existing?.front??0);
+  const lock=node('input'),protect=node('label','Зафиксировать положение в нише');
+  lock.type='checkbox';lock.checked=!!existing?.positionLocked;
+  const updateLock=()=>{for(const key of ['left','floor','front'])fields[key].disabled=lock.checked;};
+  lock.onchange=updateLock;updateLock();protect.prepend(lock);form.append(protect);
   const save=()=>{
     const p={id,section:loc.section,level:loc.level,opening:loc.opening??0,axis:axis.value};
+    if(lock.checked)p.positionLocked=true;
     if(loc.column!=null)p.column=loc.column;
     if(axis.value==='horizontal'&&fixing.value)p.fixing=fixing.value;
     for(const [key,input] of Object.entries(fields))p[key]=key==='name'?input.value.trim():input.valueAsNumber;
@@ -126,6 +132,7 @@ export function panelEditor(ui,cell,spec,apply,selected=null){
  box.append(info,form,status,button('Закрыть',()=>box.remove()));
  ui.form.prepend(box);
  try{edit(selected);}catch(e){status.textContent=e.message;}
- if(selected)form.querySelector('input')?.select();
- box.scrollIntoView({block:'nearest'});form.querySelector('input')?.focus({preventScroll:true});
+ if(!quiet&&selected)form.querySelector('input')?.select();
+ box.scrollIntoView({block:'nearest'});
+ if(!quiet)form.querySelector('input')?.focus({preventScroll:true});
 }

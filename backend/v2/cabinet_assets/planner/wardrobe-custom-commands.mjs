@@ -1,4 +1,6 @@
 import {editingCommand,commandKey,drawingCommand} from './wardrobe-commands.mjs';
+import {localOptions} from './cabinet-workspace.mjs';
+import {snapPanel,moveOptions,panelClearance} from './wardrobe-panel-move.mjs';
 import {quantize,readStep,enteredDistance} from './drawing-precision.mjs';
 
 const settings=['lighting','machining','cutouts','partFits'];
@@ -39,14 +41,15 @@ export function pastePanels(fields,rows,target,delta){
  });
 }
 export function adjustPanel(p,dx,dy,resize){
+ if(p.positionLocked&&!resize)throw Error('Положение детали «'+p.name+'» зафиксировано. Снимите фиксацию на чертеже.');
  if(!resize){p.left+=dx;p.floor+=dy;}
  else if(p.axis==='side')p.length+=dy;
  else{p.length+=dx;if(p.axis==='back')p.width+=dy;}
 }
 
-export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
+export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume,mirror}){
  const root=ui.drawing,selector='[data-own-panel]';
- let ids=[],drag=null;
+ let ids=[],drag=null,ignoreClick=false;
  const hit=e=>e.target.closest(selector);
  const nodes=()=>[...root.querySelectorAll(selector)];
  const parts=()=>ui.fields?.nichePanels??[];
@@ -58,6 +61,61 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
  new MutationObserver(mark).observe(root,{childList:true});
  ui.dialog.addEventListener('close',()=>{ids=[];drag=null;ui.ownClip=null;});
  const take=e=>{e.preventDefault();e.stopImmediatePropagation();};
+ const popup=(x,y,label,quick,actions)=>{
+  if(typeof HTMLElement.prototype.showPopover!=='function')return;
+  ui.dialog.querySelector('.mf-niche-popup:popover-open')?.hidePopover();
+  const menu=document.createElement('div'),title=document.createElement('strong');
+  menu.popover='manual';menu.className='mf-niche-popup';menu.dataset.ownMenu='';
+  if(quick)menu.dataset.quick='';
+  menu.setAttribute('role','group');menu.setAttribute('aria-label','Действия с деталью');
+  const fields=ui.fields,selection=ids.join(',');
+  title.textContent=label;menu.append(title);
+  const ctrl=new AbortController(),close=()=>{ctrl.abort();menu.remove();};
+  for(const [text,run] of [...actions,['Закрыть',()=>{}]]){
+    const b=document.createElement('button');b.type='button';b.textContent=text;
+    b.onclick=()=>{close();if(enabled()&&ui.fields===fields&&selection===ids.join(','))run();};
+    menu.append(b);
+  }
+  const opt={capture:true,signal:ctrl.signal};
+  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))close();},opt);
+  document.addEventListener('keydown',e=>{
+   if(e.key==='Escape'){take(e);close();}
+   else if(!menu.contains(e.target))close();
+  },opt);
+  ui.dialog.addEventListener('close',close,{signal:ctrl.signal});
+  menu.ontoggle=e=>{if(e.newState==='closed')close();};
+  ui.dialog.append(menu);menu.showPopover();
+  const b=menu.getBoundingClientRect();
+  menu.style.left=Math.max(6,Math.min(x+15+b.width<innerWidth?x+12:x-b.width-12,innerWidth-b.width-6))+'px';
+  menu.style.top=Math.max(6,Math.min(y-12,innerHeight-b.height-6))+'px';
+  if(!quick)menu.querySelector('button').focus({preventScroll:true});
+ };
+ function copy(){
+  ui.ownClip=copyPanels(ui.fields,ids);ui.shelfClip=null;
+  ui.output.textContent='Скопировано деталей · '+ids.length+'. Выберите нишу и нажмите '+commandKey('paste')+'.';
+ }
+ function duplicate(){
+  let added;
+  if(apply(f=>{added=pastePanels(f,copyPanels(f,ids));})){ids=added;describe();}
+ }
+ const remove=()=>{if(apply(f=>removePanels(f,ids)))reset();};
+ function menu(p,e,quick){
+  if(quick&&!localOptions().menus)return;
+  const go=view=>{ui.partKey=ownKey(p.id);ui.partFitOpen=ui.partKey;ui.lightIndex=0;
+   ui.cutDraft=ui.cutIndex=null;ui.step=0;ui.view=view;ui.render();};
+  const actions=[['Редактировать',()=>edit(p)],['Копировать',copy],['Дублировать',duplicate]];
+  if(!quick)actions.push(['Переместить',()=>{edit(p);ui.form.querySelector('.mf-own-panel input[data-offset]')?.focus();}],
+    [p.positionLocked?'Снять фиксацию положения':'Зафиксировать положение',()=>apply(f=>{
+     const q=f.nichePanels.find(row=>row.id===p.id);
+     if(q.positionLocked)delete q.positionLocked;else q.positionLocked=true;
+    })],
+    ['Отзеркалить обработку',()=>apply(f=>mirror(f,ownKey(p.id)))],
+    ['Скрыть',()=>{ui.shelfVisibility('hide',[ownKey(p.id)]);reset();}],
+    ['Показать только выбранное',()=>ui.shelfVisibility('isolate',[ownKey(p.id)])],
+    ['Показать все детали',()=>ui.shelfVisibility('showAll',[])]);
+  actions.push(['Обработка детали',()=>go('machining')],['Подсветка',()=>go('lighting')],['Удалить',remove]);
+  popup(e.clientX,e.clientY,p.name,quick,actions);
+ }
  const describe=()=>{
   mark();
   const a=chosen(),p=a[0];
@@ -68,12 +126,14 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
   if(!target){if(type==='click')reset();return;}
   if(!enabled())return;
   take(e);
-  if(type!=='click'||e.detail===0){
-   ids=[target.dataset.ownPanel];clearShelves();describe();
-   if(type!=='click')edit(chosen()[0]);
-  }
+  if(type==='click'&&(ignoreClick||e.shiftKey||e.ctrlKey||e.metaKey||ids.length>1&&e.detail))return;
+  ids=[target.dataset.ownPanel];clearShelves();describe();
+  const p=chosen()[0];if(!p)return;
+  if(type!=='contextmenu')edit(p,type==='click'&&!!e.detail);
+  if(type==='contextmenu'||type==='click'&&e.detail===1)menu(p,e,type==='click');
  },true);
  root.addEventListener('pointerdown',e=>{
+  ignoreClick=false;
   const target=hit(e);
   if(!target){reset();return;}
   if(!enabled()||e.button!==0||drag)return;
@@ -85,7 +145,8 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
   if(!ids.includes(id))return;
   const scale=+target.dataset.scale*target.getScreenCTM().a;
   if(!(scale>0))return;
-  drag={target,size,scale,id:e.pointerId,x:e.clientX,y:e.clientY,copy:!size&&(e.ctrlKey||e.metaKey),text:'',dx:0,dy:0};
+  const box=ids.length===1?volume(chosen()[0]):null;
+  drag={target,size,scale,id:e.pointerId,x:e.clientX,y:e.clientY,copy:!size&&(e.ctrlKey||e.metaKey),text:'',dx:0,dy:0,box};
   target.setPointerCapture(e.pointerId);
  },true);
  const mutate=(f,d)=>{
@@ -95,19 +156,37 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
  };
  function end(commit){
   const d=drag;drag=null;
+  ignoreClick=!!d.moved;
   if(d.target.hasPointerCapture(d.id))d.target.releasePointerCapture(d.id);
   if(commit&&d.moved&&d.valid!==false&&(d.dx||d.dy)){
    let selection;
    if(apply(f=>{selection=mutate(f,d);}))ids=selection;
-  }else if(d.moved){ui.draw();if(commit&&d.error)ui.output.textContent=d.error;}
+  }else if(d.moved){
+   ui.draw();
+   if(commit&&d.error){
+    ui.output.textContent=d.error;
+    if(d.box&&!d.size&&!d.textInvalid&&(d.copy||!chosen()[0]?.positionLocked)){
+     const p=chosen()[0],others=parts().filter(q=>d.copy||q.id!==p.id);
+     const options=moveOptions(p,ui.fields.thickness,d.box,others,d.dx,d.dy,offset=>{
+      try{const copy=structuredClone(ui.fields);mutate(copy,{...d,...offset});validate(copy);return true;}
+      catch{return false;}
+     });
+     if(options.length)popup(d.lastX??d.x,d.lastY??d.y,d.error,false,options.map(option=>[
+      'Слева '+option.left+' мм · снизу '+option.floor+' мм',()=>{
+       let added;if(apply(f=>{added=mutate(f,{...d,...option});})){ids=added;describe();}
+      }]));
+    }
+   }
+  }
   if(d.moved)mark();
  }
  function preview(){
   const d=drag,p=chosen()[0],k=+d.target.dataset.scale;
+  d.textInvalid=false;
   if(d.text){
    const vertical=d.size?p.axis==='side':Math.abs(d.dy)>=Math.abs(d.dx);
    const v=enteredDistance(d.text,vertical?d.dy:d.dx);
-   if(v==null){d.valid=false;ui.description.textContent='Укажите целое число миллиметров · '+d.text;return;}
+   if(v==null){d.valid=false;d.textInvalid=true;d.error='Укажите целое число миллиметров · '+d.text;ui.description.textContent=d.error;return;}
    d.dx=vertical?0:v;d.dy=vertical?v:0;
   }
   if(d.size&&p.axis==='side')d.dx=0;
@@ -132,6 +211,7 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
    r.style.stroke=error?'#b32c20':'#126c8d';r.style.fill=error?'#ef6a6280':'#439adb80';
   }
   ui.description.textContent=(d.copy?'Копия':d.size?'Изменение размера':'Перенос')+' · X '+d.dx+' мм · Y '+d.dy+' мм'+(error?' · '+error:'');
+  if(d.box)ui.description.textContent+=' · '+panelClearance(p,d.box,ui.fields.thickness,d.dx,d.dy,d.size);
  }
  root.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId||drag.text)return;
@@ -141,6 +221,8 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
   drag.moved=true;
   const step=e.altKey?1:readStep();
   drag.dx=quantize(x/drag.scale,step);drag.dy=quantize(y/drag.scale,step);
+  drag.lastX=e.clientX;drag.lastY=e.clientY;
+  if(!e.altKey&&drag.box&&!drag.size)Object.assign(drag,snapPanel(chosen()[0],ui.fields.thickness,drag.box,parts(),drag.dx,drag.dy,Math.min(30,5/drag.scale)));
   preview();
  },true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(type,e=>{
@@ -165,7 +247,19 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
    return;
   }
   if(!sel.length)return;
-  if(drawingCommand(e)==='hide'){
+  const command=drawingCommand(e);
+  if(command==='lock'||command==='mirror'){
+   take(e);if(e.repeat)return;
+   const lock=sel.some(p=>!p.positionLocked);
+   apply(f=>{
+    for(const p of f.nichePanels)if(ids.includes(p.id)){
+     if(command==='mirror')mirror(f,ownKey(p.id));
+     else if(lock)p.positionLocked=true;
+     else delete p.positionLocked;
+    }
+   });return;
+  }
+  if(command==='hide'){
    take(e);if(!e.repeat){ui.shelfVisibility('hide',ids.map(ownKey));reset();}return;
   }
   if(e.key==='Escape'){take(e);reset();return;}
@@ -177,12 +271,8 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves}){
   if(!['copy','duplicate','remove','all'].includes(action))return;
   take(e);if(e.repeat)return;
   if(action==='all'){ids=nodes().filter(n=>n.getAttribute('visibility')!=='hidden').map(n=>n.dataset.ownPanel);describe();}
-  else if(action==='copy'){
-   ui.ownClip=copyPanels(ui.fields,ids);ui.shelfClip=null;
-   ui.output.textContent='Скопировано деталей · '+ids.length+'. Выберите нишу и нажмите '+commandKey('paste')+'.';
-  }else if(action==='duplicate'){
-   let added;
-   if(apply(f=>{added=pastePanels(f,copyPanels(f,ids));})){ids=added;describe();}
-  }else if(apply(f=>removePanels(f,ids)))reset();
+  else if(action==='copy')copy();
+  else if(action==='duplicate')duplicate();
+  else remove();
  },true);
 }

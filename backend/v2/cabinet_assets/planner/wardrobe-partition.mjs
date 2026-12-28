@@ -1,6 +1,6 @@
 // The questionnaire stores full shelves by section and split shelves by opening.
 // Change the topology in finished millimetres, then re-index every reference once.
-import {columnOpenings,columnRoom,columnWidths,dividerKey,levelOf,nicheSlot,postLayout,postBridge,sectionOf,splitAt,writeColumnWidths} from './wardrobe-layout.mjs';
+import {bankColumn,columnOpenings,columnRoom,columnWidths,dividerKey,levelOf,nicheSlot,postLayout,postBridge,sectionOf,splitAt,writeColumnWidths} from './wardrobe-layout.mjs';
 import {branchSlot,branchPost,branchShelf,branchLayout} from './wardrobe-layout.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {nicheOpenings,secureNicheSupports,trimBanks} from './wardrobe-niches.mjs';
@@ -70,7 +70,7 @@ function moveNeighbors(f,s,first,last,delta,zone,keys,mapping){
  for(const [i,b] of (f.drawerBanks??[]).entries())if(b&&sectionOf(i)===s){
    const level=levelOf(i);
    if(occupied(level))throw Error('Перегородка пересекает блок шуфляд. Выберите другую границу.');
-   if(level>last)slots.set(i,nicheSlot(s,level+delta,Number(i===nicheSlot(s,level,1))));
+   if(level>last)slots.set(i,nicheSlot(s,level+delta,bankColumn(i)));
  }
  if(slots.size){
    const banks=[...f.drawerBanks];
@@ -209,7 +209,7 @@ function editColumn(f,request,sourceKeys,data){
  if(!zone)throw Error('Выберите колонку с полками.');
  const n=local.length,adding=addColumn!=null,c=adding?addColumn:removeColumn;
  if(!Number.isInteger(c)||c<0||c>=(adding?n:n-1))throw Error('Укажите колонку или перегородку.');
- if([0,1].some(i=>f.drawerBanks?.[nicheSlot(s,l,i)]))throw Error('Сначала перенесите шуфляды в другую нишу.');
+ if(f.drawerBanks?.some((b,i)=>b&&sectionOf(i)===s&&levelOf(i)===l))throw Error('Сначала перенесите шуфляды в другую нишу.');
  const locks=zone.columnLocks??(zone.lockedLeft?[0]:zone.lockedRight!=null?[1]:[]);
  const touches=i=>i===c||!adding&&i===c+1;
  if(locks.some(touches))throw Error('Сначала снимите фиксацию ширины изменяемых колонок.');

@@ -7,7 +7,7 @@ import {hingeBackClearance,plateSpan,spacerNotchDepth,swingPad,swingReturnWidth}
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import {ovenBottomRecess,facadeOvenDatum,upperOvenFront} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
-import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness,returnSide} from './wardrobe-layout.mjs';
+import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness,returnSide,bankColumn,outerBankSide} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {anchoredShelf} from './wardrobe-door-layout.mjs';
 import {rowFrontMode,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
@@ -39,9 +39,10 @@ export const drawerBottom=id=>drawerMember(id,'\\d+-bottom');
 export function drawerPanelFinish(s,key,thickness){
  const match=/^drawer-(\d+)-(\d+)-(side-left|side-right|front|rear|bottom)$/.exec(key);
  if(!match)return null;
- const role=match[3].startsWith('side-')?'sides':match[3];
- const finish=s?.drawerBanks?.[match[1]]?.faces?.[match[2]]?.panels?.[role];
- return finish?.thickness===thickness?finish:null;
+ const role=match[3],panels=s?.drawerBanks?.[match[1]]?.faces?.[match[2]]?.panels;
+ const common=role.startsWith('side-')&&panels?.sides?.thickness===thickness?panels.sides:null;
+ const finish=panels?.[role];
+ return finish?.thickness===thickness?{...common,...finish}:common;
 }
 
 // HDF slides into the inside of the panel. Keep both long grooves behind
@@ -49,13 +50,13 @@ export function drawerPanelFinish(s,key,thickness){
 export function drawerFloorCut(s,key){
  const match=/^drawer-(\d+)-(\d+)-(side-left|side-right|front|rear)$/.exec(key);
  if(!match)return null;
- const groove=s.drawerBanks?.[match[1]]?.faces?.[match[2]]?.floorGroove;
+ const row=s.drawerBanks?.[match[1]]?.faces?.[match[2]],groove=row?.floorGroove;
  if(!groove)return null;
  const {width,depth,offset}=groove,role=match[3],side=role.startsWith('side-');
  if(s.machining?.[key]?.length||s.cutouts?.[key]?.length||s.lighting?.[key]?.length)
    throw Error('На стенке короба есть ручная обработка. Перед установкой дна в паз проверьте её.');
  return {kind:'groove',edge:side?'y0':'x1',face:role==='side-left'||role==='front'?0:1,width,depth,offset,
-  ...(side?{start:18-depth,end:18-depth}:{})};
+  ...(side?{start:(row.rearStock??18)-depth,end:18-depth}:{})};
 }
 export const drawerSide=id=>drawerMember(id,'\\d+-side-(?:left|right)');
 export function railForOpening(depth,legacy=false){
@@ -138,7 +139,7 @@ export function fitSwingPads(s,forced=new Set()){
   const installed=new Set();
   for(const key of keys){
    const side=installedSide(front,key);
-   if(split&&isRightBank(slot)!==(side==='right')||mountKey(s,key)!==drawerSupportKey(s,section,side))continue;
+   if(split&&!outerBankSide(splitAt(s,section,levelOf(slot)),slot,side)||mountKey(s,key)!==drawerSupportKey(s,section,side))continue;
    const fit=hingeProduct(front,key);
    if(fit.factory)throw Error('Для заводской скрытой петли не подтверждён проход внутренних шуфляд. Выберите другую петлю.');
    const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(s.thickness-3)/2:s.thickness-(s.facadeGaps?.side??1.5);
@@ -181,7 +182,7 @@ export function fitSwingPads(s,forced=new Set()){
 
 export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
  const banks=s.drawerBanks??Array(widths.length).fill(null);
- if(banks.length<widths.length||banks.length>88)throw Error('Проверьте количество ниш с шуфлядами.');
+ if(banks.length<widths.length||banks.length>880)throw Error('Проверьте количество ниш с шуфлядами.');
  return banks.map((bank,slot)=>{
   if(!bank)return null;
   const i=sectionOf(slot),sectionWidth=widths[i];
@@ -189,8 +190,12 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   const split=splitAt(s,i,levelOf(slot)),shared=splitDrawer(split,bank),rightBank=isRightBank(slot);
   if(rightBank&&!shared)throw Error('Для правого блока нужна общая перегородка.');
   const halves=shared?columnWidths(split,sectionWidth):null;
-  const clear=shared?halves[Number(rightBank)]:sectionWidth;
-  const left=-s.width/2+panelThickness(s,'left')+widths.slice(0,i).reduce((sum,w)=>sum+w+s.thickness,0)+(rightBank?halves[0]+18:0),right=left+clear;
+  const column=bankColumn(slot),clear=shared?halves[column]:sectionWidth;
+  if(clear==null||column>1&&bank.columnOpening==null)throw Error('Проверьте колонку для шуфляд.');
+  if(halves?.length>2&&(bank.kind!=='internal'||split.postRanges||split.branches?.length||s.coupeMS161||s.bottomFit==='none'||s.kitchenModel||s.desk||s.dresser||
+    s.front?.topProfile||s.front?.division?.gola||s.front?.edgeProfiles&&Object.keys(s.front.edgeProfiles).length))
+   throw Error('В трёх и более колонках доступны внутренние шуфляды между целыми перегородками обычного шкафа с дном без профиля Gola.');
+  const left=-s.width/2+panelThickness(s,'left')+widths.slice(0,i).reduce((sum,w)=>sum+w+s.thickness,0)+(shared?halves.slice(0,column).reduce((n,w)=>n+w+18,0):0),right=left+clear;
   const internal=bank.kind==='internal';
   if(!internal&&bank.kind!=='external')throw Error('Выберите исполнение шуфляд.');
   const divide=s.front?.division,cut=divide?anchoredShelf(s):null,n=i+1;
@@ -216,7 +221,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   if(heel[0]&&i===0&&!rightBank&&panelThickness(s,'left')!==18||
      heel[1]&&i===widths.length-1&&(!shared||rightBank)&&panelThickness(s,'right')!==18)
     throw Error('Для проставки в торец нужна боковина 18 мм. На удвоенной боковине выберите проставку плашмя.');
-  const onLeft=internal&&!rightBank&&hingeLeft,onRight=internal&&(!shared||rightBank)&&hingeRight;
+  const onLeft=internal&&!rightBank&&hingeLeft,onRight=internal&&(!shared||outerBankSide(split,slot,'right'))&&hingeRight;
   const mirror=bank.swingPads?.mirror&&!!onLeft!==!!onRight;
   const spacerL=pads[0]||(onLeft||mirror?bank.spacerLeftMm??18:0);
   const spacerR=pads[1]||(onRight||mirror?bank.spacerRightMm??18:0);
@@ -359,6 +364,14 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    const minY=Math.round(Math.max(floor,bottom))+(hidden?rowLift+stagger:13);
    const box=bank.faces[j].box;
    const groove=bank.faces[j].floorGroove;
+   const {rearStock,panels}=bank.faces[j];
+   if(['side-left','side-right'].some(k=>panels?.[k]&&panels[k].thickness!==18))
+    throw Error('Для боковин деревянного короба нужна плита 18 мм.');
+   if(rearStock!=null){
+    if(rearStock!==16||hidden||!bank.layout||bank.faces[j].system||bank.faces[j].dryer||panels?.rear?.thickness!==16||!panels.rear.material)
+     throw Error('Для задней стенки 16 мм выберите материал этой толщины и шариковые направляющие.');
+    if(groove&&groove.depth>=rearStock)throw Error('Глубина паза должна быть меньше толщины задней стенки.');
+   }
    if(groove){
     if(hidden||!bank.layout||bank.faces[j].system||bank.faces[j].dryer)
      throw Error('Дно ЛХДФ в пазу доступно для деревянной шуфляды на шариковых направляющих. Сначала верните накладное дно.');
@@ -513,12 +526,12 @@ export function buildDrawerBoards(spec,banks,add){
    add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
    for(const [side,sign] of [['left',-1],['right',1]])
     add(id+'side-'+side,(sign<0?'Левая':'Правая')+' боковина'+name,'side',h,L,18,b.center+sign*(W-18)/2,y,z,b.legacy?'1000':'0101');
-   for(const [end,sign] of [['front',1],['rear',-1]])
-    add(id+end,(sign>0?'Передняя':'Задняя')+' стенка'+name,'back',W-36,h,18,b.center,y,z+sign*(L-18)/2,b.legacy?'1000':'0100');
-   const groove=spec.drawerBanks[b.slot]?.faces[j]?.floorGroove;
+   const row=spec.drawerBanks[b.slot]?.faces[j],groove=row?.floorGroove,rear=row?.rearStock??18;
+   for(const [end,sign,thickness] of [['front',1,18],['rear',-1,rear]])
+    add(id+end,(sign>0?'Передняя':'Задняя')+' стенка'+name,'back',W-36,h,thickness,b.center,y,z+sign*(L-thickness)/2,b.legacy?'1000':'0100');
    if(groove){
     const reduction=36-2*(groove.depth-(groove.clearance??1));
-    add(id+'bottom','Дно ЛХДФ в пазу'+name,'horizontal',W-reduction,L-reduction,3,b.center,y+groove.offset,z,'0000');
+    add(id+'bottom','Дно ЛХДФ в пазу'+name,'horizontal',W-reduction,L-reduction+18-rear,3,b.center,y+groove.offset,z+(rear-18)/2,'0000');
    }else add(id+'bottom','Дно ЛХДФ'+name,'horizontal',W-4,L-4,3,b.center,y-3,z,'0000');
   });
  }
@@ -554,7 +567,7 @@ export function drawerRailChanges(before,after){
  for(const [key,next] of after){
   const old=before?.get(key),slot=next.slot??key;
   if(old&&old.length!==next.length&&old.family===next.family&&old.opening===next.opening){
-   const place='Секция '+(next.section+1)+' · ниша '+(levelOf(slot)+1)+(isRightBank(slot)?' справа':'')+
+   const place='Секция '+(next.section+1)+' · ниша '+(levelOf(slot)+1)+(slot>=88?' · колонка '+(bankColumn(slot)+1):isRightBank(slot)?' справа':'')+
     (next.index==null?'':' · шуфляда '+(next.index+1));
    changes.push({slot,previous:old.length,...next,place});
   }

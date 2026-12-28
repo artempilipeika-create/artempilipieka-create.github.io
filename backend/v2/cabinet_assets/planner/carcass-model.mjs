@@ -317,13 +317,17 @@ export function buildCarcass(input={},options={}){
   function addSide(key){
     const cutback=backSideTrim(mount,key);
     const left=key==='left',T=panelThickness(s,key);
+    // A wall datum only participates in the opening geometry. It is never
+    // inserted in the project as a zero-thickness board or a drilling host.
+    if(!T)return {x:(left?-1:1)*W/2,width:0,z:0};
     const lift=key===stepped?bottomThickness:0;
     const shared=s.surround?.upper?.sharedSides?s.surround.upper.height:0;
     return add(key,left?'Боковина левая':'Боковина правая','side',sideH-lift+(floorSide(s,key)?legHeight:0)+extension(key)+shared,D-cutback,T,
       (left?-1:1)*((W-T)/2-(lift?10:0)),sideY+lift,cutback/2,sideEdges);
   }
   const left=addSide('left'),right=addSide('right');
-  const binding=(a,b,gap=0,z=0)=>({left_id:a.item_id,right_id:b.item_id,gap_left_mm:gap,gap_right_mm:gap,depth_offset_mm:z});
+  const binding=(a,b,gap=0,z=0)=>a.item_id&&b.item_id?
+   {left_id:a.item_id,right_id:b.item_id,gap_left_mm:gap,gap_right_mm:gap,depth_offset_mm:z}:null;
   const fitGrips=s.kitchenModel&&!options.legacyCaps;
   const capGrips=top=>fitGrips?leaves.filter(d=>top?d.bottom+d.height>=H-t:d.bottom<t)
    .map(d=>s.front?.handles?.[d.key]):[];
@@ -333,7 +337,7 @@ export function buildCarcass(input={},options={}){
   const bottomHandle=Math.max(kbInset(s),...capGrips(false).map(h=>edgeHandleSetback(h,'bottom')));
   const capBinding=binding(left,right,0,(trim-topHandle)/2-left.z);
   if(noBottom&&!s.kitchenDryer)add('rear-brace','Заднее ребро жёсткости','back',insideWidth,100,t,insideX,braceY,(-D+t)/2+rearClearance(s),'1100');
-  else if(!noBottom&&!s.kitchenHood){
+  else if(!noBottom&&bottomThickness&&!s.kitchenHood){
     const recess=Math.max(ovenBottomRecess(s),bottomHandle),z=(trim-recess)/2;
     if(stepped)add('bottom','Дно','horizontal',W-t,D-trim-recess,bottomThickness,-shift*t/2,0,z,edge('1011'));
     else add('bottom','Дно','horizontal',s.bottom==='overlay'?W:insideWidth,D-trim-recess,bottomThickness,s.bottom==='overlay'?0:insideX,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
@@ -341,7 +345,7 @@ export function buildCarcass(input={},options={}){
   }
   const topOverhang=s.desk?s.deskOverhang:s.dresser?.topOverhang;
   const topExtension=topOverhang!=null?frontProjection(s)+topOverhang:0;
-  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:insideWidth,D-trim+topExtension-topHandle,
+  if(topThickness&&['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:insideWidth,D-trim+topExtension-topHandle,
     topThickness,s.top==='overlay'?0:insideX,topBottom,(trim+topExtension-topHandle)/2,
     edge(s.top==='overlay'?'1111':'1000'),s.top==='inset'?capBinding:null);
   if(s.top==='rails'&&s.kitchenModel!=='base-oven'){
@@ -438,16 +442,16 @@ export function buildCarcass(input={},options={}){
     occupied.add(id);
     const halves=columnWidths(zone,widths[sec]),a=supports[sec],b=supports[sec+1];
     const leftEdge=a.x+a.width/2,isDrawers=zone.kind==='drawers';
-    const bankSlots=[slot,nicheSlot(sec,zone.level,1)];
+    const bankSlots=halves.map((_,column)=>nicheSlot(sec,zone.level,column));
     if(!isDrawers&&bankSlots.some(k=>banks[k]&&s.drawerBanks[k].columnOpening==null))throw Error('Укажите отдельный проём для шуфляд в колонке.');
-    const bank=banks[slot]??banks[nicheSlot(sec,zone.level,1)];
+    const bank=bankSlots.map(k=>banks[k]).find(Boolean);
     if(isDrawers&&!bank)throw Error('Для общей стойки добавьте шуфляды в нишу.');
     const supported=isDrawers?[banks[slot],banks[nicheSlot(sec,zone.level,1)]].filter(Boolean):[];
     const front=isDrawers?Math.max(...supported.map(b=>b.mountFront)):0;
     const depth=isDrawers?front-Math.min(...supported.map(b=>b.mountFront-(b.railSpan??b.rail.length))):D-innerRear-s.shelfSetback-reserve;
     const z=isDrawers?front-depth/2:shelfCentre;
     const postSetback=reserve||(s.dividerSetback??s.shelfSetback);
-    if(halves.length>2&&(isDrawers||bank))throw Error('Для блока шуфляд доступна ниша с одной перегородкой.');
+    if(halves.length>2&&isDrawers)throw Error('Для блоков с общей стойкой нужна одна перегородка.');
     const stepped=zone.postRanges?postLayout(zone,room,t):null;
     const tree=branchLayout(zone,room,t,widths[sec]);
     if(tree.nodes.length&&(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||s.bottomFit==='none'||bank||
@@ -707,6 +711,11 @@ export function buildCarcass(input={},options={}){
   installPanels(s,installedLevels,supports,parts,add);
   if(s.nichePanels?.length&&s.lighting)applyLighting(parts.filter(p=>p.key.startsWith('custom-')),s.lighting);
   const items=resolveBlankBindings(parts.map(p=>p.item),mount,s.kitchenKB);
+  if(s.builtIn?.frontOffsets){
+   const end=s.builtIn.frontOffsets.at(-1);
+   if(items.some(p=>!p.blank_binding&&/:shelf-\d+-\d+$/.test(p.item_id)&&p.depth<=end))
+    throw Error('Отметка опоры выходит за фактическую глубину полки у стены.');
+  }
   const steppedNiches=s.nicheSplits?.some(zone=>zone.postRanges||zone.branches?.length)||s.nichePanels?.some(p=>p.fixing);
   if(s.partFits||steppedNiches){
     for(const key of Object.keys(s.partFits??{}))if(!depthBounds.has(key))

@@ -1,5 +1,5 @@
 import {cellGeometry,insertShelves,keysAfterInsertion,writeHeights} from './wardrobe-cells.mjs';
-import {splitAt,sectionOf,levelOf,isRightBank} from './wardrobe-layout.mjs';
+import {splitAt,sectionOf,levelOf,bankColumn} from './wardrobe-layout.mjs';
 import {nicheSlot,trimBanks,topReveal,revealAfter} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
@@ -37,7 +37,7 @@ export function bankCell(f,slot){
  if(!bank?.layout||f.coupeMS161||f.kitchenModel||f.dresser||f.desk)
   throw Error('Для переноса выберите блок, установленный в нише распашного шкафа.');
  const section=sectionOf(slot),level=levelOf(slot),zone=splitAt(f,section,level);
- return {section,level,column:zone?Number(isRightBank(slot)):null,opening:bank.columnOpening??0};
+ return {section,level,column:zone?bankColumn(slot):null,opening:bank.columnOpening??0};
 }
 
 // Only copy explicit overrides. Inherited materials continue to follow their
@@ -60,6 +60,7 @@ export function copyBoxOptions(fields,slot,index,targets,options){
     const previous=dest.panels?.[role];
     if(previous&&previous.thickness!==panel.thickness)
       throw Error('В шуфляде '+(j+1)+' сохранена другая толщина. Проверьте её материал.');
+    if(role==='rear'&&source.rearStock)dest.rearStock=source.rearStock;
     (dest.panels??={})[role]={...previous,...structuredClone(panel)};
    }
   }
@@ -75,7 +76,7 @@ export function copyBoxOptions(fields,slot,index,targets,options){
 
 export const address=cell=>[cell.section,cell.level,cell.column??'',cell.opening??0].join('/');
 export const cellTitle=cell=>'Секция '+(cell.section+1)+' · ниша '+(cell.level+1)+(cell.column!=null?
- (cell.column?' справа':' слева')+' · проём '+((cell.opening??0)+1):'');
+ ' · колонка '+(cell.column+1)+' · проём '+((cell.opening??0)+1):'');
 const slotFor=c=>nicheSlot(c.section,c.level,c.column??0);
 
 function checkTarget(f,from,to,copy){
@@ -86,8 +87,9 @@ function checkTarget(f,from,to,copy){
  const zone=splitAt(f,section,level),toSlot=slotFor(to);
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(legacy&&!legacy.layout)throw Error('Сначала привяжите свободный блок этой секции к нише.');
- if((zone?.columns?.length??0)>2)throw Error('Для блока шуфляд доступна ниша с одной перегородкой.');
- if(zone?![0,1].includes(column):column!=null)throw Error('Выберите конкретную нишу между стойками.');
+ if(zone?.columns?.length>2&&(zone.postRanges||zone.branches?.length||f.bottomFit==='none'||f.drawerBanks[from].kind!=='internal'))
+   throw Error('Для внутренних шуфляд выберите проём между целыми перегородками.');
+ if(zone?!valid(column)||column>=(zone.columns?.length??2):column!=null)throw Error('Выберите конкретную нишу между стойками.');
  if(!valid(opening)||opening>=(zone?.columns?.[column]?.gaps.length??1))
    throw Error('Выберите существующий проём колонки.');
  if(f.drawerBanks?.[toSlot]&&(copy||toSlot!==from))throw Error('В колонке уже есть блок. Выберите свободную нишу.');
@@ -105,7 +107,7 @@ export function destinations(f,from,copy=false){
  const initial=bankCell(f,from),options=[];
  for(let section=0;section<f.sections;section++)for(let level=0;level<=f.sectionShelves[section];level++){
   const zone=splitAt(f,section,level);
-  for(const column of zone?[0,1]:[null]){
+  for(const column of zone?.columns?.map((_,i)=>i)??(zone?[0,1]:[null])){
    const count=zone?.columns?.[column]?.gaps.length??1;
    for(let opening=0;opening<count;opening++){
     const to={section,level,column,opening};

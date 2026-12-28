@@ -13,6 +13,8 @@ def test_custom_panel_opt_in_roundtrip():
     assert 'nichePanels' not in CarcassDesign.model_validate(BASE).model_dump()
     data = dict(BASE, nichePanels=[PANEL])
     assert CarcassDesign.model_validate(data).model_dump()['nichePanels'] == [PANEL]
+    locked = dict(PANEL, positionLocked=True)
+    assert CarcassDesign.model_validate(dict(BASE,nichePanels=[locked])).model_dump()['nichePanels'] == [locked]
     for changes in (dict(left=-1), dict(axis='diagonal'), dict(id='bogus')):
         with pytest.raises(ValidationError):
             CarcassDesign.model_validate(dict(BASE, nichePanels=[dict(PANEL, **changes)]))

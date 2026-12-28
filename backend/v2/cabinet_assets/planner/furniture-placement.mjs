@@ -382,7 +382,7 @@ export function commonUpperPlan(adapter,items,ids,settings={}){
 function standardBody(adapter,o){
  const s=o.spec;
  if(o.meta.placementGroup)fail(o.label+' · перед объединением разберите группу перемещения.');
- if(s.dresser||s.thickness!==18||s.bottomFit==='none'||s.gluedPanels?.length||s.backDivider!=null||
+ if(s.builtIn||s.dresser||s.thickness!==18||s.bottomFit==='none'||s.gluedPanels?.length||s.backDivider!=null||
     s.backGrid||s.backPanels||s.partFits||s.feet?.positions||s.widthLocks||s.liftFront||s.nichePanels?.length||
     s.surround||s.drawerBanks?.some(Boolean)||s.nicheSplits?.length||s.rods?.length||s.fittings?.length||
     s.lighting||s.lightKit||s.machining||s.cutouts||s.handleGroups||s.doorFittings||!near(s.width,o.box.width))

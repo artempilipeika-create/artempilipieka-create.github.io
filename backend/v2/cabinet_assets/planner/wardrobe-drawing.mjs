@@ -489,9 +489,26 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    const item=built.parts.find(part=>part.key==='custom-'+p.id)?.item;
    if(!item||!/^[a-f0-9]{10}$/.test(p.id))continue;
    const q=panel(item),x=X(q.x),y=Y(q.y+q.h),w=q.w*k,h=q.h*k;
-   handles+='<g role="button" aria-label="Собственная деталь '+p.length+' × '+p.width+' мм" aria-pressed="false" tabindex="0" data-own-panel="'+p.id+'" data-scale="'+k+'" cursor="move"><title>Двойной щелчок для размеров. Потяните за угол для изменения размера</title>'+
+   handles+='<g role="button" aria-label="Собственная деталь '+p.length+' × '+p.width+' мм'+(p.positionLocked?' · положение зафиксировано':'')+'" aria-pressed="false" tabindex="0" data-own-panel="'+p.id+'" data-scale="'+k+'" cursor="'+(p.positionLocked?'default':'move')+'"><title>'+(p.positionLocked?'Положение зафиксировано. ':'')+'Двойной щелчок для размеров. Потяните за угол для изменения размера</title>'+
     '<rect x="'+num(x)+'" y="'+num(y)+'" width="'+num(w)+'" height="'+num(h)+'" fill="transparent" pointer-events="all"/>'+
     '<circle data-own-resize="" cx="'+num(x+w)+'" cy="'+num(y)+'" r="2" fill="#326e89" pointer-events="all" cursor="'+(p.axis==='side'?'ns':p.axis==='horizontal'?'ew':'nesw')+'-resize"/></g>';
+ }
+ if(view==='sections'&&s.builtIn){
+  const x1=X(-s.width/2),x2=X(s.width/2),y1=Y(0),y2=Y(s.height);
+  const borders={left:[x1,y1,x1,y2],right:[x2,y1,x2,y2],top:[x1,y2,x2,y2],bottom:[x1,y1,x2,y1]};
+  for(const key of s.builtIn.omit){
+   const [x,y,a,b]=borders[key];
+   drawing+='<path data-opening-edge="'+key+'" d="M'+num(x)+' '+num(y)+'L'+num(a)+' '+num(b)+'" stroke="#a65427" stroke-width="1.5" stroke-dasharray="4 3" pointer-events="none"><title>Граница проёма без панели</title></path>';
+  }
+  for(const {item,key} of built.parts){
+   const m=/^shelf-(\d+)-\d+$/.exec(key);
+   if(!m||item.blank_binding)continue;
+   const y=Y(item.elevation_mm-s.elevation);
+   for(const [side,x,sign] of [['left',x1,1],['right',x2,-1]]){
+    if(!s.builtIn.omit.includes(side)||Number(m[1])!==(side==='left'?0:s.sections-1))continue;
+    drawing+='<path data-wall-support="'+key+'" d="M'+num(x)+' '+num(y)+'v5l'+(sign*6)+' -5Z" fill="#a65427" pointer-events="none"><title>Монтаж к стене · низ полки от пола '+num(item.elevation_mm)+' мм</title></path>';
+   }
+  }
  }
  return view==='sections'?'<g data-cabinet-art="">'+drawing+'<g data-measurements="">'+dimensions+'</g>'+handles+ends+'</g>'+selectedOutline:drawing;
 }

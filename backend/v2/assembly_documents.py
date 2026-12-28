@@ -70,6 +70,8 @@ def blank_panel(item, workshop):
     offset=item['width']+3 if item['item_id'].endswith(':door-right') and front.get('swing')=='pair' else 0
     return {
         'name': item['name'], 'id': item['item_id'], 'role': 'blank',
+        **({'site_trim':item['blank_site_trim']} if item.get('blank_site_trim') else {}),
+        **({'installation':item['blank_install']} if item.get('blank_install') else {}),
         'width': width, 'length': length, 'thickness': thickness,
         'variant': item.get('body_variant_id'), 'glass': glass or z1,
         **({'backing_variant':item['blank_backing_variant_id']} if item.get('blank_backing_variant_id') else {}),

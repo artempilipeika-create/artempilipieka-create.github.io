@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {prepareAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {bankCell,checkedBank,relocateBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-bank-move.mjs';
+import {wardrobeHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-aks-native.mjs';
+import {installBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
+import {bankColumn,bankSupportKey,sectionOf,levelOf,nicheSlot} from '../../backend/v2/cabinet_assets/planner/wardrobe-layout.mjs';
+
+test('Addresses keep legacy slots and never alias additional columns',()=>{
+ const used=new Set();
+ for(let section=0;section<4;section++)for(let level=0;level<11;level++)for(let column=0;column<20;column++){
+  const slot=nicheSlot(section,level,column);
+  assert.deepEqual([sectionOf(slot),levelOf(slot),bankColumn(slot)],[section,level,column]);used.add(slot);
+ }
+ assert.equal(used.size,880);
+});
+test('Three full-height columns with independent banks retain real support posts and clearances',()=>{
+ const ui={fields:{...newWardrobe(),width:1272,height:2000,depth:600,sections:1,sectionShelves:[0],clearLayout:true,
+  nicheSplits:[{section:0,level:0,kind:'shelves',columns:[{gaps:[440,null]},{gaps:[480,null]},{gaps:[530,null]}]}]},
+  output:{},changed(){}};
+ for(const column of [2,1,0]){
+  installBank(ui,0,0,null,false,'internal',{column,opening:0,count:2});
+  assert.ok(ui.fields.drawerBanks?.[nicheSlot(0,0,column)],ui.output.textContent);
+ }
+ const f=ui.fields,built=checkedBank(f),spec=wardrobeSpec(f);
+ const posts=['left','niche-0-0-divider','niche-0-0-1-divider','right'];
+ for(const [column,slot] of [0,33,88].entries()){
+  const b=built.drawerBanks[slot];
+  assert.equal(b.right-b.left,400);
+  assert.equal(b.left,-618+418*column);
+  assert.equal(bankCell(f,slot).column,column);
+  assert.equal(bankSupportKey(spec,slot,'left'),posts[column]);
+  assert.equal(bankSupportKey(spec,slot,'right'),posts[column+1]);
+  assert.equal(Math.round(b.top-b.faces[1].height-b.faces[1].y),30);
+ }
+ const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
+ const a=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>null,refresh(){},material:()=>null});
+ state.items=prepareAssistantPlan(a,{action:'create',spec},{bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMaterialId:DEFAULT_MATERIALS.front_variant_id}).next;
+ assert.equal(wardrobeHardware(state.items).filter(h=>h.aks_kind==='rail').length,12);
+ if(process.env.MF_MULTI_SCENE)writeFileSync(process.env.MF_MULTI_SCENE,JSON.stringify({schema_version:2,room:a.room,items:a.items}));
+ const invalid=structuredClone(f);invalid.nicheSplits[0].columns.pop();
+ assert.throws(()=>checkedBank(invalid),/колонк/);
+});
+test('Moving a fitted bank across unequal columns transfers the board and hinge-side clearance',()=>{
+ const ui={fields:{...newWardrobe(),width:1172,height:2000,depth:600,sections:1,sectionShelves:[0],clearLayout:true,
+  front:{swing:'pair',offset:90,autoHinges:true},
+  nicheSplits:[{section:0,level:0,kind:'shelves',columnSizes:[330,360,null],columns:[{gaps:[440,null]},{gaps:[480,null]},{gaps:[530,null]}]}]},
+  output:{},changed(){}};
+ installBank(ui,0,0,null,false,'internal',{column:1,opening:0,count:2});
+ const f=ui.fields;
+ assert.ok(f.drawerBanks?.[33],ui.output.textContent);
+ assert.equal(checkedBank(f).drawerBanks[33].mountWidth,360);
+ f.drawerBanks[33].faces[0].floorGroove={width:4,offset:8,depth:5};
+ const moved=relocateBank(f,33,{section:0,level:0,column:2,opening:0});
+ assert.equal(moved.built.drawerBanks[88].right,568);
+ assert.equal(moved.built.drawerBanks[88].mountWidth,410-18);
+ assert.equal(moved.fields.drawerBanks[88].faces[0].floorGroove.depth,5);
+ assert.equal(moved.fields.drawerBanks[33],null);
+ assert.ok(f.drawerBanks[33]);
+});

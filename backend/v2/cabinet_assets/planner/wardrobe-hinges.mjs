@@ -11,7 +11,7 @@ import pushKit from './wardrobe-push-open.json' with {type:'json'};
 import {doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
 import {doorSide,physicalProfiles} from './wardrobe-door-layout.mjs';
-import {splitAt,splitDrawer,levelOf,sectionOf,isRightBank,returnSide} from './wardrobe-layout.mjs';
+import {splitAt,splitDrawer,levelOf,sectionOf,outerBankSide,returnSide} from './wardrobe-layout.mjs';
 import {drawerHingeSpan,gapAxisRange,plateSpan,railSeat,spacerReachesHinge} from './wardrobe-hinge-fit.mjs';
 import {hingeLoad,hingeAxes} from './wardrobe-fronts.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
@@ -118,7 +118,8 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
  }
  (spec.drawerBanks??[]).forEach((bank,slot)=>{
    if(bank?.kind!=='internal'||sectionOf(slot)!==section)return;
-   if(splitDrawer(splitAt(spec,section,levelOf(slot)),bank)&&isRightBank(slot)!==(side==='right'))return;
+   const split=splitAt(spec,section,levelOf(slot));
+   if(splitDrawer(split,bank)&&!outerBankSide(split,slot,side))return;
    hasDrawers=true;
    const key=group_id+':drawer-'+slot+'-',spacer=parts.get(key+'spacer-'+side);
    const gaps=[];let first,last,prior;

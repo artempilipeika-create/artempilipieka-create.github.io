@@ -2,7 +2,7 @@ import {sameRodCell} from './wardrobe-rods.mjs';
 import {prepareMove,moveConflict} from './wardrobe-move-guides.mjs';
 import {changePartition} from './wardrobe-partition-ui.mjs';
 import {nicheKeySettings,wireNicheCommands,drawingCommand,editingCommand,commandKey} from './wardrobe-commands.mjs';
-import {panelEditor} from './wardrobe-custom-panel.mjs';
+import {panelEditor,nicheVolume} from './wardrobe-custom-panel.mjs';
 import {wireOwnPanels} from './wardrobe-custom-commands.mjs';
 import {mirrorOpening} from './panel-openings.mjs';
 import {toggleWidthLock,widthLocked,copyShelf,pasteShelf,deleteShelf,shelfAddress,distributeShelves} from './wardrobe-cells.mjs';
@@ -189,7 +189,7 @@ export function cellControls(ui,parent){
  if(!zone&&!f.drawerBanks?.[nicheSlot(section,level)]){
    box.append(button('Добавить шуфляды',()=>installBank(ui,section,level)));
  }
- if(column&&zone.columns.length===2&&!bank)
+ if(column&&!bank&&(zone.columns.length===2||!zone.postRanges&&!zone.branches?.length&&!f.coupeMS161&&f.bottomFit!=='none'))
    box.append(button('Шуфляды в выбранном проёме',()=>{ui.interior='drawer';ui.render();}));
  if(!zone)box.append(button('Разделить нишу перегородкой',()=>{ui.interior='split';ui.render();}));
  if(column&&!bank&&f.bottomFit!=='none'&&!ui.isDresser&&!ui.isDesk&&!f.coupeMS161){
@@ -407,8 +407,10 @@ export function wireCellDrag(ui){
  const root=ui.drawing,group=multiSelection(ui);let drag=null;
  const ownApply=fn=>change(ui,next=>{fn(next);validateDrawing(next);});
  wireOwnPanels(ui,{apply:ownApply,validate:validateDrawing,active:()=>activeCell(ui),
+   volume:p=>nicheVolume(wardrobeSpec(ui.fields),p,ui.previewBuilt?.installedLevels),
+   mirror:(f,key)=>mirrorShelfProcessing(f,key),
    clearShelves:()=>{group.clear();ui.chosenShelf=null;},
-   edit:p=>{if(p)panelEditor(ui,p,wardrobeSpec(ui.fields),ownApply,p);}
+   edit:(p,quiet)=>{if(p)panelEditor(ui,p,wardrobeSpec(ui.fields),ownApply,p,quiet);}
  });
  let hidden=new Set(),isolated=null,owner;
  function visibility(){

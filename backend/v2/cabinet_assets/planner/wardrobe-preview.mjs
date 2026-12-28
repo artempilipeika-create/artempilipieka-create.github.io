@@ -9,9 +9,10 @@ import {clearanceSession,drawerStroke} from './wardrobe-clearance.mjs';
 import {placeCarcass} from './carcass-model.mjs';
 import {footHeight} from './plinth-options.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
-import {levelOf,sectionOf,isRightBank} from './wardrobe-layout.mjs';
+import {levelOf,sectionOf,bankColumn} from './wardrobe-layout.mjs';
 import {retainedBlankMaterial} from './blanks-model.mjs';
 import {drawerBottom,drawerPanelFinish} from './wardrobe-drawers.mjs';
+import {glueLayers} from './wardrobe-layout.mjs';
 
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const groupId='questionnaire-preview';
@@ -165,6 +166,8 @@ export class WardrobePreview{
     const materials=new Map(built.parts.map(({key,item})=>{
       const source=changed.previousPartKeys?.get(key);
       const old=source?current?.items.find(i=>i.item_id===source):changed.previousPartKeys?undefined:prior.get(key);
+      if(glueLayers(built.spec,key)?.face||old&&glueLayers(current.metadata.spec,old.item_id.slice(current.metadata.group_id.length+1))?.face)
+       return [item.item_id,item.body_variant_id];
       if(built.spec.partFits?.[key]?.material||old&&current.metadata.spec?.partFits?.[old.item_id.slice(current.metadata.group_id.length+1)]?.material)
        return [item.item_id,item.body_variant_id];
       if(drawerPanelFinish(built.spec,key,item.blank_thickness_mm)?.material||
@@ -312,7 +315,7 @@ export class WardrobePreview{
     if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
     if(key==='cargo'||key==='hutch'){this.showDrawer(this.motion.requested===key?null:key);return;}
     const slot=Number(key.split('-')[0]);
-    this.showDrawer(this.motion.requested===key?null:key);this.onPick(sectionOf(slot),levelOf(slot),Number(isRightBank(slot)));
+    this.showDrawer(this.motion.requested===key?null:key);this.onPick(sectionOf(slot),levelOf(slot),bankColumn(slot));
   }
   invalidate(){
     if(!this.root.hidden&&!this.frame)this.frame=requestAnimationFrame(t=>this.draw(t));

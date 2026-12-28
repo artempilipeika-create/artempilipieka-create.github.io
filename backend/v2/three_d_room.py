@@ -154,7 +154,17 @@ class WallContour(StrictModel):
         return self
 
 
+class MountingPoint(StrictModel):
+    """A surveyed wall datum only. No tooling or drilling prescription."""
+    origin: tuple[PlanCoordinate, PlanCoordinate]
+    end: tuple[PlanCoordinate, PlanCoordinate]
+    offset_mm: float = Field(strict=True,ge=0,le=17000,allow_inf_nan=False)
+    elevation_mm: float = Field(strict=True,ge=0,le=5000,allow_inf_nan=False)
+    label: str = Field(default='',max_length=60,pattern=r'^[^\x00-\x1f]*$')
+
+
 class DetailedRoomSurvey(StrictModel):
+    mounts: list[MountingPoint] = Field(default_factory=list,max_length=128,exclude_if=lambda v:not v)
     walls: list[SurveyWall] = Field(default_factory=list, max_length=4)
     contour: WallContour | None = Field(default=None, exclude_if=lambda value: value is None)
     confirmation: SurveyConfirmation | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -238,6 +248,20 @@ class Room(StrictModel):
             return
         if survey.contour and any(x > self.width or z > self.depth for x, z in survey.contour.points):
             raise ValueError('Контур выходит за габариты комнаты.')
+        if survey.mounts:
+            from .installation_elevations import mounting_edges
+            room = dict(width=self.width,depth=self.depth,
+                        measurements={'contour':survey.contour.model_dump() if survey.contour else None})
+            edges = {(tuple(a),tuple(b)):length for _,a,b,_,length in mounting_edges(room)}
+            seen = set()
+            for m in survey.mounts:
+                edge = m.origin,m.end
+                if edge not in edges or m.offset_mm > edges[edge] or m.elevation_mm > self.height:
+                    raise ValueError('Изменился участок или размер стены. Проверьте места крепления.')
+                key = (*edge,m.offset_mm,m.elevation_mm)
+                if key in seen or any(abs(v*1000-round(v*1000))>1e-6 for v in key[-2:]):
+                    raise ValueError('Проверьте повторы и точность координат мест крепления.')
+                seen.add(key)
         features = {feature.id: feature for feature in self.features}
         surveyed = set()
         if len({wall.wall for wall in survey.walls}) != len(survey.walls):

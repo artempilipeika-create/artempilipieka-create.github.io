@@ -289,7 +289,9 @@ def board_view(page, piece, top, height):
     scale = min(149/w, (height-39)/h)
     x, y = 105-w*scale/2, top+height/2+2-h*scale/2
     end = y+h*scale
-    page.text(105, top+3, 'Заготовка · '+piece.mark+' · проекция на пласть', 3.8, True, INK, 'center')
+    trim=part.get('site_trim')
+    heading='После подрезки · ' if trim else 'Заготовка · '
+    page.text(105, top+3, heading+piece.mark+' · проекция на пласть', 3.8, True, INK, 'center')
     page.rect(x, y, w*scale, h*scale, PALE, INK)
     page.dim(x, y-5, x+w*scale, y-5, w)
     page.dim(x-6, y, x-6, end, h)
@@ -316,8 +318,11 @@ def board_view(page, piece, top, height):
         page.line(ax, ay, tx, ty, color, .3)
         page.rect(tx-2.5, ty-2.5, 5, 5, color)
         page.text(tx, ty, key, 3.1, True, WHITE, 'center')
-    page.text(105, top+height-2, 'Габарит заготовки. Контуры и сквозные отверстия сверить по чертежу детали А3.',
-              2.9, False, MUTED, 'center')
+    note='Габарит заготовки. Контуры и сквозные отверстия сверить по чертежу детали А3.'
+    if trim:
+        stock=number(part['length']+trim['length_mm'])+' × '+number(part['width']+trim['width_mm'])
+        note='Заготовка '+stock+' мм. Подрезать по месту. Сверить сторону подрезки и кромление.'
+    page.text(105, top+height-2, note,2.9, False, ORANGE if trim else MUTED, 'center',188)
 
 
 def module_views(page, module, top, height):

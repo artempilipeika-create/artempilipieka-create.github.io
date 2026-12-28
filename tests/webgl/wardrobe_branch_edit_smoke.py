@@ -82,6 +82,27 @@ def exercise():
         page.get_by_text('Добавить в нишу',exact=True).click()
         assert page.evaluate('ui.fields.nichePanels[0].fixing')=='confirmat'
         own=page.locator('[data-own-panel]')
+        own.first.click(button='right')
+        menu=page.locator('[data-own-menu]')
+        menu.get_by_text('Зафиксировать положение',exact=True).click()
+        assert page.evaluate('ui.fields.nichePanels[0].positionLocked')
+        own.first.click()
+        assert page.locator('.mf-own-panel input[data-offset]').is_disabled()
+        page.keyboard.press('ArrowUp')
+        assert page.evaluate('ui.fields.nichePanels[0].floor')==240
+        own.first.click(button='right')
+        menu.get_by_text('Снять фиксацию положения',exact=True).click()
+        assert page.evaluate('!ui.fields.nichePanels[0].positionLocked')
+        bounds=own.first.bounding_box()
+        x,y=bounds['x']+bounds['width']/2,bounds['y']+bounds['height']/2
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x+50,y-35,steps=5)
+        page.mouse.up()
+        menu.get_by_text('Слева 0 мм',exact=False).first.click()
+        assert page.evaluate('ui.fields.nichePanels[0].floor')>240
+        page.evaluate("testAction('KeyZ')")
+        assert page.evaluate('ui.fields.nichePanels[0].floor')==240
         own.first.click()
         page.keyboard.press('Control+c')
         page.keyboard.press('Control+v')

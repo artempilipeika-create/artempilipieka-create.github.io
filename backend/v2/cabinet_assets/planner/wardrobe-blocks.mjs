@@ -1,4 +1,4 @@
-import {isRightBank,levelOf,sectionOf,splitAt} from './wardrobe-layout.mjs';
+import {bankColumn,isRightBank,levelOf,sectionOf,splitAt} from './wardrobe-layout.mjs';
 
 const separator=' · ';
 const legacyName=/^корпус\s+ии$/i;
@@ -149,7 +149,9 @@ function drawerName(key,g){
  const name='Шуфляда '+(index+1);
  if(g.slots.size<2)return name;
  const labels=[name,'секция '+(section+1),'ниша '+(level+1)];
- if(isRightBank(slot)||g.spec&&splitAt(g.spec,section,level)?.kind==='drawers')labels.push(isRightBank(slot)?'справа':'слева');
+ const zone=g.spec&&splitAt(g.spec,section,level);
+ if(zone?.columns?.length>2)labels.push('колонка '+(bankColumn(slot)+1));
+ else if(isRightBank(slot)||zone?.kind==='drawers')labels.push(isRightBank(slot)?'справа':'слева');
  return labels.join(separator);
 }
 function hardwareLabel(row,parts){

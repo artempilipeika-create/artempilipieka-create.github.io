@@ -142,7 +142,7 @@ export class RoomContourEditor{
    if(remember){this.history.push(old);if(this.history.length>50)this.history.shift();}
    if(next)data.contour=next;else delete data.contour;
    this.index=selected??Math.max(0,(next?.points.length||0)-1);
-   this.setup.surveyEditor.changed();this.setup.error('');this.key='';this.setup.preview();
+   this.setup.surveyEditor.changed();this.setup.surveyEditor.render();this.setup.error('');this.key='';this.setup.preview();
  }
  print(){
    const s=this.setup,r=s.readDimensions();

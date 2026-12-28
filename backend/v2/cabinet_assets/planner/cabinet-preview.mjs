@@ -2,7 +2,7 @@ import {drawKitchenSheet} from './kitchen-sheet-ui.mjs';
 import {PreviewStage} from './preview-stage.mjs';
 import {expandedControls,localOptions} from './cabinet-workspace.mjs';
 import {CabinetInspection} from './cabinet-inspection.mjs';
-import {sectionOf,levelOf,isRightBank} from './wardrobe-layout.mjs';
+import {sectionOf,levelOf,isRightBank,bankColumn} from './wardrobe-layout.mjs';
 import {viewingDoor} from './wardrobe-clearance.mjs';
 
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -16,7 +16,7 @@ export function previewDrawers(banks=[],preferred){
   banks.forEach((bank,slot)=>{
     if(!bank)return;
     const label='Секция '+(sectionOf(slot)+1)+(levelOf(slot)?' · ниша '+(levelOf(slot)+1):'')+
-      (isRightBank(slot)?' · справа':'');
+      (slot>=88?' · колонка '+(bankColumn(slot)+1):isRightBank(slot)?' · справа':'');
     bank.faces.forEach((_,i)=>rows.push({slot,key:slot+'-'+i,label:label+' · шуфляда '+(i+1)}));
   });
   return rows.sort((a,b)=>Number(b.slot===preferred)-Number(a.slot===preferred));

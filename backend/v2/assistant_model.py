@@ -14,10 +14,14 @@ from .wall_dryer_fit import dryer_height_error, dryer_depth_error
 
 def niche_slot(section, level, column=0):
     # Preserve the part IDs of all wardrobes saved with up to three sections.
+    if column >= 2:
+        return column * 44 + level * 4 + section
     return 66 + level + 11 * column if section == 3 else section + 3 * level + 33 * column
 
 
 def niche_address(slot):
+    if slot >= 88:
+        return slot % 4, slot % 44 // 4, slot // 44
     if slot < 66:
         return slot % 3, (slot % 33) // 3, slot >= 33
     return 3, (slot - 66) % 11, slot >= 77
@@ -753,7 +757,8 @@ class WoodenDrawerGuide(StrictModel):
 
 class DrawerFace(StrictModel):
     guide: WoodenDrawerGuide | None = Field(default=None, exclude_if=lambda v:v is None)
-    panels: dict[Literal['sides','front','rear','bottom'],DrawerPanelFinish] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
+    panels: dict[Literal['sides','side-left','side-right','front','rear','bottom'],DrawerPanelFinish] | None = Field(default=None,max_length=6,exclude_if=lambda v:v is None)
+    rearStock: Literal[16] | None = Field(default=None,exclude_if=lambda v:v is None)
     floorGroove: DrawerFloorGroove | None = Field(default=None,exclude_if=lambda v:v is None)
     box: WoodenDrawerBox | None = Field(default=None,exclude_if=lambda v:v is None)
     gapAfter: float | None = Field(default=None,ge=0,le=3000,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
@@ -864,6 +869,15 @@ class DrawerBank(StrictModel):
                 raise ValueError('Отдельные направляющие выбирают для деревянного короба в нише шкафа.')
             if (face.floorGroove or face.panels) and not self.layout:
                 raise ValueError('Привяжите блок к нише перед настройкой деталей короба.')
+            if face.rearStock:
+                rear = (face.panels or {}).get('rear')
+                if (not self.layout or face.dryer or face.system or (face.guide or self).railFamily=='concealed'
+                        or not rear or not rear.material or rear.thickness!=face.rearStock):
+                    raise ValueError('Выберите материал задней стенки 16 мм для деревянного короба на шариковых направляющих.')
+                if face.floorGroove and face.floorGroove.depth>=face.rearStock:
+                    raise ValueError('Глубина паза должна быть меньше толщины задней стенки.')
+            if any(k.startswith('side-') and v.thickness!=18 for k,v in (face.panels or {}).items()):
+                raise ValueError('Для боковин деревянного короба нужна плита 18 мм.')
             if face.floorGroove:
                 if face.floorGroove.clearance is not None and face.floorGroove.clearance>=face.floorGroove.depth:
                     raise ValueError('Монтажный зазор должен быть меньше глубины паза.')
@@ -2035,6 +2049,7 @@ KitchenGaps = dict[Literal['upper','lower','tall'], FacadeGaps]
 
 
 class NichePanel(StrictModel):
+    positionLocked: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     fixing: Literal['cam_dowel','confirmat'] | None = Field(default=None,exclude_if=lambda v:v is None)
     id: str=Field(pattern=r'^[a-f0-9]{10}$')
     name: str=Field(min_length=1,max_length=70)
@@ -2077,7 +2092,15 @@ class GlueLayers(StrictModel):
     edges: str | None = Field(default=None,pattern=r'^[01]{4}$',exclude_if=lambda v:v is None)
 
 
+class BuiltInFrame(StrictModel):
+    omit: list[Literal['left','right','top','bottom']] = Field(min_length=1,max_length=4)
+    mount: Literal['manual','bracket','rail']
+    frontOffsets: list[Annotated[float, Field(gt=0,le=1200,strict=True,multiple_of=.5)]] | None = Field(
+        default=None,min_length=1,max_length=8,exclude_if=lambda v:v is None)
+
+
 class CarcassDesign(CarcassSpec):
+    builtIn: BuiltInFrame | None = Field(default=None,exclude_if=lambda v:v is None)
     glueLayers: dict[Literal['left','right','top','bottom'],GlueLayers] | None = Field(
         default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     partFits: dict[WardrobeFitKey,WardrobePartFit] | None=Field(default=None,max_length=200,exclude_if=lambda v:v is None)
@@ -2241,7 +2264,7 @@ class CarcassDesign(CarcassSpec):
     topGaps: list[Gap | None] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     nicheSplits: list[NicheSplit] | None = Field(default=None,min_length=1,max_length=44,exclude_if=lambda v:v is None)
     nichePanels: list[NichePanel] | None = Field(default=None,min_length=1,max_length=32,exclude_if=lambda v:v is None)
-    drawerBanks: list[DrawerBank | None] | None = Field(default=None,min_length=1,max_length=88,exclude_if=lambda v:v is None)
+    drawerBanks: list[DrawerBank | None] | None = Field(default=None,min_length=1,max_length=880,exclude_if=lambda v:v is None)
     shelfLevels: list[Annotated[list[ShelfLevel | None], Field(max_length=10)]] | None = Field(default=None, max_length=4, exclude_if=lambda v:v is None)
     front: OverlayFront | None = Field(default=None,exclude_if=lambda v:v is None)
     backThickness: Literal[16,18] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -2259,6 +2282,8 @@ class CarcassDesign(CarcassSpec):
     sectionShelves: list[Annotated[int, Field(ge=0, le=10, strict=True)]] | None = Field(default=None, min_length=1, max_length=4)
 
     def panel_thickness(self, key):
+        if self.builtIn and key in self.builtIn.omit:
+            return 0
         if self.desk and re.fullmatch(r'shelf-base-\d+',key):
             key='bottom'
         if key in (self.gluedPanels or ()):
@@ -2921,6 +2946,27 @@ class CarcassDesign(CarcassSpec):
 
     @model_validator(mode='after')
     def section_layout(self):
+        if self.builtIn:
+            removed=set(self.builtIn.omit)
+            if (self.recipe not in ('shelves','divided') or len(removed)!=len(self.builtIn.omit)
+                    or self.front or self.kitchenModel or self.desk or self.dresser or self.coupeMS161
+                    or self.workshop or self.feet or self.surround or self.liftFront or self.hanger
+                    or self.gluedPanels or self.back or self.backMount or self.backThickness or self.backGrid or self.backPanels
+                    or self.topFit or self.bottomFit in ('none','overlay') or self.rods or self.fittings
+                    or any(self.drawerBanks or []) or self.nichePanels or self.nicheSplits):
+                raise ValueError('Встроенный режим доступен для открытых секций без задней стенки, опор и механизмов.')
+            if len(removed)==4 and self.sections==1 and not self.shelves:
+                raise ValueError('Для встроенного изделия добавьте полку или перегородку.')
+            if any(removed.intersection(data or {}) for data in (self.partFits,self.lighting,self.cutouts,self.machining)):
+                raise ValueError('У исключаемой детали есть индивидуальные настройки.')
+            for section,row in enumerate(self.shelfChoices or []):
+                if ((section==0 and 'left' in removed or section==self.sections-1 and 'right' in removed)
+                        and any(k!='board/95388' for k in row)):
+                    raise ValueError('Для полок возле стены выберите плиту со стандартным зазором.')
+            offsets=self.builtIn.frontOffsets or []
+            if offsets and (not removed.intersection(('left','right')) or offsets!=sorted(set(offsets))
+                    or offsets[-1]>=self.depth-self.shelfSetback):
+                raise ValueError('Проверьте отметки опор от переднего края полки.')
         if self.coupeMS161:
             kit=self.coupeMS161
             if kit.returns:
@@ -2940,11 +2986,14 @@ class CarcassDesign(CarcassSpec):
             if self.dresser or self.desk or not (wardrobe or vitrine_pair):
                 raise ValueError('Ширину створок можно задать для распашного шкафа или двухдверной витрины.')
         if self.partFits and any(fit.stock and fit.stock!=self.thickness and key in ('left','right','top','bottom') for key,fit in self.partFits.items()):
-            if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.gluedPanels or self.feet
-                    or self.hanger or self.bottomFit=='none' or self.surround or self.liftFront or self.rods or self.fittings
+            roof_only=all(not fit.stock or fit.stock==self.thickness for key,fit in self.partFits.items() if key in ('left','right','bottom'))
+            if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.gluedPanels
+                    or not roof_only and (self.feet or self.bottomFit=='none')
+                    or self.hanger or self.surround or self.liftFront or self.rods or self.fittings
                     or any(self.drawerBanks or []) or self.nichePanels or self.nicheSplits
                     or self.front and (self.front.topProfile or self.front.edgeProfiles or self.front.division and self.front.division.gola)
-                    or any(self.panel_thickness(key) not in (16,18,25) for key in ('left','right','top','bottom'))):
+                    or any(self.panel_thickness(key) not in (16,18,25) for key in ('left','right','top','bottom')
+                           if not self.builtIn or key not in self.builtIn.omit)):
                 raise ValueError('Разная толщина боковин, крыши и дна поддерживается для обычного шкафа без дополнительных механизмов.')
         if self.glueLayers and any(key not in (self.gluedPanels or []) for key in self.glueLayers):
             raise ValueError('Выберите склейку 18 + 18 мм для детали с двумя декорами.')
@@ -3349,9 +3398,8 @@ class CarcassDesign(CarcassSpec):
             low,high=self.niche_bounds(zone.section,True)[zone.level]
             if zone.kind=='shelves':
                 banks=self.drawerBanks or []
-                if len(zone.columns or [])>2 and (min(zone.spans(widths[zone.section]))<100 or
-                         any(i<len(banks) and banks[i] for i in (slot,right_slot))):
-                    raise ValueError('Проверьте ширину колонок. Для шуфляд доступна ниша с одной перегородкой.')
+                if len(zone.columns or [])>2 and min(zone.spans(widths[zone.section]))<100:
+                    raise ValueError('Проверьте ширину колонок.')
                 if not zone.columns or zone.edge or any(
                         i<len(banks) and banks[i] and banks[i].columnOpening is None for i in (slot,right_slot)):
                     raise ValueError('Проверьте полки в разделённой нише.')
@@ -3415,7 +3463,21 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Укажите проём для шуфляд внутри разделённой ниши.')
                     shared=zone is not None and (zone.kind=='drawers' or nested)
                     if right_bank and not shared:raise ValueError('Для правого блока нужна перегородка.')
-                    if shared:
+                    on_right=not shared or bool(right_bank)
+                    if shared and len(zone.columns or [])>2:
+                        if (not nested or int(right_bank)>=len(zone.columns) or zone.postRanges or zone.branches
+                                or self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.bottomFit=='none'
+                                or bank.kind!='internal' or self.front and (self.front.topProfile or self.front.edgeProfiles
+                                or self.front.division and self.front.division.gola)):
+                            raise ValueError('Проверьте колонку для внутренних шуфляд между целыми перегородками.')
+                        spans=zone.spans(w)
+                        start+=sum(spans[:int(right_bank)])+18*int(right_bank)
+                        w=spans[int(right_bank)]
+                        end=start+w
+                        on_right=int(right_bank)==len(spans)-1
+                    elif int(right_bank)>1:
+                        raise ValueError('Для шуфляд нужна подходящая колонка.')
+                    elif shared:
                         left_width=zone.leftWidth or (w-18+1)//2
                         if right_bank:start+=left_width+18
                         else:end=start+left_width
@@ -3454,12 +3516,12 @@ class CarcassDesign(CarcassSpec):
                         if d.scope in ('all','left'):left_swing=mode
                         if d.scope in ('all','right'):right_swing=mode
                     left=18 if inside and not right_bank and i==0 and left_swing in ('left','pair') else 0
-                    right=18 if inside and (not shared or right_bank) and i==self.sections-1 and right_swing in ('right','pair') else 0
+                    right=18 if inside and on_right and i==self.sections-1 and right_swing in ('right','pair') else 0
                     if swing in ROW_FRONT_KEYS:
                         axes=[0,*self.door_divider_axes(),self.width]
                         spans=self.row_door_spans()
                         left=18 if inside and not right_bank and any(a==axes[i] and self.front.hinge_side(key)=='left' for key,a,b in spans) else 0
-                        right=18 if inside and (not shared or right_bank) and any(b==axes[i+1] and self.front.hinge_side(key)=='right' for key,a,b in spans) else 0
+                        right=18 if inside and on_right and any(b==axes[i+1] and self.front.hinge_side(key)=='right' for key,a,b in spans) else 0
                     if self.front and self.front.hinges:
                         for side in ('left','right'):
                             band=''
@@ -3472,7 +3534,7 @@ class CarcassDesign(CarcassSpec):
                                 mode=left_swing if side=='left' else right_swing
                                 if inside and self.front.fitInternalHinges and mode in (side,'pair'):
                                     post=self.door_divider_axes().index(self.door_seam())
-                                    if side=='left' and i==post and (not shared or right_bank):right=18
+                                    if side=='left' and i==post and on_right:right=18
                                     if side=='right' and i==post+1 and not right_bank:left=18
                     if bank.swingPads:
                         if self.kitchenModel or self.coupeMS161 or self.desk or self.dresser:

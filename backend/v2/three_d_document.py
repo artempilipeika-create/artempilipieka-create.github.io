@@ -267,6 +267,28 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 'drawerBanks':[{'kind':'external','faces':[{'handle':hutch.get('handle')}]}]}
         it = {**it, 'assistant_carcass':{**meta,'group_id':prefix[:-1],'spec':spec}}
     rows,description=_panel_hardware(it)
+    if built:=(meta.get('spec') or {}).get('builtIn'):
+        key=it.get('item_id','').split(':')[-1]
+        omitted=set(built['omit'])
+        wall_shelf=key.startswith('shelf-') and not it.get('blank_binding')
+        wall_cap=key in ('top','bottom') and omitted.intersection(('left','right'))
+        post=(key in ('left','right') or key.startswith('divider-')) and omitted.intersection(('top','bottom'))
+        if wall_shelf or wall_cap or post:
+            method={'manual':'по монтажной схеме','bracket':'уголки','rail':'опорная рейка'}[built['mount']]
+            sides=[]
+            if wall_cap or wall_shelf:
+                section=int(key.split('-')[1]) if wall_shelf else None
+                if 'left' in omitted and section in (None,0):
+                    sides.append('слева')
+                if 'right' in omitted and section in (None,meta['spec']['sections']-1):
+                    sides.append('справа')
+            support=' и '.join(sides) if sides else 'по месту'
+            note=f'Монтаж к стене {support} · {method}. Крепёж по основанию подбирается отдельно.'
+            if wall_shelf:
+                note+=' Низ полки от пола '+f"{it['elevation_mm']:g} мм."
+                if built.get('frontOffsets'):
+                    note+=' Отметки от переднего края '+', '.join(f'{x:g}' for x in built['frontOffsets'])+' мм.'
+            description=' · '.join(filter(None,[description,note]))
     if it.get('kitchenGolaReview'):
         description=' · '.join(filter(None,[description,'Требуется исполнение Gola. Согласовать посадку и длину профиля до изготовления.']))
     if setting:=it.get('kitchenVitrineHinge'):
@@ -411,13 +433,15 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 section,level,right_bank=niche_address(slot)
                 shared=banks[slot].get('columnOpening') is not None or any(
                     z['kind']=='drawers' and z['section']==section and z['level']==level for z in spec.get('nicheSplits') or [])
-                small=2*len(rail['moving'])+len(rail['fixed'])*(1 if shared else 2)
+                count=next((len(z.get('columns') or []) for z in spec.get('nicheSplits') or []
+                            if z['section']==section and z['level']==level),0) or 2
+                common_sides=[side for side,used in (('left',int(right_bank)>0),('right',int(right_bank)<count-1)) if shared and used]
+                small=2*len(rail['moving'])+len(rail['fixed'])*(2-len(common_sides))
                 rows=[*rows,_row(f'Направляющие PRIME by AKS Soft Close {length} × 45 мм',1,'set',rail['article']),
                       _row('Шуруп 3,5×16 мм, Zn',small,'pcs','20646'),
                       _row('Конфирмат 7×50',8),_row('Саморез 5×30 AKS',3,'pcs','12867')]
-                if shared:
-                    side='left' if right_bank else 'right'
-                    rows.append(_row('Саморез 3,5×18 мм · общая стойка',len(rail['shared'][side]['fixed'])))
+                if common_sides:
+                    rows.append(_row('Саморез 3,5×18 мм · общая стойка',sum(len(rail['shared'][side]['fixed']) for side in common_sides)))
     if install:=it.get('drawer_kit'):
         kit=metal_drawer_kit(install['system'],install['depth'],install['height'])
         if not kit:
@@ -475,7 +499,9 @@ def hardware_for(it, *, extra_plinth_foot=False):
             split=any(z['section']==section and z['level']==level and
                       (z['kind']=='drawers' or bank.get('columnOpening') is not None)
                       for z in spec.get('nicheSplits') or [])
-            outside = section==(0 if side=='left' else spec['sections']-1) and (not split or right_bank==(side=='right'))
+            count=next((len(z.get('columns') or []) for z in spec.get('nicheSplits') or []
+                        if z['section']==section and z['level']==level),0) or 2
+            outside = section==(0 if side=='left' else spec['sections']-1) and (not split or int(right_bank)==(0 if side=='left' else count-1))
             visible = outside and (spec.get('assembly') or {}).get('visible'+side.capitalize())
             # Two cam/dowel pairs from the strip into the front edge of the post.
             # Two screws at each post end, two additional screws or cam/dowel
@@ -819,7 +845,8 @@ def _panel_hardware(it):
         else:
             legacy=spec.get('joints') or {}
             ends={end:'cam_dowel' if legacy.get(end)=='cam_dowel' else 'confirmat' for end in ('top','bottom')}
-        actual=[scheme for end,scheme in ends.items() if end=='top' or spec.get('bottomFit')!='none']
+        removed=(spec.get('builtIn') or {}).get('omit',[])
+        actual=[scheme for end,scheme in ends.items() if end not in removed and (end=='top' or spec.get('bottomFit')!='none')]
         return _fasteners(spec, [(None,method) for method in actual])
     meta=it.get('assistant_carcass') or {}
     spec=meta.get('spec') or {}
@@ -834,6 +861,9 @@ def _panel_hardware(it):
         method = (spec.get('joints') or {}).get('top','confirmat')
         return _fasteners(spec,[('left',method),('right',method)],rail=True,single=single)
     binding=it.get('blank_binding')
+    if spec.get('builtIn') and key in ('top','bottom') and not binding:
+        scheme=(spec.get('joints') or {}).get(key)
+        return _fasteners(spec,[(side,scheme) for side in ('left','right') if side not in spec['builtIn']['omit']])
     if it.get('module_type')=='blank' and it.get('blank_axis')=='horizontal' and (binding or vmud and key=='bottom' or (it.get('assistant_carcass') or {}).get('spec',{}).get(it.get('item_id','').rsplit(':',1)[-1]+'Fit')=='overlay'):
         binding=binding or {}
         key=it.get('item_id','').rsplit(':',1)[-1]

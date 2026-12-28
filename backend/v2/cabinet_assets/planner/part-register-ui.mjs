@@ -9,6 +9,7 @@ import {openingPoints} from './panel-openings.mjs';
 import {grainControls} from './part-grain-ui.mjs';
 import {openRegister,registerSnapshot,linkRegister,registerColumns} from './part-pricing-ui.mjs';
 import {grainNote} from './part-grain.mjs';
+import {distribute} from './assembly-distribution.mjs';
 import {siteTrimControls} from './installation-controls.mjs';
 import {looseLightControls} from './wardrobe-lighting-ui.mjs';
 import {productId,category,categories,isPanel,edgeEditable,edgeEdit,registerEdges,colors,tapeColor,
@@ -271,6 +272,7 @@ export class PartRegister{
    box.append(button(this.ids().length>1?'Стоимость отмеченных деталей':'Стоимость детали',()=>this.app.estimate.open(this.ids())));
   }
   if(document.querySelector('#download-assembly')?.hidden===false){
+   if(it.module_type!=='blank')box.append(button('Распределить крепёж по шагам',()=>distribute(this,it)));
    box.append(button(it.module_type==='blank'?'Чертёж детали · А4':'Чертежи деталей модуля · А4',e=>
     e.currentTarget.dispatchEvent(new CustomEvent('mf:panel-a4',{bubbles:true,detail:{item:it.item_id}}))));
   }

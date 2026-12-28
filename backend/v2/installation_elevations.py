@@ -1,6 +1,6 @@
 """Orthogonal site sheets. All coordinates come from the room and the project, in mm."""
 from math import hypot
-from .manual_assembly_views import Page, BLUE, INK, LINE, MUTED, ORANGE, PALE, TEAL, WHITE
+from .manual_assembly_views import Page, BLUE, INK, LINE, MUTED, ORANGE, PALE, TEAL, WHITE, PURPLE
 from .workshop_pdf import number as fmt
 
 WALLS = dict(a=('Задняя', 'A–D'), b=('Правая', 'A–B'), c=('Передняя', 'C–D'), d=('Левая', 'A–D'))
@@ -187,6 +187,23 @@ def contour_edges(room):
         yield i, *( (b,a) if reverse else (a,b) ), wall, length
 
 
+def mounting_edges(room):
+    """Same directed edges as contourWalls in the editor, including C and D."""
+    if (room.get('measurements') or {}).get('contour'):
+        yield from contour_edges(room)
+        return
+    w, d = room['width'],room['depth']
+    contour = dict(points=[(0,0),(w,0),(w,d),(0,d)],closed=True)
+    yield from contour_edges({**room,'measurements':{'contour':contour}})
+
+
+def points_on_edge(room, edge):
+    _, a, b, _, _ = edge
+    for i,p in enumerate((room.get('measurements') or {}).get('mounts') or (),1):
+        if tuple(a)==tuple(p['origin']) and tuple(b)==tuple(p['end']):
+            yield 'К'+str(i), p
+
+
 def contour_view(room, edge, boxes, parts, surveys):
     from .manual_assembly_steps import stage
     _,(x,z),(u,v),wall,length=edge
@@ -234,7 +251,7 @@ def contour_view(room, edge, boxes, parts, surveys):
             for solid in module.view.solids:
                 part=solid.part
                 item=parts.get(part.get('source_item_id'),{})
-                if not solid.points or not (stage(solid) in ('top','finish','counter') or item.get('blank_cutouts')):
+                if not solid.points or not (stage(solid) in ('top','finish','counter') or item.get('blank_cutouts') or item.get('blank_install')):
                     continue
                 if p:=project(bounds(solid)):
                     rows.append((part['mark'],part['name'],p,BLUE,'До плоскости '+fmt(p[4])))
@@ -263,7 +280,96 @@ def plan_lines(p,room,x,y,s):
         else:
             px=x+(width if f['wall']=='b' else 0)
             p.line(px,y+a,px,y+b,ORANGE,.78)
+    if (room.get('measurements') or {}).get('mounts'):
+        for edge in mounting_edges(room):
+            _,(a,b),(u,v),_,length=edge
+            for _,m in points_on_edge(room,edge):
+                t = m['offset_mm']/length
+                p.dot(x+(a+(u-a)*t)*s,y+(b+(v-b)*t)*s,1,PURPLE)
+        p.text(9,175,'Фиолетовый · места крепления по замеру.',2.94,True,PURPLE,limit=139)
     p.text(9,181,'Оранжевый · проёмы и коммуникации. Точные привязки на развёртках.',2.94,True,ORANGE,limit=139)
+
+
+def mounting_pages(canvas,title,reference,room,boxes,parts,surveys):
+    """Match projections for review. A wall mark is never a hole in a panel."""
+    from .manual_assembly_steps import sheet
+    board_marks = {s.part['mark'] for m,_ in boxes for s in m.view.solids
+                   if s.part.get('mark') and (
+                       parts.get(s.part.get('source_item_id'),{}).get('blank_install') or
+                       'закладн' in (s.part.get('name') or '').lower() or
+                       str(s.part.get('id','')).split(':')[-1].startswith('trim-cap-'))}
+    for edge in mounting_edges(room):
+        points = list(points_on_edge(room,edge))
+        if not points:
+            continue
+        i,a,b,wall,length = edge
+        _, records = contour_view(room,edge,boxes,parts,surveys)
+        span = room['height']
+        scale = min(136/length,112/span)
+        left,bottom = 85-length*scale/2,104+span*scale/2
+        top,right = bottom-span*scale,left+length*scale
+        def xy(x,y):
+            return left+x*scale,bottom-y*scale
+        context = [(mark,caption,rect,color) for mark,caption,rect,color,_ in records
+                   if mark in board_marks or color==TEAL or mark.startswith('Т') and color==ORANGE]
+        section = 'С'+str(i)+(' · стена '+wall.upper() if wall else '')
+        datum = 'От ('+' / '.join(map(fmt,a))+') к ('+' / '.join(map(fmt,b))+')'
+        for start in range(0,len(points),9):
+            page = Page(canvas,wide=True)
+            heading = 'Места крепления · '+section
+            if not start:
+                dest='wall-mounts-'+str(i)
+                canvas.bookmarkPage(dest)
+                canvas.addOutlineEntry(heading,dest)
+            sheet(page,'МОНТАЖ',heading+(' · продолжение' if start else ''),title,reference,
+                  'Координаты из замера в мм. Совпадение на проекции не подтверждает соединение. Тип крепежа и глубину уточнить. Не сверлить по схеме.')
+            page.text(10,28,'Вид из помещения · '+datum,3.35,True,INK,limit=148)
+            page.text(168,28,'X от начала участка · Y от пола',3.65,True,INK)
+            page.rect(left,top,right-left,bottom-top,WHITE,INK)
+            page.dim(left,top-5,right,top-5,length)
+            page.dim(left-5,top,left-5,bottom,span)
+            for tag,_,(x,y,w,h,_),color in sorted(context,key=lambda row:row[-1]!=TEAL):
+                l,r,low,hi=max(x,0),min(x+w,length),max(y,0),min(y+h,span)
+                if r<=l or hi<=low:
+                    continue
+                page.rect(*xy(l,hi),(r-l)*scale,(hi-low)*scale,
+                          {TEAL:PALE,BLUE:'#afe1dc',ORANGE:'#ffe2cb'}[color],LINE if color==TEAL else color)
+            page.text(left,bottom+5,'0',3.25,True,BLUE,'center')
+            page.text(10,172,'Бирюзовый · планка или закладная. Оранжевый · проём или коммуникация.',2.93,True,MUTED,limit=146)
+            page.text(10,179,'Фиолетовый · точки на стене. Отступы по детали от её левой и нижней границ на виде.',2.96,False,INK,limit=146)
+            batch = sorted(points[start:start+9],key=lambda row:-row[1]['elevation_mm'])
+            for n,(mark,m) in enumerate(batch):
+                x,y = m['offset_mm'],m['elevation_mm']
+                px,py = xy(x,y)
+                line = 39+n*16.1
+                hits,alerts=[],[]
+                for tag,_,(sx,sy,w,h,gap),color in context:
+                    if sx<=x<=sx+w and sy<=y<=sy+h:
+                        if tag in board_marks:
+                            hits.append((tag,fmt(x-sx),fmt(y-sy),fmt(gap)))
+                        elif color==ORANGE:
+                            alerts.append(tag)
+                page.line(px,py,154,py,PURPLE,.15)
+                page.line(154,py,168,line+1,PURPLE,.15)
+                page.dot(px,py,1.35,PURPLE)
+                page.line(px-2,py,px+2,py,PURPLE,.25)
+                page.line(px,py-2,px,py+2,PURPLE,.25)
+                if not n%2:
+                    page.rect(168,line-3.1,120,15.9,PALE)
+                page.dot(172,line+1,4,PURPLE)
+                page.text(172,line+1,mark,3.1,True,PURPLE,'center',7)
+                page.text(179,line,m.get('label') or 'Назначение уточнить',3.26,True,INK,limit=108)
+                page.text(179,line+4.8,'X '+fmt(x)+'    Y '+fmt(y)+'    До верха '+fmt(span-y),3.12,True,BLUE,limit=108)
+                msg = 'Сверить основание и скрытые коммуникации'
+                if alerts:
+                    msg = 'Проверить пересечение на виде · '+', '.join(alerts)
+                elif len(hits)==1:
+                    tag,sx,sy,gap=hits[0]
+                    msg = f'{tag} · слева {sx} / снизу {sy} · до стены {gap}'
+                elif hits:
+                    msg = 'Сверить наложение деталей · '+', '.join(h[0] for h in hits)
+                page.text(179,line+9.4,msg,3,True,ORANGE if alerts or len(hits)>1 else TEAL,limit=107)
+            canvas.showPage()
 
 
 def pages(canvas, title, reference, source, boxes):
@@ -296,6 +402,8 @@ def pages(canvas, title, reference, source, boxes):
             elevation(page,wall,room['width' if wall in 'ac' else 'depth'],room['height'],
                       surveys.get(wall,{}),records,records[start:start+10])
             canvas.showPage()
+    if (room.get('measurements') or {}).get('mounts'):
+        mounting_pages(canvas,title,reference,room,boxes,parts,surveys)
     cuts=[]
     seen=set()
     for module,_ in boxes:
