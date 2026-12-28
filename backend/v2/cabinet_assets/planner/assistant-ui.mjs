@@ -732,7 +732,14 @@ export class AssistantUI{
    return '';
   }catch(e){return e.message;}
  }
- go(index){if(index===1&&this.compactSteps){index=2;this.interior='shelf';}if(this.busy||index<0||index>4)return;const invalid=this.form?.querySelector?.('input:invalid');if(invalid){invalid.reportValidity();return;}if(!this.isDresser&&index>this.step && !(index===3&&(this.fields.front||this.fields.drawerBanks?.some(Boolean)||trimSides.some(side=>this.fields.surround?.[side]?.start==='facade'))) && !(index===1&&this.fields.dividerPositions) && !(index===2 && (this.fields.joints||this.fields.dividerJoints||this.fields.shelfChoices||this.fields.shelfLevels||this.fields.drawerBanks||this.fields.rods?.length))){const e=this.error();if(e){this.output.textContent=e;return;}}this.step=index;this.view=['body','sections','sections','fronts','body'][index];this.render();this.steps[index].focus();}
+ go(index){if(index===1&&this.compactSteps){index=2;this.interior='shelf';}if(this.busy||index<0||index>4)return;
+  // Materials can be browsed with the current shelf layout. Saving still validates the full model.
+  const browsingMaterials=index===4&&this.step===2&&!this.isDesk&&!this.isDresser;
+  const invalid=this.form?.querySelector?.('input:invalid');if(!browsingMaterials&&invalid){invalid.reportValidity();return;}
+  if(!browsingMaterials&&!this.isDresser&&index>this.step && !(index===3&&(this.fields.front||this.fields.drawerBanks?.some(Boolean)||trimSides.some(side=>this.fields.surround?.[side]?.start==='facade'))) && !(index===1&&this.fields.dividerPositions) && !(index===2 && (this.fields.joints||this.fields.dividerJoints||this.fields.shelfChoices||this.fields.shelfLevels||this.fields.drawerBanks||this.fields.rods?.length))){const e=this.error();if(e){this.output.textContent=e;return;}}
+  this.step=index;this.view=['body','sections','sections','fronts','body'][index];this.render();this.steps[index].focus();
+  if(browsingMaterials&&invalid)this.output.textContent='Открыты материалы. Поле «'+(invalid.getAttribute('aria-label')||'Наполнение')+'» содержало недопустимое значение. Проверьте наполнение перед сохранением.';
+ }
  *hardwareDirectory(){
   if(this.isDesk||this.isDresser)return;
   const visit=(index,part)=>()=>{
