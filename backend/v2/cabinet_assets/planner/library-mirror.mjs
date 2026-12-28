@@ -11,6 +11,7 @@ function swap(obj,a,b){
 function mirrorBank(bank){
  for(const obj of [bank.perimeter,bank.swingPads,bank.swingReturn,bank.coupeReturn])swap(obj,'left','right');
  for(const key of ['Width','Depth'])swap(bank.swingPads,'left'+key,'right'+key);
+ swap(bank.swingPads,'extraLeft','extraRight');
  swap(bank,'spacerLeftMm','spacerRightMm');
  swap(bank,'coupeLeft','coupeRight');
  for(const face of bank.faces){

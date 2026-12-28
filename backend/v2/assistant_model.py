@@ -831,6 +831,8 @@ class CoupeReturn(StrictModel):
 
 
 class SwingPads(StrictModel):
+    extraLeft: StrictBool | None = Field(default=None,exclude_if=lambda v:v is None)
+    extraRight: StrictBool | None = Field(default=None,exclude_if=lambda v:v is None)
     # Stored user choices. The installed L widths are separately verified
     # against the real hinge supports after section and door layout.
     left: Literal['straight','return'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -3874,6 +3876,16 @@ class CarcassDesign(CarcassSpec):
                     if bank.swingPads:
                         if self.kitchenModel or self.coupeMS161 or self.desk or self.dresser:
                             raise ValueError('Выберите проставки для выбранного типа корпуса.')
+                        for hand in ('Left','Right'):
+                            if not getattr(bank.swingPads,'extra'+hand):
+                                continue
+                            side=hand.lower()
+                            width=getattr(bank.swingPads,side+'Width')
+                            if (bank.swingPads.mirror or getattr(bank.swingPads,side)!='return' or
+                                    not width or width!=getattr(bank,'spacer'+hand+'Mm')):
+                                raise ValueError('Проверьте выбранную вручную проставку и её ширину.')
+                            if hand=='Left':left=18
+                            else:right=18
                         mirror=bank.swingPads.mirror and bool(left)!=bool(right)
                         if mirror:
                             if bank.spacerLeftMm!=bank.spacerRightMm:
@@ -3893,7 +3905,8 @@ class CarcassDesign(CarcassSpec):
                                 bool(left)!=bool(bank.spacerLeftMm) or bool(right)!=bool(bank.spacerRightMm)):
                             raise ValueError('Г-образные проставки должны стоять со стороны петель.')
                     if bank.spacerLeftMm or bank.spacerRightMm:
-                        if (not inside or self.coupeMS161 or not self.front or
+                        if (not inside or self.coupeMS161 or
+                                not self.front and not (bank.swingPads and (bank.swingPads.extraLeft or bank.swingPads.extraRight)) or
                                 bank.spacerLeftMm and not left or bank.spacerRightMm and not right):
                             raise ValueError('Проставки нужны только со стороны петель внутренних шуфляд.')
                         left, right = bank.spacerLeftMm or left, bank.spacerRightMm or right

@@ -8,7 +8,7 @@ import {wireFittingDrag} from './wardrobe-fitting-drag.mjs';
 import {cellLabel,bridgeTarget,chooseHardwareSlot} from './wardrobe-hardware-bays.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {fittingCatalogue,isFittedRod,planFitting,planFittings,touchingStandardRod,supportedFame,defaultFitting} from './wardrobe-fittings.mjs';
-import {checkedFitting,checkFameMounts,fittingLimits,snapFameOffset} from './wardrobe-fitting-motion.mjs';
+import {checkedFitting,checkFameMounts,fittingLimits,snapFameOffset,fameAxisDrop} from './wardrobe-fitting-motion.mjs';
 
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
 const button=(text,run)=>Object.assign(el('button',text),{type:'button',onclick:run});
@@ -63,18 +63,33 @@ function checkPlacement(fields,rod,levels){
 }
 export function placeSheetRod(f,cell,article,built){
  const levels=built?.installedLevels,room=rodRoom(f,cell,levels);
- if(rodCatalogue[article]){
-  if((f.rods?.length??0)>=128)throw Error('В шкафу уже 128 штанг.');
-  const rod={...newRod(cell,room),article},limits=rodLimits(room,article,rod.anchor);
-  rod.offset=Math.max(limits.min,Math.min(limits.max,rod.offset));
-  checkPlacement(f,rod,levels);
-  (f.rods??=[]).push(rod);return rod;
+ const classic=!!rodCatalogue[article],p=fittingCatalogue[article];
+ if(classic&&(f.rods?.length??0)>=128)throw Error('В шкафу уже 128 штанг.');
+ const item=classic?{...newRod(cell,room),article}:defaultFitting(article,cell);
+ const limits=classic?rodLimits(room,article,item.anchor):fittingLimits(p,room);
+ const axes=[...planRods(f,levels).filter(r=>sameRodCell(r,cell)).map(r=>room.high-r.y),
+  ...planFittings(f,levels).filter(r=>sameRodCell(r,cell)&&isFittedRod(r)).map(r=>room.high-r.y+fameAxisDrop(r.p.mount))];
+ // Try the biggest unused vertical interval first without disturbing existing rails.
+ const edges=[0,...axes.sort((a,b)=>a-b),room.high-room.low];
+ const candidates=axes.length?edges.slice(1).map((end,i)=>({gap:end-edges[i],axis:(edges[i]+end)/2}))
+   .sort((a,b)=>b.gap-a.gap).map(v=>v.axis):[item.offset+(classic?0:fameAxisDrop(p.mount))];
+ let error;
+ for(const axis of candidates){
+  try{
+   if(classic){
+    item.offset=Math.max(limits.min,Math.min(limits.max,Math.round(axis)));
+    checkPlacement(f,item,levels);
+    (f.rods??=[]).push(item);
+   }else{
+    if(p.mount==='spanSide')item.offset=snapFameOffset(axis-fameAxisDrop(p.mount),limits);
+    const {fittings}=checkedFitting(f,item,levels,built?.parts,true);
+    checkFameMounts(f,planFittings({...f,fittings},levels),planRods(f,levels),built?.parts);
+    f.fittings=fittings;
+   }
+   return item;
+  }catch(e){error=e;}
  }
- const p=fittingCatalogue[article],item=defaultFitting(article,cell);
- if(p.mount==='spanSide')item.offset=snapFameOffset(item.offset,fittingLimits(p,room));
- const {fittings}=checkedFitting(f,item,levels,built?.parts,true);
- checkFameMounts(f,planFittings({...f,fittings},levels),planRods(f,levels),built?.parts);
- f.fittings=fittings;return item;
+ throw error;
 }
 
 export function rodControls(ui,parent,cell){

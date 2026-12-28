@@ -338,7 +338,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
        }
        drawing+='<g class="niche-target" role="button" tabindex="0" data-section="'+sec+'" data-niche="'+level+'" aria-label="'+title+'"><title>'+title+'</title>'+
          '<rect x="'+num(X(start))+'" y="'+num(Y(top))+'" width="'+num(width*k)+'" height="'+num(Math.max(0,top-base)*k)+'" fill="'+(active&&!(editor&&zone)?'#2672bd':'transparent')+'" fill-opacity="'+(active?'.09':'1')+'" stroke="'+(active&&!(editor&&zone)?'#2672bd':'none')+'" stroke-width="1.8"/></g>';
-       if(actions&&!zone)handles+=insertPoint(s,sec,level,null,0,X(start+width/2),Y((top+base)/2),width*k,(top-base)*k);
+       if(actions&&!zone)ends+=insertPoint(s,sec,level,null,0,X(start+width/2),Y((top+base)/2),width*k,(top-base)*k);
        if(!zone&&selection?.dimensions&&(sec===section||editor&&widths.length<=2)){
          const outerSide=sec===0&&widths.length>1?-1:1;
          dimensions+=measure(sec,level,base,top,outer?outerX(outerSide):outerBank?outerSide*(W/2+63/k):start+width*.62);
@@ -372,7 +372,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              const caption=title+(spans.length>2?', колонка '+(c+1):c?' справа':' слева')+', проём '+(j+1);
              drawing+='<g class="niche-target" role="button" tabindex="0"'+attrs+' aria-label="'+caption+'"><title>'+caption+'</title>'+
                rect(X(l),Y(r.top),w*k,(r.top-r.bottom)*k,selected?'rgba(38,114,189,.12)':'transparent','none')+'</g>';
-             if(actions&&col)handles+=insertPoint(s,sec,level,c,j,X(l+w/2),Y((r.bottom+r.top)/2),w*k,(r.top-r.bottom)*k);
+             if(actions&&col)ends+=insertPoint(s,sec,level,c,j,X(l+w/2),Y((r.bottom+r.top)/2),w*k,(r.top-r.bottom)*k);
              if(selected&&!(actions&&s.drawerBanks?.[nicheSlot(sec,level,c)]?.columnOpening===j))selectedOutline=highlight(l,r.bottom,w,r.top,sec+'-'+level+'-'+c+'-'+j);
              if(col&&(outer&&widths.length===1&&spans.length===2||active&&selection.column===c))
               dimensions+=measure(sec,j,r.bottom,r.top,outer?outerX(widths.length===1?(c?1:-1):sec===0?-1:1):l+w*.63,c,level);

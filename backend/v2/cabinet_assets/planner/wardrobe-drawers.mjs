@@ -142,7 +142,16 @@ export function fitSwingPads(s,forced=new Set()){
   delete bank.spacerLeftMm;delete bank.spacerRightMm;delete bank.hingeInsetMm;
   const pads=bank.swingPads;
   if(pads)delete bank.swingReturn;
-  if(!front||bank.kind!=='internal'||s.coupeMS161||s.desk||s.dresser)continue;
+  if(bank.kind!=='internal'||s.coupeMS161||s.desk||s.dresser)continue;
+  // Only a deliberate choice on the drawing can add a non-hinge support.
+  for(const hand of ['Left','Right'])if(pads?.['extra'+hand]){
+   const side=hand.toLowerCase(),width=pads[side+'Width'];
+   if(pads.mirror||!Number.isInteger(width)||width<50||width>1200||pads[side]!=='return')
+    throw Error('Укажите ширину выбранной Г-образной проставки от 50 до 1200 мм.');
+   (bank.swingReturn??={})[side]=width;bank['spacer'+hand+'Mm']=width;
+   bank.hingeInsetMm=Math.max(65,pads.inset??0);
+  }
+  if(!front)continue;
   const section=sectionOf(slot),split=splitDrawer(splitAt(s,section,levelOf(slot)),bank);
   const above=cut&&s.thickness+(bank.bottomOffset??0)>=cut.y;
   const keys=rowFrontMode(front.swing)?activeLeafKeys(front):['left','right'].map(hand=>bandKey(front,hand,above)).filter(Boolean);
@@ -233,8 +242,8 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
     throw Error('Для проставки в торец нужна боковина 18 мм. На удвоенной боковине выберите проставку плашмя.');
   const onLeft=internal&&!rightBank&&hingeLeft,onRight=internal&&(!shared||outerBankSide(split,slot,'right'))&&hingeRight;
   const mirror=bank.swingPads?.mirror&&!!onLeft!==!!onRight;
-  const spacerL=pads[0]||(onLeft||mirror?bank.spacerLeftMm??18:0);
-  const spacerR=pads[1]||(onRight||mirror?bank.spacerRightMm??18:0);
+  const spacerL=pads[0]||(onLeft||mirror||bank.swingPads?.extraLeft?bank.spacerLeftMm??18:0);
+  const spacerR=pads[1]||(onRight||mirror||bank.swingPads?.extraRight?bank.spacerRightMm??18:0);
   const swingReturn=Boolean(bank.swingReturn&&(spacerL||spacerR));
   if(swingReturn&&(!bank.hingeInsetMm||spacerL!==(bank.spacerLeftMm??(bank.swingPads?spacerL:0))||spacerR!==(bank.spacerRightMm??(bank.swingPads?spacerR:0))))
    throw Error('Проверьте стороны крепления Г-образной проставки и петель.');

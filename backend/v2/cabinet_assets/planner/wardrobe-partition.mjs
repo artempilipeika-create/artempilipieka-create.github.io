@@ -7,8 +7,8 @@ import {nicheOpenings,secureNicheSupports,trimBanks} from './wardrobe-niches.mjs
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
 import {doorAnchorIndex} from './wardrobe-door-layout.mjs';
 import {writeHeights} from './wardrobe-cells.mjs';
-import {planRods} from './wardrobe-rods.mjs';
-import {planFittings,touchingStandardRod} from './wardrobe-fittings.mjs';
+import {planRods,sameRodCell} from './wardrobe-rods.mjs';
+import {planFittings,touchingStandardRod,isFittedRod} from './wardrobe-fittings.mjs';
 
 const atHeight=(a,b)=>a.y-b.y;
 const fixed=v=>v==='board/cam_dowel'||v==='board/confirmat'||v==='board/confirmat_dowel';
@@ -491,6 +491,27 @@ function editBranch(f,request,sourceKeys,data){
 
 // Work only on a copy. Invalid machining, fittings, clearances or a cancelled
 // conflict must leave the saved assembly and the user's current form intact.
+export function splitRailBay(fields,request,sourceKeys){
+ const {section,level,branch,rodSide}=request;
+ const cell={section,level,column:branch?.column,opening:branch?.opening};
+ const f=structuredClone(fields),retained=[];
+ for(const name of ['rods','fittings']){
+   if(!f[name])continue;
+   f[name]=f[name].filter(item=>{
+     if(!sameRodCell(item,cell)||name==='fittings'&&!isFittedRod(item))return true;
+     retained.push({name,item});return false;
+   });
+ }
+ const result=editPartition(f,request,sourceKeys),next=result.fields;
+ const child=branch&&splitAt(next,section,result.level).branches.find(v=>v.parent==null&&v.column===branch.column&&v.opening===branch.opening);
+ for(const {name,item} of retained){
+   if((next[name]?.length??0)>=128)throw Error('В шкафу уже 128 элементов этого вида.');
+   (next[name]??=[]).push({...item,level:result.level,opening:0,...(child?{nested:branchSlot(child.id,rodSide)}:{column:rodSide})});
+ }
+ const rods=planRods(next);
+ if(planFittings(next).some(v=>touchingStandardRod(v,rods)))throw Error('При разделении штанга пересекает фурнитуру.');
+ return result;
+}
 export function editPartition(fields,request,sourceKeys=null){
  const f=structuredClone(fields),{section:s,level:l,remove=false,end,mm,prefer}=request;
  const data=sectionParts(f,s,l),{zone,rooms,room,full,local}=data;

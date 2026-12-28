@@ -12,8 +12,8 @@ import {buildCarcass} from './carcass-model.mjs';
 import {verifyOpening} from './cabinet-openings.mjs';
 import {footHeight,deferredFootLift} from './plinth-options.mjs';
 import {insertShelves,keysAfterInsertion,cellGeometry,setClearHeight} from './wardrobe-cells.mjs';
-import {planRods} from './wardrobe-rods.mjs';
-import {fittingCatalogue,planFitting} from './wardrobe-fittings.mjs';
+import {planRods,sameRodCell} from './wardrobe-rods.mjs';
+import {fittingCatalogue,planFitting,isFittedRod} from './wardrobe-fittings.mjs';
 import {edgeLabels} from './panel-machining.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
 import {drawerWallRoles,drawerWallThickness,minDrawerWall} from './wardrobe-drawers.mjs';
@@ -306,8 +306,8 @@ function freezeShelves(fields,section,built){
  }));
 }
 
-function coverForDrawers(f,section,level,requiredFaces,kind,occupied,rise){
- const room=nicheOpenings(f,section)[level],height=room.top-room.bottom,thickness=f.thickness;
+function coverForDrawers(f,section,level,requiredFaces,kind,occupied,rise,room=nicheOpenings(f,section)[level]){
+ const height=room.top-room.bottom,thickness=f.thickness;
  const minFaceSpace=requiredFaces*100+(requiredFaces-1)*(kind==='internal'?30:3)+(kind==='internal'?coverClearance+frontEdgeGap:3);
  let limit=room.top-60;
  for(const r of occupied.rods)limit=Math.min(limit,r.y+r.product.bounds[0]);
@@ -683,8 +683,14 @@ function prepareColumnBank(f,keys,cell,kind,count,heightMm=null,position='bottom
  if(zone.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');
  if(zone.branches?.some(b=>b.parent==null&&b.column===column&&b.opening===selected))
   throw Error('Проём разделён вложенной перегородкой. Выберите свободный проём между полками.');
- if([...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===column&&r.opening===opening))
-   throw Error('Проём занят. Переместите фурнитуру или выберите другой проём.');
+ const rods=(f.rods??[]).filter(r=>sameRodCell(r,cell)),fittings=(f.fittings??[]).filter(r=>sameRodCell(r,cell));
+ if(rods.length||fittings.length){
+   if(position!=='bottom'||fittings.some(v=>!isFittedRod(v)))throw Error('Проём занят. Переместите фурнитуру или выберите другой проём.');
+   const room=cellGeometry(f,cell).rooms[index];
+   const occupied={rods:planRods({...f,rods}),fittings:fittings.map(v=>planFitting(f,v))};
+   heightMm??=coverForDrawers(f,section,level,count??1,kind,occupied,0,room);
+   if(heightMm>=sizes[index])throw Error('Оставьте место для штанги над блоком.');
+ }
  if(heightMm!=null){
    if(!Number.isInteger(heightMm)||heightMm<103||heightMm>3000)throw Error('Высота проёма под блок от 103 до 3000 мм.');
    const cap=index===sizes.length-1?f.thickness+60:0;
@@ -861,10 +867,10 @@ function nicheDrawerFit(bank,system){
 // Isolate a horizontal band using real fixed shelves and ordinary drawer
 // banks. Every intermediate operation is performed on a disposable draft.
 export function reshapeDrawerBand(fields,{section,level,column=0,index,mode,leftWidth=null},sourceKeys=null,releaseRow=false){
- const f=structuredClone(fields),zone=splitAt(f,section,level),wide=mode==='wide';
+ const f=structuredClone(fields),zone=splitAt(f,section,level),wide=mode==='wide',single=mode==='single';
  const slot=(at,side=0)=>nicheSlot(section,at,side);
  const banks=[0,1].map(side=>f.drawerBanks?.[slot(level,side)]),picked=banks[column];
- if(!picked||!Number.isInteger(index)||!picked.faces[index]||!['wide','pair','left','right'].includes(mode)||
+ if(!picked||!Number.isInteger(index)||!picked.faces[index]||!['wide','pair','left','right','single'].includes(mode)||
     (wide?zone?.kind!=='drawers':!!zone)||f.kitchenModel||f.dresser||f.desk)
   throw Error('Выберите шуфляду в обычном блоке шкафа.');
  if(!releaseRow&&(zone?.lockedLeft||zone?.lockedRight!=null))throw Error('Снимите фиксацию ширины этой перегородки.');
@@ -874,7 +880,7 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode,left
   f.gapLocks[section]=f.gapLocks[section].filter(i=>i!==level);
  if(f.bottomFit==='none'&&level===0&&(cuts||mode==='right'))throw Error('Для перестройки нижнего ряда без дна нужна отдельная опорная полка.');
  if(banks.some(b=>b&&(!b.layout||b.kind!==picked.kind||b.faces.length!==count||b.columnOpening!=null||
-    b.faces.some(face=>face.width!=null))))throw Error('Нужны одинаковое число рядов, одинаковое исполнение и ширина по проёму. Ручные размеры сохранены.');
+    wide&&b.faces.some(face=>face.width!=null))))throw Error('Нужны одинаковое число рядов, одинаковое исполнение и ширина по проёму. Ручные размеры сохранены.');
  if(wide&&banks[0]&&banks[1]&&banks[0].faces.slice(0,-1).some((face,i)=>
    (face.gapAfter??banks[0].gap)!==(banks[1].faces[i].gapAfter??banks[1].gap)))
   throw Error('Совместите зазоры между рядами левого и правого блоков.');
@@ -919,7 +925,7 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode,left
   handles=keysAfterInsertion(handles,cell,1);
  }
  for(const [j,[a,b]] of ranges.entries()){
-  const at=level+j,chosen=j===band,paired=chosen?!wide:wide;
+  const at=level+j,chosen=j===band,paired=chosen?!wide&&!single:wide;
   if(paired){
    const split=chosen?{kind:'drawers',section,level:at,edge:'open'}:{...zone,level:at};
    if(chosen&&leftWidth!=null)split.leftWidth=leftWidth;
@@ -1398,6 +1404,10 @@ export function drawerControls(ui,parent,section){
     const put=(key,value,done=true)=>{
      const next={...bank.swingPads};
      if(value==null)delete next[key];else next[key]=value;
+     for(const side of ['left','right']){
+      if(key===side&&value!=='return'||key===side+'Width'&&value==null)
+       delete next[side==='left'?'extraLeft':'extraRight'];
+     }
      set({...bank,swingPads:next},done);
     };
     for(const side of ['left','right']){

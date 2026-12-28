@@ -1,6 +1,6 @@
 import {editSheetPost} from './wardrobe-sheet-model.mjs';
 import {supportPreview} from './wardrobe-sheet-art.mjs';
-import {editPartition,snapPartition,partitionLevels} from './wardrobe-partition.mjs';
+import {splitRailBay,editPartition,snapPartition,partitionLevels} from './wardrobe-partition.mjs';
 import {columnOpenings,splitAt,postLayout} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -17,9 +17,14 @@ export function choose(ui,title,options){
  box.append(element('p',title));
  for(const [text,fn] of [...options,['Отмена',()=>ui.draw()]]){
    const b=element('button',text);b.type='button';
-   b.onclick=()=>{box.remove();if(ui.fields===fields&&!ui.busy)fn();};box.append(b);
+   b.onclick=()=>{
+    box.remove();if(ui.fields===fields&&!ui.busy)fn();
+    if(ui.sheetActions&&document.activeElement===document.body){
+     ui.drawing.tabIndex=-1;ui.drawing.focus({preventScroll:true});
+    }
+   };box.append(b);
  }
- root.append(box);box.querySelector('button').focus({preventScroll:true});
+ root.append(box);box.querySelector('button').focus({preventScroll:true});return box;
 }
 export function changePartition(ui,request){
  if(ui.busy)return;
@@ -39,7 +44,7 @@ export function changePartition(ui,request){
      return panel?[panel.body_variant_id,panel.blank_edge_overrides,panel.production_note]:null;
    };
    const physical=request.main||request.end&&request.postIndex==null&&zone?.kind==='shelves'&&!zone.postRanges&&!zone.branches?.length;
-   result=(physical?editSheetPost:editPartition)(ui.fields,{...request,assigned},ui.sourceKeys);
+   result=(request.rodSide!=null?splitRailBay:physical?editSheetPost:editPartition)(ui.fields,{...request,assigned},ui.sourceKeys);
    const spec=wardrobeSpec(result.fields);
    if(request.branch)for(const property of ['machining','lighting','cutouts','partFits'])
     for(const [key,setting] of Object.entries(result.fields[property]??{}))
@@ -56,7 +61,7 @@ export function changePartition(ui,request){
       if(detail)detail.open=true;
     }else ui.draw();
     ui.output.textContent=e.message;ui.description.textContent=e.message;
-     if(request.main||e.occupied)choose(ui,e.message,[]);
+     if(request.main||e.occupied||request.rodSide!=null)choose(ui,e.message,[]);
    }
    return;
  }

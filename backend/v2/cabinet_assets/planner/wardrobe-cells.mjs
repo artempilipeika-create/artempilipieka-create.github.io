@@ -1,7 +1,7 @@
 import {footHeight} from './plinth-options.mjs';
 import {anchoredShelf,doorAnchorIndex,sectionSpans} from './wardrobe-door-layout.mjs';
 import {rodCatalogue} from './wardrobe-rods.mjs';
-import {fittingCatalogue} from './wardrobe-fittings.mjs';
+import {fittingCatalogue,isFittedRod,planFitting} from './wardrobe-fittings.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {clearGaps,columnWidths,bankColumn,levelOf,nicheSlot,sectionOf,splitAt,writeColumnWidths,innerWidth} from './wardrobe-layout.mjs';
@@ -233,10 +233,21 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  const fittingField=column?'opening':'level';
  const affectedFittings=(f.fittings??[]).filter(r=>r.section===section&&(column?r.level===level&&r.column===cell.column&&r.nested==null&&!r.bridge:true));
  const retained=affectedFittings.filter(r=>r[fittingField]===index);
- if(retained.length&&lowerDrawerGap==null)throw Error('В этой нише установлена фурнитура AKS. Для разделения выберите свободную нишу или уберите механизм.');
+ if(lowerDrawerGap==null&&retained.some(v=>!isFittedRod(v)))throw Error('В этой нише установлена фурнитура AKS. Для разделения выберите свободную нишу или уберите механизм.');
  const affected=(f.rods??[]).filter(r=>r.section===section&&(column?r.level===level&&r.column===cell.column&&r.nested==null&&!r.bridge:true));
  const hits=affected.filter(r=>column?r.opening===index:r.level===level);
  const gaps=clearGaps(sizes[index],Array(count).fill(f.thickness),lowerDrawerGap==null?Array(count+1).fill(null):[lowerDrawerGap,null]);
+ // Measure the whole fitting, including the holders, in the original opening.
+ const fitted=retained.filter(isFittedRod).map(item=>{
+   const {box,room,y,p}=planFitting(f,item);
+   let base=room.low;
+   for(const [i,gap] of gaps.entries()){
+     if((lowerDrawerGap==null||i>0)&&box[0][1]>=base-.05&&box[1][1]<=base+gap+.05&&
+        (p.mount!=='spanTop'||i===count))return [item,i,base+gap-y];
+     base+=gap+f.thickness;
+   }
+   throw Error('Новая полка пересекает крепление штанги. Переместите штангу по высоте.');
+ });
  // Reassign a rail in the divided opening to the new opening containing its original axis.
  const changes=hits.map(rod=>{
    if(rod.lockHeight)throw Error('Снимите фиксацию оси штанги перед разделением этого проёма.');
@@ -256,6 +267,10 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  for(const r of retained){
    r[field]=index+1;
    if(fittingCatalogue[r.variant].mount==='tray')r.offset-=lowerDrawerGap+f.thickness;
+ }
+ for(const [item,i,offset] of fitted){
+   item[field]=index+i;
+   if(offset||item.offset!=null)item.offset=offset;
  }
  for(const rod of affected)if(rod[field]>index)rod[field]+=count;
  for(const [rod,i,offset] of changes){rod[field]=index+i;rod.offset=offset;}

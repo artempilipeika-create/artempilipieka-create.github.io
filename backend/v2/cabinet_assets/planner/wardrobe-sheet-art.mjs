@@ -1,3 +1,4 @@
+import {isFittedRod} from './wardrobe-fittings.mjs';
 import {sectionOf,levelOf,bankColumn,splitAt,nicheSlot} from './wardrobe-layout.mjs';
 
 // Preview the joint on the current SVG without committing intermediate
@@ -50,8 +51,12 @@ export function insertPoint(s,section,level,column,opening,x,y,w,h){
  const zone=splitAt(s,section,level),b=s.drawerBanks?.[nicheSlot(section,level,column??0)];
  if(b&&(b.columnOpening==null||b.columnOpening===opening)||zone?.kind==='drawers'||
    zone?.branches?.some(v=>v.column===column&&v.opening===opening&&v.parent==null))return '';
- if([...(s.rods??[]),...(s.fittings??[]),...(s.nichePanels??[])].some(item=>
-  item.section===section&&item.level===level&&(item.column??null)===column&&(item.opening??0)===opening))return '';
+ const here=item=>item.section===section&&item.level===level&&(item.column??null)===column&&(item.opening??0)===opening;
+ if(s.nichePanels?.some(here)||s.fittings?.some(item=>here(item)&&!isFittedRod(item)))return '';
+ // Keep a centred rail draggable. The add button sits above the rail hit area.
+ if(s.rods?.some(here)||s.fittings?.some(here)){
+  x+=Math.max(0,Math.min(w/4,w/2-6));y+=Math.max(0,Math.min(h/4,h/2-6));
+ }
  const attrs=column==null?'':' data-column="'+column+'" data-opening="'+opening+'"';
  const title='Добавить в нишу '+(level+1)+' · секция '+(section+1);
  return '<g data-sheet-add="" data-section="'+section+'" data-niche="'+level+'"'+attrs+' transform="translate('+n(x)+' '+n(y)+')" tabindex="0" role="button" aria-label="'+title+'">'+

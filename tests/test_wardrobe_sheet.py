@@ -2,8 +2,8 @@ from backend.v2.assistant_model import CarcassDesign
 from backend.v2.three_d_document import _panel_hardware
 
 
-def test_confirmat_dowel_on_one_drawer_cover_roundtrips_with_its_bill_of_materials():
-    data = dict(
+def _covered_drawer():
+    return dict(
         recipe='divided', width=1200, height=2200, depth=577, thickness=18, shelves=1,
         sections=2, sectionShelves=[1, 0], back=True, elevation=0, shelfSetback=5,
         dividerSetback=1, shelfGap=1, edgeThickness=1, edgePolicy='front',
@@ -16,6 +16,10 @@ def test_confirmat_dowel_on_one_drawer_cover_roundtrips_with_its_bill_of_materia
         drawerBanks=[dict(kind='internal', layout='equal', gap=30, swingPads={}, railLength=400,
                           faces=[dict(height=None)], coverFixing='confirmat_dowel', bottomOffset=0, height=580), None],
     )
+
+
+def test_confirmat_dowel_on_one_drawer_cover_roundtrips_with_its_bill_of_materials():
+    data = _covered_drawer()
     spec = CarcassDesign.model_validate_json(CarcassDesign.model_validate(data).model_dump_json())
     assert spec.partFits['shelf-0-0'].shelfFixing == 'confirmat_dowel'
     assert spec.drawerFixing == 'confirmat'
@@ -53,3 +57,22 @@ def test_wide_drawer_keeps_the_return_geometry_out_of_the_active_bill():
         DrawerReturn.model_validate(dict(data, row=1))
     with pytest.raises(ValidationError):
         DrawerReturn.model_validate(dict(data, before={**data['before'], 'drawerReturns':[data]}))
+
+
+def test_selected_drawer_pads_require_explicit_sides_and_matching_widths():
+    import pytest
+    from pydantic import ValidationError
+
+    data = _covered_drawer()
+    bank = data['drawerBanks'][0]
+    bank.update(swingPads=dict(right='return', rightWidth=90, extraRight=True),
+                swingReturn=dict(right=90), spacerRightMm=90, hingeInsetMm=65)
+    spec = CarcassDesign.model_validate(data)
+    assert spec.drawerBanks[0].spacerLeftMm is None
+    assert spec.drawerBanks[0].spacerRightMm == 90
+    bank['swingPads']['rightWidth'] = 85
+    with pytest.raises(ValidationError):
+        CarcassDesign.model_validate(data)
+    bank['swingPads'].update(rightWidth=90, extraRight=False)
+    with pytest.raises(ValidationError):
+        CarcassDesign.model_validate(data)

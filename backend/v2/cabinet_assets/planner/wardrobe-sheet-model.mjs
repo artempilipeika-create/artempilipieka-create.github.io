@@ -1,7 +1,7 @@
 // Converting a case post to a T joint is an edit to the two neighbouring
 // openings. Keep actual heights and part identities while their addresses change.
 import {sectionWidths,columnOpenings,splitAt,nicheSlot,levelOf,sectionOf,bankColumn,dividerKey,supportsNicheDivider} from './wardrobe-layout.mjs';
-import {writeHeights,insertShelves,keysAfterInsertion,shelfAddress} from './wardrobe-cells.mjs';
+import {writeHeights,insertShelves,keysAfterInsertion,shelfAddress,cellGeometry,deleteShelf} from './wardrobe-cells.mjs';
 import {shelfRows,defaultShelf,choice} from './shelf-choices.mjs';
 import {trimBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {editPartition} from './wardrobe-partition.mjs';
@@ -218,6 +218,84 @@ export function setSheetFixing(fields,cell,method,keys=null){
  return result;
 }
 
+
+// The top of the next opening is a real board. The roof and a neighbour
+// across a post are never drop targets for removing a drawer cover.
+export function drawerDock(f,slot,index,mode){
+ const bank=f.drawerBanks?.[slot];
+ if(!bank?.layout||!bank.faces[index]||mode==='width'||mode==='height'&&index!==bank.faces.length-1)return null;
+ const cell=bankCell(f,slot),{section,level,column,opening}=cell;
+ if(splitAt(f,section,level)?.kind==='drawers')return null;
+ const {rooms,index:i,locks}=cellGeometry(f,cell);
+ if(i+2>=rooms.length||locks.includes(i)||locks.includes(i+1))return null;
+ if(column==null&&splitAt(f,section,level+1))return null;
+ const upper=column==null?{...cell,level:level+1}:{...cell,opening:opening+1};
+ const other=column==null?nicheSlot(section,level+1):null;
+ const merge=other!=null&&!!f.drawerBanks?.[other];
+ if(bank.faces.length>1&&(mode==='move'?!merge:merge))return null;
+ const travel=rooms[i+1].top-rooms[i].top;
+ return {cell,upper,merge,other,travel,target:shelfAddress(f,upper),gap:bank.perimeter?.top??(bank.kind==='internal'?30:1.5)};
+}
+
+export function dockSheetDrawer(fields,slot,index,mode,sourceKeys=null,current=null){
+ const f=structuredClone(fields),before=checkedBank(f).drawerBanks;
+ const dock=drawerDock(f,slot,index,mode);
+ if(!dock)throw Error('Для привязки нужна доступная полка над блоком.');
+ const {cell,upper,other,merge}=dock,bank=f.drawerBanks[slot],cap=shelfAddress(f,cell);
+ const target=shelfInfo(f,upper),rows=before[slot].faces;
+ if(!target.value.startsWith('board/'))throw Error('Для крепления шуфляд выберите полку из плиты.');
+ const prefix='drawer-'+slot+'-',otherPrefix='drawer-'+other+'-';
+ let keys=sourceKeys;
+ if(merge){
+   const to=f.drawerBanks[other];
+   if(!to.layout||to.faces.length>=24||['kind','railFamily','opening','railLength','faceFixing','swingPads','coupeLeft','coupeRight','coupeReturn'].some(k=>JSON.stringify(bank[k])!==JSON.stringify(to[k])))
+     throw Error('У блоков разные настройки или нет места для ещё одной шуфляды.');
+   const [moved]=bank.faces.splice(index,1);
+   to.layout='manual';
+   to.faces.forEach((v,j)=>{v.height=before[other].faces[j].height;});
+   to.faces.unshift({...moved,height:null});
+   if(bank.faces.length){
+     // The lower bank still needs its support. Keep the two blocks independent.
+     if(bank.layout==='manual')bank.faces.forEach((v,j)=>{v.height=j===bank.faces.length-1?null:rows[j>=index?j+1:j].height;});
+     // Share only the first opening of the receiving block. Preserve any
+     // heights manually set for the remaining rows.
+     const split=Math.floor(before[other].faces[0].height-(moved.gapAfter??to.gap))/2;
+     if(split<100)throw Error('В верхнем блоке не хватает высоты для ещё одной шуфляды.');
+     to.faces[1].height=split;
+   }
+   keys=remap(f,keys,k=>{
+     if(k.startsWith(prefix+index+'-'))return otherPrefix+'0-'+k.slice((prefix+index+'-').length);
+     if(bank.faces.length&&k.startsWith(prefix))return prefix+k.slice(prefix.length).replace(/^\d+(?=-)/,n=>+n>index?String(+n-1):n);
+     if(k.startsWith(otherPrefix))return otherPrefix+k.slice(otherPrefix.length).replace(/^\d+(?=-)/,n=>String(+n+1));
+     if(!bank.faces.length&&k.startsWith(prefix)){
+       if(settings.some(name=>f[name]?.[k]))throw Error('На проставке есть индивидуальная обработка.');
+       return [];
+     }
+     return k;
+   });
+   if(bank.faces.length)return finished(f,keys,{cell:upper,index:0});
+ }else if(rows.length>1){
+   bank.layout='manual';
+   bank.faces.forEach((face,j)=>{face.height=j===index?null:rows[j].height;});
+ }
+ const id=sourceKeys?.get(cap),item=id&&current?.items?.find(i=>i.item_id===id);
+ if(item?.production_note||item?.blank_edge_overrides||['lighting','cutouts','machining'].some(k=>f[k]?.[cap]?.length)||
+    Object.keys(f.partFits?.[cap]??{}).some(k=>k!=='shelfFixing'))
+   throw Error('На полке блока есть индивидуальные настройки. Перенесите их перед объединением.');
+ const next=merge?f.drawerBanks[other]:bank;
+ if(merge)f.drawerBanks[other]=null;
+ f.drawerBanks[slot]=null;
+ keys=deleteShelf(f,cell,keys);
+ putBank(f,slot,next);
+ // The destination board keeps its own fastening if fixed. A removable
+ // shelf becomes a structural support using the drawer fastening setting.
+ if(target.scheme)((f.partFits??={})[cap]??={}).shelfFixing=target.scheme;
+ const result=finished(f,keys,{cell,index:merge?0:index});
+ const final=cellGeometry(f,cell);
+ if(final.rooms[final.index].top!==cellGeometry(fields,cell).rooms[final.index+1].top)
+   throw Error('Не удалось сохранить высоту верхней полки.');
+ return result;
+}
 
 // Move a single row using the same clearance and opening checks as a block.
 // Park the other rows on distinct keys until the target shelf has been added.
