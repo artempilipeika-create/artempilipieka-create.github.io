@@ -159,6 +159,11 @@ function railControls(ui,box,bank,set,slot){
  const rails=availableRows([['ball','Шариковые'],['concealed','Скрытый монтаж · PRIME by AKS']],concealed?'concealed':'ball',
   family=>checkRail(ui.fields,slot,family),box);
  ui.select(box,'Направляющие',rails,concealed?'concealed':'ball',value=>set(railSetting(bank,value)));
+ if(!ui.fields.kitchenModel&&ui.drawerPicker){
+  const decor=el('details');
+  decor.append(el('summary','Материал коробов 18 мм'+(ui.fields.thickness===18&&ui.drawerInheritsBody?' · В цвет корпуса':'')));
+  ui.drawerPicker(decor);box.append(decor);
+ }
  if(bank.layout&&!ui.fields.kitchenModel){
   lengthLock(ui,box,'Длина направляющих короба',bank.railLength,customGuides(bank)?current?.faces[first]?.rail?.length:current?.rail?.length,
    concealed?[300,350,400,450,500,550]:[250,300,350,400,450,500,550,600],value=>{
@@ -601,7 +606,7 @@ export function drawerBoardControls(ui,container,slot,i,bank){
   const detail=el('details'),results=el('div'),fields=el('div'),input=el('input');
   const old=ui.current?.items?.find(it=>it.item_id===ui.sourceKeys?.get(prefix+key));
   const individual=role.startsWith('side-'),paired=role==='sides'&&(face.panels?.['side-left']||face.panels?.['side-right']);
-  const material=setting.material??(individual?face.panels?.sides?.material:null)??(paired?null:(old?.blank_thickness_mm===thickness?old.body_variant_id:null)??item.body_variant_id);
+  const material=setting.material??(individual?face.panels?.sides?.material:null)??(paired?null:(!ui.materialChanged?.drawer&&!ui.materialChanged?.body&&old?.blank_thickness_mm===thickness?old.body_variant_id:null)??item.body_variant_id);
   const chosen=material&&ui.app?.bridge?.material?.(material);
   detail.append(el('summary',title+' · '+thickness+' мм'),el('small',chosen?.name??(setting.material?'Выбран свой материал':'По настройкам шкафа')));
   if(stored&&setting!==stored)detail.append(el('small','Предыдущий выбор сохранён для толщины '+stored.thickness+' мм.'));
