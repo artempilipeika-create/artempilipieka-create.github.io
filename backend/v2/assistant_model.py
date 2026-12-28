@@ -989,6 +989,11 @@ class PanelCut(StrictModel):
         elif self.depth>=thickness or (self.offset or 0)+self.width>=across:
             raise ValueError('Выборка выходит за сечение детали.')
 
+class RearGrid(StrictModel):
+    x: list[MachiningSize] = Field(max_length=5)
+    y: list[MachiningSize] = Field(max_length=5)
+
+
 class RearMount(StrictModel):
     kind: Literal['groove','rabbet']
     layout: Literal['sides','perimeter','left','right','both'] | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -1617,7 +1622,29 @@ class NichePanel(StrictModel):
     width: int=Field(ge=1,le=3000,strict=True)
 
 
+class WardrobePartFit(StrictModel):
+    depth: int | None = Field(default=None,ge=100,le=1200,strict=True,exclude_if=lambda v:v is None)
+    anchor: Literal['front','back','center','offset'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    offset: float | None = Field(default=None,ge=0,le=1200,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
+    material: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
+    stock: int | None = Field(default=None,ge=10,le=36,strict=True,exclude_if=lambda v:v is None)
+    edges: str | None = Field(default=None,pattern=r'^[01]{4}$',exclude_if=lambda v:v is None)
+    grain: Literal['length','width'] | None = Field(default=None,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def checked(self):
+        if (self.depth is None)!=(self.anchor is None) or (self.anchor=='offset')!=(self.offset is not None):
+            raise ValueError('Уточните способ выравнивания глубины детали.')
+        if (self.material is None)!=(self.stock is None):
+            raise ValueError('Уточните толщину материала детали.')
+        return self
+
+
+WardrobeFitKey=Annotated[str,Field(pattern=r'^(left|right|top|bottom|divider-[0-2]|shelf-[0-3]-[0-9]|shelf-niche-[0-3]-([0-9]|10)-[0-9]+-[0-9]|niche-[0-3]-([0-9]|10)(-[0-9]+)?-divider)$',max_length=64)]
+
+
 class CarcassDesign(CarcassSpec):
+    partFits: dict[WardrobeFitKey,WardrobePartFit] | None=Field(default=None,max_length=200,exclude_if=lambda v:v is None)
     workRules: WorkshopRules | None = Field(default=None, exclude_if=lambda v:v is None)
     facadeGaps: FacadeGaps | None = Field(default=None,exclude_if=lambda v:v is None)
     handleGroups: dict[Literal['doors','upper','drawers'],PullGroup] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1664,6 +1691,7 @@ class CarcassDesign(CarcassSpec):
     cutouts: dict[PanelCutKey,PanelOpenings] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
     backMount: RearMount | None=Field(default=None,exclude_if=lambda v:v is None)
     backDivider: int | None=Field(default=None,ge=0,le=2,strict=True,exclude_if=lambda v:v is None)
+    backGrid: RearGrid | None=Field(default=None,exclude_if=lambda v:v is None)
     backPanels: list[Literal['hdf','body','open']] | None=Field(default=None,min_length=2,max_length=4,exclude_if=lambda v:v is None)
 
     @property
@@ -3048,6 +3076,15 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Паз выходит за глубину задней царги 80 мм.')
             if not self.back or self.backThickness or (self.recipe not in ('shelves','divided') and not kitchen_back) or b.depth>=self.thickness or (b.offset or 0)+b.width>=self.depth or (b.kind=='rabbet' and b.offset) or (b.kind=='groove' and b.offset is None):
                 raise ValueError('Проверьте параметры посадки ХДФ 3 мм.')
+        if self.backGrid is not None:
+            if (not self.back or self.backThickness or self.backMount or self.backDivider is not None
+                    or self.backPanels or self.kitchenModel or self.desk or self.dresser or self.coupeMS161
+                    or not (self.backGrid.x or self.backGrid.y)):
+                raise ValueError('Выберите накладную заднюю стенку ХДФ для разрезов.')
+            for seams,extent in ((self.backGrid.x,self.width-2),(self.backGrid.y,self.height-2)):
+                limits=[0,*seams,extent]
+                if any((v*2)%1 for v in seams) or any(b-a<100 for a,b in zip(limits,limits[1:])):
+                    raise ValueError('Размер части ХДФ от 100 мм, шаг 0,5 мм.')
         if self.backPanels is not None:
             if (self.recipe!='divided' or not self.back or self.backThickness or self.backMount or
                     self.backDivider is not None or self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or

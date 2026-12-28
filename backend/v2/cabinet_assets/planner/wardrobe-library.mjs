@@ -125,6 +125,7 @@ export function captureSection(spec,i){
  return structuredClone({kind:'section',width:sectionWidths(spec)[i],height:spec.height,depth:spec.depth,count,
   choices:shelfRows(spec)[i],levels:spec.shelfLevels?.[i]??Array(count).fill(null),locks:spec.gapLocks?.[i]??[],
   topGap:spec.topGaps?.[i]??null,splits:local('nicheSplits'),rods:local('rods'),fittings:local('fittings'),banks,
+  ...(spec.partFits?{partFits:remapParts(spec.partFits,i,0)}:{}),
   machining:remapParts(spec.machining,i,0),cutouts:remapParts(spec.cutouts,i,0),lighting:remapParts(spec.lighting,i,0)});
 }
 
@@ -149,7 +150,7 @@ export function fillSection(fields,i,record,keys){
    notes.push('Крепление полок шуфляд принято по настройке шкафа.');
  }
  if(f.drawerBanks)f.drawerBanks=trimBanks(f.drawerBanks,f.sections);
- for(const key of ['lighting','machining','cutouts']){
+ for(const key of ['lighting','machining','cutouts','partFits']){
   const entries=remapParts(s[key],0,i);
   if(Object.keys(entries).length)Object.assign(f[key]??={},entries);
  }
@@ -165,7 +166,7 @@ export function fillSection(fields,i,record,keys){
  for(const key of ['rods','fittings','nicheSplits'])if(!f[key]?.length)delete f[key];
  if(f.rods?.length>128||f.fittings?.length>128)throw Error('В шкафу может быть до 128 штанг и до 128 механизмов.');
  const spec=wardrobeSpec(f);
- for(const key of ['lighting','machining','cutouts'])for(const part of Object.keys(remapParts(s[key],0,i))){
+ for(const key of ['lighting','machining','cutouts','partFits'])for(const part of Object.keys(remapParts(s[key],0,i))){
   if(!spec[key]?.[part])throw Error('Не удалось перенести обработку детали '+part+'. Проверьте конструкцию секции.');
  }
  const built=checkedCabinet(spec);

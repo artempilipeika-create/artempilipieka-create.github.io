@@ -278,6 +278,7 @@ async function detail(id){const o=await api('/account/orders/'+id),timeline=awai
  if(o.assembly_pdf)actions.append(
   link('Комплект чертежей · A3','/api/v2/account/orders/'+encodeURIComponent(id)+'/drawing-package.zip','button'),
   link('Ручная сборка · А4','/api/v2/account/orders/'+encodeURIComponent(id)+'/manual-assembly.pdf','button secondary'),
+  link('Сборка по шагам · А4','/api/v2/account/orders/'+encodeURIComponent(id)+'/assembly-steps.pdf','button secondary'),
   button('Деталь · А4',()=>{
     const mark=window.prompt('Введите позицию из сборочного чертежа этой редакции, например М1-01')?.trim();
     if(mark)return orderWorkshopPdf(id,'panel-a4.pdf?mark='+encodeURIComponent(mark),'Сверьте номер детали в сборочном чертеже этой редакции.');

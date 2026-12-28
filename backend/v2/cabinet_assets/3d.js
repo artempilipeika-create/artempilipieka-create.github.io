@@ -2356,7 +2356,8 @@ async function downloadWorkshopDocument(button,file,title,item=''){
   button.disabled=true;
   try{
     await saveProject();
-    const url='/api/v2/3d-projects/'+encodeURIComponent(project.project_id)+'/'+file+'?version='+project.version+(item?'&item='+encodeURIComponent(item):'');
+    const savedId=project.project_id,savedVersion=project.version;
+    const url='/api/v2/3d-projects/'+encodeURIComponent(savedId)+'/'+file+'?version='+savedVersion+(item?'&item='+encodeURIComponent(item):'');
     const result=await fetch(url,{credentials:'same-origin',cache:'no-store'});
     if(!result.ok){
       const code=(await result.json().catch(()=>({})))?.detail?.code;
@@ -2365,7 +2366,27 @@ async function downloadWorkshopDocument(button,file,title,item=''){
     const href=URL.createObjectURL(await result.blob()),link=document.createElement('a');
     link.href=href;link.download=title;document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(href),30000);
+    if(file==='assembly-steps.pdf'){
+      const path='/3d-projects/'+encodeURIComponent(savedId)+'/versions';
+      try{
+        const label='Сборка А4 · версия '+savedVersion;
+        const versions=await api(path);
+        if(!versions.items.some(v=>v.label===label&&v.project_version===savedVersion)){
+          await api(path,'POST',{label,version:savedVersion,request_id:crypto.randomUUID()});
+        }
+        status('Чертежи сформированы. Снимок проекта доступен в «Версиях» для сравнения и повторного выпуска.');
+      }catch{status('PDF скачан. Сохранить редакцию чертежей не удалось. Проверьте версии проекта.');}
+    }
   }catch(error){status(error.message);}finally{button.disabled=false;}
+}
+const stepBookSource=$('download-assembly');
+if(stepBookSource&&plannerRequested){
+  const action=document.createElement('button');action.type='button';action.id='download-assembly-steps';
+  action.className='secondary';action.textContent='Сборочные чертежи по шагам · А4';
+  const show=()=>{action.hidden=stepBookSource.hidden;};
+  show();new MutationObserver(show).observe(stepBookSource,{attributes:true,attributeFilter:['hidden']});
+  action.onclick=()=>downloadWorkshopDocument(action,'assembly-steps.pdf','Сборка по шагам · А4.pdf');
+  stepBookSource.after(action);
 }
 document.addEventListener('mf:panel-a4',event=>{
   if(!$('download-assembly')||$('download-assembly').hidden||!event.target.closest('.mf-reg-details'))return;

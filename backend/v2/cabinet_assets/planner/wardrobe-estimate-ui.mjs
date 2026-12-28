@@ -1,6 +1,7 @@
 import {currencyOptions,estimateMoney,purchaseAmount,purchasePrice,purchaseUnits} from './pricing-currency.mjs';
 
 import {assistActions} from './estimate-assist-ui.mjs';
+import {priceChange,deltaCaption,deltaSection,outstanding,categoryCosts,partCosts,sheetCosts} from './estimate-details.mjs';
 
 const byId=id=>document.getElementById(id);
 const date=value=>String(value??'').slice(0,10).split('-').reverse().join('.');
@@ -45,6 +46,7 @@ export function showModuleCost(card, module, message='Считаем по дет
 export class WardrobeEstimateUI{
   constructor(app){
     this.app=app;
+    this.stockForEstimate=new Map();
     this.button=byId('estimate-open');this.dialog=byId('estimate-dialog');this.clientPrice=byId('customer-project-price');this.revision=0;
     this.button.onclick=()=>this.open();
     byId('estimate-close').onclick=()=>this.dialog.close();
@@ -65,8 +67,7 @@ export class WardrobeEstimateUI{
     this.installation.oninput=()=>{byId('estimate-pdf').disabled=true;};
     byId('estimate-installation-form').onsubmit=event=>{
       event.preventDefault();
-      this.app.bridge.state().installationCents=Math.round((this.installation.valueAsNumber||0)*100);
-      this.app.bridge.refresh();
+      if(!this.changePricing('Монтаж',scene=>{scene.installationCents=Math.round((this.installation.valueAsNumber||0)*100);}))return;
       this.sync(true);
     };
     this.onFocus=()=>{if(this.app.adapter.items.length)this.sync(true);};
@@ -98,9 +99,14 @@ export class WardrobeEstimateUI{
     };
     this.priceReset.onclick=()=>this.saveMaterialPrice(this.priceEdit.source,true);
     this.priceDialog.addEventListener('close',()=>{if(!this.priceDialog.open)this.priceEdit=null;});
-    this.dialog.addEventListener('close',()=>{if(this.priceDialog.open)this.priceDialog.close();});
+    this.dialog.addEventListener('close',()=>{if(this.priceDialog.open)this.priceDialog.close();this.focusCostIds=null;});
     this.unsubscribe=this.app.bridge.subscribe?.(reason=>{
-      if(reason==='before-project'&&this.priceDialog.open)this.priceDialog.close();
+      if(reason==='before-project'){
+        this.resetComparison();
+        clearTimeout(this.timer);this.revision++;this.key=null;this.quote=null;
+        if(this.priceDialog.open)this.priceDialog.close();
+        if(this.dialog.open)this.dialog.close();
+      }
     });
   }
   editMaterial(row,group){
@@ -169,6 +175,10 @@ export class WardrobeEstimateUI{
       this.priceClose.disabled=false;
     }
   }
+  resetComparison(){
+    this.previous=null;this.delta=null;this.focusCostIds=null;
+    this.stockForEstimate.clear();
+  }
   sync(force=false){
     const hasPanels=this.app.bridge.estimateAccess()&&this.app.adapter.items.length;
     const client=this.app.workspace?.isClient()===true;
@@ -177,6 +187,12 @@ export class WardrobeEstimateUI{
     document.body.classList.toggle('mf-private-prices',hide);
     this.clientPrice.hidden=!client||!hasPanels||hide;
     if(hide)this.clientPrice.textContent='';
+    if(client||!hasPanels||!this.app.bridge.quickEstimateAccess?.())this.resetComparison();
+    if(client||!hasPanels){
+      this.button.textContent='Смета';
+      byId('estimate-result').replaceChildren();byId('estimate-history').replaceChildren();
+      if(this.dialog.open)this.dialog.close();
+    }
     if(!hasPanels||hide){
       clearTimeout(this.timer);
       if(this.key!==null){this.key=null;this.revision++;this.quote=null;}
@@ -204,7 +220,14 @@ export class WardrobeEstimateUI{
         }
         this.accountCurrency=quote.account_currency??this.accountCurrency;
         this.currency.options[0].textContent='По профилю · '+(this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN');
-        this.quote=quote;this.button.textContent=(quote.complete&&!quote.referenceCount?'Смета · ':'Предварительно · ')+estimateMoney(quote.total,quote.currency)+(quote.missing?' · уточнить '+quote.missing:'');
+        if(this.app.bridge.quickEstimateAccess?.()&&!this.app.workspace?.isClient()){
+          if(this.previous?.key!==key||this.previous?.quote.fingerprint!==quote.fingerprint){
+            this.delta=priceChange(this.previous?.quote,quote);
+          }
+          this.previous={quote,key};
+        }
+        this.quote=quote;this.button.textContent=(quote.complete&&!quote.referenceCount?'Смета · ':'Предварительно · ')+estimateMoney(quote.total,quote.currency)+(quote.missing?' · уточнить '+quote.missing:'')+
+          (this.delta?.delta?' · '+deltaCaption(quote,this.delta):'');
         this.render();
       }catch(e){
         if(id!==this.revision)return;
@@ -216,8 +239,9 @@ export class WardrobeEstimateUI{
       }
     },force?0:300);
   }
-  open(){
-    if(this.app.workspace?.isClient())return;
+  open(focusIds=null){
+    if(this.app.workspace?.isClient()||!this.app.bridge.estimateAccess())return;
+    this.focusCostIds=Array.isArray(focusIds)&&this.app.bridge.quickEstimateAccess?.()?focusIds:null;
     const cents=this.app.bridge.state().installationCents;
     this.installation.value=cents?String(cents/100):'';
     if(!this.dialog.open)this.dialog.showModal();
@@ -264,6 +288,19 @@ export class WardrobeEstimateUI{
       const group=element('div');group.append(element('span',label),element('strong',value));amounts.append(group);
     }
     box.append(amounts);
+    if(this.app.bridge.quickEstimateAccess?.()){
+      if(this.delta)box.append(deltaSection(quote,this.delta));
+      if(quote.missing)box.append(outstanding(this));
+      if(quote.estimateDetails){
+        const parts=partCosts(this),sheets=sheetCosts(this);
+        if(parts)box.append(parts);
+        box.append(categoryCosts(this));
+        if(sheets)box.append(sheets);
+        if(this.focusCostIds?.length&&parts)requestAnimationFrame(()=>{
+          if(parts.isConnected&&this.dialog.open)parts.scrollIntoView({block:'nearest'});
+        });
+      }
+    }
     if(!pending&&this.installation.validity.valid&&this.app.bridge.quickEstimateAccess?.()&&!this.app.workspace?.isClient()){
       box.append(assistActions(this));
     }
@@ -307,6 +344,7 @@ export class WardrobeEstimateUI{
       section.append(head);
       for(const row of group.rows){
         const line=element('div',undefined,'estimate-row'),label=element('div');
+        if(row.amount==null)line.classList.add('estimate-missing');
         label.append(element('strong',row.name));
         const priceEdit=row.price_edit;
         const own=priceEdit?.source==='project'?'Цена для этой сметы':priceEdit?.source==='account'?'Мой прайс':null;

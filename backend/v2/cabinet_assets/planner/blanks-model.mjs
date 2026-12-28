@@ -60,7 +60,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const post=b.axis==='side'&&/:(?:niche-\d+-\d+(?:-\d+)?-divider|fold-return-door-(?:left|right))$/.test(input.item_id);
   const key=input.item_id?.split(':').at(-1);
   const carcassKey=key==='back-right'?'back':key?.replace(/^mezz-/,'');
-  const hdf=(mount?.layout||[3,4].includes(b.thickness))&&carcassKey==='back'&&b.axis==='back';
+  const hdf=(mount?.layout||[3,4].includes(b.thickness))&&(carcassKey==='back'||/^back-grid-[0-5]-[0-5]$/.test(key))&&b.axis==='back';
   const sidePart=/^trim-(left|right)(?:-([2-9]|[1-9]\d+))?-(face|return|end)$/.exec(key);
   const trimFace=sidePart?.[3]==='face'&&b.axis==='back';
   const trimPost=sidePart&&sidePart[3]!=='face'&&b.axis==='side';

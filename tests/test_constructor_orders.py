@@ -82,6 +82,7 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     manual=f'/api/v2/account/orders/{order_id}/manual-assembly.pdf'
     panel=f'/api/v2/account/orders/{order_id}/panel-a4.pdf?mark=M1-01'
     assert api.get(panel).status_code==403
+    assert api.get(f'/api/v2/account/orders/{order_id}/assembly-steps.pdf').status_code==403
     machining=f'/api/v2/account/orders/{order_id}/machining.pdf'
     templates=f'/api/v2/account/orders/{order_id}/gola-templates.pdf'
     package=f'/api/v2/account/orders/{order_id}/drawing-package.zip'
@@ -102,6 +103,7 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     before=api.get(album)
     assert api.head(panel).status_code==200
     assert api.get(panel).content.startswith(b'%PDF')
+    assert api.get(f'/api/v2/account/orders/{order_id}/assembly-steps.pdf').content.startswith(b'%PDF')
     assert before.status_code==200 and before.content.startswith(b'%PDF')
     assert api.get(templates).status_code==404
     assert api.head(templates).status_code==404
@@ -164,6 +166,11 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     panel=api.get(endpoint+'/panel-a4.pdf',params=pick)
     assert panel.status_code==200 and panel.content.startswith(b'%PDF')
     assert api.get(endpoint+'/panel-a4.pdf',params=dict(pick,item='unknown')).status_code==422
+    from uuid import uuid4
+    snapshot=api.post(endpoint+'/versions',json={'version':project['version'],'label':'Сборка А4','request_id':str(uuid4())})
+    assert snapshot.status_code==201
+    query=dict(version=project['version'],checkpoint=snapshot.json()['version_id'])
+    assert api.get(endpoint+'/assembly-steps.pdf',params=dict(query,checkpoint=str(uuid4()))).status_code==404
     assert sheet.status_code==200 and sheet.headers['content-type']=='application/pdf'
     assert 'no-store' in sheet.headers['cache-control']
     changed=api.patch(endpoint,json={'name':'Новая кухня','version':project['version'],'scene':scene})
@@ -172,6 +179,9 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     assert stale.status_code==409
     assert api.get(endpoint+'/manual-assembly.pdf',params={'version':project['version']}).status_code==409
     assert api.get(endpoint+'/panel-a4.pdf',params=pick).status_code==409
+    old=api.get(endpoint+'/assembly-steps.pdf',params=query)
+    assert old.status_code==200 and old.content.startswith(b'%PDF')
+    assert api.get(endpoint).json()['name']=='Новая кухня'
     current=api.get(endpoint+'/drawing-package.zip',params={'version':changed.json()['version']})
     assert current.status_code==200
     assert 'Новая кухня' in next(documents(current.content))[0]

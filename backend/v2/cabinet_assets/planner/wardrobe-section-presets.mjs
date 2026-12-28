@@ -85,7 +85,7 @@ export function duplicateSection(fields,source,target,mirror=false,keys=null){
  if(source===target)throw Error('Выберите другую секцию.');
  const spec=wardrobeSpec(fields),s=captureSection(spec,source);
  if(mirror){
-  if(s.banks.length||s.fittings.length||Object.keys(s.lighting).length||Object.keys(s.machining).length||Object.keys(s.cutouts).length)
+  if(s.banks.length||s.fittings.length||Object.keys(s.lighting).length||Object.keys(s.machining).length||Object.keys(s.cutouts).length||Object.keys(s.partFits??{}).length)
    throw Error('Для секций с шуфлядами, механизмами, обработкой или подсветкой используйте обычную копию.');
   for(const z of s.splits){
    if(!z.columns)throw Error('Для этой ниши используйте обычную копию.');

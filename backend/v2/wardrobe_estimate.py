@@ -152,6 +152,7 @@ class Lines:
         self.coupe_body = False
         self.sources = defaultdict(list)
         self.stock_conflicts = []
+        self.details = None
 
     def add(self, group, key, name, qty, unit, rate=None, *, record=None, reason=None, article=None, photo=None,
             price_key=None, sheet_area=None):
@@ -184,6 +185,10 @@ class Lines:
             if code=='05.0360':
                 code += '/base' if 'база' in name.lower() else '/stem'
             price_key = hardware_price_key(code, HARDWARE_UNITS.get(unit))
+        if group=='work' and self.market is not None and rate is None and qty is not None and (
+                not reason or reason=='Требуется тариф на оклейку'):
+            from .material_prices import service_price_key
+            price_key = service_price_key(key, {'м':'m','м²':'m2'}.get(unit))
         if self.market is not None and price_key:
             rows[key]['priceable'] = {'key': price_key, 'sheet_area': sheet_area}
 
@@ -630,7 +635,9 @@ def panel_costs(scene, book, lines):
         if sizes:
             try:
                 cuts={}
-                sheet_estimator.estimate(dict(length=str(sizes[0]),width=str(sizes[1])),parts,settings,cut_by_detail=cuts)
+                plan = sheet_estimator.estimate(dict(length=str(sizes[0]),width=str(sizes[1])),parts,settings,cut_by_detail=cuts)
+                if lines.details is not None:
+                    lines.details.sheet('sheet:'+variant+':'+str(thickness),plan,parts)
                 for ident,metres in cuts.items():
                     lines.owner(owners[ident])
                     lines.work(operations,rate_key,metres,'Раскрой плиты '+str(thickness)+' мм')
@@ -930,6 +937,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                   reason=None if ok else 'Уточнить длину хлыста')
         if lines.breakdown and article in drawer_profiles:
             lines.breakdown.share_profile(article+':stock',pieces)
+        if lines.details is not None and ok:
+            lines.details.profiles['hardware',article+':stock'] = pieces
 
 
 def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdown=False, market=None, audit=None):
@@ -941,6 +950,9 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
         scene = {**scene, 'items': items}
     has_kitchen = any(kitchen.is_kitchen(it) for it in items) or bool(scene.get('wallPanels') or scene.get('plinths'))
     lines = Lines(kitchen.Breakdown(items) if has_kitchen or include_module_breakdown else None, market)
+    if audit is not None:
+        from .estimate_details import EstimateDetails
+        lines.details = EstimateDetails()
     racks = [it for it in items if it.get('module_type') == 'modus_pa02']
     if racks:
         rows = [[it['width'], it['height'], it['depth'], it['modus_pa02']] for it in racks]
@@ -1030,8 +1042,11 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
     if scene.get('kitchenModus') or geometry and geometry.get('upperKB'):
         from .modus_kitchen import estimate as estimate_kitchen_profiles
         estimate_kitchen_profiles(scene,lines,(geometry or {}).get('upperKB',[]))
-    return lines.finish(markup, date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat(),
-                        scene.get('installationCents', 0), scene.get('materialPriceOverrides'), scene.get('estimateDecisions'))
+    result = lines.finish(markup, date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat(),
+                          scene.get('installationCents', 0), scene.get('materialPriceOverrides'), scene.get('estimateDecisions'))
+    if lines.details is not None:
+        result['estimateDetails'] = lines.details.projection(result,lines.sources)
+    return result
 
 
 def customer_currency(quote):

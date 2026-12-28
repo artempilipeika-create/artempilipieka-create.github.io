@@ -26,6 +26,17 @@ export const innerWidth=s=>s.width-panelThickness(s,'left')-panelThickness(s,'ri
 export const openingBase=(s,section)=>s.bottomFit==='none'?(localBaseShelf(s,section)?(s.braceOffset??0)+100+s.thickness:0):panelThickness(s,'bottom');
 export const splitKey=z=>'niche-'+z.section+'-'+z.level;
 export const dividerKey=(zone,i=0)=>splitKey(zone)+(i?'-'+i:'')+'-divider';
+export const fittedPanelKey=key=>/^(?:left|right|top|bottom|divider-\d+|shelf-\d+-\d+|shelf-niche-\d+-\d+-\d+-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key);
+export function panelDepthSpan(option,rear,front){
+ const {depth,anchor}=option,space=front-rear;
+ if(!Number.isInteger(depth)||depth<100||depth>1200)throw Error('Глубина детали от 100 до 1200 мм.');
+ const remaining=space-depth;
+ if(remaining<0)throw Error('По глубине доступно '+space+' мм. Уменьшите глубину или проверьте опорные детали.');
+ const offset=anchor==='front'?0:anchor==='back'?remaining:anchor==='center'?remaining/2:anchor==='offset'?option.offset:null;
+ if(!Number.isFinite(offset)||!Number.isInteger(offset*2)||offset<0||offset>remaining)
+  throw Error('Отступ от переднего края от 0 до '+remaining+' мм с шагом 0,5 мм.');
+ return {depth,z:front-offset-depth/2};
+}
 export function bankSupportKey(spec,slot,side){
  const section=sectionOf(slot),split=splitAt(spec,section,levelOf(slot));
  if(splitDrawer(split,spec.drawerBanks[slot])&&isRightBank(slot)===(side==='left'))return splitKey(split)+'-divider';

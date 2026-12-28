@@ -207,7 +207,22 @@ export class ProjectSafety {
         restore.disabled=true;
         try{await this.flush(true);this.engine.operation={kind:'restore',before:fingerprint(this.snapshot()),path:'/3d-projects/'+id+'/versions/'+v.version_id+'/restore',body:{version:this.engine.meta.version,request_id:crypto.randomUUID()}};this.engine.write();await this.finishOperation();await this.loadVersions();}
         catch(error){this.versionStatus.textContent=message(error);}finally{restore.disabled=false;}
-      });row.append(info,restore);this.versionList.append(row);
+      });row.append(info,restore);
+      if(document.getElementById('download-assembly')?.hidden===false){
+        const sheet=button('Сборка А4',async()=>{
+          sheet.disabled=true;
+          try{
+            const query=new URLSearchParams({version:v.project_version,checkpoint:v.version_id});
+            const response=await fetch('/api/v2/3d-projects/'+encodeURIComponent(id)+'/assembly-steps.pdf?'+query,{credentials:'same-origin',cache:'no-store'});
+            if(!response.ok)throw Error('Не удалось получить листы этой версии. Проверьте доступ и сохранённые детали.');
+            const link=document.createElement('a'),url=URL.createObjectURL(await response.blob());
+            link.href=url;link.download='Сборка А4 · версия '+v.project_version+'.pdf';
+            document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+          }catch(error){this.versionStatus.textContent=error.message;}finally{sheet.disabled=false;}
+        });
+        info.append(sheet);
+      }
+      this.versionList.append(row);
     }
   }
   async createVersion(){

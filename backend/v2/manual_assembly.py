@@ -349,7 +349,7 @@ def overview(c, title, reference, modules, finishes, labels):
         c.showPage()
 
 
-def render(title, reference, source, views, labels, finishes, native_report=None):
+def render(title, reference, source, views, labels, finishes, native_report=None, *, steps=False):
     stream = BytesIO()
     canvas = Canvas(stream, pageCompression=1)
     canvas.setTitle(f'Martin Forest | Ручная сборка · А4 | {title}')
@@ -374,5 +374,10 @@ def render(title, reference, source, views, labels, finishes, native_report=None
         missing = [line for line in source.unavailable if line.startswith(module.mark+' · ')]
         module_pages(canvas, module, title, reference, bool(panels), len(modules) > 1, missing)
     lighting_pages(canvas, title, reference, source, modules, lights)
+    if steps:
+        from .manual_assembly_steps import build_pages, install_pages
+        install_pages(canvas, title, reference, source, modules)
+        for module in modules:
+            build_pages(canvas, module, title, reference)
     canvas.save()
     return stream.getvalue()

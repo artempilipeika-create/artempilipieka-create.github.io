@@ -1,5 +1,9 @@
 import {lineEditor} from './panel-line-editor.mjs';
 import {throughControls} from './panel-openings-ui.mjs';
+import {fittedPanelKey,panelDepthSpan} from './wardrobe-layout.mjs';
+import {wardrobeSpec,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
+import {canLight} from './wardrobe-lighting.mjs';
+import {blankEdgeCode} from './furniture-core.mjs';
 import {backTrim,canMachine,cutTitles,defaultCut,edgeLabels,faceLabels,panelEdges,panelMachiningPlan,machiningError,checkBackMount} from './panel-machining.mjs';
 
 function el(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node;}
@@ -92,20 +96,136 @@ export function backMountControls(ui){
 export function pickMachiningPart(ui,key){
  const selected=ui.previewBuilt?.parts.find(p=>p.key===key);
  if(selected)ui.showMachiningFronts=selected.item.blank_axis==='front';
- ui.partKey=key;ui.cutIndex=null;ui.cutDraft=null;ui.render();
+ ui.partKey=key;ui.cutIndex=null;ui.cutDraft=null;ui.partFitOpen=key;ui.render();
+}
+
+export function updatePanelFit(fields,key,patch){
+ if(!fittedPanelKey(key))throw Error('Выберите боковину, дно, крышу, перегородку или полку.');
+ const f=structuredClone(fields);
+ const value={...f.partFits?.[key],...patch};
+ for(const [k,v] of Object.entries(value))if(v==null)delete value[k];
+ if(patch&&Object.keys(value).length)(f.partFits??={})[key]=value;
+ else if(f.partFits)delete f.partFits[key];
+ if(f.partFits&&!Object.keys(f.partFits).length)delete f.partFits;
+ wardrobeSpec(f);
+ return f;
+}
+
+function panelFitControls(ui,box,part){
+ const {key,item}=part;
+ if(!fittedPanelKey(key)||ui.fields.coupeMS161||ui.isDesk||ui.isDresser||ui.fields.kitchenModel)return;
+ const built=ui.previewBuilt,span=built.depthBounds?.get(key);
+ if(!span)return;
+ const saved=ui.fields.partFits?.[key]??{},panel=el('details'),notice=el('p');
+ panel.dataset.partFit=key;
+ panel.open=ui.partFitOpen===key;
+ panel.ontoggle=()=>{if(panel.isConnected)ui.partFitOpen=panel.open?key:null;};
+ panel.append(el('summary','Глубина и отделка · '+mm(item.depth)+' мм'));
+ box.append(panel);notice.setAttribute('role','status');
+ const apply=patch=>{
+  try{
+   const next=updatePanelFit(ui.fields,key,patch);
+   ui.fields=next;ui.partFitOpen=key;ui.changed(true);
+  }catch(e){notice.textContent=ui.output.textContent=e.message;}
+ };
+ const dims=el('div'),plot=el('figure'),caption=el('small');
+ let anchor=saved.anchor??'back';
+ const depth=measurement(dims,'Глубина детали, мм',saved.depth??Math.floor(item.depth),redraw,1);
+ depth.min='100';depth.max='1200';
+ ui.select(dims,'Выровнять по опорам',[['front','Передний торец'],['back','Задний торец'],['center','По центру'],['offset','Отступ спереди']],anchor,v=>{anchor=v;redraw();});
+ const offset=measurement(dims,'Отступ от переднего края, мм',saved.offset??0,redraw,.5);
+ const graphic=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ graphic.setAttribute('width','100%');graphic.setAttribute('viewBox','0 0 300 67');
+ graphic.setAttribute('role','img');graphic.setAttribute('aria-label','Положение детали по глубине. Задний край слева, фасады справа.');
+ function redraw(){
+  offset.parentElement.hidden=anchor!=='offset';offset.required=!offset.parentElement.hidden;
+  graphic.replaceChildren();
+  try{
+   const {z,depth:d}=panelDepthSpan({anchor,depth:depth.valueAsNumber,offset:offset.valueAsNumber},span.rear,span.front);
+   const k=268/built.spec.depth,x=t=>150+k*t;
+   const start=z-d/2,end=z+d/2,free=span.front-span.rear;
+   graphic.innerHTML='<g fill="currentColor" font-size="10"><text x="16" y="12">Сзади</text><text x="284" y="12" text-anchor="end">Спереди</text></g>'+
+    '<rect x="16" y="20" width="268" height="32" fill="#d5dddf"/><rect x="'+x(span.rear)+'" y="20" width="'+(free*k)+'" height="32" fill="#e1caa4"/>'+
+    '<rect x="'+x(start)+'" y="25" width="'+(k*d)+'" height="22" rx="2" fill="#275f54"/>'+
+    '<text x="'+x(z)+'" y="40" font-size="10" text-anchor="middle" fill="#fff">'+d+'</text>';
+   caption.textContent='Доступно по опорам '+mm(free)+' мм. Отступ спереди '+mm(span.front-end)+' мм, сзади '+mm(start-span.rear)+' мм.';
+  }catch(e){caption.textContent=e.message;}
+ }
+ plot.append(graphic,caption);redraw();
+ panel.append(plot,dims,button('Применить глубину',()=>apply({depth:depth.valueAsNumber,anchor,offset:anchor==='offset'?offset.valueAsNumber:null})),
+  button('По конструкции',()=>apply({depth:null,anchor:null,offset:null})),notice);
+ if(canMachine(item)&&!item.blank_lamination){
+  const finish=el('details'),t=item.blank_thickness_mm;
+  const source=ui.sourceKeys?.get(key);
+  const old=ui.current?.items?.find(i=>i.item_id===source);
+  const id=saved.material??old?.body_variant_id??item.body_variant_id;
+  const label=id&&ui.app?.bridge?.material?.(id)?.name;
+  finish.append(el('summary','Материал, кромка и текстура · '+t+' мм'),el('small',label||(saved.material?'Свой материал':'Материал корпуса')));
+  const input=el('input'),hits=el('div');input.type='search';input.placeholder='Артикул или название';
+  input.setAttribute('aria-label','Материал выбранной детали');hits.className='assistant-material-results';
+  let serial=0;
+  const find=button('Найти материал',async()=>{
+   const current=++serial;
+   hits.textContent='Поиск…';
+   try{
+    const list=await searchQuestionnaireMaterials(ui.app.bridge,input.value,t);
+    if(current!==serial||!panel.isConnected)return;
+    hits.textContent=list.length?'':'Нет совпадений для толщины '+t+' мм.';
+    for(const entry of list)hits.append(button(entry.name+' · '+t+' мм',()=>{
+      if(!panel.isConnected)return;
+      ui.app.bridge.cacheMaterial(entry);apply({material:entry.variant_id,stock:t});
+    }));
+   }catch{hits.textContent='Не удалось загрузить каталог. Повторите поиск.';}
+  });
+  input.onkeydown=e=>{if(e.key==='Enter'){e.stopPropagation();e.preventDefault();find.click();}};
+  finish.append(input,find,hits);
+  if(saved.material)finish.append(button('Вернуть материал корпуса',()=>apply({material:null,stock:null})));
+  const required=blankEdgeCode(item,'0000'),code=saved.edges??old?.blank_edge_code??blankEdgeCode(item),checks=[];
+  finish.append(el('small','Торцы с кромкой'));
+  for(const [i,j] of [1,0,2,3].entries()){
+   const label=el('label',edgeLabels[item.blank_axis][j]),cb=el('input');
+   cb.type='checkbox';cb.checked=code[i]==='1';
+   if(required[i]==='1'){cb.disabled=true;cb.checked=true;cb.dataset.unavailable='true';}
+   checks.push(cb);label.prepend(cb);finish.append(label);
+  }
+  finish.append(button('Применить кромку',()=>apply({edges:checks.map(n=>Number(n.checked)).join('')})));
+  if(saved.edges)finish.append(button('Кромка по настройкам шкафа',()=>apply({edges:null})));
+  ui.select(finish,'Направление текстуры',[['length','По длине'],['width','По ширине']],saved.grain??old?.blank_grain?.axis??'length',v=>apply({grain:v}));
+  panel.append(finish);
+ }
+ if(canLight(part))panel.append(button('Подсветка на этой детали',()=>{ui.view='lighting';ui.lightIndex=0;ui.render();}));
+ if(ui.jointQuestionnaire&&/^(left|right|top|bottom|divider-\d+)$/.test(key)){
+  const joints=el('details');joints.append(el('summary','Крепёж корпуса и перегородок'));
+  joints.ontoggle=()=>{if(joints.open&&joints.children.length===1)ui.jointQuestionnaire(joints);};
+  panel.append(joints);
+ }
+ if(Object.keys(saved).length)panel.append(button('Убрать индивидуальные настройки детали',()=>apply(null)));
 }
 export function machiningControls(ui){
- const built=ui.previewBuilt,parts=built?.parts.filter(p=>canMachine(p.item))??[];
+ const built=ui.previewBuilt,parts=built?.parts.filter(p=>canMachine(p.item)||fittedPanelKey(p.key)&&!ui.fields.coupeMS161&&!ui.isDesk&&!ui.isDresser)??[];
+ if(!parts.length&&ui.fields.partFits){
+  const box=el('fieldset');box.append(el('legend','Индивидуальные настройки деталей'));
+  for(const key of Object.keys(ui.fields.partFits))box.append(button('Снять настройку · '+key,()=>{
+   delete ui.fields.partFits[key];if(!Object.keys(ui.fields.partFits).length)delete ui.fields.partFits;
+   ui.changed(true);
+  }));
+  ui.form.append(box);return;
+ }
  if(!parts.length){ui.form.append(el('p','Для обработки нужна деталь из плиты.'));return;}
  const part=parts.find(p=>p.key===ui.partKey)??parts[0],{item,key}=part;
  ui.partKey=key;
  const box=el('fieldset');box.className='panel-machining';box.append(el('legend','Обработка детали'));ui.form.append(box);
  ui.select(box,'Деталь шкафа',parts.map(p=>[p.key,p.label]),key,v=>pickMachiningPart(ui,v));
+ panelFitControls(ui,box,part);
+ if(!canMachine(item)){
+  box.append(el('small','Для стекла задайте глубину и привязку. Вид стекла и полкодержатели выбираются при настройке полки.'));
+  return;
+ }
  if(built.parts.some(p=>p.item.blank_axis==='front')){
   const toggle=button(ui.showMachiningFronts?'Показать корпус':'Показать фасады',()=>{ui.showMachiningFronts=!ui.showMachiningFronts;ui.render();});box.append(toggle);
  }
  const saved=ui.fields.machining?.[key]??[];
- throughControls(ui,box,part,parts);
+ throughControls(ui,box,part,parts.filter(p=>canMachine(p.item)));
  const sources=parts.filter(p=>p.key!==key&&ui.fields.machining?.[p.key]?.length);
  if(sources.length){
   const copy=el('details');copy.append(el('summary','Скопировать обработку с другой детали'));

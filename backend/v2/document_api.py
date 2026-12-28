@@ -63,6 +63,7 @@ def router(settings,policy):
             u=identity(c,request);return cs.order_view(c,u,cs.own(c,u,order_id),True)
     @api.get('/account/orders/{order_id}/assembly.pdf')
     @api.get('/account/orders/{order_id}/manual-assembly.pdf')
+    @api.get('/account/orders/{order_id}/assembly-steps.pdf')
     @api.api_route('/account/orders/{order_id}/panel-a4.pdf',methods=['GET','HEAD'])
     @api.api_route('/account/orders/{order_id}/machining.pdf',methods=['GET','HEAD'])
     @api.get('/account/orders/{order_id}/drawing-package.zip')
@@ -72,7 +73,8 @@ def router(settings,policy):
         from .constructor_access import can_export_assembly
         from .constructor_orders import ASSEMBLY_POSITION_ORDER
         manual=request.url.path.endswith('/manual-assembly.pdf')
-        package=manual or request.url.path.endswith('/drawing-package.zip')
+        steps=request.url.path.endswith('/assembly-steps.pdf')
+        package=steps or manual or request.url.path.endswith('/drawing-package.zip')
         with transaction(settings) as c:
             u=identity(c,request)
             order=cs.own(c,u,order_id)
@@ -91,7 +93,7 @@ def router(settings,policy):
         with document_language(u.get('language')):
             if package:
                 return production_drawing_pack.response(project['project_name'],project['scene'],labels,stocks,
-                    version=project['project_version'],order=order['display_number'],book='manual' if manual else None,
+                    version=project['project_version'],order=order['display_number'],book='manual' if manual else 'steps' if steps else None,
                     native_report=drilling['report'] if drilling else None,legacy_module_order=legacy_module_order)
             labels={k:' · '.join(str(v) for v in (m.get('article'),m.get('name')) if v)
                     for k,m in (project['scene'].get('materialIdentities') or {}).items()}

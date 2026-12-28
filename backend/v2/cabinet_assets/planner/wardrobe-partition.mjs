@@ -12,7 +12,7 @@ const fixed=v=>v==='board/cam_dowel'||v==='board/confirmat';
 const movable=v=>fixed(v)?defaultShelf:v;
 const fullKey=(s,i)=>'shelf-'+s+'-'+i;
 const localKey=(s,l,c,i)=>'shelf-niche-'+s+'-'+l+'-'+c+'-'+i;
-const compare=(f,p,assigned)=>JSON.stringify([p.value,f.lighting?.[p.key]??[],f.machining?.[p.key]??[],f.cutouts?.[p.key]??[],assigned?.(p.key)??null]);
+const compare=(f,p,assigned)=>JSON.stringify([p.value,f.lighting?.[p.key]??[],f.machining?.[p.key]??[],f.cutouts?.[p.key]??[],f.partFits?.[p.key]??null,assigned?.(p.key)??null]);
 function sectionParts(f,section,level){
  const rooms=nicheOpenings(f,section),room=rooms[level],zone=splitAt(f,section,level);
  if(!room||zone&&zone.kind!=='shelves')throw Error('Выберите нишу для полок.');
@@ -52,7 +52,7 @@ function rekey(f,keys,mapping,boundaries){
    }
    return out;
  }
- for(const name of ['lighting','machining','cutouts'])if(f[name]){
+ for(const name of ['lighting','machining','cutouts','partFits'])if(f[name]){
    f[name]=Object.fromEntries(shift(Object.entries(f[name]),name==='lighting'));
    if(!Object.keys(f[name]).length)delete f[name];
  }
@@ -86,7 +86,7 @@ function moveNeighbors(f,s,first,last,delta,zone,keys,mapping){
    if(d.section===s&&d.shelf>=last)d.shelf+=delta;
  }
  if(!delta)return;
- for(const key of new Set([...(keys?.keys()??[]),...Object.keys(f.lighting??{}),...Object.keys(f.machining??{}),...Object.keys(f.cutouts??{}),...Object.values(f.lighting??{}).flat().map(x=>x.niche).filter(Boolean)])){
+ for(const key of new Set([...(keys?.keys()??[]),...Object.keys(f.lighting??{}),...Object.keys(f.machining??{}),...Object.keys(f.cutouts??{}),...Object.keys(f.partFits??{}),...Object.values(f.lighting??{}).flat().map(x=>x.niche).filter(Boolean)])){
    const moved=key.replace(/^(shelf-)?niche-(\d+)-(\d+)-/,(all,p,i,l)=>+i===s&&+l>last?(p??'')+'niche-'+i+'-'+(+l+delta)+'-':all)
      .replace(/^drawer-(\d+)-/,(all,i)=>slots.has(+i)?'drawer-'+slots.get(+i)+'-':all);
    if(moved!==key)mapping.set(key,[moved]);

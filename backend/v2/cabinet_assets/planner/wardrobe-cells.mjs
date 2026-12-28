@@ -324,7 +324,7 @@ export function copyShelf(f,cell,sourceKeys){
  if(index>=sizes.length-1)throw Error('Выберите полку на чертеже.');
  const key=shelfAddress(f,cell);
  const value=(column?column.choices:shelfRows(f)[cell.section])?.[index]??defaultShelf;
- return structuredClone({key,value,source:sourceKeys?.get(key),lighting:f.lighting?.[key],machining:f.machining?.[key],cutouts:f.cutouts?.[key]});
+ return structuredClone({key,value,source:sourceKeys?.get(key),lighting:f.lighting?.[key],machining:f.machining?.[key],cutouts:f.cutouts?.[key],...(f.partFits?.[key]?{partFits:f.partFits[key]}:{})});
 }
 export function pasteShelf(f,cell,clip,keys){
  if(!clip)throw Error('Сначала скопируйте полку.');
@@ -341,7 +341,7 @@ export function pasteShelf(f,cell,clip,keys){
  }
  for(const [offset,v] of clips.entries()){
    const key=shelfAddress(f,{...cell,[column?'opening':'level']:index+offset});
-   for(const name of ['lighting','machining','cutouts'])if(v[name])(f[name]??={})[key]=structuredClone(v[name]);
+   for(const name of ['lighting','machining','cutouts','partFits'])if(v[name])(f[name]??={})[key]=structuredClone(v[name]);
    if(v.source)next?.set(key,v.source);
  }
  return next;
@@ -404,6 +404,7 @@ function moveMachining(f,cell,count){
  }
  if(f.machining)f.machining=Object.fromEntries(keysAfterInsertion(new Map(Object.entries(f.machining)),cell,count));
  if(f.cutouts)f.cutouts=Object.fromEntries(keysAfterInsertion(new Map(Object.entries(f.cutouts)),cell,count));
+ if(f.partFits)f.partFits=Object.fromEntries(keysAfterInsertion(new Map(Object.entries(f.partFits)),cell,count));
 }
 
 // Part keys encode the shelf or niche index. Carry existing panel assignments to

@@ -380,7 +380,13 @@ export function wireBodySizing(ui){
    if(!['Escape','Enter'].includes(e.key))return;
    e.preventDefault();e.stopPropagation();if(e.key==='Escape')box.remove();else ok.click();
   };
-  box.append(ok,cancel,note);root.parentElement.append(box);input.focus();input.select();
+  const part=el('button','Глубина и отделка детали');part.type='button';
+  part.onclick=()=>{
+   if(ui.busy||fields!==ui.fields)return;
+   box.remove();ui.step=0;ui.view='machining';ui.partKey=edge;ui.partFitOpen=edge;
+   ui.showMachiningFronts=false;ui.cutDraft=null;ui.cutIndex=null;ui.render();
+  };
+  box.append(ok,cancel,part,note);root.parentElement.append(box);input.focus();input.select();
  }
  root.addEventListener('keydown',e=>{
   const hit=e.target.closest?.('[data-body-edge]');

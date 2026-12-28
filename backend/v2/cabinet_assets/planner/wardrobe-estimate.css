@@ -28,6 +28,23 @@
 @media(max-width:650px){#estimate-dialog{padding:16px}.estimate-amounts{grid-template-columns:1fr 1fr}.estimate-amounts>div:last-child{grid-column:1/-1}.mf3d-top-actions #estimate-open{font-size:11px;padding:6px 9px}}
 .estimate-row.with-photo{display:grid;grid-template-columns:44px 1fr auto}.estimate-row img{object-fit:contain;background:#fff;border-radius:6px}
 .estimate-row-amount{flex:none;justify-items:end}
+.mf-estimate-draft{font-weight:650;color:#13543c;text-align:right;font-size:13px;margin-left:auto}
+@media(max-width:650px){.mf-estimate-draft{font-size:11px;line-height:1.2}}
+.estimate-explain{padding:0 6px;font-size:14px}
+.estimate-explain .estimate-explain{padding-left:12px;border-top:1px solid #e1e9e3;border-bottom:0}
+.estimate-explain summary{flex-wrap:wrap;gap:6px}
+.estimate-explain summary span{color:#216247;font-weight:650}
+.estimate-explain p{font-size:13px;color:#51695b;line-height:1.45;margin:8px 0}
+.estimate-explain select{max-width:100%;margin:4px 0}
+.estimate-explain-line{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;overflow-wrap:anywhere;padding:8px 4px;border-top:1px solid #e1e9e3}
+.estimate-explain-line small{display:block;margin-top:3px}
+.estimate-explain-line b{flex:none}
+.estimate-missing{background:#fff6e3;border-left:3px solid #bb741f;padding-left:9px}
+.estimate-offcuts{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:8px 0}
+.estimate-offcuts label{display:grid;gap:3px;font-size:12px}
+.estimate-offcuts input{width:125px}
+#estimate-dialog .estimate-explain button{font-size:12px;padding:5px 8px;min-height:32px}
+@media(max-width:520px){.estimate-explain-line{flex-wrap:wrap}.estimate-explain .estimate-explain{padding-left:5px}}
 .estimate-row .estimate-edit-price{font-size:12px;padding:4px 8px;min-height:32px}
 #estimate-material-price{box-sizing:border-box;width:min(570px,94vw);padding:22px;border:1px solid #b8c7bb;border-radius:16px;color:#183b2c;background:#fff}
 #estimate-material-price::backdrop{background:rgb(14 37 27/.38)}

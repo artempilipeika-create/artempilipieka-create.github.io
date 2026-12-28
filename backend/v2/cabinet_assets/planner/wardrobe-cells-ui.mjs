@@ -200,6 +200,7 @@ export function cellControls(ui,parent){
      actions.append(button('Копировать полку',()=>shelfAction(ui,'copy',cell)),button('Удалить полку',()=>shelfAction(ui,'remove',cell)));
      for(const [view,label] of [['lighting','Подсветка полки'],['machining','Обработка полки']])actions.append(button(label,()=>{
        ui.partKey=shelfAddress(f,cell);ui.cutDraft=null;ui.cutIndex=null;ui.lightIndex=0;
+       if(view==='machining')ui.partFitOpen=ui.partKey;
        ui.view=view;ui.step=0;ui.render();
      }));
    }

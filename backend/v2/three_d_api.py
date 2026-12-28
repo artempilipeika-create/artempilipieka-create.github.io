@@ -668,6 +668,12 @@ class FurnitureItem(StrictModel):
         if split_trim and (not 100<=self.height<=2780 or any(not on_grid(v,split_scale) for v in (self.height,self.body_height,self.blank_length_mm,self.elevation_mm))):
             raise ValueError('Проверьте точность раскроя и высоту каждой части боковой планки от 100 до 2780 мм.')
         mount=group.spec.backMount if group else None
+        fit=group.spec.partFits.get(key) if group and group.spec.partFits else None
+        if fit and fit.depth is not None:
+            if self.blank_axis not in ('side','horizontal') or self.depth!=fit.depth or self.blank_width_mm!=fit.depth:
+                raise ValueError('Глубина панели не совпадает с индивидуальной настройкой детали.')
+            if group.spec.coupeMS161 or group.spec.desk or group.spec.dresser or group.spec.kitchenModel:
+                raise ValueError('Индивидуальная глубина доступна в обычном шкафу.')
         if group and key.startswith('mezz-') and group.spec.surround and group.spec.surround.upper:
             mount=group.spec.surround.upper.groove or mount
         preset=bool(mount and mount.layout)
@@ -675,7 +681,17 @@ class FurnitureItem(StrictModel):
         split_back=group and group.spec.backDivider is not None and key in ('back','back-right')
         if key=='back-right' and group and not split_back:
             raise ValueError('Вторая часть ХДФ требует выбора стойки для стыка.')
-        hdf=bool((preset and back_key=='back' or split_back) and self.blank_axis=='back')
+        grid_back=bool(group and group.spec.backGrid and re.fullmatch(r'back-grid-[0-5]-[0-5]',key))
+        if grid_back:
+            row,col=map(int,key.split('-')[-2:])
+            spec=group.spec
+            xs=[0,*spec.backGrid.x,spec.width-2]
+            ys=[0,*spec.backGrid.y,spec.height-2]
+            if (self.blank_axis!='back' or self.blank_thickness_mm not in (3,4) or self.blank_edge_code!='0000'
+                    or col+1>=len(xs) or row+1>=len(ys) or self.blank_length_mm!=xs[col+1]-xs[col]
+                    or self.blank_width_mm!=ys[row+1]-ys[row]):
+                raise ValueError('Размеры части ХДФ не совпадают с разрезами задней стенки.')
+        hdf=bool((preset and back_key=='back' or split_back or grid_back) and self.blank_axis=='back')
         if self.blank_binding and not kb_bottom and not on_grid(self.blank_binding.depth_offset_mm,4 if preset else 2):
             raise ValueError('Для этой привязки допустим шаг 0,5 мм.')
         face=re.fullmatch(r'drawer-(\d+)-(\d+)-face',key)
@@ -706,7 +722,11 @@ class FurnitureItem(StrictModel):
             raise ValueError('Вырезы на детали должны совпадать с анкетой шкафа.')
         if self.blank_cutouts:
             if (self.module_type != 'blank' or not self.blank_width_mm or not self.blank_length_mm
-                    or (self.blank_thickness_mm or 0) < 10 or self.blank_front_material or self.blank_front_frame
+                    or ((self.blank_thickness_mm or 0) < 10 and not (group and self.blank_axis=='back'
+                        and self.blank_thickness_mm in (3,4) and self.blank_edge_code=='0000'
+                        and (key in ('back','back-right') or grid_back or re.fullmatch(r'back-section-[0-3]',key))
+                        and not any(op.bands for op in self.blank_cutouts)))
+                    or self.blank_front_material or self.blank_front_frame
                     or self.blank_shelf and not self.blank_shelf.startswith('board/')):
                 raise ValueError('Сквозной вырез требует детали из плиты.')
             zones = []
@@ -869,7 +889,7 @@ class FurnitureItem(StrictModel):
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
             fitted_width=appliance_back or (group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back','back-right')) or (back_key=='right' and mount and mount.kind=='rabbet')
-            width_step=split_scale if kb_bottom else split_scale if split_trim and self.blank_axis=='back' else 10 if self.blank_ceiling_step else 2 if fitted_width else panel_step
+            width_step=split_scale if kb_bottom else split_scale if split_trim and self.blank_axis=='back' else 10 if self.blank_ceiling_step else 2 if fitted_width or grid_back else panel_step
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
             if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else panel_step)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
@@ -2017,22 +2037,31 @@ def router(settings):
 
     @api.get('/3d-projects/{project_id}/assembly-book.pdf')
     @api.get('/3d-projects/{project_id}/manual-assembly.pdf')
+    @api.get('/3d-projects/{project_id}/assembly-steps.pdf')
     @api.get('/3d-projects/{project_id}/panel-a4.pdf')
     @api.get('/3d-projects/{project_id}/xray-2d.pdf')
     @api.get('/3d-projects/{project_id}/assembly.pdf')
     @api.get('/3d-projects/{project_id}/machining.pdf')
     @api.get('/3d-projects/{project_id}/drawing-package.zip')
-    def project_assembly(project_id:UUID,version:int,request:Request):
+    def project_assembly(project_id:UUID,version:int,request:Request,checkpoint:UUID|None=None):
         from .assembly_documents import response
         from . import production_drawing_pack
         book={'assembly-book.pdf':'assembly','xray-2d.pdf':'xray',
-              'manual-assembly.pdf':'manual'}.get(request.url.path.rsplit('/',1)[-1])
+              'manual-assembly.pdf':'manual','assembly-steps.pdf':'steps'}.get(request.url.path.rsplit('/',1)[-1])
         package=bool(book) or request.url.path.endswith('/drawing-package.zip')
         with transaction(settings) as conn:
             user=identity(conn,request)
             if not can_export_assembly(conn,user):
                 error(403,'ASSEMBLY_PDF_ACCESS_REQUIRED')
             row=own(conn,user,project_id)
+            if checkpoint is not None:
+                if book != 'steps':
+                    error(422,'Выберите сборочные чертежи по шагам.')
+                saved=conn.execute('''SELECT project_version AS version,name,scene FROM mf_3d_project_versions
+                                      WHERE project_id=%s AND version_id=%s''',(project_id,checkpoint)).fetchone()
+                if not saved:
+                    error(404,'PROJECT_VERSION_NOT_FOUND')
+                row={**saved,'scene':normalized_project_scene(saved['scene'])}
             if row['version']!=version:
                 error(409,'Проект изменился. Скачайте чертежи заново.')
             if package:

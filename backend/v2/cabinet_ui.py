@@ -159,7 +159,7 @@ def router(*,track_usage=False,planner_build=None):
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8')).values())
     planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs'})
     planner_files.update({'voice-kitchen-intent.mjs','voice-kitchen-project.mjs','voice-kitchen-ui.mjs','voice-kitchen.css'})
-    planner_files.update({'estimate-decisions.mjs','project-proposal.mjs','estimate-assist-ui.mjs',
+    planner_files.update({'estimate-decisions.mjs','project-proposal.mjs','estimate-assist-ui.mjs','estimate-details.mjs',
                           'technology-preview.mjs','planner-assist.css'})
     fitting_cards=json.loads((ASSETS/'wardrobe-fittings.json').read_text()).values()
     planner_files.update('wardrobe-fitting-photos/'+part['photo']+'.webp' for p in fitting_cards for part in (p,*p.get('components',[])) if 'photo' in part)

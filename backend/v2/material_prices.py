@@ -18,6 +18,18 @@ MaterialUnit = Literal['m', 'm2', 'sheet', 'pcs', 'pair', 'set', 'stock']
 HARDWARE_UNITS = {'шт.':'pcs', 'пар':'pair', 'компл.':'set', 'хлыст':'stock', 'м':'m'}
 
 
+def service_price_key(code, unit):
+    """Only unambiguous measured tariffs. No private prices for construction warnings."""
+    from .edging import EDGE_OPERATIONS
+    if unit == 'm2' and code in ('pack','glue18x18'):
+        return 'service:m2:'+code
+    if unit == 'm' and (code in EDGE_OPERATIONS.values() or code in (
+            'cut18','cut36','cutHdf','cutPostforming38','mill16to18','groove','rabbet',
+            'miter','gripGroove','glass-cut-4','sink-u-cut') or re.fullmatch(r'cut:[1-9][0-9]?',code)):
+        return 'service:m:'+code
+    return None
+
+
 def hardware_price_key(article, unit):
     sku = ' '.join(str(article or '').split())
     if (unit not in HARDWARE_UNITS.values() or not sku or len(sku)>120 or
@@ -45,6 +57,11 @@ def _dimension_key(part):
 
 
 def material_price_key(value: str) -> str:
+    if value.startswith('service:'):
+        parts = value.split(':',2)
+        if len(parts)!=3 or service_price_key(parts[2],parts[1])!=value:
+            raise ValueError('Некорректный тариф обработки')
+        return value
     if value.startswith('hardware:'):
         parts = value.split(':', 2)
         if len(parts)!=3 or hardware_price_key(parts[2],parts[1])!=value:
@@ -67,6 +84,8 @@ def material_price_key(value: str) -> str:
 
 
 def material_price_unit(key, unit):
+    if key.startswith('service:') and unit!=key.split(':',2)[1]:
+        raise ValueError('Проверьте единицу тарифа обработки')
     if key.startswith('hardware:'):
         if unit!=key.split(':',2)[1]:
             raise ValueError('Единица цены не совпадает с единицей закупки фурнитуры')

@@ -19,6 +19,9 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {sectionSpans} from './wardrobe-layout.mjs';
+import {fittedPanelKey,panelDepthSpan} from './wardrobe-layout.mjs';
+import {shelfSupportPlan} from './sekura.mjs';
+import {blankEdgeCode} from './furniture-core.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts,drawerFloorCut,drawerPanelFinish} from './wardrobe-drawers.mjs';
 import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,dividerKey,drawerSupportKey,returnSide,bankSupportKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
@@ -135,6 +138,76 @@ export function buildCarcass(input={},options={}){
   const envelope=surroundLayout(s,{doors:leaves,banks},options);
   const extension=key=>s.surround?.upper&&!s.surround.upper.sharedSides?0:envelope.extensions[key]??0;
   const recessed=leaves.filter(d=>d.faceOffset<=0);
+  const fittedDepth=Object.values(s.partFits??{}).some(p=>p.depth!=null);
+  const depthBounds=new Map();
+  const movedSupports=new Set();
+  // Compute support intervals in cabinet coordinates before converting to
+  // a shelf's relative binding. Only explicit overrides change the datum.
+  function fitDepth(key,name,depth,z,binding){
+    const option=s.partFits?.[key],chosen=option?.depth!=null;
+    const side=key==='left'||key==='right',cap=key==='top'||key==='bottom';
+    const post=key.startsWith('divider-'),local=/^niche-(\d+)-(\d+)(?:-\d+)?-divider$/.exec(key);
+    const frame=side||cap,vertical=side||post||local;
+    if(chosen){
+      if(s.kitchenModel||s.dresser||s.desk||s.coupeMS161||s.workshop)
+        throw Error('Индивидуальная глубина доступна в обычном шкафу.');
+      if(binding?.gola_flush||hasFacadeProfiles(s)||s.nichePanels?.length)
+        throw Error('Проверьте привязки профилей или отдельных деталей в нишах перед изменением глубины.');
+      if(frame&&(s.backMount||s.backThickness||s.feet||s.hanger||s.bottomFit==='none'||s.surround||s.backPanels?.length))
+        throw Error('Глубина корпуса привязана к задней стенке, опорам или обрамлению. Настройте отдельно полки и перегородки.');
+      if((side||post)&&installedHosts.has(key))throw Error(name+' несёт петли. Сначала измените навеску фасада.');
+      if(local&&s.nicheSplits?.find(p=>p.section===Number(local[1])&&p.level===Number(local[2]))?.kind==='drawers')
+        throw Error('Глубину этой перегородки задаёт длина направляющих.');
+      if(vertical&&(s.drawerBanks??[]).some((b,slot)=>b&&['left','right'].some(hand=>bankSupportKey(s,slot,hand)===key)))
+        throw Error(name+' несёт направляющие шуфляд. Проверьте соседний блок.');
+      if((vertical||cap)&&(s.fittings?.length||s.rods?.length||s.hanger))
+        throw Error('На опорах установлена фурнитура. Проверьте привязку штанг, механизмов и навесов.');
+      if(frame&&s.drawerBanks?.some(Boolean))throw Error('Для изменения габаритов опор сначала проверьте блоки шуфляд.');
+    }
+    let rear=z-depth/2,front=z+depth/2;
+    const hosts=[];
+    if(binding)hosts.push(...[binding.left_id,binding.right_id].map(id=>parts.find(p=>p.item.item_id===id)?.item));
+    else if(cap)hosts.push(...parts.filter(p=>p.key==='left'||p.key==='right').map(p=>p.item));
+    else if(post)hosts.push(...parts.filter(p=>p.key==='bottom'||p.key==='top').map(p=>p.item));
+    else if(local){
+      const section=Number(local[1]),level=Number(local[2]),stem='shelf-'+section+'-';
+      for(const k of [level?stem+(level-1):'bottom',level<s.sectionShelves[section]?stem+level:'top'])
+        hosts.push(parts.find(p=>p.key===k)?.item);
+    }
+    if(!frame&&!recessed.length&&!reserve&&!(local&&s.nicheSplits?.some(p=>p.kind==='drawers'&&p.section===Number(local[1])&&p.level===Number(local[2]))))
+      front=D/2;
+    for(const host of hosts.filter(Boolean)){
+      rear=Math.max(rear,host.z-host.depth/2);
+      front=Math.min(front,host.z+host.depth/2);
+    }
+    depthBounds.set(key,{rear,front});
+    if(!fittedDepth||!chosen&&!hosts.some(host=>host&&movedSupports.has(host.item_id)))return {depth,z,binding};
+    let next;
+    if(chosen){
+      try{next=panelDepthSpan(option,rear,front);}
+      catch(error){throw Error(name+' · '+error.message);}
+    }else{
+      // Intersect an automatic shelf with its real supports. Retain the
+      // standard front setback and never enlarge an existing panel.
+      const start=Math.max(rear,z-depth/2),end=Math.min(front,z+depth/2);
+      next={depth:end-start,z:(start+end)/2};
+    }
+    if(next.depth!==depth||next.z!==z){
+      movedSupports.add(prefix+':'+key);
+      if(vertical&&(installedHosts.has(key)||(s.drawerBanks??[]).some((b,slot)=>b&&['left','right'].some(hand=>bankSupportKey(s,slot,hand)===key))))
+        throw Error(name+' · новая глубина мешает установке петли или направляющей.');
+      if(post&&s.backDivider!=null&&key==='divider-'+s.backDivider&&Math.abs(next.z-next.depth/2+D/2-innerRear)>.001)
+        throw Error('Для стыка ХДФ выровняйте эту стойку по задней кромке.');
+      if(!Number.isInteger(2*next.depth)||next.depth<100)throw Error(name+' · недостаточно общей глубины опор.');
+      if(frame&&s.back&&Math.abs(next.z-next.depth/2+D/2)>.001)
+        throw Error('Задняя стенка должна опираться на задний торец. Выберите выравнивание по заднему краю.');
+      if(binding?.gola_flush||s.nichePanels?.length)throw Error(name+' · проверьте соседние детали и профиль Gola.');
+      if(binding)binding={...binding,depth_offset_mm:next.z-hosts[0].z};
+    }
+    return {...next,binding};
+  }
+  const installedHosts=new Set(leaves.map(d=>d.hostKey).filter(Boolean));
+  if(fittedDepth)for(const d of leaves)if(!d.hostKey&&doorSide(d.key))installedHosts.add(mountKey(s,d.key));
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{
     if(axis==='front'&&/^(fridge-lower|fridge-upper|tall-cargo-face)$/.test(key)&&s.kitchenModusFit){
       const shape=verticalFront(s,x+(W-B)/2,B);
@@ -184,6 +257,12 @@ export function buildCarcass(input={},options={}){
       }
       if(binding)binding={...binding,depth_offset_mm:z-parts.find(p=>p.item.item_id===binding.left_id).item.z};
     }
+    const individual=s.partFits?.[key];
+    if(fittedPanelKey(key)){
+      ({depth:B,z,binding}=fitDepth(key,name,B,z,binding));
+      if(individual?.material&&(individual.stock!==T||shelf&&!shelf.startsWith('board/')))
+        throw Error(name+' · выберите материал по толщине детали или верните материал корпуса.');
+    }
     const underSink=s.sinkDrawer&&key.startsWith('sink-');
     const sinkBoard=!underSink&&!s.edging&&s.recipe==='sink'&&T>=10&&(!shelf||shelf.startsWith('board/'));
     const thin=T<10||shelf&&!shelf.startsWith('board/');
@@ -206,6 +285,12 @@ export function buildCarcass(input={},options={}){
     else if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??(rules?.drawer?.family&&!['module','prime','prime-push','ball'].includes(rules.drawer.family)?rules.drawer.bottom:null)??null;
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
     if(finish?.material)item.body_variant_id=finish.material;
+    if(individual?.material)item.body_variant_id=individual.material;
+    if(individual?.edges||individual?.grain){
+      if(thin||item.blank_lamination)throw Error(name+' · индивидуальная отделка доступна на одинарной плите.');
+      if(individual.edges)item.blank_edge_code=blankEdgeCode(item,individual.edges);
+      if(individual.grain)item.blank_grain={axis:individual.grain};
+    }
     const error=validateBlank(item,null,mount,s.kitchenKB,s.kitchenModusFit);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
   };
@@ -424,8 +509,10 @@ export function buildCarcass(input={},options={}){
     return;
    }
    for(const [i,p] of backPieces(s,back).entries()){
-    const suffix=s.backDivider==null?'':i?' · правая':' · левая';
-    add(i?'back-right':'back','Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ '+p.thickness)+' мм'+suffix,'back',p.length,p.width,p.thickness,p.x,p.y,p.z,'0000');
+    const suffix=s.backGrid?' · ряд '+(p.row+1)+' снизу, часть '+(p.col+1)+' слева':s.backDivider==null?'':i?' · правая':' · левая';
+    const key=s.backGrid?'back-grid-'+p.row+'-'+p.col:i?'back-right':'back';
+    const item=add(key,'Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ '+p.thickness)+' мм'+suffix,'back',p.length,p.width,p.thickness,p.x,p.y,p.z,'0000');
+    if(s.backGrid)item.body_variant_id=options.backMaterialId??CARCASS_BACK_MATERIAL_ID;
    }
   };
   if(s.kitchenVent)addBack();
@@ -549,6 +636,18 @@ export function buildCarcass(input={},options={}){
   verifyProfileSupports(s,parts,runs,s.elevation+legHeight);
   installPanels(s,installedLevels,supports,parts,add);
   const items=resolveBlankBindings(parts.map(p=>p.item),mount,s.kitchenKB);
+  if(s.partFits){
+    for(const key of Object.keys(s.partFits))if(!depthBounds.has(key))
+      throw Error('Не найдена деталь с индивидуальными настройками. Верните её или удалите настройку в обработке деталей.');
+    if(fittedDepth){
+      const installed=items.map(p=>({...p,assistant_carcass:{spec:s,group_id:prefix}}));
+      nativeCarcassJoints(installed);
+      for(const part of installed)if(part.blank_binding){
+        const check=shelfSupportPlan(part,installed);
+        if(check.error)throw Error(part.name+' · '+check.error);
+      }
+    }
+  }
   if(installedLevels.size){
     const drawers=parts.filter(p=>/^drawer-\d+-\d+-(?:face|side-left|side-right|front|rear|bottom)$/.test(p.key));
     for(const {label,item} of parts.filter(p=>p.item.blank_binding?.gola_flush))for(const {item:d} of drawers){
@@ -588,7 +687,7 @@ export function buildCarcass(input={},options={}){
   }
   const rods=planRods(s,installedLevels);
   return {spec:s,installedLevels,doors:leaves,profiles:runs,fittings,rods,rodIssues:rodWarnings(rods,s.thickness),drawerIssues,hingeConflicts,hingeLocations,pushLocations,drawerBanks:banks,parts:parts.map((p,i)=>({...p,item:items[i]})),items,
-    width:envelope.width,height:H,depth:envelope.depth,envelope,edgeMeters:Math.round(items.reduce((sum,p)=>sum+edgeMeters(p),0)*100)/100};
+    width:envelope.width,height:H,depth:envelope.depth,envelope,depthBounds,edgeMeters:Math.round(items.reduce((sum,p)=>sum+edgeMeters(p),0)*100)/100};
 }
 
 export function placeCarcass(built,position){

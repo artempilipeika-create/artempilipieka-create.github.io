@@ -50,7 +50,7 @@ export function clearSection(f,section){
  if(f.drawerBanks)f.drawerBanks=trimBanks(f.drawerBanks.map((v,i)=>sectionOf(i)===section?null:v),f.sections);
  for(const prop of ['shelfLevels','shelfChoices','gapLocks'])if(f[prop])f[prop][section]=[];
  if(f.topGaps)f.topGaps[section]=null;
- for(const prop of ['machining','lighting'])if(f[prop])for(const key of Object.keys(f[prop]))if(scopedPart(key,section))delete f[prop][key];
+ for(const prop of ['machining','lighting','partFits'])if(f[prop])for(const key of Object.keys(f[prop]))if(scopedPart(key,section))delete f[prop][key];
  f.sectionShelves[section]=0;
 }
 function setShelves(f,i,gaps,topGap=null,fixed=[]){

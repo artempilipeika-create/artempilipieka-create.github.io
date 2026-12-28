@@ -62,7 +62,10 @@ export function nearestOpeningSegment(segments,x,y,limit){
 }
 export function openingError(item){
  const cuts=item.blank_cutouts;if(!cuts?.length)return '';
- if(!Array.isArray(cuts)||cuts.length>16||item.blank_thickness_mm<10||item.blank_front_material||
+ const rear=item.blank_axis==='back'&&[3,4].includes(item.blank_thickness_mm)&&item.blank_edge_code==='0000'&&
+   /:back(?:-grid-[0-5]-[0-5]|-section-[0-3]|-right)?$/.test(item.item_id);
+ if(rear&&Array.isArray(cuts)&&cuts.some(c=>c?.bands))return 'Вырезы ХДФ выполняются без кромления.';
+ if(!Array.isArray(cuts)||cuts.length>16||!rear&&item.blank_thickness_mm<10||item.blank_front_material||
     item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))
   return 'Можно добавить до 16 вырезов на одной детали из плиты.';
  const W=item.blank_width_mm,L=item.blank_length_mm,used=[];

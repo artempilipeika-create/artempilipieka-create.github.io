@@ -150,6 +150,8 @@ export class WardrobePreview{
     const materials=new Map(built.parts.map(({key,item})=>{
       const source=changed.previousPartKeys?.get(key);
       const old=source?current?.items.find(i=>i.item_id===source):changed.previousPartKeys?undefined:prior.get(key);
+      if(built.spec.partFits?.[key]?.material||old&&current.metadata.spec?.partFits?.[old.item_id.slice(current.metadata.group_id.length+1)]?.material)
+       return [item.item_id,item.body_variant_id];
       if(drawerPanelFinish(built.spec,key,item.blank_thickness_mm)?.material||
         old&&drawerPanelFinish(current.metadata.spec,old.item_id.slice(current.metadata.group_id.length+1),old.blank_thickness_mm)?.material)
        return [item.item_id,item.body_variant_id];

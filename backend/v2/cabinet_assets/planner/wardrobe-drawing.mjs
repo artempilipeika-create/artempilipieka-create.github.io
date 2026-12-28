@@ -22,7 +22,7 @@ import {widthBands} from './wardrobe-row-fronts.mjs';
 export const drawingTitles={surround:'Фальшпланки и антресоль','upper-fronts':'Фасады антресоли',lighting:'Подсветка',machining:'Выбор детали',body:'Корпус',sections:'Секции и полки',feet:'Опоры',plinth:'Цоколь',back:'Задняя стенка',fronts:'Фасады'};
 const edge='#495b54',accent='#19664f',wood='#e6dcc9',end='#c4b8a2';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {openingBase,splitAt,columnWidths} from './wardrobe-layout.mjs';
+import {openingBase,splitAt,columnWidths,fittedPanelKey} from './wardrobe-layout.mjs';
 const num=n=>Number(n.toFixed(2));
 const points=p=>p.map(([x,y])=>num(x)+','+num(y)).join(' ');
 const polygon=(p,fill)=>'<polygon points="'+points(p)+'" fill="'+fill+'" stroke="'+edge+'" stroke-width=".9" stroke-linejoin="round"/>';
@@ -41,7 +41,7 @@ function openCabinet(built,pick=null){
  return panels.map(({key,item:i,label:partName})=>{
    const x=i.x-i.width/2,X=x+i.width,y=i.elevation_mm-s.elevation+(/^(trim|mezz)-/.test(key)?0:deferredFootLift(s)),Y=y+i.height;
    const z=i.z-i.depth/2,Z=z+i.depth,glass=i.blank_shelf&&!i.blank_shelf.startsWith('board/');
-   const hit=pick&&(pick.lighting?canLight({key,item:i}):canMachine(i))?' data-cut-part="'+key+'" role="button" tabindex="0" aria-label="Выбрать деталь '+partName+'"':'';
+   const hit=pick&&(pick.lighting?canLight({key,item:i}):canMachine(i)||fittedPanelKey(key)&&!s.coupeMS161&&!s.desk&&!s.dresser)?' data-cut-part="'+key+'" role="button" tabindex="0" aria-label="Выбрать деталь '+partName+'"':'';
    let lights='';
    for(const op of i.blank_cutouts??[]){
     const contour=openingPoints(op,i.blank_width_mm,i.blank_length_mm).map(([a,b])=>
@@ -124,7 +124,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    return '<g data-drag-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" data-scale="'+k+'" role="button" tabindex="0" aria-label="Переместить ручку · '+title+'"><title>Ручка '+(hardware[setting.article]?.modus?'Modus ':'AKS ')+setting.article+'</title>'+paint+axes+'<path d="'+path+'" stroke="transparent" stroke-width="12"/></g>';
  }
  const ordered=built.parts.filter(p=>p.item.blank_axis!=='front'||p.key.startsWith('drawer-')).sort((a,b)=>panelOrder(a)-panelOrder(b));
- function panelOrder(p){return (p.key==='back'||p.key==='mezz-back')?-3:p.key.endsWith('-face')?3:p.key.startsWith('plinth')?2:0;}
+ function panelOrder(p){return (p.key==='back'||p.key==='mezz-back'||p.key.startsWith('back-'))?-3:p.key.endsWith('-face')?3:p.key.startsWith('plinth')?2:0;}
  for(const {key,item} of ordered){
    const q=panel(item);if(q.y>=height)continue;
    const grey=(key==='back'||key==='mezz-back')?'#edece5':wood;
@@ -133,6 +133,8 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    if(pad){
     const bank=built.drawerBanks[pad[1]],left=pad[2]==='left';
     drawing+='<g data-spacer="'+key+'"><title>Проставка '+(left?'слева':'справа')+' · '+(left?bank.spacerL:bank.spacerR)+' мм</title>'+piece+'</g>';
+   }else if(view==='sections'&&selection?.bodySizing&&/^(left|right|bottom|top|divider-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key)){
+     drawing+='<g data-layout-panel="'+key+'" data-body-part="'+key+'" tabindex="0" role="button" aria-label="Настроить деталь '+item.name.replace(/[&<>"']/g,' ')+'" cursor="pointer"><title>Глубина, материал, кромка и обработка</title>'+piece+'</g>';
    }else drawing+=view==='sections'&&/^[a-z0-9:-]+$/.test(key)?'<g data-layout-panel="'+key+'">'+piece+'</g>':piece;
  }
  if(facade)for(const face of drawerFacades(s,built.drawerBanks??[])){
@@ -415,6 +417,24 @@ function rear(built){
  const s=built.spec,W=s.width,H=s.height+footHeight(s),k=Math.min(320/W,263/H);
  const X=x=>200-x*k,Y=y=>294-y*k;
  let d=rect(X(W/2),Y(H),W*k,s.height*k,wood);
+ const rearParts=built.parts.filter(p=>/^back(?:-grid-[0-5]-[0-5]|-section-[0-3]|-right)?$/.test(p.key));
+ function contours(){
+  return rearParts.map(({item:i})=>(i.blank_cutouts??[]).map(op=>{
+   const y=i.elevation_mm-s.elevation+deferredFootLift(s);
+   const pts=openingPoints(op,i.blank_width_mm,i.blank_length_mm).map(([a,b])=>
+    num(X(i.x-i.width/2+b))+','+num(Y(y+i.height-a))).join(' ');
+   return '<polygon points="'+pts+'" fill="#fff" stroke="'+accent+'" stroke-width="1"/>';
+  }).join('')).join('');
+ }
+ if(s.backGrid||s.backPanels){
+  if(s.backPanels)d=openBack();
+  for(const {item:i} of rearParts){
+   const y=i.elevation_mm-s.elevation+deferredFootLift(s);
+   d+=rect(X(i.x+i.width/2),Y(y+i.height),i.width*k,i.height*k,i.blank_thickness_mm<10?'#f5f4ee':'#ede3cf');
+   if(i.width*k>=52&&i.height*k>=14)d+='<text x="'+num(X(i.x))+'" y="'+num(Y(y+i.height/2))+'" text-anchor="middle" fill="'+edge+'" font-size="8">'+i.width+' × '+i.height+'</text>';
+  }
+  return d+contours();
+ }
  const p=built.parts.find(p=>p.key==='back')?.item;
  if(!p)return openBack();
  const y=p.elevation_mm-s.elevation+deferredFootLift(s);
@@ -432,7 +452,7 @@ function rear(built){
    const cam=r.kind==='cam',inset=cam?34:14;
    d+=circle(X(r.x+r.dx*inset),Y(y+r.y+r.dy*inset),cam?2.9:1.75,cam?accent:'#fff');
  }
- return d;
+ return d+contours();
  function openBack(){
    return built.parts.filter(({item:i})=>i.blank_axis!=='front').map(({item:i})=>{
      const y=i.elevation_mm-s.elevation+deferredFootLift(s);

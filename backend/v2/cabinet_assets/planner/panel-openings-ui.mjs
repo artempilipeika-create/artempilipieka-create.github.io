@@ -101,6 +101,7 @@ export function throughControls(ui,box,part,parts){
  holder.open=ui.openingKey===key||Boolean(cuts.length);
  const feedback=element('small');feedback.setAttribute('role','status');
  const info=element('small','Для назначения кромки нажмите на участок выреза. Вырез проходит через всю плиту. До согласования с цехом экспорт БАЗИС заблокирован. Сверьте кромку, крепёж и присадку по чертежу.');
+ if(item.blank_thickness_mm<10)info.textContent='Сквозной вырез ХДФ без кромки. Проверьте координаты на чертеже. До согласования с цехом экспорт БАЗИС заблокирован.';
  holder.append(info);
  const list=element('div'),form=element('div');holder.append(list,form,feedback);
  const W=item.blank_width_mm,L=item.blank_length_mm;
@@ -156,6 +157,7 @@ export function throughControls(ui,box,part,parts){
   canvas.setAttribute('aria-label','Перемещение и размеры сквозного выреза');
   const status=element('small');
   const edging=element('details'),headline=element('summary'),choices=element('div');
+  if(item.blank_thickness_mm<10)edging.hidden=true;
   edging.append(headline,element('small','Нажмите на контур или выберите участок в списке. Зелёный — выбранный, синий — с ПВХ, пунктир — без кромки. Толщину и радиус согласуйте с цехом.'),choices);
   const controls=new Map(),bandEditor={selected:null,fresh:index===null,
    canSwitch:()=>JSON.stringify(op)===JSON.stringify(index===null?fresh(op.kind):cuts[index]),

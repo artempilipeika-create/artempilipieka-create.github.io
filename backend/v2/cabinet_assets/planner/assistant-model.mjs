@@ -29,7 +29,7 @@ export const specKeys=['recipe','width','height','depth','thickness','shelves','
 import {msCabinetPlan} from './modus-ms161.mjs';
 const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
- 'nicheSplits','nichePanels','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','backMount','backDivider','backPanels','surround','overallHeight','overallWidth'];
+ 'nicheSplits','nichePanels','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','partFits','backMount','backDivider','backPanels','backGrid','surround','overallHeight','overallWidth'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
  ...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,
  ...(s.feet?{feet:s.feet}:{}),...(s.topFit?{topFit:s.topFit}:{}),...(s.bottomFit?{bottomFit:s.bottomFit}:{}),
@@ -282,12 +282,22 @@ export function findAssistantCabinetPosition(adapter,spec,box){
  return {...position,elevation_mm:spec.elevation};
 }
 
+export function bodyReferenceBoard(current){
+ const options=current?.metadata?.spec?.partFits;
+ const left=current?.items.find(i=>i.item_id.endsWith(':left'));
+ if(!options?.left?.material)return left;
+ return current.items.find(i=>{
+  const key=i.item_id.slice(current.metadata.group_id.length+1);
+  return ['right','bottom','top'].includes(key)&&!options[key]?.material;
+ })??left;
+}
+
 export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,resetSideEdges=false,resetShelfMaterials=false,rowPosition,row,finishPanel,widthAnchor='left'}={}){
  if(!['create','update'].includes(plan.action)||!plan.spec)throw Error('Нет предложения для применения.');
  const current=plan.action==='update'?selectedCarcass(adapter):null;
  if(plan.action==='update'&&!current)throw Error('Выберите деталь корпуса, созданного помощником.');
  const prefix=current?.metadata.group_id||id;
- const first=current?.items.find(i=>i.item_id.endsWith(':left'));
+ const first=bodyReferenceBoard(current);
  const bodyId=bodyMaterialId!==undefined?bodyMaterialId:selectedMaterials.body??(blankStockThickness(first)===plan.spec.thickness?first.body_variant_id:plan.spec.thickness===18?defaultMaterial:null);
  const material=key=>adapter.material?.(key);
  const spec=withUprightSheets(cleanSpec(plan.spec),plan.spec.surround?.cap?.fit==='visible'&&bodyId?material(bodyId):null,
@@ -304,7 +314,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   frontMaterialId:frontMaterialId??selectedMaterials.front??current?.items.find(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1)))?.body_variant_id,
   drawerMaterialId:drawerMaterialId??(spec.thickness===18?bodyMaterialId??selectedMaterials.body:selectedMaterials.drawer)??current?.items.find(i=>drawerMember(i.item_id,'\\d+-side-left'))?.body_variant_id,
   metalMaterialId:metalMaterialId??selectedMaterials.metal,
-  backMaterialId:backMaterialId??selectedMaterials.back??current?.items.find(i=>i.item_id===prefix+':back'&&i.blank_thickness_mm===(spec.backThickness||3))?.body_variant_id??(spec.backThickness?null:CARCASS_BACK_MATERIAL_ID)});
+  backMaterialId:backMaterialId??selectedMaterials.back??current?.items.find(i=>(i.item_id===prefix+':back'||i.item_id.startsWith(prefix+':back-grid-'))&&i.blank_thickness_mm===(spec.backThickness||3))?.body_variant_id??(spec.backThickness?null:CARCASS_BACK_MATERIAL_ID)});
  if(spec.drawerBanks?.some(bank=>bank?.layout))spec.drawerBanks=built.spec.drawerBanks;
  if(built.drawerIssues.length)throw Error(built.drawerIssues.join(' '));
  let position=rowPosition??(current?{...current.metadata.position,elevation_mm:spec.elevation}:null);
@@ -407,7 +417,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   else if(spec.desk&&generated.item_id===prefix+':top'){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.deskHutch&&generated.item_id===prefix+':hutch:back'){if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
   else if(surroundFace(generated.item_id.slice(prefix.length+1))){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
-  else if(generated.item_id.startsWith(prefix+':back-section-')){
+  else if(generated.item_id.startsWith(prefix+':back-section-')||generated.item_id.startsWith(prefix+':back-grid-')){
    const thin=generated.blank_thickness_mm<10;
    const changed=thin?backMaterialId:bodyMaterialId;
    item.body_variant_id=changed??(old?.blank_thickness_mm===generated.blank_thickness_mm?old.body_variant_id:null)??generated.body_variant_id;
@@ -451,6 +461,17 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
     item.body_variant_id=generated.body_variant_id;
    }
    if(chosen?.edges||prior?.edges){item.blank_edge_code=generated.blank_edge_code;delete item.blank_edge_overrides;}
+  }
+  if(spec.partFits||current?.metadata?.spec?.partFits){
+   const chosen=spec.partFits?.[item.item_id.slice(prefix.length+1)];
+   const prior=old&&current.metadata.spec.partFits?.[old.item_id.slice(prefix.length+1)];
+   if(chosen?.material||prior?.material){
+    const stock=material(generated.body_variant_id);
+    if(stock?.thickness&&Number(stock.thickness)!==blankStockThickness(generated))throw Error(item.name+' · проверьте толщину материала.');
+    item.body_variant_id=generated.body_variant_id;
+   }
+   if(chosen?.edges||prior?.edges){item.blank_edge_code=generated.blank_edge_code;delete item.blank_edge_overrides;}
+   if(prior?.grain&&!chosen?.grain)delete item.blank_grain;
   }
   item.blank_edge_code=blankEdgeCode(item);
   if(spec.kitchenWorktop&&generated.item_id===prefix+(spec.kitchenModel==='base-dishwasher'?':dishwasher-face':':bottom')){
