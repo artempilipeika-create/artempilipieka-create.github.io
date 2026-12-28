@@ -741,6 +741,7 @@ class ShelfColumn(StrictModel):
         return bounds
 
 class NicheSplit(StrictModel):
+    emptySide: Literal['left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lockedLeft: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     lockedRight: int | None = Field(default=None,ge=100,le=2300,strict=True,exclude_if=lambda v:v is None)
     fixing: Literal['cam_dowel','confirmat','cam','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -791,7 +792,20 @@ MachiningSize = Annotated[float, Field(strict=True,ge=0,le=3000,allow_inf_nan=Fa
 LightSystem = Literal['aq-4x8','lira-17.5x6.5','lira-1708']
 LIGHTING = json.loads((ASSETS/'vitrine-lighting.json').read_text())
 LIGHTING['lira-1708'] = json.loads((ASSETS/'wardrobe-lira-1708.json').read_text())
+LightPoint = tuple[Annotated[float, Field(strict=True,ge=-10000,le=10000,allow_inf_nan=False)],
+                   Annotated[float, Field(strict=True,ge=-10000,le=10000,allow_inf_nan=False)],
+                   Annotated[float, Field(strict=True,ge=-10000,le=10000,allow_inf_nan=False)]]
+LightCircuitKey = Annotated[str, Field(pattern=r'^g[1-8]$')]
+
+class LightingCircuit(StrictModel):
+    control: Literal['touch','wave','motion','door','external']
+    place: Literal['roof','upper','back','niche','external'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    supply: str | None = Field(default=None,pattern=r'^[0-9.]{1,12}$',exclude_if=lambda v:v is None)
+    sensor: LightPoint | None = Field(default=None,exclude_if=lambda v:v is None)
+    power: LightPoint | None = Field(default=None,exclude_if=lambda v:v is None)
+
 class LightingKit(StrictModel):
+    circuits: dict[LightCircuitKey, LightingCircuit] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
     control: Literal['touch', 'wave', 'motion', 'door', 'external'] = 'touch'
     holders: int | None = Field(default=None, ge=0, le=32000, strict=True, exclude_if=lambda v: v is None)
     holders1708: int | None = Field(default=None, ge=0, le=32000, strict=True, exclude_if=lambda v: v is None)
@@ -800,6 +814,9 @@ class LightingKit(StrictModel):
 
 
 class LightingLine(StrictModel):
+    circuit: LightCircuitKey | None = Field(default=None,exclude_if=lambda v:v is None)
+    exitEnd: bool | None = Field(default=None,strict=True,exclude_if=lambda v:v is None)
+    route: list[LightPoint] | None = Field(default=None,max_length=24,exclude_if=lambda v:v is None)
     dragLocks: list[Literal['start','end','offset']] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
     fullPanel: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     pairId: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -2535,6 +2552,8 @@ class CarcassDesign(CarcassSpec):
             if slot in zones_by_slot or zone.section>=self.sections or not self.sectionShelves or zone.level>self.sectionShelves[zone.section]:
                 raise ValueError('Неверная или повторяющаяся перегородка.')
             zones_by_slot[slot]=zone
+            if zone.emptySide and zone.kind!='drawers':
+                raise ValueError('Свободная половина предусмотрена только для ряда шуфляд.')
             if zone.kind!='shelves' and (zone.autoEnds or zone.fixing):
                 raise ValueError('Крепёж перегородки полок не относится к блоку шуфляд.')
             if zone.autoEnds and (len(set(zone.autoEnds))!=len(zone.autoEnds) or
@@ -2561,6 +2580,12 @@ class CarcassDesign(CarcassSpec):
                     free=high-low-total-sum(g or 0 for g in col.gaps)
                     n=col.gaps.count(None)
                     if free<60*n or not n and free!=0:raise ValueError('Проверьте чистую высоту полок в колонке.')
+            elif zone.emptySide:
+                banks=self.drawerBanks or []
+                empty,full=(slot,right_slot) if zone.emptySide=='left' else (right_slot,slot)
+                if (zone.columns or full>=len(banks) or not banks[full] or not banks[full].layout
+                        or empty<len(banks) and banks[empty] or zone.emptySide=='left' and self.bottomFit=='none' and zone.level==0):
+                    raise ValueError('Проверьте выбранную свободную половину ряда шуфляд.')
             elif zone.columns or not self.drawerBanks or len(self.drawerBanks)<=right_slot or not self.drawerBanks[slot] or not self.drawerBanks[right_slot]:
                 raise ValueError('Для общей стойки нужны два блока шуфляд.')
         if self.clearLayout:

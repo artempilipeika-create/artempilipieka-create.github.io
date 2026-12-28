@@ -45,6 +45,9 @@ export function lightControls(ui){
   const target=[...(ui.fields.lighting[other]??[])];
   let i=target.findIndex(r=>r.pairId===row.pairId);
   if(i<0)i=target.findIndex(r=>!r.pairId&&r.face===copy.face&&r.niche===copy.niche&&r.anchor===copy.anchor);
+  for(const field of ['route','exitEnd','circuit']){
+   if(target[i]?.[field]!=null)copy[field]=target[i][field];else delete copy[field];
+  }
   target[i<0?target.length:i]=copy;ui.fields.lighting[other]=target;
   return true;
  }

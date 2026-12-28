@@ -192,6 +192,7 @@
 #planner-assistant-dialog .wardrobe-figure [data-drag-mm=width]{cursor:ew-resize}
 #planner-assistant-dialog .wardrobe-figure [data-hinge-index]{cursor:ns-resize;touch-action:none}
 #planner-assistant-dialog .wardrobe-figure [data-front-seam]{cursor:ew-resize;touch-action:none}
+#planner-assistant-dialog .wardrobe-figure [data-drawer-band]{cursor:ew-resize;touch-action:none}
 #mf-placement input.fp-width-slider{width:min(300px,48vw);cursor:ew-resize;accent-color:#1b553d;padding:0}
 #planner-assistant-dialog .mf-partition-end{touch-action:none;cursor:ns-resize}
 #planner-assistant-dialog .mf-partition-end:is(:hover,:focus-visible,.moving) circle:nth-of-type(2){fill:#0a7155;stroke-width:1.6}

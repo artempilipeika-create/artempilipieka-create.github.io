@@ -1,8 +1,10 @@
 import {availableRows,checkRail,railSetting} from './hardware-fit.mjs';
 import {snapPartField} from './part-size.mjs';
-import {splitAt,sectionOf,levelOf,openingBase,returnSide} from './wardrobe-layout.mjs';
+import {splitAt,sectionOf,levelOf,openingBase,returnSide,isRightBank} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
 import {wardrobeSpec,automaticSwingPads} from './wardrobe-questionnaire.mjs';
+import {buildCarcass} from './carcass-model.mjs';
+import {verifyOpening} from './cabinet-openings.mjs';
 import {footHeight,deferredFootLift} from './plinth-options.mjs';
 import {insertShelves,keysAfterInsertion} from './wardrobe-cells.mjs';
 import {planRods} from './wardrobe-rods.mjs';
@@ -393,6 +395,138 @@ function nicheDrawerFit(bank,system){
   facadeHeight:Math.min(...bank.faces.map(face=>face.height)),inside:bank.internal});
 }
 
+// Isolate a horizontal band using real fixed shelves and ordinary drawer
+// banks. Every intermediate operation is performed on a disposable draft.
+export function reshapeDrawerBand(fields,{section,level,column=0,index,mode},sourceKeys=null){
+ const f=structuredClone(fields),zone=splitAt(f,section,level),wide=mode==='wide';
+ const slot=(at,side=0)=>nicheSlot(section,at,side);
+ const banks=[0,1].map(side=>f.drawerBanks?.[slot(level,side)]),picked=banks[column];
+ if(!picked||!Number.isInteger(index)||!picked.faces[index]||!['wide','pair','left','right'].includes(mode)||
+    (wide?zone?.kind!=='drawers':!!zone)||f.kitchenModel||f.dresser||f.desk||f.coupeMS161)
+  throw Error('Выберите шуфляду в обычном блоке шкафа.');
+ if(zone?.lockedLeft||zone?.lockedRight!=null)throw Error('Снимите фиксацию ширины этой перегородки.');
+ const count=picked.faces.length;
+ const cuts=Number(index>0)+Number(index<count-1);
+ if(f.bottomFit==='none'&&level===0&&(cuts||mode==='right'))throw Error('Для перестройки нижнего ряда без дна нужна отдельная опорная полка.');
+ if(banks.some(b=>b&&(b.layout!=='equal'||b.kind!==picked.kind||b.faces.length!==count||b.columnOpening!=null||
+    b.faces.some(face=>face.width!=null))))throw Error('Нужны одинаковое число рядов, одинаковое исполнение, равные высоты и ширина по проёму. Ручные размеры сохранены.');
+ if(wide&&banks[0]&&banks[1]&&banks[0].faces.slice(0,-1).some((face,i)=>
+   (face.gapAfter??banks[0].gap)!==(banks[1].faces[i].gapAfter??banks[1].gap)))
+  throw Error('Совместите зазоры между рядами левого и правого блоков.');
+ const room=nicheOpenings(f,section)[level],usable=room.top-room.bottom-cuts*f.thickness;
+ const ranges=[[0,index],[index,index+1],[index+1,count]].filter(([a,b])=>b>a);
+ const band=ranges.findIndex(([a])=>a===index),target=level+band;
+ const divider='niche-'+section+'-'+level+'-divider';
+ const originalSlots=[slot(level),slot(level,1)];
+ const related=key=>key===divider||originalSlots.some(n=>key.startsWith('drawer-'+n+'-'));
+ for(const name of ['lighting','machining','cutouts'])if(Object.keys(f[name]??{}).some(related))
+  throw Error('На перестраиваемых деталях есть индивидуальная обработка или подсветка. Сначала перенесите её.');
+ if((f.rods??[]).concat(f.fittings??[]).some(v=>v.section===section&&v.level===level))
+  throw Error('Перед перестройкой перенесите штангу или механизм из этой ниши.');
+ if(zone)f.nicheSplits=f.nicheSplits.filter(z=>z!==zone);
+ for(const n of originalSlots)if(f.drawerBanks[n])f.drawerBanks[n]=null;
+ let keys=sourceKeys?new Map([...sourceKeys].filter(([key])=>!related(key))):null;
+ const manual=f.handleGroups?.drawers?.manual;
+ let handles=manual?new Map(manual.filter(key=>!related(key)).map(key=>[key,true])):null;
+ for(let j=0;j<cuts;j++){
+  const [a,b]=ranges[j],cell={section,level:level+j};
+  const gap=Math.round(usable*b/count)-Math.round(usable*a/count);
+  insertShelves(f,cell,1,gap);
+  keys=keysAfterInsertion(keys,cell,1);
+  handles=keysAfterInsertion(handles,cell,1);
+ }
+ for(const [j,[a,b]] of ranges.entries()){
+  const at=level+j,chosen=j===band,paired=chosen?!wide:wide;
+  if(paired){
+   const split=chosen?{kind:'drawers',section,level:at,edge:'open'}:{...zone,level:at};
+   if(chosen&&mode!=='pair')split.emptySide=mode==='left'?'right':'left';
+   (f.nicheSplits??=[]).push(split);
+   if(sourceKeys?.has(divider))keys.set('niche-'+section+'-'+at+'-divider',sourceKeys.get(divider));
+  }
+  for(const side of paired?[0,1]:[0]){
+   if(chosen&&(mode==='left'&&side===1||mode==='right'&&side===0))continue;
+   const from=chosen?column:side,old=banks[from];if(!old)continue;
+   const next=structuredClone(old),to=slot(at,side);
+   next.faces=next.faces.slice(a,b);
+   for(const [key,value] of sourceKeys??[]){
+    const prefix='drawer-'+slot(level,from)+'-spacer-';
+    if(key.startsWith(prefix))keys.set('drawer-'+to+'-spacer-'+key.slice(prefix.length),value);
+   }
+   if(next.faces.every(p=>p.system)){delete next.railLength;delete next.railFamily;delete next.opening;delete next.faceFixing;}
+   f.drawerBanks[to]=next;
+   for(let k=a;k<b;k++){
+    const oldPrefix='drawer-'+slot(level,from)+'-'+k+'-',newPrefix='drawer-'+to+'-'+(k-a)+'-';
+    for(const [key,value] of sourceKeys??[])if(key.startsWith(oldPrefix))keys.set(newPrefix+key.slice(oldPrefix.length),value);
+    if(manual?.includes(oldPrefix+'face'))handles.set(newPrefix+'face',true);
+   }
+  }
+ }
+ if(handles)f.handleGroups.drawers.manual=[...handles.keys()];
+ if(!f.nicheSplits?.length)delete f.nicheSplits;
+ f.drawerBanks=trimBanks(f.drawerBanks,f.sections);
+ const spec=wardrobeSpec(f),built=buildCarcass(spec,{idPrefix:'resize-drawer'});
+ if(built.drawerIssues.length)throw Error(built.drawerIssues[0]);
+ verifyOpening(built);
+ for(const key of ['drawerBanks','shelfChoices','shelfLevels','drawerFixing'])if(spec[key]!=null)f[key]=spec[key];
+ return {fields:f,keys,level:target,column:mode==='right'?1:0,built};
+}
+
+function resizeDrawerControls(ui,box,section,level,column,bank,shared){
+ const panel=el('details');panel.dataset.drawerBandOptions='';panel.append(el('summary',shared?'Продлить шуфляду на всю ширину':'Разделить ряд шуфляд'));box.append(panel);
+ const pending=ui.pendingDrawerBand;delete ui.pendingDrawerBand;
+ let index=pending?.index??0,mode=shared?'wide':pending?.mode??'pair';
+ panel.open=!!pending;
+ ui.select(panel,'Ряд снизу',bank.faces.map((_,i)=>[String(i),String(i+1)]),String(index),v=>{index=Number(v);});
+ if(!shared)ui.select(panel,'Что оставить в выбранном ряду',[['pair','Две одинаковые шуфляды'],['left','Шуфляда слева, ниша справа'],['right','Ниша слева, шуфляда справа']],mode,v=>{mode=v;});
+ const note=el('p');note.setAttribute('role','status');
+ const neighbor=shared&&ui.fields.drawerBanks?.[nicheSlot(section,level,1-column)];
+ panel.append(el('small',(bank.faces.length>1?'Новые полки займут часть высоты. ':'')+'Фасады и короба пересчитаются.'+(neighbor?' Вторая шуфляда выбранного ряда будет удалена.':'')),note);
+ const confirm=action('Применить изменение ряда',()=>{
+  try{
+   const result=reshapeDrawerBand(ui.fields,{section,level,column,index,mode},ui.sourceKeys);
+   ui.fields=result.fields;ui.sourceKeys=result.keys;ui.nicheIndex=result.level;ui.column=result.column;
+   ui.shelfScopes={};ui.shelfDrafts={};ui.changed(true);
+  }catch(e){note.textContent=e.message;ui.output.textContent=e.message;}
+ });
+ panel.append(confirm);
+}
+
+// Drop opens a choice. Until the manager confirms, the paired drawer,
+// current material assignments and source keys all remain untouched.
+export function wireDrawerBand(ui){
+ const root=ui.drawing;
+ function choose(node,delta){
+  const slot=Number(node.dataset.drawerBand);
+  ui.activeSection=sectionOf(slot);ui.nicheIndex=levelOf(slot);ui.column=Number(isRightBank(slot));
+  ui.interior='drawer';ui.pendingDrawerBand={index:Number(node.dataset.row),mode:delta<-3?'left':delta>3?'right':'pair'};
+  ui.render();
+  root.parentElement?.querySelector('[data-drawer-band-options]')?.scrollIntoView({block:'nearest'});
+  ui.form.querySelector('[data-drawer-band-options] select')?.focus();
+ }
+ root.addEventListener('keydown',e=>{
+  const node=e.target.closest?.('[data-drawer-band]');
+  if(!node||ui.busy||!['Enter',' '].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();choose(node,0);
+ });
+ root.addEventListener('pointerdown',e=>{
+  const node=e.target.closest?.('[data-drawer-band]');
+  if(!node||ui.busy||e.button!==0)return;
+  const matrix=node.ownerSVGElement.getScreenCTM();if(!matrix)return;
+  e.preventDefault();e.stopPropagation();root.setPointerCapture(e.pointerId);
+  const move=p=>{
+   if(p.pointerId!==e.pointerId)return;
+   node.setAttribute('transform','translate('+((p.clientX-e.clientX)/matrix.a)+' 0)');
+  };
+  const done=p=>{
+   if(p.pointerId!==e.pointerId)return;
+   root.removeEventListener('pointermove',move);root.removeEventListener('pointerup',done);root.removeEventListener('pointercancel',done);
+   node.removeAttribute('transform');
+   if(p.type!=='pointercancel')choose(node,p.clientX-e.clientX);
+  };
+  root.addEventListener('pointermove',move);root.addEventListener('pointerup',done);root.addEventListener('pointercancel',done);
+ });
+}
+
 export function drawerControls(ui,parent,section){
  const f=ui.fields,level=Math.min(ui.nicheIndex??0,f.sectionShelves[section]),zone=splitAt(f,section,level),shared=zone?.kind==='drawers';
  const column=ui.column??0,local=zone?.kind==='shelves'&&[0,1].some(c=>f.drawerBanks?.[nicheSlot(section,level,c)]?.columnOpening!=null);
@@ -409,6 +543,9 @@ export function drawerControls(ui,parent,section){
  }
  if(shared||local)ui.select(box,'Блок шуфляд',[['0','Левый блок'],['1','Правый блок']],column,v=>{ui.column=Number(v);ui.render();});
  let bank=f.drawerBanks?.[slot];
+ if(!bank&&shared&&zone.emptySide){
+  box.append(el('p','Эта половина оставлена свободной.'),action('Вернуться к шуфляде',()=>{ui.column=1-column;ui.render();}));return;
+ }
  if(!bank){
    if(local){box.append(el('p','В выбранной колонке нет шуфляд.'));return;}
    let kind='internal',count=null,height=null;
@@ -446,6 +583,7 @@ export function drawerControls(ui,parent,section){
  }
  const built=ui.previewBuilt?.drawerBanks?.[slot];
  const canReturn=!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel;
+ if(canReturn&&!local)resizeDrawerControls(ui,box,section,level,shared?column:0,bank,shared);
  const execution=ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>{
    const next={...bank,kind:value,faces:bank.faces.map(({system,guideLength,...face})=>face)};
    if(value==='external')delete next.coverFixing;

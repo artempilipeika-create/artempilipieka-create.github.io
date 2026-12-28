@@ -109,6 +109,18 @@ test('questionnaire builds independent section fill, exact materials and reversi
  assert.match(questionnaireMaterialError({variant_id:'x',thickness:16},18),/18 мм/);
 });
 
+test('a different shelf decor survives a global body change unless explicitly reset',()=>{
+ const {a}=setup(wardrobeCatalogue);
+ applyAssistantPlan(a,prepareAssistantPlan(a,{action:'create',spec},{id:'keep',bodyMaterialId:selectedStock.body}));
+ const part=k=>a.items.find(i=>i.item_id==='keep:'+k);
+ part('shelf-0-0').body_variant_id='custom';
+ applyAssistantPlan(a,prepareAssistantPlan(a,{action:'update',spec},{bodyMaterialId:selectedStock.front}));
+ assert.equal(part('shelf-0-0').body_variant_id,'custom');
+ assert.equal(part('shelf-0-1').body_variant_id,selectedStock.front);
+ assert.equal(part('left').body_variant_id,selectedStock.front);
+ applyAssistantPlan(a,prepareAssistantPlan(a,{action:'update',spec},{bodyMaterialId:selectedStock.front,resetShelfMaterials:true}));
+ assert.equal(part('shelf-0-0').body_variant_id,selectedStock.front);
+});
 test('database JSON key order does not make a saved wardrobe look manually altered',()=>{
  const {a}=setup();applyAssistantPlan(a,prepareAssistantPlan(a,{action:'create',spec}));
  const reorder=v=>Array.isArray(v)?v.map(reorder):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,reorder(v[k])])):v;

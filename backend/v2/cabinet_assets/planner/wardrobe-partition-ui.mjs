@@ -29,7 +29,13 @@ export function changePartition(ui,request){
  }
  let result;
  try{
-   result=editPartition(ui.fields,request,ui.sourceKeys);
+   const assigned=key=>{
+     const id=ui.sourceKeys?.get(key);
+     if(!id)return null;
+     const panel=ui.current?.items.find(i=>i.item_id===id);
+     return panel?[panel.body_variant_id,panel.blank_edge_overrides,panel.production_note]:null;
+   };
+   result=editPartition(ui.fields,{...request,assigned},ui.sourceKeys);
    const built=buildCarcass(wardrobeSpec(result.fields),{idPrefix:'partition-preview'});
    verifyOpening(built);
  }catch(e){

@@ -14,6 +14,7 @@ import {showAlignment} from './front-alignment.mjs';
 import {heightControl,updateHeights,toggleVisiblePost,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
 import {wireHingeDrag} from './wardrobe-hinge-ui.mjs';
+import {wireDrawerBand} from './wardrobe-interior-ui.mjs';
 import {selectFace} from './handle-groups.mjs';
 import {localToeChoices} from './furniture-placement-ui.mjs';
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
@@ -146,6 +147,7 @@ export class AssistantUI{
   const grid=el('div');grid.className='assistant-grid';this.form=el('div');this.form.className='assistant-fields';
   const aside=el('aside');aside.className='assistant-drawing';this.figureTitle=el('h3');this.drawing=el('div');this.drawing.className='wardrobe-figure';this.drawing.onclick=e=>this.pickShelf(e);wireCellDrag(this);wireRodDrag(this);wireHandleDrag(this);
   wireHingeDrag(this);
+  wireDrawerBand(this);
   this.drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();this.pickShelf(e);}};this.dimensions=el('p');this.description=el('p');const figureHead=el('div');figureHead.className='cell-figure-head';
   this.dialog.addEventListener('keydown',e=>{
    if(this.busy||this.step>2||e.altKey||!(e.ctrlKey||e.metaKey)||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
@@ -272,7 +274,7 @@ export class AssistantUI{
   this.wardrobeRoute=null;this.wardrobeAnswers=null;this.readyPick=null;this.refreshReady=null;this.railSnapshot=null;this.railUpdates=new Map();this.railNotice.replaceChildren();this.railNotice.hidden=true;
   this.rodId=null;this.rodDraft=null;this.rodFamily=null;this.fameId=undefined;this.fameMount=null;this.fittingCategory=null;
   this.wholeWidth=false;this.layoutUndo=[];this.layoutRedo=[];this.layoutAnchor=null;this.zoomDiagram(false);
-  this.shelfClip=null;this.chosenShelf=null;
+  this.shelfClip=null;this.chosenShelf=null;this.resetShelfMaterials=false;
   if(c&&s.front&&!s.front.autoHinges&&s.drawerBanks){
    this.fields.drawerBanks.forEach((bank,slot)=>bank?.faces.forEach((face,i)=>{
     const old=c.items.find(it=>it.item_id===c.metadata.group_id+':drawer-'+slot+'-'+i+'-face');
@@ -816,7 +818,18 @@ export class AssistantUI{
    if(this.fields.back)this.materialPicker('back','Задняя стенка',this.fields.backThickness??3);
    if((deskDrawers&&deskDrawerSystem(this.fields))||(!this.isDesk&&this.fields.drawerBanks?.some(b=>b?.faces.some(f=>f.system)))||this.fields.dresser?.bays.some(b=>b.drawerSystem))
     this.materialPicker('metal','Днища и задние стенки шуфляд',16);
-   this.form.append(el('p','Материалы из вашего каталога. Толщина должна совпадать с деталями. Ручные назначения отдельных деталей сохранятся, если здесь не выбирать другой материал.'));
+   this.form.append(el('p','Материалы из вашего каталога. Толщина должна совпадать с деталями.'));
+   if(this.mode.value==='update'&&!this.isDesk&&!this.isDresser){
+     const body=this.current?.items.find(it=>it.item_id.endsWith(':left'))?.body_variant_id;
+     const different=this.current?.items.filter(it=>it.item_id.includes(':shelf-')&&it.body_variant_id&&it.body_variant_id!==body)??[];
+     if(different.length){
+       const label=el('label','Заменить индивидуальные материалы полок на материал корпуса');
+       const control=el('input');control.type='checkbox';control.checked=this.resetShelfMaterials;
+       control.onchange=()=>{this.resetShelfMaterials=control.checked;this.changed();};
+       label.prepend(control);
+       this.form.append(el('small','Полок с отдельным декором — '+different.length+'. При смене материала корпуса их декор сохраняется, если подходит толщина.'),label);
+     }
+   }
   }
   if(this.step===0&&(this.isDesk||this.isDresser||this.view==='body'))
    edgingControls(this.form,this.fields.edging,value=>{this.fields.edging=value;this.changed();});
@@ -1205,7 +1218,7 @@ export class AssistantUI{
    else if(issue)this.description.textContent=issue;
    if(this.livePreview){
     const previewSlot=this.isCoupe?-1:this.inspectInternalFronts?drawerFacadeKey(this.selectedDoor)?.slot??slot:slot;
-    try{this.livePreview.sync(built,previewSlot,this.mode.value==='update'?this.current:null,this.materialChanged);
+    try{this.livePreview.sync(built,previewSlot,this.mode.value==='update'?this.current:null,{...this.materialChanged,resetShelfMaterials:this.resetShelfMaterials,previousPartKeys:this.sourceKeys,body:this.materialChanged.body||this.resetShelfMaterials});
      if(issue&&this.livePreview.tour)this.livePreview.tour.box.hidden=true;
     }
     catch{this.livePreview.release();}
@@ -1254,11 +1267,11 @@ export class AssistantUI{
  }
  materialOptions(){
   const selectedMaterials=Object.fromEntries(Object.entries(this.materials||{}).map(([role,m])=>[role,m?.variant_id]));
-  const options={cabinetName:this.cabinetName,resetSideEdges:this.resetSideEdges,selectedMaterials,previousPartKeys:this.sourceKeys};
+  const options={cabinetName:this.cabinetName,resetSideEdges:this.resetSideEdges,selectedMaterials,previousPartKeys:this.sourceKeys,resetShelfMaterials:this.resetShelfMaterials};
   this.library?.configure(options);
   if(this.materials.metal)options.metalMaterialId=this.materials.metal.variant_id;
   if(this.isDesk||this.mode.value==='create'||this.materialChanged.front||!this.current?.items.some(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1))))options.frontMaterialId=this.materials?.front?.variant_id;
-  if(this.mode.value==='create'||this.materialChanged.body)options.bodyMaterialId=this.materials?.body?.variant_id||null;
+  if(this.mode.value==='create'||this.materialChanged.body||this.resetShelfMaterials)options.bodyMaterialId=this.materials?.body?.variant_id||null;
   if(this.fields.thickness!==18&&(this.mode.value==='create'||this.materialChanged.drawer||!this.current?.items.some(i=>/:drawer-\d+-\d+-side-left$/.test(i.item_id))))options.drawerMaterialId=this.materials?.drawer?.variant_id;
   if(this.mode.value==='create'||this.materialChanged.back||!this.current?.items.some(i=>i.item_id.endsWith(':back')))options.backMaterialId=this.materials?.back?.variant_id||null;return options;
  }

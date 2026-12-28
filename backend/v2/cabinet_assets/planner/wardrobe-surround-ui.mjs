@@ -245,9 +245,9 @@ export function upperFrontControls(ui){
 }
 
 function upperInterior(ui,box,u){
- const s=ui.fields,mode=u.followDividers?'lower':u.postOffsets?'own':u.divider?'middle':'none';
- select(ui,box,'Перегородки антресоли',[['none','Без дополнительных'],['middle','По центру'],['lower','По стойкам нижнего шкафа'],['own','Своё расположение']],mode,v=>{
-  u.divider=v==='middle';
+ const s=ui.fields,mode=u.followDividers?'lower':u.postOffsets?'own':u.divider?'yes':'no';
+ select(ui,box,'Перегородка',[['no','Без перегородки'],['yes','По центру'],['lower','По стойкам нижнего шкафа'],['own','Своё расположение']],mode,v=>{
+  u.divider=v==='yes';
   if(v==='lower')u.followDividers=true;else delete u.followDividers;
   if(v==='own')u.postOffsets=[Math.round(s.width/2)];else delete u.postOffsets;
  });

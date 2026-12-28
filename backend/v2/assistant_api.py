@@ -124,6 +124,7 @@ class QuestionnaireRequest(StrictModel):
 
 
 class LightingRun(StrictModel):
+    circuit: str | None = Field(default=None,pattern=r'^g[1-8]$',exclude_if=lambda v:v is None)
     label: str = Field(min_length=1, max_length=240)
     system: LightSystem
     length: float = Field(gt=0, le=3000, strict=True, allow_inf_nan=False)

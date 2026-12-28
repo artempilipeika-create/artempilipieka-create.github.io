@@ -83,3 +83,10 @@ test('blocked changes leave fields and source maps untouched',()=>{
  const before=structuredClone(f);
  assert.throws(()=>edit(f,{through:2}),/штанга/);assert.deepEqual(f,before);
 });
+test('merging two saved shelf decors asks which one to keep and carries the chosen ID',()=>{
+ const f=edit(make(1),{through:1}).fields;
+ const keys=new Map([['shelf-niche-0-0-0-0','A'],['shelf-niche-0-0-1-0','B']]);
+ const req={remove:true,assigned:key=>keys.get(key)};
+ assert.throws(()=>edit(f,req,keys),e=>e.chooseSide===true);
+ assert.equal(edit(f,{...req,prefer:1},keys).keys.get('shelf-0-0'),'B');
+});

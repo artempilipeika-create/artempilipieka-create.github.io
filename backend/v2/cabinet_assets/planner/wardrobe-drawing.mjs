@@ -235,6 +235,16 @@ function elevationView(built,view,section,front,selectedShelf,selection){
          const bank=built.drawerBanks?.[slot],sub=built.spec.drawerBanks?.[slot]?.columnOpening;
          if(bank){
            const faces=bank.faces,at=footHeight(s),last=faces.at(-1);
+            if(selection?.drawerDetail&&sub==null&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161&&s.drawerBanks[slot].layout==='equal'){
+             const x=X(side?bank.left+(bank.right-bank.left)*.28:bank.right-(bank.right-bank.left)*.28);
+             for(const [i,face] of faces.entries()){
+              const y=Y(at+face.y+face.height/2);
+              ends+='<g data-drawer-band="'+slot+'" data-row="'+i+'" role="button" tabindex="0" aria-label="Изменить ширину шуфляды '+(i+1)+'">'+
+               '<title>Потяните или нажмите, чтобы изменить ширину ряда '+(i+1)+'</title>'+
+               '<rect x="'+num(x-7)+'" y="'+num(y-4)+'" width="14" height="8" rx="2" fill="#eff7ff" stroke="#1b5286" stroke-width=".6"/>'+
+               '<path d="M'+num(x-5)+' '+num(y)+'h10m-3 -2 3 2 -3 2m-4 -4 -3 2 3 2" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
+             }
+            }
            function dimension(type,low,high,x,side,show){
              const a=Y(high),b=Y(low),px=X(x),value=mm(high-low),ink='#1d5284';
              const tick=(y)=>'M'+num(px-3)+' '+num(y+1.5)+'l6 -3';

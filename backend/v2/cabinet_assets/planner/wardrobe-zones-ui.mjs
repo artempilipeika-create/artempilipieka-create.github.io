@@ -142,6 +142,10 @@ export function splitControls(ui,parent,section){
    box.append(action('Убрать перегородку и продлить полки',()=>changePartition(ui,{section,level,remove:true})));
    return;
  }
+ if(zone.emptySide){
+  box.append(element('small','Чтобы убрать стойку, продлите шуфляду на всю ширину в настройках блока.'));
+  return;
+ }
  box.append(action('Убрать правый блок и перегородку',()=>change(ui,next=>{
    next.nicheSplits=next.nicheSplits.filter(z=>z.section!==section||z.level!==level);
    if(zone.kind==='drawers'){next.drawerBanks[nicheSlot(section,level,1)]=null;next.drawerBanks=trimBanks(next.drawerBanks,next.sections);}

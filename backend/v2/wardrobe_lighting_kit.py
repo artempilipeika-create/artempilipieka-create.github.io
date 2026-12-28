@@ -56,7 +56,7 @@ def lighting_quote(runs, settings=None):
     quantities = Counter()
     notes, lines, groups, stock_cuts = [], [], [], []
     strips, profiles = defaultdict(list), defaultdict(list)
-    loads = []
+    loads = defaultdict(list)
     for number, run in enumerate(runs):
         system, span = run['system'], run['length']
         model = LIGHTING[system]
@@ -68,7 +68,7 @@ def lighting_quote(runs, settings=None):
             profiles[system].append((span, number))
         if fitted:
             strips[model['led_article']].append((fitted, number))
-            loads.append((watts, number))
+            loads[run.get('circuit')].append((watts, number))
             quantities['103033' if model.get('profile') else '92641'] += 1
         else:
             notes.append(f'{run["label"]} · длина паза {span:g} мм. Для целого сегмента ленты нужны {step} мм.')
@@ -92,15 +92,27 @@ def lighting_quote(runs, settings=None):
             notes.append(f'Держатели {name} по заданию менеджера — {holders} шт.')
         quantities[profile['holder']['article']] += holders
     supplies = sorted(data['supplies'], key=lambda s: s['watts'])
-    for group in pack_lengths(loads, supplies[-1]['watts'] * MAX_UTILIZATION, limit=MAX_OUTPUTS):
-        supply = next(s for s in supplies if group['used'] <= s['watts'] * MAX_UTILIZATION + 1e-7)
-        quantities[supply['article']] += 1
-        if control in data['controls']:
-            quantities[data['controls'][control]] += 1
-        if len(group['keys']) > 1:
-            quantities['78715'] += 1
-        groups.append({'lines': group['keys'], 'watts': round(group['used'], 4), 'supply': supply['article'],
-                       'rated': supply['watts'], 'control': data['controls'].get(control)})
+    for circuit, lines_in_group in loads.items():
+        options = (settings.get('circuits') or {}).get(circuit, {})
+        mode = options.get('control', control)
+        requested = options.get('supply')
+        batches = pack_lengths(lines_in_group, supplies[-1]['watts'] * MAX_UTILIZATION, limit=MAX_OUTPUTS)
+        if circuit and len(batches) > 1:
+            notes.append(f'Группа {circuit[1:]} требует нескольких независимых блоков. Уточните место и управление для каждого.')
+        for group in batches:
+            suitable = [s for s in supplies if group['used'] <= s['watts'] * MAX_UTILIZATION + 1e-7]
+            supply = next((s for s in suitable if s['article'] == requested), suitable[0])
+            if requested and supply['article'] != requested:
+                notes.append(f'Группа {circuit[1:]} · выбранный блок не подходит, применён автоматический подбор.')
+            quantities[supply['article']] += 1
+            if mode in data['controls']:
+                quantities[data['controls'][mode]] += 1
+            if len(group['keys']) > 1:
+                quantities['78715'] += 1
+            groups.append({'lines': group['keys'], 'watts': round(group['used'], 4), 'supply': supply['article'],
+                           'rated': supply['watts'], 'control': data['controls'].get(mode)})
+            if circuit:
+                groups[-1].update(circuit=circuit, mode=mode)
     if groups:
         notes.append('Блок с вилкой и выходным шнуром включён в комплект. Для тесной ниши с затруднённой вентиляцией запас мощности нужно пересмотреть по паспорту AKS.')
     if strips.get(LIGHTING['aq-4x8']['led_article']):
@@ -109,7 +121,7 @@ def lighting_quote(runs, settings=None):
         notes.append('Для разветвителя 78715 сверить допустимый ток с нагрузкой группы. Длины проводов проверить по месту.')
     if len(groups) > 1:
         notes.append('У каждой группы свой блок питания и независимое управление.')
-    if control != 'external' and groups:
+    if any(g.get('mode',control) != 'external' for g in groups):
         notes.append('Место установки выключателя выбирает монтажник. Врезка выполняется на месте.')
     prices = settings.get('prices') or {}
     rows, subtotal = [], Decimal('0')
@@ -139,8 +151,11 @@ def project_lighting_kits(items):
                                        'settings': (meta.get('spec') or {}).get('lightKit')})
         if item['item_id'] == str(meta['group_id']) + ':top':
             cabinet['host'] = item['item_id']
+        key = item['item_id'].removeprefix(str(meta['group_id']) + ':')
+        assignments = iter(((meta.get('spec') or {}).get('lighting') or {}).get(key, []))
         for op in item.get('blank_machining') or []:
             if op.get('lightSystem'):
                 span = item['blank_length_mm'] - (op.get('start') or 0) - (op.get('end') or 0)
                 cabinet['runs'].append(dict(label=item.get('name') or 'Деталь', system=op['lightSystem'], length=span))
+                cabinet['runs'][-1]['circuit'] = next(assignments, {}).get('circuit')
     return {c['host']: lighting_quote(c['runs'], c['settings']) for c in cabinets.values() if c['runs']}

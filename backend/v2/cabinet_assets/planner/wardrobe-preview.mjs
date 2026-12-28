@@ -148,14 +148,17 @@ export class WardrobePreview{
     this.lastPreview=[built,slot,current,changed];
     const prior=new Map(current?.items.map(it=>[it.item_id.slice(current.metadata.group_id.length+1),it])||[]);
     const materials=new Map(built.parts.map(({key,item})=>{
-      const old=prior.get(key);
+      const source=changed.previousPartKeys?.get(key);
+      const old=source?current?.items.find(i=>i.item_id===source):changed.previousPartKeys?undefined:prior.get(key);
       const role=item.blank_axis==='front'||built.spec.desk&&key==='top'?'front':key==='back'||key==='back-right'||key==='mezz-back'&&built.spec.back?'back':
        item.blank_thickness_mm===16&&key.startsWith('sink-')?'metal':
        item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key)?'metal':
        key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';
       const toe=/^plinth(?:-left|-right)?$/.test(key);
       const preserve=!(toe&&(changed.plinth||built.spec.feet?.plinthMaterial))&&!changed[role]&&!(drawerBottom(item.item_id)&&item.blank_thickness_mm===3)&&(!item.blank_shelf||item.blank_shelf.startsWith('board/'));
-      return [item.item_id,preserve?retainedBlankMaterial(item,old,id=>this.app.adapter.material(id)):item.body_variant_id];
+      const manual=role==='body'&&!changed.resetShelfMaterials&&key.startsWith('shelf-')&&
+        !built.spec.kitchenModel&&!built.spec.dresser&&!built.spec.desk&&old?.body_variant_id&&old.body_variant_id!==prior.get('left')?.body_variant_id;
+      return [item.item_id,preserve||manual?retainedBlankMaterial(item,old,id=>this.app.adapter.material(id)):item.body_variant_id];
     }));
     // A cached placeholder can become a textured catalogue card without
     // changing the variant ID, including during reopening of saved cabinets.

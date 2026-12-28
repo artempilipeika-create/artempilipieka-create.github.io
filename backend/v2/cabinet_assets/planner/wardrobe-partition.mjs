@@ -12,7 +12,7 @@ const movable=v=>fixed(v)?defaultShelf:v;
 const postKey=(s,l)=>'niche-'+s+'-'+l+'-divider';
 const fullKey=(s,i)=>'shelf-'+s+'-'+i;
 const localKey=(s,l,c,i)=>'shelf-niche-'+s+'-'+l+'-'+c+'-'+i;
-const compare=(f,p)=>JSON.stringify([p.value,f.lighting?.[p.key]??[],f.machining?.[p.key]??[],f.cutouts?.[p.key]??[]]);
+const compare=(f,p,assigned)=>JSON.stringify([p.value,f.lighting?.[p.key]??[],f.machining?.[p.key]??[],f.cutouts?.[p.key]??[],assigned?.(p.key)??null]);
 function sectionParts(f,section,level){
  const rooms=nicheOpenings(f,section),room=rooms[level],zone=splitAt(f,section,level);
  if(!room||zone&&zone.kind!=='shelves')throw Error('Выберите нишу для полок.');
@@ -159,7 +159,7 @@ export function editPartition(fields,request,sourceKeys=null){
      for(const side of c<0?[0,1]:[c])columns[side].push({...p,value:c<0?movable(p.value):p.value});
    }else{
      const existing=byY.get(p.y);
-     if(existing&&compare(f,existing)!==compare(f,p)){
+     if(existing&&compare(f,existing,request.assigned)!==compare(f,p,request.assigned)){
        if(prefer!==0&&prefer!==1){
          const error=Error('У полок на высоте '+p.y+' мм разные настройки. Какие сохранить на всю ширину?');
          error.chooseSide=true;throw error;
