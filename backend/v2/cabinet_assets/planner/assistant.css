@@ -756,6 +756,10 @@ dialog .article-results button{white-space:normal;text-align:left;width:100%;hei
 #mf-placement .fp-info{border-top:1px solid #cbd8cc;justify-content:space-between;padding:11px 15px;color:#176348;min-height:51px}
 #mf-placement .fp-info.fp-error{background:#fff3dd;color:#8e420e}
 #mf-placement .fp-options{display:grid;gap:8px;padding:0 15px 11px}
+#mf-placement .fp-upper-drawing{border:1px solid #cad7cf;border-radius:8px;padding:6px 12px;background:#fff;min-width:0}
+#mf-placement .fp-upper-drawing summary{cursor:pointer;font-size:13px;font-weight:600}
+#mf-placement .fp-upper-drawing>div{display:grid;gap:4px;max-height:34vh;overflow:auto}
+#mf-placement .fp-upper-drawing svg{width:min(100%,900px);min-width:620px;display:block;margin:auto}
 #mf-placement .fp-posts{gap:6px 10px}
 #mf-placement .fp-posts>.fp-row{padding:7px 10px;border:1px solid #d1ded0;background:#fff;border-radius:9px;font-size:13px;flex:auto;justify-content:space-between}
 #mf-placement .fp-posts select{min-height:32px;padding:5px}
@@ -910,3 +914,8 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 #planner-assistant-dialog .mf-fitting-choice button{display:grid;gap:6px;margin-top:12px;width:100%;text-align:left;white-space:normal;height:auto;padding:10px}
 #planner-assistant-dialog .mf-fitting-choice small{font-weight:400}
 #planner-assistant-dialog [data-installed-fitting] > small{display:block;margin:6px 0;line-height:1.45}
+#planner-assistant-dialog .wardrobe-figure [data-front-height-seam]{cursor:ns-resize;touch-action:none}
+#planner-assistant-dialog .wardrobe-figure [data-front-cut]{cursor:pointer}
+#planner-assistant-dialog .wardrobe-figure :is([data-front-height-seam],[data-front-cut]):is(:focus,:hover) rect{fill:#d6eafa;stroke-width:1.3}
+#planner-assistant-dialog [data-front-height] label{flex:1;min-width:0}
+#planner-assistant-dialog [data-front-height] input{width:100%;min-width:0}

@@ -29,7 +29,7 @@ export const specKeys=['recipe','width','height','depth','thickness','shelves','
 import {msCabinetPlan} from './modus-ms161.mjs';
 const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
- 'nicheSplits','nichePanels','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','partFits','backMount','backDivider','backPanels','backGrid','surround','overallHeight','overallWidth'];
+ 'nicheSplits','nichePanels','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','partFits','backMount','backDivider','backPanels','backGrid','surround','liftFront','overallHeight','overallWidth'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
  ...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,
  ...(s.feet?{feet:s.feet}:{}),...(s.topFit?{topFit:s.topFit}:{}),...(s.bottomFit?{bottomFit:s.bottomFit}:{}),
@@ -341,6 +341,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   }
  }
  const metadata={group_id:prefix,name:groupName,spec,position};
+ if(current?.metadata.placementGroup)metadata.placementGroup=current.metadata.placementGroup;
  if(row??current?.metadata.row)metadata.row={...(row??current.metadata.row)};
  const movedIds=new Map();
  for(const [key,original] of previousPartKeys??[]){

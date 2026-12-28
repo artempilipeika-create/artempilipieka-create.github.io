@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from . import kitchen_estimate as kitchen
 from . import bazis_rates, catalogue, edging, sheet_price_list, sink_drawers
+from . import panel_tapes
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import constructor_stock, sheet_estimator
@@ -488,17 +489,19 @@ def panel_costs(scene, book, lines):
         raw_l, raw_w = length, width
         dimensions = {'length':length,'width':width}
         parts = item.get('estimate_edges')
+        manual_tapes = panel_tapes.assignments(item)
         if parts is None:
             bits = item.get('blank_edge_code') or '0000'
-            parts = [dict(span=span,thick=item.get('blank_edge_thickness_mm',1),clip=True)
-                     for bit,span in zip(bits,['length','length','width','width']) if bit=='1']
+            parts = [dict(span=span,thick=item.get('blank_edge_thickness_mm',1),clip=True,
+                          article=(picked or {}).get('article'), edge_id=(picked or {}).get('edge_id'))
+                     for bit,span,picked in zip(bits,['length','length','width','width'],manual_tapes) if bit=='1']
         totals = defaultdict(Decimal)
         if item.get('estimate_edge_review'):
             lines.add('materials','edge-plan:'+item['item_id'],name+' · схема кромления',None,'м',reason='Сверить оклейку с фрагментом БАЗИС')
         for edge in parts:
             et=decimal(edge['thick'])
             article = edge.get('article') or ''
-            totals[et,article] += (
+            totals[et,article,edge.get('edge_id')] += (
                 decimal(edge['mm'])/1000 if 'mm' in edge else dimensions[edge['span']]/1000)
         if notch:=item.get('blank_plinth_notch'):
             from .wardrobe_plinth import notch_path
@@ -509,18 +512,27 @@ def panel_costs(scene, book, lines):
                       reason=None if rate.get('price') is not None else 'Подтвердите стоимость выреза R5')
             bits=item.get('blank_edge_code') or '0000'
             if bits[0]=='1':
-                art=(decimal(item.get('blank_edge_thickness_mm',1)),'')
+                manual=manual_tapes[0] or {}
+                art=(decimal(item.get('blank_edge_thickness_mm',1)),manual.get('article',''),manual.get('edge_id'))
                 if art in totals:
                     totals[art]+=(path-decimal(notch['height'])-decimal(notch['depth'])+notch['radius'])/1000
             if bits[2]=='1':
-                art=(decimal(item.get('blank_edge_thickness_mm',1)),'')
+                manual=manual_tapes[2] or {}
+                art=(decimal(item.get('blank_edge_thickness_mm',1)),manual.get('article',''),manual.get('edge_id'))
                 if art in totals:
                     totals[art]-=decimal(notch['radius'])/1000
         worktop38 = (thickness == 38 and item.get('estimate_role') == 'counter'
                      and (variant == str(WORKTOP_ID) or board.get('family') == 'countertop'))
-        for (edge_t,article),edge_m in totals.items():
+        for (edge_t,article,manual_id),edge_m in totals.items():
             widths=(22,23) if thickness<=18 else (42,43) if thickness<=36 or worktop38 else ()
-            if laminated:
+            if manual_id:
+                widths_for_id = {v['width'] for v in manual_tapes if v and v['edge_id'] == manual_id}
+                selected = panel_tapes.selected(book, manual_id, article, edge_t, thickness,
+                                                widths_for_id.pop()) if len(widths_for_id) == 1 else None
+                match = {**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
+                if 'amount' in match:
+                    match['price']=match['amount']
+            elif laminated:
                 selected = bazis_rates.glued_edge(book, variant, edge_t,article)
                 match = {**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
                 if 'amount' in match:
@@ -565,7 +577,13 @@ def panel_costs(scene, book, lines):
                                                article=str(match.get('article') or article))
             elif article:
                 edge_id += ':' + article
-            if not match and 'bazis' in board:
+            if manual_id:
+                edge_id += ':' + str(manual_id)
+                if not laminated:
+                    edit_key = None
+                if not match:
+                    tape = 'Кромка ПВХ '+article+' · проверьте артикул в каталоге'
+            elif not match and 'bazis' in board:
                 tape += ' · нет точного совпадения в каталоге'
             lines.add('materials',edge_id,tape,edge_m,'м',match.get('price'),record=match,
                       article=match.get('article') or article or None, price_key=edit_key)

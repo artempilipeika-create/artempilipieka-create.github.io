@@ -1,4 +1,4 @@
-import {upperLeaves,upperPosts} from './kitchen-loft-hardware.mjs';
+import {upperLeaves,upperPosts,upperLiftPlan,upperLiftNote} from './kitchen-loft-hardware.mjs';
 import {assemblyRearGap,blankEdgeCode,handleCorner,cornerReveal,flushCorner} from './furniture-core.mjs';
 import {blankItem,validateBlank} from './blanks-model.mjs';
 import {footHeight,trimWidth,floorSide} from './plinth-options.mjs';
@@ -13,6 +13,26 @@ import {worldPoint,localPoint} from './blank-bindings.mjs';
 import {CARGO_FRONT_GAP} from './tall-cargo.mjs';
 export {trimSides};
 export const upperPush=()=>({article:'70787',mount:'auto',support:'auto',heightMm:1050});
+// This is an independently placed second cabinet. Its own base, roof, posts
+// and shelves carry the hardware. Never create a duplicate upper shell.
+export function independentLift(height,options={}){
+ return {height,leaves:options.leaves??1,side:'left',divider:false,opening:'lift',push:structuredClone(options.push??upperPush()),
+  ...(options.spring?{spring:options.spring}:{}),...(options.massKg!=null?{massKg:options.massKg}:{})};
+}
+export function checkIndependentLift(s){
+ const u=s.liftFront;
+ if(!u)return;
+ if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.front||s.surround?.upper||s.feet||s.thickness!==18||
+   s.bottomFit==='none'||s.drawerBanks?.some(Boolean)||s.height!==u.height||s.elevation<=0||s.height>1500||
+   ![1,2].includes(u.leaves)||u.opening!=='lift'||u.openFront||!u.push)
+  throw Error('Для подъёмной антресоли выберите отдельный корпус из плиты 18 мм, с дном, без опор, других фасадов и шуфляд.');
+ if(u.massKg!=null&&(!Number.isFinite(u.massKg)||u.massKg<.1||u.massKg>22))
+  throw Error('Укажите массу одной готовой створки от 0,1 до 22 кг.');
+ for(const leaf of upperLeaves(s.width,u)){
+  if(leaf.width>1200||leaf.width<160)throw Error('Для подъёмной створки нужна ширина от 160 до 1200 мм. Измените количество створок.');
+  if(!upperLiftPlan(u,leaf.width))throw Error(upperLiftNote(u,s.width));
+ }
+}
 export const surroundPart=key=>key.startsWith('trim-')||key.startsWith('mezz-');
 export function surroundFace(key,spec){
  if(key==='trim-cap-strip-top'&&spec?.surround?.cap?.stripSettings)return spec.surround.cap.stripSettings.finish==='front';
@@ -57,6 +77,19 @@ export function upperLayout(s){
   return {leftId,rightId,width,x:(left+right)/2};
  });
  return {posts,bays};
+}
+// Measured from the upper face of the bottom to the lower face of each shelf.
+// Without explicit levels retain the previous evenly spaced geometry exactly.
+export function upperShelfLevels(u,section){
+ const count=u.shelfCounts?.[section]??0,free=u.height-36-18*count;
+ return u.shelfHeights?.[section]?.slice()??Array.from({length:count},(_,j)=>j*18+Math.round(free*(j+1)/(count+1)));
+}
+export function validateUpperShelves(u){
+ for(const [section,levels] of Object.entries(u.shelfHeights??{})){
+  if(!/^[0-6]$/.test(section)||!Array.isArray(levels)||!levels.length||levels.length!==u.shelfCounts?.[section]||
+     levels.some((v,j)=>!Number.isInteger(v)||v<(j?levels[j-1]+58:40))||levels.at(-1)+58>u.height-36)
+   throw Error('Антресоль · секция '+(Number(section)+1)+'. Между полками, крышей и дном оставьте от 40 мм в свету.');
+ }
 }
 // The position saved on the assembly is the centre of its full footprint,
 // including fronts, the back panel and any applied side trims.
@@ -174,6 +207,7 @@ function ceilingJoint(s,facades,upperTop,legacyTrimPosts,projection){
 }
 
 export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback=legacyTrimPosts}={}){
+ checkIndependentLift(s);
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
  for(const t of [a.left,a.right,a.lower,a.cap,a.cap?.stripSettings]){
   if(t?.fixing?.count!=null)ranges(t.fixing.count,1,100,'Количество креплений на планку');
@@ -182,7 +216,7 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
  const upperDepth=a.upper?.frame?frameDepth+2:20;
  const corner=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3;
  const cargoProjection=s.kitchenModel==='tall-cargo'&&s.workshop.cargoMode?18+(a.upper?CARGO_FRONT_GAP:0):0;
- const lower=Math.max(frontProjection(s),cargoProjection,corner||s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
+ const lower=Math.max(s.liftFront?20:0,frontProjection(s),cargoProjection,corner||s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
  const wallReturn=s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish;
  const cornerDepth=wallReturn?s.thickness+(wallReturn==='vmud'?50:wallReturn==='edge'?64:s.thickness):corner?s.thickness+(handleCorner(s)?cornerReveal(s):s.kitchenStandard>=4&&s.workshop.cornerFinish==='edge'&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness):0;
  const topOverhang=(s.desk?s.deskOverhang:s.dresser?.topOverhang)??0;
@@ -332,6 +366,11 @@ export function surroundParts(s,g,prefix,options={}){
    }
   });
  }
+ if(s.liftFront){
+  for(const {key,width,x,index} of upperLeaves(s.width,s.liftFront)){
+   board(key,'Антресоль · подъёмная створка '+(index+1),'front',s.height-3,width,x,1.5,s.depth/2+11,'1111');
+  }
+ }
  if(a.upper){
   const u=a.upper,w=s.width,y=g.bodyTop,{depth:d,extension,front,door}=mezzanineGeometry(s),shift=extension/2;
   const upper={...s,depth:d,height:u.height,top:'inset',bottom:'inset',back:true,backThickness:s.back?s.backThickness:18,
@@ -360,6 +399,7 @@ export function surroundParts(s,g,prefix,options={}){
    {thickness:back.thickness,body_variant_id:(s.back?options.backMaterialId:options.bodyMaterialId)??null});
   const clearance=Math.max(0,Math.ceil(d/2+back.z+back.thickness/2));
   const {posts,bays}=upperLayout(s);
+  validateUpperShelves(u);
   for(const [key,x] of posts)
    board('mezz-'+key,'Антресоль · перегородка','side',u.height-36,d-clearance,x,y+18,shift+clearance/2,'1000');
   if(u.shelfCounts){
@@ -368,13 +408,13 @@ export function surroundParts(s,g,prefix,options={}){
     const count=u.shelfCounts[i]??0;
     ranges(count,0,8,'Количество полок антресоли');
     if(!count)return;
-    const clear=u.height-36-18*count,setback=!u.openFront&&u.opening==='lift'?52:5;
+    const clear=u.height-36-18*count,setback=!u.openFront&&u.opening==='lift'?52:5,levels=upperShelfLevels(u,i);
     if(clear<40*(count+1))throw Error('Для полок антресоли недостаточно высоты. Оставьте по 40 мм в свету.');
     const left=parts.find(p=>p.key===leftId)?.item;
     const leftZ=left?.z??backSideTrim(s.backMount,'left')/2;
     const z=shift+(clearance-setback)/2;
     for(let j=0;j<count;j++){
-     const level=y+18+j*18+Math.round(clear*(j+1)/(count+1));
+     const level=y+18+levels[j];
      board('mezz-shelf-'+i+'-'+j,'Антресоль · полка '+(j+1)+' · секция '+(i+1),'horizontal',width-2,d-clearance-setback,x,level,z,'1111',{
       blank_shelf:'board/95388',blank_binding:{left_id:prefix+':'+leftId,right_id:prefix+':'+rightId,
        gap_left_mm:1,gap_right_mm:1,depth_offset_mm:z-leftZ,mounting:'sekura-95388'}

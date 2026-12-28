@@ -1,3 +1,4 @@
+import {tapeIssue} from './panel-tapes.mjs';
 import {toeNotchNote} from './wardrobe-plinth-link.mjs';
 import {validSetup} from './modus-options.mjs';
 import {frameInfo,framePlan,frameRows} from './modus-frame.mjs';
@@ -52,6 +53,7 @@ export function retainedBlankMaterial(item,previous,lookup){
 }
 export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount,kb=input.assistant_carcass?.spec.kitchenKB,installed=input.assistant_carcass?.spec.kitchenModusFit){
   const b=normalizeBlank(input);
+  const tape=tapeIssue(input,b.code,b.edgeThickness,b.thickness);if(tape)return tape;
   if(input.blank_install||input.blank_site_trim){
     if(b.thickness<10||input.blank_front_frame||input.blank_front_material||input.blank_shelf&&!input.blank_shelf.startsWith('board/'))
       return 'Подрезка по месту и монтажная планка предназначены для плитных деталей.';
@@ -159,6 +161,7 @@ export function blankItem(input={}){
     ...(input.blank_site_trim?{blank_site_trim:{...input.blank_site_trim}}:{}),
     ...(input.blank_install?{blank_install:{...input.blank_install}}:{}),
     ...(input.blank_grain?{blank_grain:structuredClone(input.blank_grain)}:{}),
+    ...(input.blank_edge_materials?{blank_edge_materials:structuredClone(input.blank_edge_materials)}:{}),
     ...(input.blank_ceiling_step?{blank_ceiling_step:{...input.blank_ceiling_step}}:{}),
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
     ...(input.blank_edge_pull?{blank_edge_pull:{...input.blank_edge_pull}}:{}),

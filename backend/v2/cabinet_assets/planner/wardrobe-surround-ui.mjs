@@ -5,7 +5,7 @@ import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
 import {footHeight,plinthExtension} from './plinth-options.mjs';
 import {availableRows} from './hardware-fit.mjs';
 import {loftSpringOptions,upperLiftNote,upperLeaves,upperLiftPlan} from './kitchen-loft-hardware.mjs';
-import {trimSides,upperPush,upperLayout} from './wardrobe-surround.mjs';
+import {trimSides,upperPush,upperLayout,independentLift,upperShelfLevels,validateUpperShelves} from './wardrobe-surround.mjs';
 import {defaultBackMount} from './panel-machining.mjs';
 import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
@@ -376,13 +376,28 @@ export function upperFrontTabs(ui){
  ui.form.append(nav);
 }
 export function upperFrontControls(ui){
- const u=ui.fields.surround.upper,box=section(ui.form,'Фасады антресоли');
- if(!ui.fields.kitchenModel){
+ const own=!!ui.fields.liftFront||!ui.fields.surround?.upper,box=section(ui.form,'Фасады антресоли');
+ if(own){
+  const saved=ui.current?.metadata;
+  toggle(ui,box,'Подъёмные фасады на газлифтах',!!ui.fields.liftFront,on=>{
+   if(on){
+    const config=ui.cachedLift?.id===saved?.group_id?ui.cachedLift?.front:null;
+    ui.fields.liftFront=independentLift(ui.fields.height,config??{leaves:ui.fields.width>1203?2:1});
+   }else{
+    ui.cachedLift={id:saved?.group_id,front:structuredClone(ui.fields.liftFront)};
+    delete ui.fields.liftFront;
+   }
+  });
+  if(!ui.fields.liftFront)return;
+  ui.fields.liftFront.height=ui.fields.height;
+ }
+ const u=own?ui.fields.liftFront:ui.fields.surround.upper;
+ if(!own&&!ui.fields.kitchenModel){
   toggle(ui,box,'Открытая антресоль без фасадов',!!u.openFront,on=>{if(on)u.openFront=true;else delete u.openFront;});
   if(u.openFront){box.append(el('p','Створки и их фурнитура сняты. Настройки сохраняются для повторной установки.'));return;}
  }
- select(ui,box,'Количество створок',[[1,'Одна'],[2,'Две'],...(ui.fields.kitchenModel||u.frame?[]:[[3,'Три'],[4,'Четыре']])],u.leaves,v=>{u.leaves=Number(v);if(u.leaves>2)u.divider=false;});
- select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){if(u.handle){delete u.handle;u.push=upperPush();}delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;}});
+ select(ui,box,'Количество створок',[[1,'Одна'],[2,'Две'],...(own||ui.fields.kitchenModel||u.frame?[]:[[3,'Три'],[4,'Четыре']])],u.leaves,v=>{u.leaves=Number(v);if(u.leaves>2)u.divider=false;});
+ if(!own)select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){if(u.handle){delete u.handle;u.push=upperPush();}delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;}});
  if(u.opening==='swing'&&u.leaves===1)select(ui,box,'Петли',[['left','Слева'],['right','Справа']],u.side,v=>{u.side=v;});
  if(u.opening==='swing'&&u.leaves<=2)select(ui,box,'Тип фасада антресоли',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],u.frame??'board',v=>{if(v==='Z1'){u.frame='Z1';if(u.handle){delete u.handle;u.push=upperPush();}}else{delete u.frame;delete u.plate;}});
  if(u.opening==='lift'&&!ui.fields.kitchenModel){
@@ -421,6 +436,17 @@ export function upperFrontControls(ui){
  aksPushProductControls(ui,box,u.push,next=>{u.push=next;ui.changed(true);});
 }
 
+function clearUpperLevels(u,i){
+ if(!u.shelfHeights)return;
+ delete u.shelfHeights[i];
+ if(!Object.keys(u.shelfHeights).length)delete u.shelfHeights;
+}
+export function moveUpperShelf(fields,i,j,value){
+ const next=structuredClone(fields),u=next.surround.upper,levels=upperShelfLevels(u,i);
+ if(levels[j]==null)throw Error('Выберите существующую полку антресоли.');
+ levels[j]=value;(u.shelfHeights??={})[i]=levels;
+ validateUpperShelves(u);wardrobeSpec(next);return next;
+}
 function upperInterior(ui,box,u){
  const s=ui.fields,mode=u.followDividers?'lower':u.postOffsets?'own':u.divider?'yes':'no';
  select(ui,box,'Перегородка',[['no','Без перегородки'],['yes','По центру'],['lower','По стойкам нижнего шкафа'],['own','Своё расположение']],mode,v=>{
@@ -445,9 +471,21 @@ function upperInterior(ui,box,u){
   select(ui,box,title,Array.from({length:9},(_,j)=>[j,String(j)]),u.shelfCounts?.[i]??0,v=>{
    const counts=Array.from({length:Math.max(i+1,u.shelfCounts?.length??0)},(_,j)=>u.shelfCounts?.[j]??0);
    counts[i]=Number(v);
+   clearUpperLevels(u,i);
    while(counts.length&&!counts.at(-1))counts.pop();
    if(counts.length)u.shelfCounts=counts;else delete u.shelfCounts;
   });
+  if(!bays[i]||!u.shelfCounts?.[i])continue;
+  const levels=upperShelfLevels(u,i),details=el('details');
+  details.append(el('summary','Высоты полок · секция '+(i+1)),el('small','От верха дна антресоли до низа полки. На чертеже тяните полку вверх или вниз. При изменении количества полки секции снова распределятся равномерно.'));
+  levels.forEach((value,j)=>{
+   const label='Секция '+(i+1)+' · полка '+(j+1)+' от дна, мм';
+   const input=number(ui,details,label,levels,j,40,1406);
+   input.dataset.upperLevel=i+'-'+j;
+   input.oninput=()=>{levels[j]=input.valueAsNumber;(u.shelfHeights??={})[i]=levels.slice();ui.changed();};
+  });
+  const reset=el('button','Распределить полки поровну');reset.type='button';
+  reset.onclick=()=>{clearUpperLevels(u,i);ui.changed(true);};details.append(reset);box.append(details);
  }
 }
 
@@ -472,10 +510,60 @@ export function resizeBodyEdge(fields,edge,value,roomHeight=5000){
  return next;
 }
 
+function wireUpperShelves(ui,root){
+ const context=e=>{
+  const hit=e.target.closest?.('[data-upper-drag]');
+  if(!hit||ui.busy)return null;
+  const [i,j]=hit.dataset.upperDrag.split('-').map(Number),fields=ui.fields,u=fields.surround?.upper;
+  if(!u)return null;
+  const values=upperShelfLevels(u,i),start=values[j];
+  if(start==null)return null;
+  const min=j?values[j-1]+58:40,max=j+1<values.length?values[j+1]-58:u.height-94;
+  const clamp=value=>Math.max(min,Math.min(max,Math.round(value)));
+  const move=value=>{
+   if(fields!==ui.fields||ui.busy||value===start)return;
+   try{ui.fields=moveUpperShelf(fields,i,j,value);ui.changed(true);}
+   catch(error){ui.output.textContent=error.message;}
+  };
+  return {hit,start,clamp,move};
+ };
+ root.addEventListener('keydown',e=>{
+  if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+  const ctx=context(e);if(!ctx)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  ctx.move(ctx.clamp(ctx.start+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:1)));
+  root.querySelector('[data-upper-drag="'+ctx.hit.dataset.upperDrag+'"]')?.focus({preventScroll:true});
+ },true);
+ root.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  const ctx=context(e);if(!ctx)return;
+  const {hit,start,clamp,move}=ctx,scale=Number(hit.dataset.scale),factor=hit.getScreenCTM()?.d*scale;
+  if(!(factor>0))return;
+  e.preventDefault();e.stopImmediatePropagation();hit.setPointerCapture(e.pointerId);
+  const note=el('small',start+' мм');note.setAttribute('role','status');root.parentElement.append(note);
+  let value=start;
+  const drag=ev=>{
+   if(ev.pointerId!==e.pointerId)return;
+   value=clamp(start+(e.clientY-ev.clientY)/factor);
+   hit.setAttribute('transform','translate(0 '+((start-value)*scale)+')');
+   note.textContent='Низ полки от дна антресоли · '+value+' мм';
+  };
+  const end=ev=>{
+   if(ev.pointerId!==e.pointerId)return;
+   hit.removeEventListener('pointermove',drag);
+   for(const event of ['pointerup','pointercancel','lostpointercapture'])hit.removeEventListener(event,end);
+   hit.removeAttribute('transform');note.remove();
+   if(ev.type==='pointerup')move(value);
+  };
+  hit.addEventListener('pointermove',drag);
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])hit.addEventListener(event,end);
+ },true);
+}
 export function wireBodySizing(ui){
  const root=ui.drawing;
  if(!root||root.dataset.bodySizing)return;
  root.dataset.bodySizing='1';
+ wireUpperShelves(ui,root);
  const horizontal=edge=>edge==='left'||edge==='right';
  const current=edge=>horizontal(edge)?ui.fields.width:ui.fields.height;
  const commit=(edge,value,anchor)=>{

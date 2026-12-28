@@ -467,7 +467,7 @@ def fitting_rule(item, row, drilling):
         if article == '12867' and panel == 'corner-strip-edge-body':
             # Double blind strips use the same AKS face joint as drawer fronts.
             return drilling.get('12867')
-    if model == 'wall-loft' or panel.startswith('mezz-door-') and (spec.get('surround') or {}).get('upper'):
+    if model == 'wall-loft' or panel.startswith('mezz-door-') and (spec.get('liftFront') or (spec.get('surround') or {}).get('upper')):
         if article == LOFT_HARDWARE['hinge']['article']:
             return [blind(35, 1), blind(3, 4)]
         if article in LOFT_HARDWARE['springs']:

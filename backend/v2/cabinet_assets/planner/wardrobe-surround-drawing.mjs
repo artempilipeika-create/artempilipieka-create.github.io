@@ -95,8 +95,11 @@ export function surroundDrawing(built,view){
     art+='<path d="M'+fmt(X(p.item.x))+' '+fmt(Y(g.upperTop))+'V'+fmt(Y(g.bodyTop))+'" stroke="'+frame+'" stroke-dasharray="3 3"/>';
   for(const p of built.parts.filter(p=>p.key.startsWith('mezz-shelf-'))){
    const it=p.item;
-   art+='<g data-upper-shelf="'+p.key+'"><title>'+number(it.width)+' × '+number(it.depth)+' мм</title>'+
-    board(it.x-it.width/2,it.elevation_mm-s.elevation,it.width,it.height,'#f3f6ed')+'</g>';
+   const offset=it.elevation_mm-s.elevation-g.bodyTop-18,xy=p.key.slice('mezz-shelf-'.length),drag=view==='surround'&&!s.kitchenModel;
+   const attr=drag?' data-upper-drag="'+xy+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="Полка антресоли · '+number(offset)+' мм от дна" style="cursor:ns-resize;touch-action:none"':'';
+   art+='<g data-upper-shelf="'+p.key+'"'+attr+'><title>'+number(it.width)+' × '+number(it.depth)+' мм · от дна '+number(offset)+' мм</title>'+
+    board(it.x-it.width/2,it.elevation_mm-s.elevation,it.width,it.height,'#f3f6ed')+
+    (drag?'<rect x="'+X(it.x-it.width/2)+'" y="'+(Y(it.elevation_mm-s.elevation+it.height/2)-3)+'" width="'+(it.width*k)+'" height="6" fill="transparent" pointer-events="all"/>':'')+'</g>';
   }
   if(a.upper.sharedSides){
    art+=board(lo+18,g.bodyTop-18,w-36,18,'#e5e9d8')+board(lo+18,g.bodyTop,w-36,18,'#f8f6df');

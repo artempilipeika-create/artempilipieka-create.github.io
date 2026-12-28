@@ -1,5 +1,6 @@
 import {toeNotchNote} from './wardrobe-plinth-link.mjs';
 import {grainNote} from './part-grain.mjs';
+import {manualTapeNote,tapeIssue} from './panel-tapes.mjs';
 import {mountedPlan} from './modus-runs.mjs';
 import {kitchenKBPlans,nativeKB} from './kitchen-upper-kb.mjs';
 import {choicesFor} from './modus-options.mjs';
@@ -73,7 +74,9 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const b=normalizeBlank(it),source=it.blank_edge_pull?BLANK_SOURCES['1111']:BLANK_SOURCES[b.code]||BLANK_SOURCES['1111'];
  const tape=material?.auto_edges?.[b.edgeThickness];
  const stock=tape&&b.code.includes('1')&&Number(tape.width)>=b.thickness&&Number(tape.thickness)===b.edgeThickness?tape:null;
- const edgeNote=material?.auto_edges&&!stock&&b.code.includes('1')?'Кромка '+b.edgeThickness+' мм в цвет «'+material.name+'». Точный артикул согласовать.':'';
+ const issue=tapeIssue(it);if(issue)throw Error(issue);
+ const auto=[...b.code].some((bit,i)=>bit==='1'&&!it.blank_edge_materials?.[i]);
+ const edgeNote=[manualTapeNote(it),material?.auto_edges&&!stock&&auto?'Кромка '+b.edgeThickness+' мм в цвет «'+material.name+'». Точный артикул согласовать.':''].filter(Boolean).join(' ');
  const tab=it.blank_ceiling_step;
  // The donor is centred on the entire stock. Preserve the back edge at all rotations.
  const delta=worldPoint({x:0,z:(tab?.projection??0)/2},it.rotation||0);
@@ -86,7 +89,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   key==='micro-support'&&spec?.workshop?.mount?'Ниша СВЧ '+spec.workshop.mount.micro+' мм. Проверить по карте прибора.':
   key==='tall-cargo-face'?'Колонна PRIME by AKS · арт. '+spec.workshop.cargo+'.':
   key==='bottom'&&spec?.feet?.heightMm!=null?'Высота опор '+spec.feet.heightMm+' мм. Подберите опоры и присадку перед изготовлением.':'';
- const upper=spec?.surround?.upper;
+ const upper=spec?.liftFront??spec?.surround?.upper;
  const loft=isLoftFront(it)?planLoftHardware(it,items):null;
  if(loft?.issue&&!spec.kitchenModel)throw Error(loft.issue);
  const upperNote=loft?(spec.kitchenModel?
@@ -114,6 +117,8 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  // Older stations must stop rather than produce a rectangular side without its recess.
  blank:{schema:it.blank_plinth_notch?2:1,...(it.blank_plinth_notch?{plinth_notch:it.blank_plinth_notch}:{}),...(tab?{ceiling_step:tab}:{}),...(it.blank_vent?{vent:it.blank_vent}:{}),...((tab||!spec||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
    (b.length%1||b.width%1)&&Number.isInteger(2*b.length)&&Number.isInteger(2*b.width)?{size_step_mm:.5}:{}),
+ ...(it.blank_edge_materials?{edge_materials:structuredClone(it.blank_edge_materials)}:{}),
+ ...(it.blank_grain?.axis?{grain_axis:it.blank_grain.axis}:{}),
  ...(it.blank_front_material?{front_material:it.blank_front_material}:{}),...(stock?{edge_material:stock}:{}),...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
  ...(it.blank_machining?.length?{machining:it.blank_machining}:{}),...(it.blank_edge_pull?{edge_grip:nativeGrip(it.blank_edge_pull)}:{}),...(step?{corner_step:step}:{}),
  ...(sinkBoard(it)&&(step||golaCuts.length||shelfCuts.length)?{full_perimeter:true}:{}),edge_code:b.code,edge_thickness:b.edgeThickness,finished_dimensions:true,...(shelfCuts.length?{gola_shelf_cuts:shelfCuts}:{}),...(golaCuts.length?{gola_cuts:golaCuts}:{}),

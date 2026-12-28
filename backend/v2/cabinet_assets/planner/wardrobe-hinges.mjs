@@ -538,7 +538,7 @@ export function doorPush(door,items){
  const group=door.assistant_carcass;
  if(!group||door.blank_axis!=='front')return [];
  const key=door.item_id.slice(group.group_id.length+1),front=group.spec.front;
- const upper=group.spec.surround?.upper,mezzSide=/^mezz-door-(?:[12]-)?(left|right)$/.exec(key)?.[1];
+ const upper=group.spec.liftFront??group.spec.surround?.upper,mezzSide=/^mezz-door-(?:[12]-)?(left|right)$/.exec(key)?.[1];
  if(upper&&mezzSide){
   if(upper.handle)return [];
   if(upper.opening==='lift'&&group.spec.kitchenModel?.startsWith('wall-'))return [];

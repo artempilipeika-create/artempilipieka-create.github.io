@@ -6,6 +6,8 @@ import {furniture,lineAt,snapFurniture,shiftFurniture,toePlan,sharedPostPlan,com
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {rotateShortcut,quarterTurn} from '../../backend/v2/cabinet_assets/planner/mobility.mjs';
 import {Interaction} from '../../backend/v2/cabinet_assets/planner/interaction.mjs';
+import {linkPlacement,placementIds} from '../../backend/v2/cabinet_assets/planner/furniture-placement.mjs';
+import {socketAccess,resolveSockets} from '../../backend/v2/cabinet_assets/planner/room-socket-access.mjs';
 import {cabinetEnvelope} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
 import {distributeWidths,resizeFurniture,alignFurniture,positionFurniture,distances,magneticShift} from '../../backend/v2/cabinet_assets/planner/furniture-placement.mjs';
 import {selectedCarcass,prepareAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
@@ -17,6 +19,14 @@ import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furnitu
 import {resizeBodyEdge} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-ui.mjs';
 import {duplicateSection} from '../../backend/v2/cabinet_assets/planner/wardrobe-section-presets.mjs';
 import {editPartition} from '../../backend/v2/cabinet_assets/planner/wardrobe-partition.mjs';
+import {planLoftHardware,upperLiftPlan} from '../../backend/v2/cabinet_assets/planner/kitchen-loft-hardware.mjs';
+import {doorPush} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
+import {hingePose} from '../../backend/v2/cabinet_assets/planner/wardrobe-clearance.mjs';
+import {upperMeasurements,upperDrawing} from '../../backend/v2/cabinet_assets/planner/upper-placement-drawing.mjs';
+import {moveUpperShelf} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-ui.mjs';
+import {upperPush,upperShelfLevels} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
+import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
+import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 
 test('Mirror a section keeping its locked side, full copy leaves the input intact',()=>{
  const f=editPartition({...newWardrobe(),width:1600,sections:2,sectionShelves:[1,0]},{section:0,level:0}).fields;
@@ -43,6 +53,47 @@ function scenario(dresser=false,r=0,sections=1){
  return a;
 }
 const dump=(name,a,items)=>{if(process.env.MF_TEST_OUTPUT)writeFileSync(process.env.MF_TEST_OUTPUT+'/'+name+'.json',JSON.stringify({schema_version:2,room:a.room,items}));};
+
+for(const r of [0,90,180,270])test('Independent lift upper uses its real roof, two supports and bottom at '+r,()=>{
+ const a=scenario(false,r),[first,second]=furniture(a.items),ids=[first.id,second.id],original=structuredClone(a.items);
+ const plan=commonUpperPlan(a,a.items,ids,{height:460,front:'lift',leaves:2,shelves:1,atSeams:true});
+ assert.deepEqual(plan.next.slice(0,a.items.length),original);
+ const unit=furniture(plan.next).at(-1),doors=unit.parts.filter(p=>p.blank_axis==='front');
+ const drawing=wardrobeDrawing(buildCarcass(unit.spec),'fronts');
+ assert.match(drawing.svg,/data-independent-lift/);
+ assert.doesNotMatch(drawing.svg,/NaN/);
+ assert.equal(unit.spec.liftFront.leaves,2);assert.equal(doors.length,2);
+ assert.equal(unit.box.frontProjection,20);assert.equal(unit.spec.shelfSetback,52);
+ for(const door of doors){
+  const plan=planLoftHardware(door,unit.parts);
+  assert.equal(plan.issue,'');
+  const actual=plan.parts.filter(p=>p.kitchen_loft_hardware==='spring');
+  const required=upperLiftPlan(unit.spec.liftFront,door.width);
+  assert.equal(actual.length,required.count);assert.equal(actual[0].article,required.article);
+  assert.equal(plan.parts.filter(p=>p.host_blank_id===unit.id+':top').length,2);
+  assert.equal(doorPush(door,unit.parts)[0].host_blank_id,unit.id+':bottom');
+  assert.ok(hingePose(door,60).pitch<0);
+ }
+ assert.throws(()=>commonUpperPlan(a,a.items,ids,{height:460,front:'lift',massKg:22}),/массу|усилия/i);
+ a.state.items=JSON.parse(JSON.stringify(plan.next));a.select(doors[0].item_id);
+ assert.equal(selectedCarcass(a).metadata.group_id,unit.id);
+ dump('lift-'+r,a,plan.next);
+});
+
+test('Built-in mezzanine shelf height is explicit only in the adjusted bay and respects clearances',()=>{
+ const f={...newWardrobe(),width:1200,height:1750,surround:{upper:{height:540,leaves:2,side:'left',opening:'swing',divider:true,push:upperPush(),shelfCounts:[2,1]}}};
+ assert.deepEqual(upperShelfLevels(f.surround.upper,0),[156,330]);
+ const next=moveUpperShelf(f,0,1,345);
+ assert.equal(f.surround.upper.shelfHeights,undefined);
+ assert.deepEqual(next.surround.upper.shelfHeights,{0:[156,345]});
+ const spec=wardrobeSpec(next),built=buildCarcass(spec);
+ assert.equal(built.parts.find(p=>p.key==='mezz-shelf-0-1').item.elevation_mm,built.envelope.bodyTop+18+345);
+ assert.match(wardrobeDrawing(built,'surround').svg,/data-upper-drag="0-1"/);
+ assert.throws(()=>moveUpperShelf(next,0,1,189),/40 мм/);
+ assert.throws(()=>moveUpperShelf(next,0,0,36),/40 мм/);
+ const a=scenario(),items=prepareAssistantPlan(a,{action:'create',spec},{bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMaterialId:DEFAULT_MATERIALS.front_variant_id,rowPosition:{x:0,z:1000,rotation:0,elevation_mm:0}}).next;
+ dump('mezz-shelves',a,items);
+});
 
 test('Edge sizing keeps body top when raising bottom and respects upper lock',()=>{
  const f={...newWardrobe(),width:900,height:2000};
@@ -78,6 +129,12 @@ for(const r of [0,90,180,270])test('Common upper cabinet is a separate editable 
  assert.equal(cabinet.parts.filter(p=>p.blank_axis==='front').length,4);
  assert.equal(cabinet.parts.filter(p=>p.item_id.includes(':shelf-')).length,2);
  const shifted=commonUpperPlan(a,a.items,ids,{height:470,width:1800,depth:550,dx:50,dz:15,sections:1});
+ const m=upperMeasurements(base,shifted);
+ assert.equal(m.left,50);assert.equal(m.right,150);assert.equal(m.width,1800);
+ assert.equal(m.floor+m.height+m.ceiling,a.room.height);
+ assert.deepEqual(m.bases.map(b=>b.coverage),[950,850]);
+ assert.deepEqual(m.bases.map(b=>b.backGap),[15,15]);
+ assert.doesNotMatch(upperDrawing(base,shifted).svg,/NaN|undefined/);
  const u=furniture(shifted.next).at(-1);
  assert.equal(u.left,first.left+50);assert.equal(u.back,first.back+15);
  assert.throws(()=>commonUpperPlan(a,a.items,[second.id,other.id]),/соседние/);
@@ -101,6 +158,59 @@ test('R works in different layouts, never overrides editing, IME or modifier sho
   assert.equal(rotateShortcut({...key,[name]:true}),false);
  assert.equal(rotateShortcut({...key,target:{isContentEditable:true}}),false);
  assert.equal(rotateShortcut({...key,target:{closest:()=>({})}}),false);
+});
+
+test('Placement groups persist across reopen and individual edits, move and turn together, then unlink',()=>{
+ const a=scenario(),original=structuredClone(a.items),[u,v,w]=furniture(a.items);
+ a.select(v.parts[0].item_id);
+ const ids=[u.id,v.id];
+ const grouped=linkPlacement(a.items,ids);
+ assert.deepEqual(original,a.items);
+ assert.throws(()=>linkPlacement(grouped,[u.id,w.id]),/целиком/);
+ a.state.items=JSON.parse(JSON.stringify(grouped));
+ assert.deepEqual(placementIds(a.items,v.id),ids);
+ assert.deepEqual(placementIds(a.items,w.id),[w.id]);
+ const before=furniture(a.items);
+ a.state.items=resizeFurniture(a,a.items,ids,[940,1060]);
+ assert.deepEqual(placementIds(a.items,v.id),ids);
+ assert.equal(furniture(a.items)[1].spec.width,1060);
+ const ctx={adapter:a,scene:{cabinetSelection:v.id},change:(_,run)=>run()};
+ Interaction.prototype.nudge.call(ctx,0,45);
+ const after=furniture(a.items);
+ assert.deepEqual(after.map((o,i)=>o.z-before[i].z),[45,45,0]);
+ assert.deepEqual(after[2].parts,before[2].parts);
+ dump('movement-group',a,a.items);
+ Interaction.prototype.rotate.call(ctx);
+ assert.deepEqual(furniture(a.items).map(o=>o.r),[90,90,0]);
+ const clear=linkPlacement(a.items,[v.id],true);
+ assert.deepEqual(placementIds(clear,u.id),[u.id]);
+ assert.ok(clear.every(i=>!i.assistant_carcass.placementGroup));
+});
+
+for(const r of [0,90,180,270])test('Socket access options retain the front plane, use real back cut geometry and never force edits at '+r,()=>{
+ const a=scenario(false,r),[u]=furniture(a.items);
+ const room={...a.room,features:[{id:'socket-test',kind:'socket',wall:['a','b','c','d'][r/90],offset:(r===0||r===90?1500:3500)-41,
+  width:82,height:82,projection:40,elevation:920,label:'Розетка'}]};
+ const before=structuredClone(a.items),rows=socketAccess(a.items,room);
+ assert.ok(rows.length>0);
+ const opts=(mode,gap=5)=>new Map(rows.map(({key})=>[key,{mode,gap}]));
+ assert.deepEqual(resolveSockets(a,a.items,room,opts('keep')).items,before);
+ assert.equal(resolveSockets(a,a.items,room,opts('move')).notes.length,1);
+ const depth=resolveSockets(a,a.items,room,opts('shorten')).items;
+ assert.equal(furniture(depth)[0].base,u.base);
+ assert.equal(furniture(depth)[0].spec.depth,u.spec.depth-45);
+ assert.equal(socketAccess(depth,room).length,0);
+ const cut=resolveSockets(a,a.items,room,opts('cut')).items;
+ assert.equal(socketAccess(cut,room).length,0);
+ const p=cut.find(i=>i.blank_cutouts?.length);
+ assert.equal(p.blank_axis,'back');
+ assert.equal(p.blank_cutouts[0].w,92);
+ assert.equal(p.blank_cutouts[0].h,92);
+ assert.deepEqual(a.items,before);
+ if(!r){
+  dump('socket-back',{room},cut);
+  dump('socket-depth',{room},depth);
+ }
 });
 
 test('Main scene rotates the complete selected wardrobe with one history command',()=>{

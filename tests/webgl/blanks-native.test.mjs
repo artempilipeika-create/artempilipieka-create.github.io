@@ -32,6 +32,21 @@ function setup(code){
  vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
  return {c,obj,panel,frame};
 }
+test('PVC references follow each real contour side and grain direction survives material assignment',()=>{
+ const piece=blankItem({item_id:'case:left',length:2100,partWidth:595,axis:'side',edges:'1111'});
+ const tape={edge_id:'00000000-0000-4000-8000-000000000001',article:'M1',name:'PVC 1',thickness:1,width:23};
+ const stock={...material,auto_edges:{1:{...tape,article:'AUTO'}}};
+ for(const axis of ['length','width']){
+  const {c,obj,panel}=setup('1111');
+  const row=blankNativeItem({...piece,blank_edge_thickness_mm:1,blank_grain:{axis},blank_edge_materials:[tape,null,{...tape,article:'M2'},null]},stock);
+  c.validateProjectExport({format:'martin-forest-bazis-native-v21',minimum_importer:'9.9.101',items:[row]});
+  c.resizeAndPlace(obj,row,[]);
+  assert.equal(panel.TextureOrientation,axis==='length'?2:1);
+  assert.deepEqual([1,3,0,2].map(n=>panel.Butts.Butts.find(b=>b.ElemIndex===n).Sign),['M1','AUTO','M2','AUTO']);
+  row.blank.edge_materials[0].width=12;
+  assert.throws(()=>c.resizeAndPlace(obj,row,[]),/ПВХ/);
+ }
+});
 test('flush ceiling joint imports one stepped post with continuous PVC and unchanged back datum',()=>{
  for(const code of ['1000','1011','1111'])for(const rotation of [0,90,180,270]){
   const {c,obj,panel,frame}=setup(code);

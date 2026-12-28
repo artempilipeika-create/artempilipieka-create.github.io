@@ -1,0 +1,98 @@
+"""Offline resize and rebinding through the production facade controls."""
+from urllib.parse import urlparse
+
+from playwright.sync_api import sync_playwright
+from wardrobe_precision_smoke import HTML, ROOT, SETUP
+
+
+def exercise():
+    def serve(route):
+        path = urlparse(route.request.url).path.replace('/account/planner/', '/')
+        if path == '/':
+            route.fulfill(content_type='text/html', body=HTML,
+                          headers={'content-security-policy': "default-src 'self'"})
+            return
+        file = (ROOT / path[1:]).resolve()
+        if ROOT not in file.parents or not file.is_file():
+            route.abort()
+            return
+        mime = {'.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css'}
+        route.fulfill(content_type=mime.get(file.suffix, 'text/javascript'), body=file.read_bytes())
+
+    with sync_playwright() as runtime:
+        browser = runtime.chromium.launch()
+        page = browser.new_page(viewport={'width': 900, 'height': 820})
+        page.set_default_timeout(5000)
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        page.route('**/*', serve)
+        page.goto('https://wardrobe.invalid/')
+        page.evaluate(SETUP)
+        page.evaluate("""async ()=>{
+          const {doorControls,wireHandleDrag,setDoorShelf}=await import('/wardrobe-door-ui.mjs');
+          const {wardrobeSpec}=await import('/wardrobe-questionnaire.mjs');
+          const {buildCarcass}=await import('/carcass-model.mjs');
+          const {wardrobeDrawing}=await import('/wardrobe-drawing.mjs');
+          ui.select=(parent,title,options,value,fn)=>{
+            const s=document.createElement('select');s.setAttribute('aria-label',title);
+            for(const [k,v] of options)s.append(new Option(v,k));
+            s.value=value;s.onchange=()=>fn(s.value);parent.append(s);return s;
+          };
+          Object.assign(ui,{step:3,view:'fronts',selectedDoor:'door-left'});
+          Object.assign(ui.fields,{width:580,height:2100,depth:600,front:{swing:'left',offset:90}});
+          ui.draw=()=>{
+           ui.previewBuilt=buildCarcass(wardrobeSpec(ui.fields),{idPrefix:'precision'});
+           ui.drawing.innerHTML=wardrobeDrawing(ui.previewBuilt,'fronts',0,ui.fields.front,null,
+            {door:ui.selectedDoor,doors:ui.selectedDoors,editor:true}).svg;
+          };
+          ui.drawing.onclick=e=>{
+           const pick=e.target.closest('[data-door-shelf-pick]');if(pick)setDoorShelf(ui,pick.dataset.doorShelfPick);
+          };
+          ui.render=()=>{ui.form.replaceChildren();ui.draw();doorControls(ui);};
+          ui.changed=()=>ui.render();wireHandleDrag(ui);ui.render();
+        }""")
+        page.locator('[data-front-region] summary').click()
+        page.get_by_label('Границы двери',exact=True).select_option('1')
+        page.locator('[data-set-front-region]').click()
+        assert page.evaluate('ui.fields.front.coverage.high') == 1050
+        page.get_by_text('Убрать границы области',exact=True).click()
+        page.locator('[data-front-cut="horizontal"]').click()
+        assert page.evaluate('ui.fields.front.division?.axisMm') == 1050, page.locator('#message').inner_text()
+        slider=page.locator('[data-front-height-seam]')
+        def drag(target,dx,dy):
+            node=target.bounding_box()
+            x,y=node['x']+node['width']/2,node['y']+node['height']/2
+            page.mouse.move(x,y)
+            page.mouse.down()
+            page.mouse.move(x+dx,y+dy,steps=4)
+            page.mouse.up()
+            assert not page.locator('#message').inner_text(),page.locator('#message').inner_text()
+            assert not errors, errors
+        drag(slider.locator('rect'),0,-18)
+        moved=page.evaluate('ui.fields.front.division.axisMm')
+        assert moved>1050
+        slider.press('Shift+ArrowDown')
+        assert page.evaluate('ui.fields.front.division.axisMm') == moved-10
+        field=page.get_by_label('Нижняя дверь, мм',exact=True)
+        field.fill('840.5')
+        field.press('Enter')
+        assert page.evaluate('ui.fields.front.division.axisMm') == 843.5
+        page.locator('[data-front-cut="vertical"]').click()
+        assert page.evaluate('ui.previewBuilt.doors.length') == 3, page.locator('#message').inner_text()
+        drag(page.locator('[data-front-seam]'),9,0)
+        assert page.evaluate('ui.fields.front.leafWidths["door-lower-left"]')>287
+        page.get_by_label('Над перегородкой',exact=True).select_option('right')
+        assert page.evaluate('ui.fields.front.division.above')=='right'
+        page.locator('.wardrobe-seam-pick').click()
+        assert page.evaluate('ui.fields.front.division.shelf')==0, page.locator('#message').inner_text()
+        assert page.evaluate('ui.fields.front.division.axisMm') is None
+        page.locator('[data-door-shelf]').select_option('free')
+        assert page.evaluate('ui.fields.front.division.axisMm') == 1050
+        assert not errors, errors
+        print('Facade split, mouse, keyboard, exact dimensions, hand and shelf reattachment verified')
+        browser.close()
+
+
+if __name__ == '__main__':
+    exercise()

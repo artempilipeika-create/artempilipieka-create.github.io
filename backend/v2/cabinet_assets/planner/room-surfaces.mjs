@@ -3,6 +3,7 @@ import {wallPanels} from './room-plan.mjs';
 import {contourWalls,wallPieces} from './room-contour.mjs';
 import {roomDaylight,daylightSurface,wallShell} from './room-daylight.mjs';
 import {roomSurfaceTexture} from './studio-environment.mjs';
+import {finishSurface} from './room-surface-details.mjs';
 import {interiorPalette,addWallInterior,interiorCeiling,marbleFloor} from './room-interiors.mjs';
 import {wallCoating} from './render-rooms/catalogue.mjs';
 
@@ -28,7 +29,7 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
     for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/(r.width*S)+.5,uv.getY(i)/(r.depth*S)+.5);
     geometry.rotateX(-Math.PI/2);
     floor.geometry=geometry;floor.scale.setScalar(1);floor.position.y=-.002;
-    if(palette||settings.renderRoomId){
+    if(palette||settings.renderRoomId||settings.ceilingFinish){
       ceiling=new THREE.Mesh(geometry.clone(),new THREE.MeshStandardMaterial({color:palette?.ceiling||'#e2e1db',side:THREE.BackSide}));
       ceiling.userData.ownMaterial=true;ceiling.position.y=r.height*S;root.add(ceiling);
     }
@@ -105,7 +106,9 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
       Object.assign(trim.userData,{axis,sign});walls.push(trim);
     }
   }
-  if(!ceiling&&(palette||settings.renderRoomId)){ceiling=interiorCeiling(r,palette?.ceiling||'#e2e1db');root.add(ceiling);}
+  if(!ceiling&&(palette||settings.renderRoomId||settings.ceilingFinish)){ceiling=interiorCeiling(r,palette?.ceiling||'#e2e1db');root.add(ceiling);}
+  finishSurface(ceiling,settings.ceilingFinish,r.width,r.depth,invalidate,manager);
+  if(settings.floorTint)for(const m of [floor,clientFloor].filter(Boolean))m.material.color.multiply(new THREE.Color(settings.floorTint));
   return {root,walls,roomFloorBase:floor,clientFloor,ceiling,floorTexture,palette,ready,
     disposeMaps(){for(const texture of [floorTexture,surfaceTexture,plasterMap])texture?.dispose();}};
 }

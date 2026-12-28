@@ -30,7 +30,7 @@ export const leafKey=it=>it?.assistant_carcass?it.item_id.slice(it.assistant_car
 
 const mezzSide=it=>/^mezz-door-(?:[12]-)?(left|right)$/.exec(leafKey(it))?.[1];
 const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSide(leafKey(it))||
- mezzSide(it)&&it.assistant_carcass.spec.surround?.upper?.opening==='lift';
+ mezzSide(it)&&(it.assistant_carcass.spec.liftFront??it.assistant_carcass.spec.surround?.upper)?.opening==='lift';
 export const viewingDoor=it=>doorSide(leafKey(it))||mezzSide(it);
 export const viewingDoorLabel=it=>mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);
 export function angleLimit(it){

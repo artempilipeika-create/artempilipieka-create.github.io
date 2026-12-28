@@ -3,6 +3,7 @@ import {blankEdgeCode,rotateXZ} from './furniture-core.mjs';
 import {blankMaterialError,blankStockThickness,cuttingSize,edgeMeters} from './blanks-model.mjs';
 import {cutTitles,edgeLabels} from './panel-machining.mjs';
 import {openingTitles} from './panel-openings.mjs';
+import {withTape,tapeIssue} from './panel-tapes.mjs';
 export const categories={front:'Фасады',drawer:'Шуфляды',shelf:'Полки',divider:'Перегородки',back:'Задние стенки',toe:'Цоколи',trim:'Планки',body:'Корпус',other:'Остальные модули'};
 export const colors={0:'#82928a',0.4:'#5e65bc',0.8:'#007e85',1:'#237446',2:'#c06809',3:'#ae4059'};
 export const tapeColor=n=>colors[n]??'#5f4034';
@@ -46,6 +47,8 @@ export function edgeEdit(item,side,enabled,t){
    const flags=[...(item.blank_edge_overrides||'----')];flags[side]=code[side];
    changed.blank_edge_overrides=flags.join('');
  }
+ if(!enabled)return withTape(changed,side,null);
+ const conflict=tapeIssue(changed);if(conflict)throw Error(conflict);
  return changed;
 }
 export function operation(item,part){

@@ -47,13 +47,37 @@ export class RoomPricingUI{
       apply({wallFinishes});
     };
     this.roomPicker=new RenderRoomPicker(app,apply);controls.prepend(this.roomPicker.element);
+    const finishes=el('div',undefined,'room-detail-options');
+    const detailButton=el('button','Потолок, двери и оттенок пола','room-detail-toggle');
+    detailButton.type='button';detailButton.setAttribute('aria-controls',finishes.id);
+    detailButton.setAttribute('aria-expanded','false');finishes.hidden=true;
+    detailButton.onclick=()=>{finishes.hidden=!finishes.hidden;detailButton.setAttribute('aria-expanded',String(!finishes.hidden));};
+    controls.insertBefore(detailButton,measure);
+    this.finishes=[];
+    for(const [key,title] of [['ceilingFinish','Потолок'],['doorFinish','Полотна комнатных дверей'],['floorTint','Оттенок пола']]){
+      const tint=key==='floorTint';
+      const choice=select('room-'+key,title,tint?{auto:'Исходный',custom:'Свой оттенок'}:
+        {auto:'По варианту отделки',matte:'Матовая краска',oak:'Дуб',plaster:'Рельефная поверхность'});
+      const sel=choice.querySelector('select'),color=el('input',undefined,'room-'+key+'-color');
+      color.type='color';color.setAttribute('aria-label',title+' · цвет');
+      const change=()=>apply({[key]:sel.value==='auto'?null:tint?color.value:{color:color.value,texture:sel.value}});
+      sel.onchange=color.onchange=change;
+      this.finishes.push(settings=>{
+        const val=settings[key];
+        sel.value=val?(tint?'custom':val.texture):'auto';
+        color.hidden=!val;color.value=(tint?val:val?.color)||'#ffffff';
+      });
+      finishes.append(choice,color);
+    }
+    finishes.append(el('small','Отделка дверей видна у проёмов с полотном. Цвет тонирует выбранную текстуру.'));
+    controls.insertBefore(finishes,measure);
     this.applyPreset.onclick=()=>{
       const current=roomSettings(app.adapter.state.displaySettings),preset=presetSettings(current.environmentPreset);
       apply(designedInterior(current.environmentPreset)?{...current,wallColor:preset.wallColor}:preset);
     };
     this.defaultRoom=el('button','Вернуть сцену «'+roomById(1).name+'»','room-restore-default');
     this.defaultRoom.type='button';
-    this.defaultRoom.onclick=()=>apply({...presetSettings('graphite'),renderRoomId:1,usePaletteFloor:true,usePaletteLight:true,wallFinishes:{}});
+    this.defaultRoom.onclick=()=>apply({...presetSettings('graphite'),renderRoomId:1,usePaletteFloor:true,usePaletteLight:true,wallFinishes:{},floorTint:null,ceilingFinish:null,doorFinish:null});
     controls.append(this.applyPreset,this.defaultRoom);d.append(controls);document.querySelector('.mf3d-canvas-wrap').append(d);
     for(const [id,key]of [['room-preset','environmentPreset'],['room-wall-color','wallColor'],['room-floor','floorMaterial'],['room-lighting','lightingPreset']]){
       document.getElementById(id).onchange=e=>{
@@ -83,7 +107,8 @@ export class RoomPricingUI{
     this.measureSummary.textContent=`${a.room.width} × ${a.room.depth} × ${a.room.height} мм · `+(a.room.setup_complete===true?'размеры заданы':a.room.setup_complete===false?'требуется замер':'замер не подтверждён');
     for(const [id,key]of [['room-preset','environmentPreset'],['room-wall-color','wallColor'],['room-floor','floorMaterial'],['room-lighting','lightingPreset']])document.getElementById(id).value=s[key];
     const photographic=this.roomPicker.sync({...s,renderRoomId:a.state.displaySettings?.renderRoomId});
-    this.defaultRoom.hidden=s.renderRoomId===1&&display.usePaletteFloor&&display.usePaletteLight&&
+    for(const sync of this.finishes)sync(s);
+    this.defaultRoom.hidden=!s.floorTint&&!s.ceilingFinish&&!s.doorFinish&&s.renderRoomId===1&&display.usePaletteFloor&&display.usePaletteLight&&
       s.environmentPreset==='graphite'&&s.wallColor.toLowerCase()===ROOM_PRESETS.graphite.wallColor&&!Object.keys(s.wallFinishes).length;
     for(const id of ['room-preset','room-wall-color'])document.getElementById(id).closest('label').hidden=photographic;
     const scheme=roomById(s.renderRoomId);

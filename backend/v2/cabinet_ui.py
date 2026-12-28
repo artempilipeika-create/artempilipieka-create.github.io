@@ -57,7 +57,7 @@ def router(*,track_usage=False,planner_build=None):
         'personal-hardware.mjs','personal-hardware-ui.mjs',
         'quick-intake.mjs','room-survey.mjs','room-niche.mjs','module-installation.mjs','installation-layout.mjs','installation-controls.mjs',
         'room-contour.mjs','room-contour-ui.mjs','room-installation.mjs',
-        'room-pipe-cuts.mjs','room-access.mjs',
+        'room-pipe-cuts.mjs','room-socket-access.mjs','room-surface-details.mjs','room-access.mjs',
         'special-execution-edit.mjs','sink-legrabox.mjs','titan-fitting.mjs','special-finished-units.mjs',
         'edging.mjs','hood-fixings.mjs','hood-case.mjs','hood-route.mjs','hood-project.mjs','hood-ui.mjs','hood-mesh.mjs',
         'ai-kitchen.mjs','ai-kitchen-project.mjs','kitchen-planning.mjs','drawer-board-defaults.mjs','kitchen-row.mjs','kitchen-workshop.mjs','kitchen-drawer-fit.mjs','kitchen-handles.mjs','kitchen-pickers.mjs','kitchen-layouts.mjs','kitchen-machines.mjs','appliance-installation.mjs','kitchen-openings.mjs','kitchen-vitrine-anchors.json','kitchen-execution.mjs','kitchen-baskets.mjs','kitchen-basket-mesh.mjs','wall-dryers.json','wall-dryer.mjs','wall-dryer-mesh.mjs','kitchen-baskets.json','kitchen-basket-meshes.json','lower-dryers.json','lower-dryer-meshes.json',
@@ -77,6 +77,7 @@ def router(*,track_usage=False,planner_build=None):
         'room-assets/socket-tripo.json','room-assets/socket-tripo.bin','room-assets/socket-tripo-color.webp','room-assets/socket-tripo-rm.webp','room-assets/socket-tripo-normal.webp','room-assets/socket-tripo-preview.webp',
         'wardrobe-partition.mjs','wardrobe-partition-ui.mjs','wardrobe-commands.mjs','panel-line-editor.mjs',
         'part-register.mjs','part-register-ui.mjs',
+        'panel-tapes.mjs','panel-tapes-ui.mjs','panel-material-scope.mjs',
         'part-grain.mjs','part-grain-ui.mjs',
         'history-ui.mjs','wardrobe-custom-panel.mjs','cabinet-workspace.mjs','cabinet-inspection.mjs',
         'wardrobe-bank-move.mjs','wardrobe-bank-drag.mjs',
@@ -146,7 +147,7 @@ def router(*,track_usage=False,planner_build=None):
     planner_files.update('shelf-images/'+p['article']+'.webp' for p in json.loads((ASSETS/'wardrobe-prime-hinges.json').read_text()))
     planner_files.update({'wardrobe-light-kit.json', 'wardrobe-light-kit-ui.mjs','wardrobe-lira-1708.json','wardrobe-lira-native.mjs'})
     planner_files.update('light-kit-photos/'+sku+'.webp' for sku in ('118634','81771','108206','78192','78319','90607','125300','124677'))
-    planner_files.update({'wardrobe-door-layout.mjs','wardrobe-facade-profiles.mjs','wardrobe-gola-shelves.mjs','wardrobe-edge-pulls.mjs','wardrobe-blocks.mjs','wardrobe-door-hardware.mjs','wardrobe-door-ui.mjs','wardrobe-door-mesh.mjs','wardrobe-handle-catalogue.json','wardrobe-handle-meshes.json','door-photos/sources.json'})
+    planner_files.update({'wardrobe-door-layout.mjs','wardrobe-facade-profiles.mjs','wardrobe-gola-shelves.mjs','wardrobe-edge-pulls.mjs','wardrobe-blocks.mjs','wardrobe-door-hardware.mjs','wardrobe-door-ui.mjs','wardrobe-front-edit.mjs','wardrobe-door-mesh.mjs','wardrobe-handle-catalogue.json','wardrobe-handle-meshes.json','door-photos/sources.json'})
     planner_files.update({'modus-replace.mjs', 'modus-runs.mjs', 'modus-install.mjs', 'modus-install-ui.mjs', 'modus-profile-art.mjs', 'modus-section-picker.mjs', 'modus-section-picker.css', 'modus-photos/sources.json'})
     profiles = json.loads((ASSETS / 'modus-photos/sources.json').read_text(encoding='utf-8'))
     planner_files.update('modus-photos/' + image['file'] for image in profiles.values())
@@ -159,7 +160,7 @@ def router(*,track_usage=False,planner_build=None):
                           'shelf-images/114073.webp','shelf-images/112515.webp'})
     planner_files.add('kitchen-pullouts.json')
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8')).values())
-    planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs'})
+    planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs','upper-placement-drawing.mjs'})
     planner_files.update({'voice-kitchen-intent.mjs','voice-kitchen-project.mjs','voice-kitchen-ui.mjs','voice-kitchen.css'})
     planner_files.update({'estimate-decisions.mjs','project-proposal.mjs','estimate-assist-ui.mjs','estimate-details.mjs',
                           'technology-preview.mjs','planner-assist.css'})

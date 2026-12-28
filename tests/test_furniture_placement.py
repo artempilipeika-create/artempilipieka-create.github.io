@@ -22,6 +22,30 @@ def layouts(tmp_path_factory):
     return {f.stem: f.read_text(encoding="utf-8") for f in dest.glob('*.json')}
 
 
+def test_placement_group_preserves_separate_cabinets_and_panels(layouts):
+    scene = Scene.model_validate_json(layouts['movement-group'])
+    data = normalized_project_scene(scene.model_dump(mode='json'))
+    saved = Scene.model_validate(data)
+    left = [p for p in saved.items if p.item_id.endswith(':left')]
+    a, b, c = [p.assistant_carcass for p in left]
+    assert a.placementGroup and a.placementGroup == b.placementGroup
+    assert a.group_id != b.group_id
+    assert c.placementGroup is None
+    assert len([p for p in saved.items if p.item_id.endswith(':right')]) == 3
+
+
+def test_socket_cut_and_depth_remain_in_questionnaire_after_reload(layouts):
+    a = Scene.model_validate_json(layouts['socket-back'])
+    data = normalized_project_scene(a.model_dump(mode='json'))
+    saved = Scene.model_validate(data)
+    rear, = [p for p in saved.items if p.blank_cutouts]
+    assert rear.blank_axis == 'back'
+    assert rear.assistant_carcass.spec.cutouts['back'] == rear.blank_cutouts
+    shallower = Scene.model_validate_json(layouts['socket-depth'])
+    assert all(not p.blank_cutouts for p in shallower.items)
+    assert shallower.items[0].assistant_carcass.spec.depth == rear.assistant_carcass.spec.depth - 45
+
+
 def test_common_upper_is_a_separate_saved_module(layouts):
     model = Scene.model_validate_json(layouts['common-upper'])
     scene = normalized_project_scene(Scene.model_validate_json(model.model_dump_json()).model_dump(mode='json'))

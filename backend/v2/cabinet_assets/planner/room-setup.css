@@ -78,4 +78,9 @@ body[data-room-ready=true][data-room-has-features=true] #studio-empty-scene{disp
 #room-pipe-cuts small{color:#37673d;font-variant-numeric:tabular-nums}
 #room-pipe-cuts [role=status]{color:#a44920}
 #room-pipe-cuts button:disabled{opacity:.5;cursor:default}
+#room-setup #room-socket-access{display:grid;gap:12px;margin:0 0 18px;border:1px solid #72896c}
+#room-socket-access [hidden]{display:none!important}
+#room-socket-access select{max-width:100%;width:100%;margin-top:5px}
+#room-socket-access [role=status] p{font-size:13px;font-variant-numeric:tabular-nums;margin:4px 0}
+#room-socket-access button:disabled{opacity:.5;cursor:default}
 @media(min-width:761px){#room-measure-preview:has(.room-coordinate-edit[open]){max-height:max(260px,calc(100dvh - 230px));overflow:auto}}

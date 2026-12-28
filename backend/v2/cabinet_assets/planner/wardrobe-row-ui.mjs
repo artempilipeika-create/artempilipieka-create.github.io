@@ -210,7 +210,7 @@ export class WardrobeRowUI{
    alignmentControls(editor,f,({fields,section,shelf})=>{
     const draft={...c,fields};
     if(c.pendingLayout)setLayout(draft,c.pendingLayout);
-    if(draft.fields.front?.division)Object.assign(draft.fields.front.division,{section,shelf});
+    if(draft.fields.front?.division&&draft.fields.front.division.axisMm==null)Object.assign(draft.fields.front.division,{section,shelf});
     c.fields=validateAlignment(draft.fields);c.autoFront=draft.autoFront;delete c.pendingLayout;this.render();
    });
    const backs=node('section');backs.className='wardrobe-back-fit';

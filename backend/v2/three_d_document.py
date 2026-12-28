@@ -680,7 +680,7 @@ def _panel_hardware(it):
             return [],'Эксцентрики для плиты 18 мм и шканты 8×35 (арт. '+TRIM_JOINT['dowel_article']+'). Для стыка '+str(length)+' мм количество пар указано в заметках сборки после импорта в БАЗИС.'
         return [_row('Эксцентриковая стяжка для плиты 18 мм',pairs),
                 _row('Шкант деревянный 8×35',pairs,'pcs',TRIM_JOINT['dowel_article'])],None
-    upper=surround.get('upper')
+    upper=spec.get('liftFront') or surround.get('upper')
     if it.get('blank_front_frame'):
         from .assistant_model import AKS_PUSH, DOOR_HINGES, z1_hinge_count
         main=spec.get('front') or {}

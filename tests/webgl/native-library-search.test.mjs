@@ -90,8 +90,11 @@ test('opens a numbered wardrobe export from Downloads and distinguishes upgrade,
   for(let v=2;v<=24;v++){
    const format='martin-forest-bazis-native-v'+v;save({format,items:[item]});assert.equal(c.loadProjectFile().payload.format,format);
   }
+  const release=vm.runInContext('IMPORTER_RELEASE',c);
+  const upcoming=release.replace(/\d+$/,n=>String(Number(n)+1));
+  save({...current,minimum_importer:release});assert.equal(c.loadProjectFile().payload.minimum_importer,release);
   for(const [patch,reason] of [
-   [{format:'martin-forest-bazis-native-v22',minimum_importer:'9.9.101'},/нужен импортёр 9\.9\.101.+Запущена версия/],
+   [{format:'martin-forest-bazis-native-v22',minimum_importer:upcoming},new RegExp('нужен импортёр '+upcoming.replaceAll('.','\\.')+'.+Запущена версия')],
    [{minimum_importer:'10.0.0'},/нужен импортёр 10\.0\.0/],
    [{format:'martin-forest-bazis-native-v25'},/не поддерживает формат martin-forest-bazis-native-v25/],
    [{format:'other'},/другой тип файла/],[{items:[]},/нет деталей и модулей/],[{items:null},/отсутствует список/]

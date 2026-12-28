@@ -1,4 +1,5 @@
 import {drawerMoveHandle} from './wardrobe-bank-drag.mjs';
+import {freeFrontAllowed,frontAxis,frontSplitOptions} from './wardrobe-front-edit.mjs';
 import {fameAxisDrop} from './wardrobe-fitting-motion.mjs';
 import {selection as frameSelection,colors as frameColors,glass as insertGlass,REED_PITCH_MM} from './modus-options.mjs';
 import {framePlan} from './modus-frame.mjs';
@@ -153,6 +154,13 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    drawing+='<g data-door-id="'+face.key+'" role="button" tabindex="0" aria-label="'+title+'">'+rect(x,y,face.width*k,face.height*k,selection?.door===face.key?'#c2dcf4':selection?.doors?.includes(face.key)?'#dcecfb':wood)+'</g>';
    drawing+=handleDrawing(face,s.drawerBanks?.[face.slot]?.faces[face.index]?.handle,title);
  }
+ if(facade&&s.liftFront){
+  for(const {item} of built.parts.filter(p=>p.key.startsWith('mezz-door-'))){
+   const x=X(item.x),y=Y(item.height/2+1.5);
+   drawing+='<g data-independent-lift="">'+rect(X(item.x-item.width/2),Y(item.height+1.5),item.width*k,item.height*k,wood)+
+    line(x-7,y+4,x,y-4)+line(x,y-4,x+7,y+4)+label(x,y+20,item.width+' × '+item.height)+'</g>';
+  }
+ }
  if(facade&&front&&!selection?.internalFronts){
    const legal=built.spec.front;
    let leaves=[];
@@ -222,7 +230,31 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      drawing+='<g data-door-shelf-pick="'+p.section+':'+p.shelf+'" role="button" tabindex="0" aria-label="Стык на высоте '+(bottom+footHeight(s)+s.elevation)+' мм от пола"><title>До низа перегородки от пола</title><path d="M'+num(ax)+' '+num(y)+'h7" stroke="'+ink+'"/><rect x="'+num(ax+6)+'" y="'+num(y-8)+'" width="34" height="15" rx="3" fill="'+(selected?'#deece5':'#f6f8f7')+'"/><text x="'+num(ax+23)+'" y="'+num(y+3)+'" fill="'+ink+'" text-anchor="middle" font-size="9">'+(bottom+footHeight(s)+s.elevation)+'</text></g>';
     }
    }
-   drawing+=label(200,312,legal?(d?leaves.length+' ств. · стык по перегородке':front.hinges?leaves.length+' ств. · выберите дверь на схеме':swingNames[front.swing]):'Проверьте параметры створки');
+   if(legal&&selection&&freeFrontAllowed(s)&&leaves.length){
+    if(d){
+     const parts=leaves.filter(p=>/^door-(lower|upper)-/.test(p.key));
+     if(parts.length){
+      const axis=frontAxis(s),left=Math.min(...parts.map(p=>p.left)),right=Math.max(...parts.map(p=>p.left+p.width));
+      const x=X((left+right-W)/2),y=Y(footHeight(s)+axis);
+      drawing+='<g data-front-height-seam="'+axis+'" data-scale="'+k+'" tabindex="0" role="slider" aria-orientation="vertical" aria-label="Высота стыка фасадов от низа корпуса" aria-valuenow="'+axis+'" aria-valuemin="30" aria-valuemax="'+(s.height-30)+'">'+
+       '<title>Стык '+mmText(axis)+' мм от низа корпуса · перетащите для свободной высоты</title>'+
+       '<path d="M'+num(X(left-W/2))+' '+num(y)+'H'+num(X(right-W/2))+'" fill="none" stroke="#1b5286" stroke-width=".8" pointer-events="none"/>'+
+       '<rect x="'+num(x-6)+'" y="'+num(y-9)+'" width="12" height="18" rx="3" fill="#f3f8fe" stroke="#1b5286" stroke-width=".65"/>'+
+       '<path d="M'+num(x)+' '+num(y-6)+'v12m-2 -3 2 3 2 -3m-4 -6 2 -3 2 3" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
+     }
+    }
+    if(selected&&!(selection.doors?.length>1)&&selected.height*k>=42&&selected.width*k>=21){
+     const cuts=frontSplitOptions(s,selected.key).filter(mode=>mode!=='rows');
+     for(const [index,mode] of cuts.entries()){
+      const vertical=mode==='vertical',text='Разделить выбранный фасад по '+(vertical?'вертикали':'горизонтали');
+      const x=X(selected.left+selected.width/2-W/2),y=Y(footHeight(s)+selected.bottom+selected.height*.65)+(index-(cuts.length-1)/2)*17;
+      drawing+='<g data-front-cut="'+mode+'" data-front-key="'+selected.key+'" tabindex="0" role="button" aria-label="'+text+'" transform="translate('+num(x)+' '+num(y)+')"><title>'+text+'</title>'+
+       '<rect x="-9" y="-7" width="18" height="14" rx="3" fill="#f3f8fe" stroke="#1b5286" stroke-width=".65"/>'+
+       '<path d="M-5 -4h10v8h-10z'+(vertical?'M0 -4v8':'M-5 0h10')+'" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
+     }
+    }
+   }
+   drawing+=label(200,312,legal?(d?leaves.length+' ств. · '+(d.axisMm!=null?'свободный стык '+mmText(d.axisMm)+' мм':'стык по перегородке'):front.hinges?leaves.length+' ств. · выберите дверь на схеме':swingNames[front.swing]):'Проверьте параметры створки');
  }
  if(view==='sections'){
    const widths=sectionWidths(s);section=Math.max(0,Math.min(widths.length-1,section));
@@ -502,7 +534,7 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
    plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · верхний зазор 3 мм':'Цоколь для этого исполнения отсутствует',
    back:s.backThickness?'ЛДСП '+s.backThickness+' мм · ● эксцентрик   ○ шкант':s.backMount?backMountLabel(s.backMount):s.back?'Накладная ЛХДФ 3 мм':'Открытый корпус без задней стенки',
-   fronts:s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+(Object.values(front.hinges??{}).some(s=>s.modusFrame)?
+   fronts:s.liftFront?'Подъёмные фасады антресоли. Открывание вверх на газлифтах AKS.':s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+(Object.values(front.hinges??{}).some(s=>s.modusFrame)?
     'Выберите дверь на схеме. Ручка Modus настраивается в параметрах рамки.':'Выберите дверь на схеме. Ручку можно перетащить.'):'Открытый шкаф'};
  let box;
  if(view==='sections'&&selection?.editor){

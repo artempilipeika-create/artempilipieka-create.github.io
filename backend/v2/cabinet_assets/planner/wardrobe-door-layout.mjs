@@ -61,7 +61,7 @@ export function doorShelfOptions(s,scope='all'){
  });
 }
 export function doorAnchorIndex(s,section){
- const d=s.front?.division;if(!d)return -1;
+ const d=s.front?.division;if(!d||d.axisMm!=null)return -1;
  if(d.section===section)return d.shelf;
  const span=divisionSpan(s,d.scope),bay=sectionSpans(s)[section];
  if(!bay||bay.left>=span.right||bay.right<=span.left)return -1;
@@ -71,6 +71,18 @@ export function doorAnchorIndex(s,section){
 }
 export function anchoredShelf(s){
  const d=s.front?.division;if(!d)return null;
+ if(d.axisMm!=null){
+  const f=s.front;
+  if(d.section!=null||d.shelf!=null||!Number.isInteger(2*d.axisMm)||d.axisMm<30||d.axisMm>s.height-30||d.below==='open'&&d.above==='open')
+   throw Error('Укажите высоту стыка внутри корпуса с шагом 0,5 мм и оставьте хотя бы одну дверь.');
+  if(s.kitchenModel||s.dresser||s.desk||s.coupeMS161||d.gola||d.cutHeight||f.topProfile||
+     Object.keys(f.edgeProfiles??{}).length||Object.values(f.handles??{}).some(isFacadeProfile)||
+     Object.keys(f.hinges??{}).some(key=>f.hinges[key].special||hingeProduct(f,key).frame||hingeProduct(f,key).kind!=='overlay'))
+   throw Error('Для свободного стыка нужны накладные двери с боковыми петлями без профиля Gola.');
+  // Layout and drawer code express a seam as the bottom of its supporting shelf.
+  // An empty match list is intentional. A free axis never creates or fixes a board.
+  return {...divisionSpan(s,d.scope),y:d.axisMm-s.thickness/2,matches:[]};
+ }
  const selected=doorShelfOptions(s,d.scope).find(row=>row.matches.some(b=>b.section===d.section&&b.shelf===d.shelf));
  if(!selected)throw Error('Для стыка выберите полку из ЛДСП на одной высоте по всей ширине этих дверей.');
  return selected;
@@ -78,6 +90,7 @@ export function anchoredShelf(s){
 export function secureDoorShelf(s){
  const d=s.front?.division;if(!d)return;
  const selected=anchoredShelf(s);
+ if(!selected.matches.length)return;
  const rows=Array.from({length:s.sections},(_,i)=>Array.from({length:s.sectionShelves?.[i]??s.shelves},(_,j)=>s.shelfChoices?.[i]?.[j]??'board/95388'));
  for(const {section,shelf} of selected.matches)if(!['board/confirmat','board/cam_dowel'].includes(rows[section][shelf]))rows[section][shelf]='board/'+(s.drawerFixing??'cam_dowel');
  s.shelfChoices=rows;
@@ -166,6 +179,18 @@ function initialLeaves(s,banks){
  const f=s.front;if(!f)return [];
  if(s.dresser)return dresserLeaves(s,sectionSpans(s),banks);
  const divisions=f.division;
+ if(f.coverage){
+  const {span,low,high}=f.coverage,key='door-'+f.swing;
+  if(!['left','right'].includes(f.swing)||divisions||f.widthMode||s.kitchenModel||s.dresser||s.desk||s.coupeMS161||
+     s.drawerBanks?.some(Boolean)||s.feet?.floorGap||f.topProfile||Object.keys(f.edgeProfiles??{}).length||
+     Object.values(f.handles??{}).some(isFacadeProfile)||f.hinges?.[key]?.special||hingeProduct(f,key).frame||hingeProduct(f,key).kind!=='overlay')
+   throw Error('Для выбранной области нужна одна накладная дверь без профиля Gola, шуфляд и продления до пола.');
+  if(![span,low,high].every(n=>Number.isFinite(n)&&Number.isInteger(2*n))||span<103||span>Math.min(s.width,603)||
+     low<0||low>0&&low<30||high<=low||high>s.height||high!==s.height&&high>s.height-30)
+   throw Error('Проверьте границы области. Ширина 103–603 мм, открытые участки по высоте от 30 мм.');
+  const left=f.swing==='left'?1.5:s.width-span+1.5;
+  return adjustedHingeDoors(s,[{key,side:f.swing,left,width:span-3,bottom:low+1.5,height:high-low-3}]);
+ }
  const roof=s.sinkDrawer?sinkPlan(s).seam-15:f.topProfile?s.height-30:s.height-1.5;
  if(rowFrontMode(f.swing)){
   if(divisions)throw Error('Выберите фасады в один ряд или разделение по полке.');
@@ -209,7 +234,7 @@ function initialLeaves(s,banks){
  for(const [band,other,edge,opposite] of [[below,above,'top','bottom'],[above,below,'bottom','top']])for(const p of band){
   const covered=other.filter(q=>overlap(q,p));
   const both=meetingEdge(f,p.key,edge)&&covered.some(q=>meetingEdge(f,q.key,opposite));
-  const clearance=d.gola?15:covered.length?(both?2:1.5):-(s.thickness/2-1.5);
+  const clearance=d.gola?15:covered.length||d.axisMm!=null?(both?2:1.5):-(s.thickness/2-1.5);
   if(edge==='top')p.high=mid-clearance;else p.low=mid+clearance;
  }
  const other=d.scope==='left'?'right':'left';
@@ -222,8 +247,12 @@ function initialLeaves(s,banks){
   }
  }
  return adjustedHingeDoors(s,[...below,...above,...full].map(p=>{
+   if(d.axisMm!=null&&p.row&&banks.some(bank=>bank&&bank.left+s.width/2<p.right&&bank.right+s.width/2>p.left&&
+     bank.top>mid&&(bank.base<mid||!bank.internal&&d.above!=='open')))
+    throw Error('Перенесите свободный стык за пределы блока шуфляд.');
    const ext=banks.filter(bank=>bank&&!bank.internal&&bank.left+s.width/2<p.right&&bank.right+s.width/2>p.left&&bank.base<p.high&&bank.top>p.low);
    const bottom=Math.max(p.low,...ext.map(bank=>bank.top+1.5));
+   if(d.axisMm!=null&&bottom>=p.high)throw Error('Для фасада нет места. Перенесите свободный стык.');
    return {key:p.key,side:p.side,left:p.left,bottom,width:p.right-p.left,height:p.high-bottom};
  }).filter(p=>p.height>0),anchor);
 }

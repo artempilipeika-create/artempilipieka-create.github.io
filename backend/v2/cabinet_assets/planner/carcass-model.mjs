@@ -26,6 +26,7 @@ import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts,dr
 import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,dividerKey,drawerSupportKey,returnSide,bankSupportKey,postLayout} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush,fitBoredPushShelves} from './wardrobe-hinges.mjs';
+import {planLoftHardware} from './kitchen-loft-hardware.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
 import {fittedPull,trimFace,validateEdgePull} from './wardrobe-edge-pulls.mjs';
 import {facadeLayout,hasFacadeProfiles,doorSide,usesProfileEdge,handlePlacement,drawerFacades,checkDrawerHandle} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
@@ -652,11 +653,16 @@ export function buildCarcass(input={},options={}){
       item:{...item,elevation_mm:item.elevation_mm+s.elevation+H,z:item.z+offset}});
     drawerIssues.push(...hutch.drawerIssues);
   }
-  if(s.surround?.upper){
+  if(s.surround?.upper||s.liftFront){
     const panels=parts.map(p=>p.item);
     for(const p of extras.filter(p=>p.key.startsWith('mezz-door-'))){
-      if(s.surround.upper.handle)handlePlacement(p.item,s.surround.upper.handle);
-      const push=doorPush({...p.item,assistant_carcass:{spec:s,group_id:prefix}},panels)[0];
+      if(s.surround?.upper?.handle)handlePlacement(p.item,s.surround.upper.handle);
+      const leaf={...p.item,assistant_carcass:{spec:s,group_id:prefix}};
+      if(s.liftFront){
+        const hardware=planLoftHardware(leaf,panels);
+        if(hardware.issue)throw Error(p.label+' · '+hardware.issue);
+      }
+      const push=doorPush(leaf,panels)[0];
       if(push)pushLocations[p.key]={host:parts.find(host=>host.item.item_id===push.host_blank_id)?.label,style:push.push_install,height:push.push_height_mm};
     }
   }

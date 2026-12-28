@@ -7,6 +7,7 @@ import {EquipmentEditor,EQUIPMENT} from './room-equipment.mjs';
 import {RoomSurveyEditor,measurementError} from './room-survey.mjs';
 import {RoomContourEditor} from './room-contour-ui.mjs';
 import {pipeIntersections,preparePipeCuts,showPipeCuts} from './room-pipe-cuts.mjs';
+import {socketAccess,resolveSockets,showSocketAccess} from './room-socket-access.mjs';
 const el=(tag,text,id)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(id)e.id=id;return e;};
 const btn=(text,id,fn)=>{const b=el('button',text,id);b.type='button';b.onclick=fn;return b;};
 const svg=(tag,attrs={},text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;};
@@ -89,14 +90,14 @@ export class RoomSetup{
   }
   projectChanged(){if(this.dialog.open)this.dialog.close();if(!roomReady(this.app.adapter.room))this.open();}
   readDimensions(){return {...this.draft,...Object.fromEntries(Object.entries(this.fields).map(([key,i])=>[key,i.value===''?NaN:Number(i.value)]))};}
-  commit(pipeMargins=null){
+  commit(pipeMargins=null,socketChoices=null){
     const r={...this.readDimensions(),setup_complete:true};
     try{
       const measurements=this.surveyEditor.collect();
       if(measurements)r.measurements=measurements;else delete r.measurements;
     }catch(error){this.error(error.message);return;}
     const error=roomError(r)||measurementError(r);if(error){this.error(error);return;}
-    let fitted,fit;
+    let fitted,fit,productionNote;
     try{
       fit=this.fitSide.value==='off'?null:kitchenRoomAdjustment(this.app.adapter,r,this.fitSide.value);
       // Refit first. The exact pipe positions are validated against the
@@ -111,11 +112,26 @@ export class RoomSetup{
         }
         if(rows.length)fitted=preparePipeCuts(fitted,r,rows,pipeMargins).items;
       }
+      const sockets=socketAccess(fitted,r);
+      if(sockets.length){
+        if(!socketChoices){
+          this.error('');this.pipeEditor?.remove();
+          showSocketAccess(this,fitted,r,sockets,pipeMargins);return;
+        }
+        const plan=resolveSockets(this.app.adapter,fitted,r,socketChoices);
+        fitted=plan.items;
+        if(plan.notes.length){
+          const prior=this.app.adapter.state.production_note||'';
+          productionNote=[prior,...plan.notes.filter(t=>!prior.split('\n').includes(t))].filter(Boolean).join('\n');
+          if(productionNote.length>2500)throw Error('Сократите задание перед добавлением пометки о розетке.');
+        }
+      }
     }catch(error){this.error(error.message);return;}
     const outside=fitted.find(it=>!it.kitchen_trim&&placementError(it,[],r));if(outside){this.error(outside.name+': '+placementError(outside,[],r)+'. Измените выступ или сначала переместите модуль.');return;}
     this.app.history.run('Замер комнаты',()=>{
       const state=this.app.adapter.state;
       state.room=clone(r);state.items=fitted;
+      if(productionNote!==undefined)state.production_note=productionNote;
       if(fit&&state.kitchenRowMargins){
         const margins={...state.kitchenRowMargins};
         for(const tier of ['base','wall','mezzanine']){

@@ -612,7 +612,7 @@ export class AssistantUI{
     }
     if(this.isDesk&&s.drawerBanks?.some(bank=>bank?.faces.some(face=>face.system))&&Number(this.materials.metal?.thickness)!==16&&this.previewBuilt?.parts.some(p=>p.item.blank_thickness_mm===16&&/:drawer-\d+-\d+-(bottom|rear)$/.test(p.item.item_id)&&!p.item.body_variant_id))
      throw Error('Выберите ЛДСП 16 мм для днищ и задних стенок шуфляд.');
-    for(const role of ['body',...(s.back?['back']:[]),...(s.desk||s.front||hasSurround(s.surround)||s.drawerBanks?.some(Boolean)?['front']:[]),...(s.thickness!==18&&s.drawerBanks?.some(Boolean)?['drawer']:[])]){
+    for(const role of ['body',...(s.back?['back']:[]),...(s.desk||s.front||s.liftFront||hasSurround(s.surround)||s.drawerBanks?.some(Boolean)?['front']:[]),...(s.thickness!==18&&s.drawerBanks?.some(Boolean)?['drawer']:[])]){
      const error=questionnaireMaterialError(this.materials[role],role==='back'?(s.backThickness??3):role==='front'||role==='drawer'?18:s.thickness);
      if(error)throw Error((role==='back'?'Задняя стенка: ':role==='front'?'Фасад: ':role==='drawer'?'Короб шуфляды: ':'Корпус: ')+error);
     }
@@ -849,7 +849,10 @@ export class AssistantUI{
    this.jointQuestionnaire(fittings);this.form.append(fittings);
   }else if(this.step===3){
    if(this.fields.surround?.upper)upperFrontTabs(this);
-   if(this.view==='upper-fronts'&&this.fields.surround?.upper)upperFrontControls(this);
+   if(!this.fields.liftFront&&!this.fields.front&&!this.fields.surround?.upper&&this.mode.value==='update'&&
+      this.current?.metadata.name?.startsWith('Антресоль ')&&this.fields.elevation>0&&this.fields.thickness===18)
+    upperFrontControls(this);
+   if(this.fields.liftFront||this.view==='upper-fronts'&&this.fields.surround?.upper)upperFrontControls(this);
    else if(this.fields.coupeMS161)cabinetDoorControls(this);
    else doorControls(this);
    if(this.view!=='upper-fronts'&&this.fields.front){
@@ -876,7 +879,7 @@ export class AssistantUI{
     const toe=el('fieldset');toe.append(el('legend','Цоколь'));this.form.append(toe);colorSetting(this,toe);
    }
    if(this.fields.drawerBanks?.some(Boolean)&&this.fields.thickness!==18)this.materialPicker('drawer','Короба и проставки шуфляд',18);
-   if(this.isDesk||this.fields.front||hasSurround(this.fields.surround)||this.fields.drawerBanks?.some(Boolean))
+   if(this.isDesk||this.fields.front||this.fields.liftFront||hasSurround(this.fields.surround)||this.fields.drawerBanks?.some(Boolean))
     this.materialPicker('front',this.isDesk?'Материал столешницы и фасадов':this.isCoupe?'Внутренние фасады и доборы':'Материал фасадов',18);
    if(this.fields.back)this.materialPicker('back','Задняя стенка',this.fields.backThickness??3);
    if((deskDrawers&&deskDrawerSystem(this.fields))||(!this.isDesk&&this.fields.drawerBanks?.some(b=>b?.faces.some(f=>f.system)))||this.fields.dresser?.bays.some(b=>b.drawerSystem))
@@ -1454,7 +1457,7 @@ export class AssistantUI{
    const spec=this.spec(),action=this.mode.value,options=this.materialOptions();
    const pending=this.preparePlan(action,spec,this.fields,options);
    this.busy=true;this.controls();this.output.textContent='Проверяю выбранные параметры…';
-   const response=withAI?await this.app.bridge.request('/3d-assistant/questionnaire','POST',{request_id:crypto.randomUUID(),action,spec,fronts:spec.front?'overlay':'none',...(spec.front||hasSurround(spec.surround)||spec.drawerBanks?.some(Boolean)?{front_material_id:this.materials.front.variant_id}:{}),body_material_id:this.materials.body.variant_id,...(spec.drawerBanks?.some(Boolean)&&spec.thickness!==18?{drawer_material_id:this.materials.drawer.variant_id}:{}),back_material_id:spec.back?this.materials.back.variant_id:null,room_height:this.app.adapter.room.height}):{state:'ready',plan:{action,spec}};
+   const response=withAI?await this.app.bridge.request('/3d-assistant/questionnaire','POST',{request_id:crypto.randomUUID(),action,spec,fronts:spec.front?'overlay':'none',...(spec.front||spec.liftFront||hasSurround(spec.surround)||spec.drawerBanks?.some(Boolean)?{front_material_id:this.materials.front.variant_id}:{}),body_material_id:this.materials.body.variant_id,...(spec.drawerBanks?.some(Boolean)&&spec.thickness!==18?{drawer_material_id:this.materials.drawer.variant_id}:{}),back_material_id:spec.back?this.materials.back.variant_id:null,room_height:this.app.adapter.room.height}):{state:'ready',plan:{action,spec}};
    if(this.disposed||epoch!==this.epoch)return;if(response.remaining!=null)this.remainingCount=response.remaining;
    if(response.state!=='ready')throw Error(response.message||'Проверка пока не завершена.');
    if(assistantStamp(this.app.adapter)!==stamp)throw Error('Проект изменился. Проверьте анкету заново.');

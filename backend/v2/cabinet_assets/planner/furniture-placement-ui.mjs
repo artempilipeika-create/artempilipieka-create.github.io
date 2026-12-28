@@ -2,6 +2,9 @@ import {assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {furniture,furnitureCount,lineAt,idOf,nearestSnap,snapFurniture,shiftFurniture,sharedPostPlan,toePlan,commitFurniture,footDiagram,
  distances,positionFurniture,alignFurniture,resizeFurniture,distributeWidths,magneticShift,roofRun,commonUpperPlan} from './furniture-placement.mjs';
 import {PlacementView} from './furniture-placement-view.mjs';
+import {upperDrawing} from './upper-placement-drawing.mjs';
+import {upperLiftNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
+import {placementIds,linkPlacement} from './furniture-placement.mjs';
 import {rowToeDiagram,toeSection} from './wardrobe-row-toe-ui.mjs';
 import {plinthFoot} from './plinth-options.mjs';
 import {rotateShortcut,quarterTurn} from './mobility.mjs';
@@ -111,7 +114,7 @@ export class PlacementUI{
    this.stamp=assistantStamp(a);this.history=[];this.future=[];this.dims=true;this.view='3d';
    this.anchor=(list.find(u=>u.id===idOf(a.selected??{}))??list.at(-1)).id;
    this.direction=this.get(this.anchor).r;
-   this.sel=[this.anchor];this.idle();this.viewer.reset();this.dialog.showModal();this.render();
+   this.sel=placementIds(this.items,this.anchor);this.idle();this.viewer.reset();this.dialog.showModal();this.render();
   }catch(e){a.status(e.message)}
  }
  get(id){return furniture(this.items).find(o=>o.id===id)}
@@ -132,7 +135,7 @@ export class PlacementUI{
  select(id,toggle=false){
   if(this.stage!=='select'&&this.stage!=='snap')return;
   if(this.stage==='snap'){if(this.snap.id!==id)this.preview(nearestSnap(this.app.adapter,this.items,this.snap.id,id,this.snap.axis,this.snap.gap));return}
-  this.sel=toggle?(this.sel.includes(id)?this.sel.filter(i=>i!==id):[...this.sel,id]):[id];
+  this.sel=toggle?(this.sel.includes(id)?this.sel.filter(i=>i!==id):[...this.sel,id]):placementIds(this.items,id);
   this.anchor=this.sel.includes(id)?id:this.sel.at(-1)??id;
   if(!toggle&&this.direction!==this.get(id).r){this.direction=this.get(id).r;this.viewer.reset()}
   this.note='';this.error='';this.render();
@@ -162,7 +165,7 @@ export class PlacementUI{
   }catch(e){this.notice(e.message,true)}
  }
  dragPreview(id,delta,free){
-  if(!this.sel.includes(id)){this.sel=[id];this.anchor=id}
+  if(!this.sel.includes(id)){this.sel=placementIds(this.items,id);this.anchor=id}
   try{
    const drag=this.viewer.drag;
    const result=free||this.app.options?.enabled===false?{delta}:magneticShift(this.app.adapter,this.items,this.sel,id,delta,8/this.viewer.scale,drag.anchors);
@@ -212,9 +215,11 @@ export class PlacementUI{
    this.save(this.plan.next,[u.id],u.id);this.apply();
    if(!this.dialog.open)this.editor.wizard.open('update');
   },false,true);
-  const drawn=el('div','fp-row');
+  const drawn=el('div','fp-row'),details=el('details','fp-upper-drawing'),plot=el('div');
+  details.append(el('summary','','Чертёж антресоли и размеры смещений'),plot);
+  details.open=!!u.dimensions;details.ontoggle=()=>{if(details.isConnected)u.dimensions=details.open;};
   const preview=()=>{
-   this.plan=null;create.disabled=configure.disabled=true;drawn.replaceChildren();
+   this.plan=null;create.disabled=configure.disabled=true;drawn.replaceChildren();plot.replaceChildren();
    try{
     const plan=commonUpperPlan(this.app.adapter,this.items,this.sel,u);
     this.plan=plan;create.disabled=configure.disabled=false;
@@ -222,6 +227,10 @@ export class PlacementUI{
      'До потолка '+fmt(plan.available-u.height)+' мм');
     const widths=plan.widths.map(fmt).join(' / '),overhang=u.width+u.dx-base.width;
     drawn.append(small('В свету '+widths+' мм · слева '+fmt(u.dx)+' мм · справа '+fmt(-overhang)+' мм · от задней стенки '+fmt(u.dz)+' мм'));
+    if(plan.spec.liftFront)drawn.append(small(upperLiftNote(plan.spec.liftFront,u.width)));
+    const diagram=upperDrawing(base,plan);
+    plot.innerHTML=diagram.svg;
+    for(const text of diagram.notes)plot.append(small(text));
    }catch(e){this.notice(e.message,true)}
    this.viewer.invalidate();
   };
@@ -229,13 +238,24 @@ export class PlacementUI{
    const field=el('label','fp-field',label),input=numberField(label,u[k],step,min);
    input.oninput=()=>{u[k]=input.valueAsNumber;preview()};field.append(input);return field;
   };
-  const front=select('Фасады',[['none','Открытая'],['left','Один левый'],['right','Один правый'],['pair','Два распашных'],['triple','Три распашных'],['four','Четыре распашных']],u.front,v=>{u.front=v;preview()});
+  const front=select('Фасады',[['none','Открытая'],['left','Один левый'],['right','Один правый'],['pair','Два распашных'],['triple','Три распашных'],['four','Четыре распашных'],['lift','Вверх на газлифтах']],u.front,v=>{
+   u.front=v;if(v==='lift')u.leaves??=u.width>1203?2:1;
+   this.render();
+  });
+  front.querySelector('select').setAttribute('aria-label','Фасады');
   const sections=select('Секции',[[1,'Одна'],[2,'Две'],[3,'Три'],[4,'Четыре'],...(base.units.length>1&&base.units.length<=4?[['seams','По стыкам шкафов']]:[])],
     u.atSeams?'seams':u.sections,v=>{u.atSeams=v==='seams';u.sections=u.atSeams?base.units.length:Number(v);preview()});
   this.bar.append(row(el('strong','','Отдельная антресоль'),small('Ряд '+fmt(base.width)+' мм'),space(),sections,front),
     row(size('width','Ширина, мм'),size('height','Высота, мм'),size('depth','Глубина ЛДСП, мм'),size('shelves','Полок в секции',0)));
+  if(u.front==='lift'){
+   const count=select('Подъёмные створки',[[1,'Одна'],[2,'Две']],u.leaves,v=>{u.leaves=Number(v);preview();});
+   const spring=select('Газлифт AKS',[['auto','Авто по массе'],...loftSpringOptions],u.spring??'auto',v=>{if(v==='auto')delete u.spring;else u.spring=v;preview();});
+   const mass=el('label','fp-field','Масса створки, кг'),input=numberField('Масса створки, кг',u.massKg??'',.1,.1);
+   input.placeholder='Авто';input.max=22;input.oninput=()=>{if(input.value==='')delete u.massKg;else u.massKg=input.valueAsNumber;preview();};
+   mass.append(input);this.bar.append(row(count,spring,mass));
+  }
   this.options.append(row(size('dx','Вправо, мм',-12000,.25),size('dz','Вперёд, мм',-12000,.25),
-    small('Для смещения влево или назад введите отрицательное число.')),drawn);
+    small('Для смещения влево или назад введите отрицательное число.')),drawn,details);
   this.footer.append(small('Нижние шкафы сохранятся. Антресоль можно редактировать отдельно.'),space(),back,configure,create);
   preview();
  }
@@ -395,6 +415,14 @@ export class PlacementUI{
     this.sel=count===all.length?[]:all.map(o=>o.id);this.anchor=this.sel.at(-1)??this.anchor;this.render();
    }));
    if(single&&series.length>1)tools.append(button('Выделить ряд',()=>{this.sel=series;this.render()}));
+   const groupIds=active?placementIds(this.items,active.id):[];
+   const grouped=count>1&&groupIds.length===count&&list.every(o=>groupIds.includes(o.id));
+   if(count>1&&!grouped)tools.append(button('Сгруппировать',()=>this.editPosition(()=>linkPlacement(this.items,this.sel))));
+   if(count&&active?.meta.placementGroup){
+    if(!grouped&&groupIds.length>1)tools.append(button('Выделить группу',()=>{this.sel=groupIds;this.render()}));
+    if(grouped)tools.append(button('Только '+active.label.toLowerCase(),()=>{this.sel=[active.id];this.render()}));
+    if(grouped||single)tools.append(button('Разгруппировать',()=>this.editPosition(()=>linkPlacement(this.items,[active.id],true))));
+   }
    tools.append(space());
    if(single&&all.length>1&&!group)tools.append(button('Поставить вплотную',()=>this.preview(nearestSnap(this.app.adapter,this.items,active.id)),true));
    if(count===2&&list.every(o=>!o.spec.dresser))tools.append(button('Общая стойка 18 мм',()=>this.previewPost('outside')));
@@ -419,7 +447,7 @@ export class PlacementUI{
    if(count)this.options.append(fields);
    const tip=single?(active.meta.name||active.label)+' · '+fmt(active.box.width)+' × '+fmt(active.box.height)+' × '+fmt(active.box.depth)+' мм':
     count?'Общая ширина изделий '+fmt(list.reduce((a,u)=>a+u.box.width,0))+' мм'+(count===2&&list.every(o=>!o.spec.dresser)?' · две боковины':''):'Выберите изделия с помощью меток над ними.';
-   this.notice(tip,false,group?'Общий цоколь':this.view==='top'?'Перетаскивание на плане':this.view==='3d'?'Вращение мышью':'Вид спереди');
+   this.notice(tip,false,grouped?'Группа · галочки для отдельных изделий':group?'Общий цоколь':this.view==='top'?'Перетаскивание на плане':this.view==='3d'?'Вращение мышью':'Вид спереди');
    this.footer.append(small('Галочки — выбор нескольких изделий · R — поворот'),space(),button('Выйти без изменений',()=>this.dialog.close()),button('Готово',()=>this.apply(),true));
   }
   this.viewer.invalidate();

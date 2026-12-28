@@ -1,4 +1,5 @@
 import {floorControls} from './wardrobe-floor-ui.mjs';
+import {freeFrontAllowed,frontAxis,frontSplitOptions,positionedFront,splitSelectedFront,rekeyBand,frontRegions,coveredFront} from './wardrobe-front-edit.mjs';
 import {preferredFrame,fitSample} from './modus-templates.mjs';
 import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {flagPullOverride,groupControls,handleAxes,pairFor,selectFace,selectedFaces,selectedPullDraft} from './handle-groups.mjs';
@@ -123,7 +124,14 @@ function defaultHandle(leaf,article){
 }
 export function setDoorShelf(ui,value){
  const [section,shelf]=value.split(':').map(Number),d=ui.fields.front?.division;if(!d)return;
- Object.assign(d,{section,shelf});
+ if(d.axisMm!=null){
+  try{
+   const draft=structuredClone(ui.fields);
+   delete draft.front.division.axisMm;Object.assign(draft.front.division,{section,shelf});
+   requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'snap-front'}));
+   ui.fields=draft;
+  }catch(e){ui.render();ui.output.textContent=e.message;return;}
+ }else Object.assign(d,{section,shelf});
  ui.inspectInternalFronts=false;
  const keys=activeLeafKeys(ui.fields.front);
  ui.selectedDoor=keys.find(k=>k==='door-lower-'+(nominalSide(ui.selectedDoor)??'left'))??keys.find(k=>k.startsWith('door-lower-'))??keys[0];
@@ -159,6 +167,7 @@ function fitRowHinges(fields){
 }
 export function setRowFront(fields,mode){
  const f=fields.front??{offset:90};
+ delete f.coverage;
  const prev=f.swing;
  if(prev!==mode)clearRowOptions(f);
  delete f.division;
@@ -227,6 +236,7 @@ function startDivision(ui,scope,below,above){
  }
  const {section,shelf}=anchor.matches[0];
  clearRowOptions(f);
+ delete f.coverage;
  f.division={scope,below,above,section,shelf};f.swing=scope!=='all'||below==='pair'||above==='pair'?'pair':below==='open'?above:below;
  ui.fields.front=f;ui.selectedDoor=null;return true;
 }
@@ -260,16 +270,32 @@ function selectPreset(ui,value){
   const single=ui.selectedDoor?.endsWith('right')?'right':'left';
   const mode=n=>n===0?'open':n===2||n==null&&ui.fields.width>603?'pair':single;
   if(!startDivision(ui,'all',mode(bottom),mode(top))){ui.form.querySelector('[aria-label="Исполнение фасада"]').value=divisionPreset(old?.division)??old?.swing??'none';return;}
- }else{delete f.division;clearRowOptions(f);f.swing=value;ui.fields.front=f;ui.selectedDoor=null;}
+ }else{delete f.division;delete f.coverage;clearRowOptions(f);f.swing=value;ui.fields.front=f;ui.selectedDoor=null;}
  ui.changed(true);
 }
 export function doorSettings(ui,f,box){
  const d=f.division;if(!d)return;
  const opts=shelves(ui,d.scope),floor=(ui.fields.elevation??0)+footHeight(ui.fields);
  const label=(row)=>{const p=row.matches[0],bottom=ui.previewBuilt?.installedLevels?.get('shelf-'+p.section+'-'+p.shelf)?.bottom??row.y;return 'Полка '+(p.shelf+1)+' · '+(bottom+floor)+' мм от пола до низа';};
- const select=ui.select(box,'Перегородка на стыке',opts.map(r=>[r.matches[0].section+':'+r.matches[0].shelf,label(r)]),d.section+':'+d.shelf,value=>setDoorShelf(ui,value));select.dataset.doorShelf='';
+ const options=opts.map(r=>[r.matches[0].section+':'+r.matches[0].shelf,label(r)]);
+ if(d.axisMm!=null||freeFrontAllowed(ui.fields))options.push(['free','Свободный стык без привязки']);
+ const select=ui.select(box,'Перегородка на стыке',options,d.axisMm!=null?'free':d.section+':'+d.shelf,value=>{
+  if(value!=='free')return setDoorShelf(ui,value);
+  try{commitFrontAxis(ui,frontAxis(formSpec(ui)));}catch(e){ui.render();ui.output.textContent=e.message;}
+ });select.dataset.doorShelf='';
+ if(d.axisMm!=null)frontAxisControls(ui,box,d.axisMm);
  for(const [key,title] of [['below','Под перегородкой'],['above','Над перегородкой']]){
   ui.select(box,title,swings.filter(([v])=>d.scope==='all'||[d.scope,'open'].includes(v)),d[key],value=>{
+   if(d[key]!==value&&[value,d[key]].every(v=>v==='left'||v==='right')){
+    const old='door-'+(key==='above'?'upper-':'lower-')+d[key];
+    try{
+     applyFrontEdit(ui,rekeyBand(ui.fields,key,value,ui.previewBuilt?.doors?.find(p=>p.key===old)?.width,reversedPull,ui.sourceKeys));
+    }catch(error){ui.render();ui.output.textContent=error.message;}
+    return;
+   }
+   if(d.axisMm!=null&&value==='open'&&d[key==='below'?'above':'below']==='open'&&d.scope!=='all'){
+    ui.render();ui.output.textContent='Для свободного стыка оставьте хотя бы одну дверь.';return;
+   }
    if(d[key]!==value)clearWidths(f);
    d[key]=value;if(d.below==='open'&&d.above==='open'&&d.scope==='all'){delete ui.fields.front;}else if(value==='open'){delete d.gola;}
    ui.selectedDoor=null;ui.changed(true);
@@ -387,6 +413,45 @@ function applyFrame(fields,leaves,key,setting){
  if(fittings){delete fittings[key];if(!Object.keys(fittings).length)delete fields.doorFittings;}
 }
 
+function regionControls(ui,box){
+ const s=ui.fields,f=s.front,region=f?.coverage;
+ if(ui.isDesk||ui.isDresser||ui.isCoupe||s.kitchenModel||s.liftFront||f?.division||
+    f&&!['left','right'].includes(f.swing)||!region&&(s.drawerBanks?.some(Boolean)||s.feet?.floorGap||f&&!freeFrontAllowed(s)))return;
+ const panel=el('details');panel.className='production-gaps';panel.dataset.frontRegion='';panel.open=!!region;
+ panel.append(el('summary','Одна дверь на секцию или нишу'));
+ const grid=el('div');grid.className='wardrobe-width-row';
+ const inputs={};
+ for(const [key,name] of [['span','Ширина области, мм'],['low','Низ от корпуса, мм'],['high','Верх от корпуса, мм']]){
+  const label=el('label',name),input=el('input');input.type='number';input.step='any';input.setAttribute('aria-label',name);
+  label.append(input);grid.append(label);inputs[key]=input;
+ }
+ let side=f?.swing??'left';
+ const scopes=el('div'),note=el('small');note.setAttribute('role','status');
+ const fill=values=>{for(const [key,input] of Object.entries(inputs))input.value=values[key];};
+ function choices(){
+  scopes.replaceChildren();
+  let zones=[];
+  try{zones=frontRegions(formSpec(ui),side);}catch{ /* Manual dimensions remain available. */ }
+  const options=zones.map((r,i)=>[i,r.name+' · '+r.span+' × '+(r.high-r.low)+' мм']);
+  const initial=region?zones.findIndex(r=>r.span===region.span&&r.low===region.low&&r.high===region.high):zones.length?0:-1;
+  const sel=ui.select(scopes,'Границы двери',[...options,[-1,'Свои размеры']],initial,v=>{if(zones[v])fill(zones[v]);});
+  for(const input of Object.values(inputs))input.oninput=()=>{sel.value='-1';};
+  fill(region??zones[0]??{span:Math.min(603,s.width),low:0,high:s.height});
+ }
+ if(!f)ui.select(panel,'Опора двери',[['left','Левая боковина'],['right','Правая боковина']],side,v=>{side=v;choices();});
+ choices();
+ const apply=btn('Применить область',()=>{
+  try{
+   ui.fields=coveredFront(s,side,Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,i.valueAsNumber])));
+   selectFace(ui,'door-'+side);ui.changed(true);
+  }catch(e){note.textContent=e.message;}
+ });
+ apply.dataset.setFrontRegion='';
+ panel.append(scopes,grid,el('small','Размеры области до вычета зазоров. Отсчёт от боковины с петлями и низа корпуса. Размеры фиксируются и не меняются при переносе полок.'),apply,note);
+ if(region)panel.append(btn('Убрать границы области',()=>{delete f.coverage;ui.changed(true);}));
+ box.append(panel);
+}
+
 export function doorControls(ui){
  const f=ui.fields.front,d=f?.division,box=ui.form;
  if(f?.hingeDivider!=null&&f.hingeDivider>=ui.fields.sections-1)delete f.hingeDivider;
@@ -410,20 +475,23 @@ export function doorControls(ui){
   card.append(art,el('span',label));cards.append(card);
  }
  box.append(cards);
+ regionControls(ui,box);
  if(f)floorControls(ui);
  delete ui.pendingDivision;
  if(!ui.isDresser&&!ui.isDesk)alignmentControls(box,ui.fields,({fields,section,shelf})=>{
   if(ui.pendingDivision){
    const {above,below}=ui.pendingDivision;
-   const front=fields.front??{offset:90};clearRowOptions(front);
+   const front=fields.front??{offset:90};clearRowOptions(front);delete front.coverage;
    front.swing=below==='pair'||above==='pair'?'pair':below==='open'?above:below;
    front.division={...ui.pendingDivision,section,shelf};fields.front=front;
   }
   ui.fields=validateAlignment(fields);ui.selectedDoor=null;ui.changed(true);
  });
  if(rowFrontMode(f?.swing))rowControls(ui,f,box);
- if(d)box.append(el('p','Выберите полку на схеме или в списке. На стыке нужна закреплённая полка из ЛДСП во всех секциях на одной высоте.'));
- if(d&&ui.fields.width>603&&[d.above,d.below].some(m=>countOf(m)===1))
+ if(d)box.append(el('p',d.axisMm!=null?'Потяните стык по высоте. Для привязки укажите полку из ЛДСП на схеме или в списке.':
+  'Выберите полку на схеме или в списке. На стыке нужна закреплённая полка из ЛДСП во всех секциях на одной высоте.'+
+  (freeFrontAllowed(ui.fields)?' Перетащите стрелку на стыке для свободной высоты.':'')));
+ if(d?.scope==='all'&&ui.fields.width>603&&[d.above,d.below].some(m=>countOf(m)===1))
   box.append(el('small','Одна накладная створка получится шириной '+(ui.fields.width-3)+' мм при пределе 600 мм. Выберите две двери в этом ряду или уменьшите ширину шкафа.'));
  if(d)doorSettings(ui,f,box);
  frontWidthControls(ui,f,box);
@@ -517,6 +585,80 @@ function revealControls(ui,picker,selected,leaf){
   btn('Применить отступы',()=>save(edits)),btn('Вернуть общие зазоры',()=>save(Object.fromEntries([...revealKeys,'floorGap'].map(k=>[k,null])),true)),status);
  picker.append(details);
 }
+// RP and TW 06 reuse their catalogued drilling rules. The two margins
+// describe the actual installed span, including the end caps for TW 06.
+export function profileMargins(leaf,h,start,end,mode='margins'){
+ const product=doorHardware[h.article],tw=product?.series==='TW 06',vertical=verticalEdge(h.edge);
+ if(!tw&&!product?.series?.startsWith('RP '))throw Error('Для этой серии нельзя изменить длину.');
+ const span=vertical?leaf.height:leaf.width,next=structuredClone(h);
+ const length=span-start-end;
+ if(![start,end].every(n=>Number.isFinite(n)&&n>=0)||length<=0)throw Error('Проверьте отступы от краёв фасада.');
+ if(tw){
+  if(mode==='outer')next.install={kind:'outer'};
+  else next.install={kind:'inner',length,offset:start};
+  const err=validateEdgePull(next,leaf.width,leaf.height,18,leaf.side);
+  if(err)throw Error(err);
+ }else{
+  if(mode==='standard')delete next.install;
+  else if(mode!=='center')next.install={...(h.install??{end:22,step:250}),kind:'cut',length};
+  next.from=start===end?'center':'start';next.offset=next.from==='center'?0:start;
+  delete next.floorHeight;
+  handlePlacement(leaf,next);
+ }
+ return next;
+}
+function profileLengthControls(ui,picker,leaf,h){
+ const product=doorHardware[h.article],tw=product?.series==='TW 06',vertical=verticalEdge(h.edge);
+ if(!tw&&!product?.series?.startsWith('RP '))return;
+ const span=vertical?leaf.height:leaf.width,inner=h.install?.kind==='inner';
+ const length=h.install?.length??(tw?span:product.length);
+ let offset=inner?h.install.offset:0;
+ if(!tw){
+  try{
+   const position=handlePlacement(leaf,h,(ui.fields.elevation??0)+footHeight(ui.fields)+leaf.bottom);
+   offset=(vertical?position.y:position.x)-length/2;
+  }catch{return;}
+ }
+ const box=el('details');box.className='production-gaps';box.dataset.profileLimits='';
+ box.append(el('summary',(tw?'TW 06 · вырез или торец ':'Профиль '+product.series+' · ')+length+' мм'));
+ const grid=el('div');grid.className='production-gap-grid';box.append(grid);picker.append(box);
+ function field(title,value){
+  const label=el('label',title),i=el('input');
+  i.type='number';i.value=value;i.step='any';i.setAttribute('aria-label',title);
+  label.append(i);grid.append(label);return i;
+ }
+ const a=field(vertical?'От низа, мм':'От левого края, мм',offset);
+ const b=field(vertical?'От верха, мм':'От правого края, мм',span-offset-length);
+ const note=el('small'),actions=el('div');actions.className='wardrobe-subsections';
+ box.append(note,actions);
+ const commit=(start,end,mode)=>{
+  try{
+   const next=profileMargins(leaf,h,start,end,mode);
+   const fields=structuredClone(ui.fields);flagPullOverride(fields,leaf);
+   if(leaf.slot!=null)fields.drawerBanks[leaf.slot].faces[leaf.index].handle=next;
+   else fields.front.handles[leaf.key]=next;
+   requireFit(buildCarcass(wardrobeSpec(fields),{idPrefix:'profile-size'}));
+   ui.fields=fields;ui.changed(true);
+  }catch(error){note.textContent=error.message;}
+ };
+ const changed=()=>{
+  const n=span-a.valueAsNumber-b.valueAsNumber;
+  note.textContent=Number.isFinite(n)&&n>0?(tw?'Вырез с заглушками ':'Отрезок ')+n+' мм':'Проверьте отступы.';
+ };
+ a.oninput=b.oninput=changed;
+ if(tw&&!inner){a.value=b.value='';note.textContent='Для выреза задайте оба отступа.';}
+ else changed();
+ actions.append(btn('По двум отступам',()=>commit(a.valueAsNumber,b.valueAsNumber)),
+  btn('На весь торец',()=>commit(0,0,'outer')));
+ const center=(span-length)/2;
+ if(!tw)actions.append(btn('По центру торца',()=>commit(center,center,'center')));
+ if(!tw){
+  const side=(span-product.length)/2;
+  actions.append(btn('Серийная · '+product.length+' мм',()=>commit(side,side,'standard')));
+  if(h.floorHeight!=null)box.append(el('small','Применение новой длины заменит привязку от пола на положение по торцу.'));
+ }
+}
+
 function faceSelectionControls(ui,picker,choices,leaf){
  if(ui.isDesk||ui.isDresser||ui.isCoupe)return;
  const visible=choices.filter(q=>!!q.internal===!!leaf.internal),selected=selectedFaces(ui,visible,leaf);
@@ -531,6 +673,14 @@ function faceSelectionControls(ui,picker,choices,leaf){
   picker.append(row,el('small','Выбрано '+selected.length+' из '+visible.length+'. Shift и щелчок по фасаду меняют выделение. Последний выбранный фасад задаёт ось.'));
  }
  revealControls(ui,picker,selected,leaf);
+ if(leaf.slot==null&&selected.length===1){
+  const actions=el('div');actions.className='wardrobe-subsections';
+  for(const direction of frontSplitOptions(ui.fields,leaf.key)){
+   const b=btn(splitTitles[direction],()=>splitAction(ui,leaf.key,direction));
+   b.dataset.splitSelectedFront=direction;actions.append(b);
+  }
+  if(actions.childElementCount)picker.append(actions);
+ }
  const h=leaf.slot!=null?ui.fields.drawerBanks?.[leaf.slot]?.faces[leaf.index]?.handle:ui.fields.front?.handles?.[leaf.key];
  if(!h||isFacadeProfile(h))return;
  try{
@@ -539,6 +689,7 @@ function faceSelectionControls(ui,picker,choices,leaf){
    const note=el('small',text);note.dataset.handleMeasures='';note.setAttribute('role','status');picker.append(note);
   }
  }catch{ /* The existing fit panel reports invalid hardware. Keep its controls accessible. */ }
+ profileLengthControls(ui,picker,leaf,h);
  if(h.install?.kind==='inner'&&isEdgePull(h)){
   const vertical=verticalEdge(h.edge),span=vertical?leaf.height:leaf.width,room=span-h.install.length;
   const commit=offset=>{
@@ -652,6 +803,10 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    ui.changed(true);
   };
   const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1'],['Modus','Витрина · Modus']],current.backGap?'Modus':current.frame??'board',v=>{
+   if(v!=='board'&&(f.coverage||f.division?.axisMm!=null)){
+    type.value=current.backGap?'Modus':current.frame??'board';
+    ui.output.textContent='Для витрины сначала уберите границы области или привяжите стык к полке.';return;
+   }
    if(v==='Modus'){
     const choice=preferredFrame('wardrobe'),row=rowFrontMode(f.swing);
     const mounts=row&&rowInnerHinge(f,leaf.key)?['half','inset']:
@@ -744,6 +899,9 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
  }
  function choose(family,article){
   if(own&&(own.article===article||familyOf(own)===family&&!doorHardware[article]?.model))return;
+  if(!drawer&&['golaL','golaC'].includes(family)&&(f.coverage||d?.axisMm!=null)){
+   ui.output.textContent='Для Gola сначала уберите границы области или привяжите стык к полке.';return;
+  }
   if(family==='golaC'&&!edges.length){ui.output.textContent='Gola S устанавливается между двумя фасадами. Выберите шуфляду или дверь на общем стыке.';return;}
   let value=null;
   if(family==='golaL')value={article,edge:'top'};
@@ -838,7 +996,13 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    mirror.dataset.handleMirror='';panel.append(mirror);
   }
  }
- if(!drawer&&!ui.isDresser&&!d&&f?.swing==='pair')panel.append(btn('Разделить выбранную дверь по полке',()=>{if(startDivision(ui,nominalSide(leaf.key),nominalSide(leaf.key),nominalSide(leaf.key)))ui.changed(true);}));
+ if(!drawer&&!ui.isDresser&&!d&&f?.swing==='pair')panel.append(btn('Разделить выбранную дверь по полке',()=>{
+  const side=nominalSide(leaf.key),anchor=shelves(ui,side)[0]?.matches[0];
+  if(anchor&&ui.previewBuilt?.spec?.front&&frontSplitOptions(ui.fields,leaf.key).includes('horizontal')){
+   splitAction(ui,leaf.key,'horizontal',anchor);return;
+  }
+  if(startDivision(ui,side,side,side))ui.changed(true);
+ }));
 }
 export function handleMeasureText(s,leaf,h){
  const mm=n=>Number(n.toFixed(3)).toLocaleString('ru-RU',{maximumFractionDigits:3});
@@ -849,16 +1013,110 @@ export function handleMeasureText(s,leaf,h){
  const axes=handleAxes(s,leaf,h);if(!axes)return '';
  return 'Оси крепления от левого и нижнего края, мм · '+axes.holes.map(p=>mm(p.x)+' × '+mm(p.y)).join(' и ')+' · центр от пола '+mm(axes.height)+' мм';
 }
-// Only the two leaves at the chosen joint may change size. Run the normal
-// width solver and cabinet checks so a blocked mounting face cancels the edit.
+const splitTitles={horizontal:'Разделить по горизонтали',vertical:'Разделить по вертикали',rows:'Разделить обе двери по высоте'};
+function applyFrontEdit(ui,{fields,sourceKeys,focus}){
+ ui.fields=fields;
+ if(sourceKeys)ui.sourceKeys=sourceKeys;
+ selectFace(ui,focus);ui.changed(true);
+}
+function splitAction(ui,key,direction,anchor){
+ if(ui.busy)return;
+ try{
+  if(ui.form.querySelector('[data-pending-widths]'))throw Error('Сначала примените введённые ширины фасадов.');
+  applyFrontEdit(ui,splitSelectedFront(ui.fields,ui.previewBuilt,key,direction,ui.sourceKeys,anchor));
+ }catch(e){ui.output.textContent=e.message;}
+}
+function commitFrontAxis(ui,mm){
+ if(ui.form.querySelector('[data-pending-widths]'))throw Error('Сначала примените введённые ширины фасадов.');
+ ui.fields=positionedFront(ui.fields,ui.previewBuilt,mm);
+ ui.changed(true);
+}
+function frontAxisControls(ui,box,axis){
+ const panel=el('div');panel.className='wardrobe-width-row';panel.dataset.frontHeight='';
+ const leaves=ui.previewBuilt?.spec?.front?.division?ui.previewBuilt.doors:[];
+ const input=(title,current,sign)=>{
+  const label=el('label',title),i=el('input');i.type='number';i.min='0.5';i.max='5000';i.step='0.5';i.value=current;
+  i.setAttribute('aria-label',title);
+  const commit=()=>{
+   if(i.valueAsNumber===current)return;
+   try{
+    if(!i.value||!i.reportValidity())throw Error('Укажите высоту с шагом 0,5 мм.');
+    commitFrontAxis(ui,axis+(i.valueAsNumber-current)*sign);
+   }catch(error){i.value=current;ui.output.textContent=error.message;}
+  };
+  i.onchange=commit;i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit();}};
+  label.append(i);panel.append(label);
+ };
+ input('Стык от низа корпуса, мм',axis,1);
+ for(const [row,title,sign] of [['lower','Нижняя дверь, мм',1],['upper','Верхняя дверь, мм',-1]]){
+  const group=leaves.filter(p=>p.key.startsWith('door-'+row+'-'));
+  const leaf=group.find(p=>p.key===ui.selectedDoor)??group[0];
+  if(leaf)input(title,leaf.height,sign);
+ }
+ box.append(panel);
+}
+function wireFrontHeight(ui){
+ const host=ui.drawing;
+ const action=e=>{
+  const split=e.target.closest?.('[data-front-cut]');
+  if(!split||ui.busy)return;
+  e.preventDefault();e.stopPropagation();
+  splitAction(ui,split.dataset.frontKey,split.dataset.frontCut);
+ };
+ host.addEventListener('click',action);
+ host.addEventListener('keydown',e=>{
+  if(e.key==='Enter'||e.key===' '){action(e);return;}
+  const joint=e.target.closest?.('[data-front-height-seam]');
+  if(!joint||ui.busy||!['ArrowUp','ArrowDown'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();
+  const axis=Number(joint.dataset.frontHeightSeam)+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:e.altKey?.5:1);
+  try{commitFrontAxis(ui,axis);}catch(err){ui.output.textContent=err.message;}
+  host.querySelector('[data-front-height-seam]')?.focus({preventScroll:true});
+ });
+ host.addEventListener('pointerdown',e=>{
+  const joint=e.target.closest?.('[data-front-height-seam]');
+  if(!joint||ui.busy||e.button!==0||!ui.previewBuilt)return;
+  const inverse=joint.ownerSVGElement.getScreenCTM().inverse();
+  const y=p=>new DOMPoint(p.clientX,p.clientY).matrixTransform(inverse).y;
+  const start=y(e),scale=Number(joint.dataset.scale),axis=Number(joint.dataset.frontHeightSeam);
+  const leaves=ui.previewBuilt.doors,a=leaves.find(p=>p.key.startsWith('door-lower-')),
+        b=leaves.find(p=>p.key.startsWith('door-upper-')&&(!a||p.left<a.left+a.width&&a.left<p.left+p.width));
+  let delta=0;
+  e.preventDefault();e.stopPropagation();host.setPointerCapture(e.pointerId);
+  const move=p=>{
+   if(p.pointerId!==e.pointerId)return;
+   delta=Math.round(2*(start-y(p))/scale)/2;
+   joint.setAttribute('transform','translate(0 '+(-delta*scale)+')');
+   ui.output.textContent='Стык от низа корпуса '+(axis+delta)+' мм'+
+    (a?' · низ '+(a.height+delta)+' мм':'')+(b?' · верх '+(b.height-delta)+' мм':'')+
+    (a&&b?' · зазор '+Number((b.bottom-a.bottom-a.height).toFixed(3))+' мм':'');
+  };
+  const end=p=>{
+   if(p.pointerId!==e.pointerId)return;
+   host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',end);
+   host.removeEventListener('pointercancel',end);host.removeEventListener('lostpointercapture',end);
+   joint.removeAttribute('transform');ui.output.textContent='';
+   if(p.type!=='pointerup'||!delta)return;
+   try{commitFrontAxis(ui,axis+delta);}catch(err){ui.output.textContent=err.message;}
+  };
+  host.addEventListener('pointermove',move);host.addEventListener('pointerup',end);
+  host.addEventListener('pointercancel',end);host.addEventListener('lostpointercapture',end);
+ });
+}
+
+// Only the two leaves at the chosen joint may change size.
 export function shiftedFrontSeam(fields,built,key,delta){
  const bands=widthBands(fields.front),values={},leaves=built.doors;
  const band=bands.find(b=>b.keys.slice(0,-1).includes(key));
  if(!band)throw Error('Для этого ряда нет свободного стыка.');
  const right=band.keys[band.keys.indexOf(key)+1],draft=structuredClone(fields);
  const shifts=new Map([[key,delta],[right,-delta]]);
+ // Width plans use nominal joints. Undo the final reveals once so dragging
+ // with custom gaps doesn't count the same inset twice.
+ const nominal=built.spec&&(built.spec.front?.reveals||built.spec.facadeGaps)?
+  baseWardrobeDoors({...built.spec,front:{...built.spec.front,reveals:undefined},facadeGaps:undefined},built.drawerBanks):leaves;
  for(const {keys} of bands)for(const id of keys.slice(0,-1)){
-  const leaf=leaves.find(l=>l.key===id);
+  const leaf=nominal.find(l=>l.key===id);
   if(!leaf)throw Error('Проверьте выбранный ряд фасадов.');
   values[id]=leaf.width+(shifts.get(id)??0);
  }
@@ -866,7 +1124,8 @@ export function shiftedFrontSeam(fields,built,key,delta){
  const next=requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'seam-check'}));
  for(const leaf of leaves){
   const changed=next.doors.find(d=>d.key===leaf.key);
-  if(!changed||Math.abs(changed.width-leaf.width-(shifts.get(leaf.key)??0))>.001)
+  if(!changed||Math.abs(changed.width-leaf.width-(shifts.get(leaf.key)??0))>.001||
+     Math.abs(changed.left-leaf.left-(leaf.key===right?delta:0))>.001)
    throw Error('При этих зазорах нельзя сдвинуть только выбранный стык. Проверьте ширины фасадов.');
  }
  return draft;
@@ -923,6 +1182,7 @@ export function wireHandleDrag(ui){
  const host=ui.drawing;
  if(!host)return;
  wireFrontSeam(ui);
+ wireFrontHeight(ui);
  host.addEventListener('pointerdown',event=>{
   const hit=event.target.closest?.('[data-drag-handle]');if(!hit||ui.busy||event.shiftKey||event.button!==0)return;
   const key=hit.dataset.dragHandle,face=drawerFacadeKey(key),banks=ui.previewBuilt?.drawerBanks??[];

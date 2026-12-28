@@ -23,8 +23,15 @@ def build(conn, project, release):
         return released(conn, release, variant, 'material')
 
     @lru_cache(maxsize=None)
-    def edge_for(variant, tape, article, route):
+    def edge_for(variant, tape, article, route, edge_id=None, width=None):
         material = material_for(variant)
+        if edge_id:
+            exact = released(conn, release, edge_id, 'edge')
+            minimum = 36 if route == 'glued_18_18' else dec(str(material['thickness']))
+            if (not exact or exact.get('article') != article or dec(str(exact['thickness'])) != tape
+                    or dec(str(exact['width'])) != dec(str(width)) or dec(str(exact['width'])) < minimum):
+                raise ValueError(f'Проверьте артикул и размер выбранной кромки {article}.')
+            return exact
         if route == 'glued_18_18':
             if selected:=bazis_rates.glued_edge(book,variant,tape,article):
                 if selected.get('edge_id'):
@@ -97,7 +104,8 @@ def build(conn, project, release):
         for side, edge in zip(('L1','L2','W1','W2'), sides['length']+sides['width']):
             if edge:
                 edges[side] = {
-                    'edge': edge_for(variant, _decimal(edge['thick']), edge.get('article') or '', route),
+                    'edge': edge_for(variant, _decimal(edge['thick']), edge.get('article') or '', route,
+                                     edge.get('edge_id'), edge.get('width')),
                     'clip': True,
                     'supply_source': 'company', 'state': 'confirmed',
                 }

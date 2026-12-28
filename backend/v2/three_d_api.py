@@ -13,6 +13,7 @@ from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_wo
 from .auth_api import StrictModel
 from .assistant_model import PanelOpenings
 from .panel_grain import PanelGrain
+from . import panel_tapes
 from .activity_api import note as activity_note
 from .assistant_model import KitchenRows, KitchenGaps, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, UpperKB, LowerKB, TallKB, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
@@ -539,6 +540,7 @@ class FurnitureItem(StrictModel):
     blank_axis: Literal['horizontal','side','back','front']|None=None
     blank_edge_code: str|None=Field(default=None,pattern=r'^[01]{4}$')
     blank_edge_overrides: str|None=Field(default=None,pattern=r'^[01-]{4}$',exclude_if=lambda v:v is None)
+    blank_edge_materials: list[panel_tapes.PanelTape | None] | None = Field(default=None,min_length=4,max_length=4,exclude_if=lambda v:v is None)
     blank_plinth_notch: PlinthNotch|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_ceiling_step: CeilingStep|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_vent: VentCut|None=Field(default=None,exclude_if=lambda v:v is None)
@@ -819,6 +821,7 @@ class FurnitureItem(StrictModel):
                 if op.kind=='rabbet' or op.kind=='groove' and (not economy or op.edge!='x0'):
                     required_edges.add({'x1':0,'x0':1,'y0':2,'y1':3}[op.edge])
             self.blank_edge_code=''.join('1' if i in required_edges else bit for i,bit in enumerate(self.blank_edge_code))
+        panel_tapes.validate(self)
         drawer_face=banks[slot].faces[index] if banks and slot<len(banks) and banks[slot] and index<len(banks[slot].faces) else None
         saved_handle=drawer_face.handle if drawer_face else (group.spec.front.handles or {}).get(key) if group and group.spec.front else None
         # A workshop/basket stores the article and edge separately. Any custom
@@ -1286,7 +1289,15 @@ class MaterialAppearance(StrictModel):
     rotation: Literal[0,90,180,270]=0
     finish: Literal['auto','matte','satin','gloss']='auto'
 
+class PresentationFinish(StrictModel):
+    texture: Literal['matte','oak','plaster']
+    color: str=Field(pattern=r'^#[0-9a-fA-F]{6}$')
+
+
 class DisplaySettings(StrictModel):
+    floorTint: str | None=Field(default=None,pattern=r'^#[0-9a-fA-F]{6}$',exclude_if=lambda v:v is None)
+    ceilingFinish: PresentationFinish | None=Field(default=None,exclude_if=lambda v:v is None)
+    doorFinish: PresentationFinish | None=Field(default=None,exclude_if=lambda v:v is None)
     renderRoomId: int | None=Field(default=None,ge=1,le=15,strict=True)
     environmentPreset: Literal['graphite','warm-oak','classic','studio','warm','showroom']='graphite'
     wallColor: str=Field(default='#878e90',pattern=r'^#[0-9a-fA-F]{6}$')

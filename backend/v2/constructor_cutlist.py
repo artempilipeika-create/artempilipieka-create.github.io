@@ -15,6 +15,7 @@ from .kitchen_worktop import with_default_worktops
 from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, GLUED_FINISHED_SIZES, glue_tape_key
 from .bazis_rates import glued_edge
 from .edging import settings_for
+from . import panel_tapes
 
 SHEET = 'Деталировка'
 OPENING_BANDS = 'Кромка выреза по А3'
@@ -45,9 +46,11 @@ def item_panels(item, geometry):
                     for i,(key, name, w, h) in enumerate(glass_parts(item))]
         glass = bool(item.get('blank_shelf') and not item['blank_shelf'].startswith('board/'))
         marks = item.get('blank_edge_code') or '0000'
+        tapes = panel_tapes.assignments(item)
         edges = [] if glass else [
             dict(span='length' if index < 2 else 'width', side=index % 2, clip=True,
-                 thick=item.get('blank_edge_thickness_mm', 1))
+                 thick=item.get('blank_edge_thickness_mm', 1), **({'article': tapes[index]['article'],
+                 'edge_id': str(tapes[index]['edge_id']), 'width': tapes[index]['width']} if tapes[index] else {}))
             for index, bit in enumerate(marks) if bit == '1'
         ]
         extra = {}
@@ -114,6 +117,8 @@ def part_identity(part):
 
 
 def laminated_tape(part, edge, book, frozen=None):
+    if edge.get('edge_id') and edge.get('width'):
+        return format(Decimal(str(edge['width'])).normalize(), 'f')
     variant, thickness, article = part.get('variant'), edge['thick'], edge.get('article') or ''
     if frozen and (width := frozen.get(glue_tape_key(variant, thickness, article))):
         return width
@@ -168,6 +173,8 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали для распила должен быть положительным.')
         notes = [value for value in (note, part.get('productionNote')) if value]
+        if tape_note := panel_tapes.note(item):
+            notes.append(tape_note)
         if item.get('blank_grain'):
             from .panel_grain import note as grain_note
             notes.insert(0,grain_note(item))

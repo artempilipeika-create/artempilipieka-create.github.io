@@ -3,6 +3,7 @@ import {FEATURES,featureBox,featureWall,socketCount,socketSurface,ROOM_APPLIANCE
 import {fridgeKind} from './refrigerators.mjs';
 import {SocketAssets,socketRotation,socketLayout} from './socket-asset.mjs';
 import {finishSettings} from './room-state.mjs';
+import {finishSurface} from './room-surface-details.mjs';
 import {wallCoating} from './render-rooms/catalogue.mjs';
 import {allSegments,surfaceOffset,normals} from './wall-finishes.mjs';
 import {equipmentFallback,attachRoomEquipment,windowEquipment} from './room-equipment-mesh.mjs';
@@ -31,6 +32,7 @@ export function measuredFeatures(scene){
         const a=group.rotation.y,dx=leaf.x-b.x,dz=leaf.z-b.z;
         const slab=box(group,leaf.width,leaf.height,leaf.thickness,dx*Math.cos(a)-dz*Math.sin(a),0,dx*Math.sin(a)+dz*Math.cos(a),'#be9c78');
         slab.rotation.y=leaf.yaw-a;slab.castShadow=true;
+        finishSurface(slab,settings.doorFinish,leaf.width,leaf.height,()=>scene.invalidate?.());
         box(plan,leaf.width,8,leaf.thickness,leaf.x,12,leaf.z,color).rotation.y=leaf.yaw;
       }
       for(const x of [-(f.width+trim)/2,(f.width+trim)/2])box(group,trim,f.height,14,x,0,1,'#dfded7');

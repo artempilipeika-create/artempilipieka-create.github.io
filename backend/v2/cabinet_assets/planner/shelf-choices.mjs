@@ -32,6 +32,7 @@ export const defaultShelf='board/95388';
 // after the doors and supports exist, never by changing the entire section.
 export const SHELF_SETBACK=5, BORED_PUSH_SETBACK=1;
 export function designShelfSetback(s){
+ if(s.liftFront)return Math.max(52,s.workRules?.shelf?.setback??0);
  if(s.kitchenModel==='wall-loft')return Math.max(50,s.workRules?.shelf?.setback??0); // gas spring
  if(s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish!=='vmud'||
     s.kitchenModel==='base-corner'&&!(s.kitchenStandard>=4))return Math.max(66,s.workRules?.shelf?.setback??0); // internal corner brace

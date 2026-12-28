@@ -58,8 +58,8 @@ export function hardwareReadiness(scene,entries=null){
    try{sinkPlan(s);if(!s.sinkDrawer.measured)add(parts[0],'application',sinkMeasureMessage);}
    catch(error){add(parts[0],'application',error.message);}
   }
-  const upper=s.surround?.upper;
-  if(upper&&!s.kitchenModel&&!upper.frame){
+  const upper=s.liftFront??s.surround?.upper;
+  if(upper&&!s.kitchenModel&&!upper.frame&&!upper.openFront){
    const doors=parts.filter(p=>leafKey(p).startsWith('mezz-door-'));
    if(doors.length!==upper.leaves)add(parts[0],'application','Проверьте количество створок антресоли.');
    for(const door of doors){

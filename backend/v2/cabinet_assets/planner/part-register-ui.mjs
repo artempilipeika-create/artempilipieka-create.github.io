@@ -2,6 +2,9 @@ import {applyChanges,validateChanges} from './mobility.mjs';
 import {blankStockThickness} from './blanks-model.mjs';
 import {searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {edgeCaption} from './edging.mjs';
+import {finishPalette,manualTapeNote} from './panel-tapes.mjs';
+import {tapeCard,tapeLegend} from './panel-tapes-ui.mjs';
+import {materialScopes,panelTargets,setPanelDecor,syncPanelDecor} from './panel-material-scope.mjs';
 import {openingPoints} from './panel-openings.mjs';
 import {grainControls} from './part-grain-ui.mjs';
 import {grainNote} from './part-grain.mjs';
@@ -258,6 +261,7 @@ export class PartRegister{
     e.currentTarget.dispatchEvent(new CustomEvent('mf:panel-a4',{bubbles:true,detail:{item:it.item_id}}))));
   }
   const parts=adapter.items.filter(p=>productId(p)===productId(it));
+  if(this.edges&&this.byArticle)this.palette=finishPalette(adapter.items,id=>adapter.material(id));
   if(parts.length>1){
    const info=el('small','Вид спереди. Выберите деталь или обведите рамкой несколько. Shift добавляет к отметкам.');
    box.append(info);
@@ -269,7 +273,8 @@ export class PartRegister{
    box.append(el('p','Готовая деталь '+size([it.blank_length_mm,it.blank_width_mm,it.blank_thickness_mm])+' мм. Распил '+size(metrics.stock)+' мм.'),el('p','ПВХ '+metrics.code+' · по наружным торцам '+mm(metrics.meters)+' м'));
    box.append(el('small',metrics.sides.map(s=>s.name+' '+mm(s.t)).join(' · ')+' мм'));
    if(m)box.append(el('p',[m.name,m.article].filter(Boolean).join(' · ')));
-   if(m?.auto_edges&&metrics.code.includes('1'))box.append(el('small',edgeCaption(m,metrics.t)));
+   if(it.blank_edge_materials)box.append(el('small',manualTapeNote(it)));
+   else if(m?.auto_edges&&metrics.code.includes('1'))box.append(el('small',edgeCaption(m,metrics.t)));
    grainControls(this,it,box,m);
    if(edgeEditable(it))siteTrimControls(this,it,box);
    if(edgeEditable(it)&&!it.assistant_carcass)looseLightControls(this,it,box);
@@ -316,7 +321,7 @@ export class PartRegister{
    canvas.append(rect);
    if(this.edges&&edgeEditable(it)){
     const info=registerEdges(it);if(!info)continue;
-    const path=(x1,y1,x2,y2,n)=>{if(info.sides[n].t)canvas.append(svg('line',{x1,y1,x2,y2,stroke:tapeColor(info.sides[n].t),'stroke-width':line*1.35,'pointer-events':'none'}));};
+    const path=(x1,y1,x2,y2,n)=>{if(info.sides[n].t)canvas.append(svg('line',{x1,y1,x2,y2,stroke:this.edgeColor(it,n,info),'stroke-width':line*1.35,'pointer-events':'none'}));};
     const a=r.x,b=r.y,right=a+r.w,low=b+r.h;
     if(it.blank_axis==='front'){path(right,b,right,low,0);path(a,b,a,low,1);path(a,low,right,low,2);path(a,b,right,b,3);}
     else if(it.blank_axis==='horizontal'){path(a,b+r.h/2,right,b+r.h/2,0);path(a,b,a,low,2);path(right,b,right,low,3);}
@@ -348,13 +353,18 @@ export class PartRegister{
   };
   canvas.onlostpointercapture=canvas.onpointercancel=()=>{drag?.box.remove();drag=null;};
  }
+ edgeColor(it,index,info){
+  return (this.byArticle&&info.sides[index].t&&this.palette?.color(it,index))||tapeColor(info.sides[index].t);
+ }
  edgeEditor(it,info){
   const box=this.details;
+  tapeLegend(this,box);
   const legend=el('div','','mf-reg-legend');
   for(const [t,color] of Object.entries(colors)){
    const part=el('span',Number(t)?mm(t)+' мм':'Без ПВХ');part.style.borderLeftColor=color;legend.append(part);
   }
-  box.append(legend,el('small','Пласть детали. Выберите торец на схеме или в списке. Толщина действует на все оклеенные торцы каждой отмеченной детали.'));
+  if(!this.byArticle)box.append(legend);
+  box.append(el('small','Пласть детали. Выберите торец на схеме или в списке. Толщина действует на все оклеенные торцы каждой отмеченной детали.'));
   const L=it.blank_length_mm,W=it.blank_width_mm,s=Math.min(300/L,152/W),w=L*s,h=W*s,x=(338-w)/2,y=(190-h)/2;
   const art=svg('svg',{viewBox:'0 0 338 190',class:'mf-register-edge','aria-label':'Торцы детали'});
   art.append(svg('rect',{x,y,width:w,height:h,fill:'#e5eee9'}));
@@ -364,17 +374,19 @@ export class PartRegister{
   }
   const edge=select('Торец для кромки',info.sides.map((side,i)=>[i,side.name+' · '+mm(side.t)+' мм']),()=>highlight());
   const mode=select('ПВХ на выбранном торце',[['keep','Оклеить · своя толщина каждой детали'],['off','Без кромки'],...[.4,.8,1,2,3].map(t=>[String(t),'ПВХ '+mm(t)+' мм'])],()=>{});
-  const bars=[];
-  function highlight(){bars.forEach((g,i)=>g.setAttribute('stroke-width',i===Number(edge.value)?'7':'3'));}
+  const bars=[];let refresh;
+  edge.value=String(this.edgeIndex??0);
+  function highlight(){bars.forEach((g,i)=>g.setAttribute('stroke-width',i===Number(edge.value)?'7':'3'));refresh?.();}
   for(const [i,[x1,y1,x2,y2]] of [[x,y+h,x+w,y+h],[x,y,x+w,y],[x,y,x,y+h],[x+w,y,x+w,y+h]].entries()){
-   const attrs={x1,y1,x2,y2},bar=svg('line',{...attrs,stroke:tapeColor(info.sides[i].t)});
+   const attrs={x1,y1,x2,y2},bar=svg('line',{...attrs,stroke:this.edgeColor(it,i,info)});
    bars.push(bar);art.append(bar);
    const hit=svg('line',{...attrs,stroke:'transparent','stroke-width':13,role:'button',tabindex:0,'aria-label':info.sides[i].name+' торец'});
-   hit.onclick=()=>{edge.value=String(i);highlight();};
+   hit.onclick=()=>{edge.value=String(i);highlight();box.querySelector('[data-panel-tapes]').open=true;};
    hit.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();hit.onclick();}};art.append(hit);
   }
   highlight();box.append(art,edge,mode);
   const targets=this.app.adapter.items.filter(i=>this.ids().includes(i.item_id));
+  refresh=tapeCard(this,it,targets,edge,mode);
   box.append(button('Применить кромку · '+targets.length,()=>this.edit('Кромление деталей',()=>targets.map(panel=>{
     if(panel.blank_axis!==it.blank_axis)throw Error('Для одновременного кромления выберите детали с одинаковой ориентацией.');
     return edgeEdit(panel,Number(edge.value),mode.value!=='off',mode.value==='keep'?null:mode.value);
@@ -391,23 +403,41 @@ export class PartRegister{
   let serial=0;
   const clear=()=>{serial++;result.replaceChildren();message.textContent='';};
   const all=button('Все изделия с этим декором',()=>{clear();for(const c of checks.values())c.checked=true;});
-  box.append(el('summary','Заменить декор в изделиях'),el('small','Меняются только плиты с выбранным декором и той же толщиной. Проверьте перечень до применения.'),all);
+  const choice=el('div'),boundary=el('label'),pair=el('input'),summary=el('small');
+  pair.type='checkbox';boundary.append(pair,' Включить боковины секции и общие стойки');
+  const scope=select('Какие детали изменить',materialScopes(it),refresh);
+  const targets=()=>panelTargets(adapter.items,it,scope.value,this.ids(),pair.checked);
+  function refresh(){
+   clear();list.replaceChildren();choice.hidden=scope.value!=='current';boundary.hidden=!scope.value.startsWith('section-');
+   if(!choice.hidden){summary.textContent='Меняются только плиты с исходным декором той же толщины.';return;}
+   try{summary.textContent='Плит толщиной '+mm(blankStockThickness(it))+' мм · '+targets().length+'. Назначение заменит их текущий декор после подтверждения.';}
+   catch(error){summary.textContent=error.message;}
+  }
+  pair.onchange=refresh;
+  box.append(el('summary','Заменить декор в изделиях'),scope,boundary,summary,choice);
+  choice.append(all);refresh();
   for(const [id,title] of groups){
    const wrap=el('label'),check=el('input');check.type='checkbox';check.checked=initial.has(id);
-   checks.set(id,check);check.onchange=clear;wrap.append(check,' '+title+' · '+others.filter(p=>productId(p)===id).length+' дет.');box.append(wrap);
+   checks.set(id,check);check.onchange=clear;wrap.append(check,' '+title+' · '+others.filter(p=>productId(p)===id).length+' дет.');choice.append(wrap);
   }
   const preview=async material=>{
    clear();const run=serial;
    try{
     const ids=[...checks].filter(([,c])=>c.checked).map(([id])=>id);
-    const changed=replaceDecor(adapter.items,ids,origin,material);
-    const validate=()=>validateChanges(adapter,changed);
+    const changed=scope.value==='current'?replaceDecor(adapter.items,ids,origin,material):setPanelDecor(adapter.items,targets(),material);
+    const update=syncPanelDecor(adapter.items,changed,!['product','current'].includes(scope.value));
+    const validate=()=>validateChanges(adapter,update);
     validate();
     const before=structuredClone(bridge.payload()),key=JSON.stringify(before);
     const after=estimateScene(before,changed,material);
+    const specs=new Map(update.filter(p=>p.assistant_carcass).map(p=>[p.item_id,p.assistant_carcass.spec]));
+    after.items=after.items.map(entry=>entry.assistant_carcass&&specs.has(entry.item_id)?
+      {...entry,assistant_carcass:{...entry.assistant_carcass,spec:specs.get(entry.item_id)}}:entry);
     const description=el('strong',material.name+' · '+changed.length+' дет.');
     result.append(description);
-    for(const entry of changed)result.append(el('p',groups.get(productId(entry))+' · '+entry.name));
+    for(const entry of changed)result.append(el('p',[entry.assistant_carcass?.name,entry.name].filter(Boolean).join(' · ')));
+    const kept=changed.reduce((n,p)=>n+(p.blank_edge_materials?.filter(Boolean).length??0),0);
+    if(kept)result.append(el('small','Назначений кромки вручную останется · '+kept+'. Остальные торцы подбираются по декору плиты.'));
     message.textContent='Проверяем разницу стоимости…';
     let full=false;
     if(bridge.estimateAccess()){
@@ -425,7 +455,7 @@ export class PartRegister{
     const apply=button('Подтвердить замену · '+changed.length,()=>{
      if(key!==JSON.stringify(bridge.payload())){message.textContent='Проект изменился. Выберите декор повторно.';return;}
      bridge.cacheMaterial(material);
-     this.edit('Замена декора',()=>changed);
+     this.edit('Замена декора',()=>update);
     });
     result.append(apply);
    }catch(error){message.textContent=error.message;}
@@ -435,7 +465,7 @@ export class PartRegister{
     try{
      const options=await searchQuestionnaireMaterials(bridge,query.value,blankStockThickness(it));
      if(run!==serial||!box.isConnected)return;
-     for(const m of options.filter(m=>String(m.variant_id)!==String(origin))){
+     for(const m of options.filter(m=>scope.value!=='current'||String(m.variant_id)!==String(origin))){
        const b=button([m.name,m.article,mm(m.thickness)+' мм'].filter(Boolean).join(' · '),()=>preview(m));
        list.append(b);
      }

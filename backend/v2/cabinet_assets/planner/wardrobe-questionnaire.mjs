@@ -184,6 +184,9 @@ export function wardrobeSpec(f){
   if(spec.height<200||spec.height>3000)throw Error('На основной корпус остаётся '+spec.height+' мм. Допустимо от 200 до 3000 мм. Проверьте общую высоту, опоры, антресоль и закладную.');
  }
  if(f.surround&&Object.values(f.surround).some(Boolean))spec.surround=structuredClone(f.surround);
+ if(f.liftFront){
+  spec.liftFront={...structuredClone(f.liftFront),height:spec.height};
+ }
  // Persist the new automatic joint explicitly. Untouched saved assemblies
  // without a fit value must still reproduce their original cut list.
  const cap=spec.surround?.cap;

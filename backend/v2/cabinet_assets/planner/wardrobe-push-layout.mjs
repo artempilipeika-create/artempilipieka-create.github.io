@@ -37,7 +37,7 @@ export function planAksPush(door,items,setting,hingeSide,hingePlan,{probe=false}
  const cfg={...pushDefault,...setting},product=catalogue[cfg.article];
  if(!product||cfg.mount!=='auto'&&!product.mounts[cfg.mount])throw Error('Выберите доступное исполнение типона AKS.');
  const group=door.assistant_carcass,root=group.group_id+':',angle=door.rotation;
- const upper=door.item_id.startsWith(root+'mezz-door-'),prefix=upper?root+'mezz-':root;
+ const upper=door.item_id.startsWith(root+'mezz-door-'),prefix=upper&&!group.spec.liftFront?root+'mezz-':root;
  const common=p=>upper&&group.spec.surround?.upper?.sharedSides&&[root+'left',root+'right'].includes(p.item_id);
  const rows=items.filter(p=>common(p)||p.item_id.startsWith(prefix)&&(upper||!p.item_id.startsWith(root+'mezz-')))
   .map(p=>({p,key:p.item_id.slice(common(p)?root.length:prefix.length),b:limits(p,angle)}));

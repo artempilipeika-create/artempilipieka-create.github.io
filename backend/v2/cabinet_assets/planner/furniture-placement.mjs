@@ -1,5 +1,5 @@
 import {localPoint,worldPoint} from './blank-bindings.mjs';
-import {cabinetEnvelope,cabinetPlacementItems,surroundLayout} from './wardrobe-surround.mjs';
+import {cabinetEnvelope,cabinetPlacementItems,surroundLayout,independentLift} from './wardrobe-surround.mjs';
 import {placementError,rotateXZ} from './furniture-core.mjs';
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {sceneCapacity} from './kitchen-workshop.mjs';
@@ -38,6 +38,34 @@ export function furniture(items){
   groups.get(id).parts.push(it);
  }
  return [...groups.values()];
+}
+// A placement group is independent of panel identities, runs and joinery.
+// Removing a member never changes the remaining cabinets' construction.
+export function placementIds(items,id){
+ const token=items.find(i=>idOf(i)===id)?.assistant_carcass?.placementGroup;
+ if(!token)return [id];
+ const ids=furniture(items).filter(u=>u.meta.placementGroup===token).map(u=>u.id);
+ return ids.includes(id)?ids:[id];
+}
+export function linkPlacement(items,ids,unlink=false){
+ const picked=new Set(ids),units=furniture(items);
+ if(!picked.size||(!unlink&&picked.size<2)||units.filter(u=>picked.has(u.id)).length!==picked.size)
+  fail('Для группы выберите не менее двух изделий.');
+ const groups=new Set(units.filter(u=>picked.has(u.id)).map(u=>u.meta.placementGroup).filter(Boolean));
+ if(!unlink){
+  members(items,ids);
+  if(units.some(u=>groups.has(u.meta.placementGroup)&&!picked.has(u.id)))
+   fail('Выберите прежнюю группу целиком или сначала разгруппируйте её.');
+ }
+ const token=unlink?null:crypto.randomUUID();
+ return items.map(it=>{
+  const m=it.assistant_carcass;
+  if(!m||!(unlink?groups.has(m.placementGroup):picked.has(m.group_id)))return it;
+  const meta={...m};
+  if(token)meta.placementGroup=token;
+  else delete meta.placementGroup;
+  return {...it,assistant_carcass:meta};
+ });
 }
 export function lineAt(units,id){
  const start=units.find(i=>i.id===id);if(!start)return [];
@@ -240,6 +268,23 @@ export function distributeWidths(widths,total,locked=[]){
  });
 }
 
+export function shortenDepth(adapter,items,byId){
+ const list=editableUnits(items,[...byId.keys()]);
+ return substitute(adapter,items,list,o=>{
+  const spec=structuredClone(o.spec),delta=byId.get(o.id);
+  if(!Number.isInteger(delta)||delta<=0||spec.depth-delta<200)fail(o.label+' · после уменьшения глубина должна быть не меньше 200 мм.');
+  if(spec.dresser||spec.surround||spec.overallDepth!=null||spec.drawerBanks?.length||
+     spec.machining&&Object.keys(spec.machining).length||spec.cutouts&&Object.keys(spec.cutouts).length||
+     o.parts.some(p=>p.blank_machining?.length||p.blank_cutouts?.length||p.blank_hook||p.drawer_kit))
+   fail(o.label+' · сверьте вырезы, фурнитуру и глубину в анкете изделия.');
+  spec.depth-=delta;
+  const box=surroundLayout(spec);
+  // Keep the front edge of the body and do not move front hardware.
+  const pos=worldPoint({x:o.x,z:o.base-spec.depth/2+box.centerZ},o.r);
+  return fitUnit(adapter,o,spec,{...o.pos,...pos});
+ });
+}
+
 export function resizeFurniture(adapter,items,ids,widths){
  const list=rowMembers(items,ids);
  if(widths.length!==list.length||widths.some(w=>!Number.isInteger(w)||w<200||w>2400))
@@ -302,7 +347,9 @@ export function commonUpperPlan(adapter,items,ids,settings={}){
  for(const k of ['edgePolicy','edgeThickness','drawerFixing','topFit','back','backThickness','backMount','assembly','joints'])
    if(lower[k]!=null)fields[k]=structuredClone(lower[k]);
  if(!lower.joints)delete fields.joints;
- if(front!=='none'){
+ if(front==='lift'){
+  fields.liftFront=independentLift(height,{...settings,leaves:settings.leaves??(width>1203?2:1)});
+ }else if(front!=='none'){
   if(!['left','right','pair','triple','four'].includes(front))fail('Выберите открывание фасадов антресоли.');
   fields.front={swing:front,offset:lower.front?.offset??90};
  }

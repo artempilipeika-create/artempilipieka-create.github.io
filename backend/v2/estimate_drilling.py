@@ -62,7 +62,7 @@ def drill_key(item, row, drilling) -> str | None:
         mount = row.get("push_install")
         if mount is None:
             if owner.startswith("mezz-door-"):
-                push = (((spec.get("surround") or {}).get("upper") or {}).get("push"))
+                push = (spec.get("liftFront") or (spec.get("surround") or {}).get("upper") or {}).get("push")
             else:
                 doors = ((spec.get("front") or {}).get("hinges") or {})
                 push = (doors.get(owner) or {}).get("push")

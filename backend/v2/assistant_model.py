@@ -460,13 +460,23 @@ class InsetEdgeGrip(StrictModel):
 FacadeFitting = InsetEdgeGrip | FacadeProfile | FacadeHandle
 
 class FacadeDivision(StrictModel):
-    section: int = Field(ge=0,le=3,strict=True)
-    shelf: int = Field(ge=0,le=9,strict=True)
+    section: int | None = Field(default=None,ge=0,le=3,strict=True,exclude_if=lambda v:v is None)
+    shelf: int | None = Field(default=None,ge=0,le=9,strict=True,exclude_if=lambda v:v is None)
+    axisMm: float | None = Field(default=None,gt=0,le=5000,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
     scope: Literal['all','left','right']
     above: Swing
     below: Swing
     cutHeight: Literal[73,74] | None = Field(default=None,exclude_if=lambda v:v is None)
     gola: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def reference(self):
+        if self.axisMm is None:
+            if self.section is None or self.shelf is None:
+                raise ValueError('Выберите полку на стыке фасадов.')
+        elif self.section is not None or self.shelf is not None or self.gola or self.cutHeight:
+            raise ValueError('Свободный стык задаётся без полки и среднего профиля.')
+        return self
 
 AKS_PUSH = json.loads((ASSETS / 'wardrobe-aks-push.json').read_text())
 
@@ -584,7 +594,14 @@ class LeafReveal(StrictModel):
     floorGap: int | None = Field(default=None,ge=0,le=300,strict=True,exclude_if=lambda v:v is None)
 
 
+class FacadeCoverage(StrictModel):
+    span: float = Field(strict=True, gt=0, le=630, multiple_of=.5)
+    low: float = Field(strict=True, ge=0, le=3000, multiple_of=.5)
+    high: float = Field(strict=True, gt=0, le=3000, multiple_of=.5)
+
+
 class OverlayFront(StrictModel):
+    coverage: FacadeCoverage | None = Field(default=None, exclude_if=lambda v:v is None)
     reveals: dict[LeafKey,LeafReveal] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
     widthMode: Literal['equal','manual'] | None = Field(default=None,exclude_if=lambda v:v is None)
     leafWidths: dict[LeafKey,Annotated[float,Field(strict=True,gt=0,le=600,multiple_of=.5)]] | None = Field(
@@ -619,6 +636,11 @@ class OverlayFront(StrictModel):
 
     @model_validator(mode='after')
     def check_row_options(self):
+        if self.coverage and (self.swing not in ('left','right') or self.division or self.widthMode or
+                self.topProfile or self.edgeProfiles or any(isinstance(v,FacadeProfile) for v in (self.handles or {}).values())
+                or any(h.special or h.modusFrame or h.article in Z1_HINGES or DOOR_HINGES[h.article]['kind']!='overlay'
+                       for h in (self.hinges or {}).values())):
+            raise ValueError('Для выбранной области нужна одна накладная дверь без профиля Gola.')
         if self.widthMode or self.leafWidths is not None:
             d=self.division
             if self.swing in ROW_FRONT_KEYS:
@@ -1336,6 +1358,7 @@ class SurroundUpper(StrictModel):
     followDividers: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     postOffsets: list[Annotated[int,Field(ge=1,le=2400,strict=True)]] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
     shelfCounts: list[Annotated[int,Field(ge=0,le=8,strict=True)]] | None = Field(default=None,min_length=1,max_length=7,exclude_if=lambda v:v is None)
+    shelfHeights: dict[Annotated[str, Field(pattern=r'^[0-6]$')], Annotated[list[Annotated[int, Field(ge=40, le=1406, strict=True)]], Field(min_length=1, max_length=8)]] | None = Field(default=None, min_length=1, max_length=7, exclude_if=lambda v:v is None)
     groove: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
     divider: bool
     leaves: Literal[1,2,3,4]
@@ -1351,6 +1374,11 @@ class SurroundUpper(StrictModel):
 
     @model_validator(mode='after')
     def matching_hinges(self):
+        for key, levels in (self.shelfHeights or {}).items():
+            idx = int(key)
+            if (not self.shelfCounts or idx >= len(self.shelfCounts) or len(levels) != self.shelfCounts[idx]
+                    or any(b - a < 58 for a, b in zip(levels, levels[1:])) or levels[-1] + 58 > self.height - 36):
+                raise ValueError('В антресоли оставьте не меньше 40 мм в свету между полками, крышей и дном.')
         if self.followDividers and self.postOffsets:
             raise ValueError('Задайте собственные стойки или привязку к нижнему шкафу.')
         if self.sharedSides and (self.bodyDepth is not None or self.groove or self.projection is not None):
@@ -1925,6 +1953,7 @@ class CarcassDesign(CarcassSpec):
     overallHeight: int | None = Field(default=None, ge=200, le=5000, strict=True, exclude_if=lambda v:v is None)
     overallWidth: int | None = Field(default=None, ge=200, le=4800, strict=True, exclude_if=lambda v:v is None)
     surround: WardrobeSurround | None = Field(default=None, exclude_if=lambda v:v is None)
+    liftFront: SurroundUpper | None = Field(default=None, exclude_if=lambda v:v is None)
     lightKit: LightingKit | None = Field(default=None, exclude_if=lambda v: v is None)
     lighting: dict[PanelCutKey,Annotated[list[LightingLine],Field(min_length=1,max_length=32)]] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
     machining: dict[PanelCutKey,PanelCutList] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
@@ -2129,12 +2158,22 @@ class CarcassDesign(CarcassSpec):
 
     def facade_anchor(self):
         d=self.front.division
-        if d.section>=self.sections:
+        if d.section is not None and d.section>=self.sections:
             raise ValueError('Перегородка для фасадов отсутствует.')
         widths=self.clear_widths()
         middle=self.door_seam()
         left=middle if d.scope=='right' else 0
         right=middle if d.scope=='left' else self.width
+        if d.axisMm is not None:
+            if (self.kitchenModel or self.dresser or self.desk or self.coupeMS161 or self.front.topProfile
+                    or self.front.edgeProfiles or any(isinstance(v,FacadeProfile) for v in (self.front.handles or {}).values())
+                    or any(h.special or h.modusFrame or h.article in Z1_HINGES or DOOR_HINGES[h.article]['kind']!='overlay'
+                           for h in (self.front.hinges or {}).values())):
+                raise ValueError('Для свободного стыка нужны накладные двери с боковыми петлями без профиля Gola.')
+            if (d.axisMm<30 or d.axisMm>self.height-30 or d.above==d.below=='open'
+                    or d.scope!='all' and any(v not in (d.scope,'open') for v in (d.above,d.below))):
+                raise ValueError('Проверьте высоту и стороны свободного стыка фасадов.')
+            return left,right,d.axisMm-self.thickness/2
         rooms=self.niche_bounds(d.section,True)
         if d.shelf>=len(rooms)-1: raise ValueError('Выберите перегородку для фасадов.')
         y=rooms[d.shelf][1]
@@ -2410,7 +2449,16 @@ class CarcassDesign(CarcassSpec):
             seam=self.width_seams([prefix+'left',prefix+'right'])[1] if f.widthMode else middle
             return [[prefix+'left',a,seam-gap/2,low,high],[prefix+'right',seam+gap/2,b,low,high]]
         roof=self.height-(30 if f.topProfile else 1.5)
-        if f.swing in ROW_FRONT_KEYS:
+        if f.coverage:
+            region=f.coverage
+            if (self.kitchenModel or self.dresser or self.desk or self.coupeMS161 or zones or self.feet and self.feet.floorGap
+                    or region.high>self.height or region.span>self.width or region.low>=region.high or
+                    region.span<103 or region.span>603 or region.low and region.low<30 or
+                    region.high!=self.height and region.high>self.height-30):
+                raise ValueError('Проверьте границы выбранной области распашного фасада.')
+            a=0 if f.swing=='left' else self.width-region.span
+            leaves=band('',f.swing,a+1.5,a+region.span-1.5,region.low+1.5,region.high-1.5)
+        elif f.swing in ROW_FRONT_KEYS:
             if d or self.dresser or self.kitchenModel:raise ValueError('Раскладка в ряд относится к шкафу с распашными дверями.')
             spans=self.row_door_spans()
             axes=self.door_divider_axes()
@@ -2432,7 +2480,7 @@ class CarcassDesign(CarcassSpec):
                 for leaf in group:
                     matches=[q for q in other if leaf[1]<q[2] and q[1]<leaf[2]]
                     both=torc(leaf[0],edge) and any(torc(q[0],opposite) for q in matches)
-                    gap=15 if d.gola else (2 if both else 1.5) if matches else 1.5-self.thickness/2
+                    gap=15 if d.gola else (2 if both else 1.5) if matches or d.axisMm is not None else 1.5-self.thickness/2
                     if edge=='top':leaf[4]=mid-gap
                     else:leaf[3]=mid+gap
             leaves=lo+hi
@@ -2515,6 +2563,9 @@ class CarcassDesign(CarcassSpec):
                 if d and key.startswith('door-upper-'):bottom=max(bottom,y+self.thickness+1.5)
                 if d and key.startswith('door-lower-'):top=min(top,y-1.5)
             for a,b,inside,end,start in zones:
+                if d and d.axisMm is not None and a<right and b>left and key.startswith(('door-upper-','door-lower-')):
+                    if start<d.axisMm<end or not inside and end>d.axisMm and d.above!='open':
+                        raise ValueError('Перенесите свободный стык за пределы блока шуфляд.')
                 if not inside and a<right and b>left and start<top and end>bottom:bottom=max(bottom,end+1.5)
             individual=(f.reveals or {}).get(key)
             distance=floor_gap
@@ -2542,6 +2593,8 @@ class CarcassDesign(CarcassSpec):
                     bottom=distance-self.feet.height
                     extended=True
             h=top-bottom
+            if h<=0 and (f.coverage or d and d.axisMm is not None):
+                raise ValueError('Для фасада нет места. Перенесите свободный стык.')
             if h<=0:continue
             framed=setup and (setup.modusFrame or setup.article in Z1_HINGES)
             if setup and setup.modusFrame:
@@ -3326,7 +3379,7 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Материал фасадов для цоколя должен совпадать по толщине с корпусом.')
         if attached or own or self.kitchenModel=='wall-loft':
             pass  # These modules define the front geometry independently of the standard swing doors.
-        elif self.front and (floor_gap is not None or self.front.reveals or self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
+        elif self.front and (floor_gap is not None or self.front.coverage or self.front.reveals or self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
             self.validate_door_layout(zones,drawer_pulls)
         elif self.front and not any(b and b.kind=='external' for b in self.drawerBanks or []):
             count = 2 if self.front.swing=='pair' else 1
@@ -3419,7 +3472,18 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Крепёж не помещается на торце. Измените отступ или количество точек.')
                 elif getattr(self.joints,level)=='cam_dowel' and cap_depth<minimum:
                     raise ValueError(f'Глубина для эксцентриков со шкантами от {minimum} мм.')
-        if self.dividerSetback is not None and (self.shelfSetback not in (1,5) and not (self.workRules and self.workRules.shelf) or self.recipe not in ('shelves','divided')):
+        if self.liftFront:
+            lift = self.liftFront
+            if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.front or self.feet
+                    or self.surround and self.surround.upper or self.recipe not in ('shelves', 'divided')
+                    or self.thickness != 18 or self.bottomFit == 'none' or any(self.drawerBanks or [])
+                    or self.elevation <= 0 or self.height != lift.height or self.shelfSetback < 52
+                    or lift.opening != 'lift' or lift.leaves not in (1, 2) or not lift.push
+                    or lift.openFront or lift.sharedSides or lift.frame or lift.bodyDepth or lift.postOffsets
+                    or lift.followDividers or lift.shelfCounts or lift.groove or lift.projection is not None
+                    or not 160 <= self.width / lift.leaves - 3 <= 1200 or self.height < 221):
+                raise ValueError('Проверьте корпус, размеры и подъёмные фасады отдельной антресоли.')
+        if self.dividerSetback is not None and (self.shelfSetback not in (1,5) and not self.liftFront and not (self.workRules and self.workRules.shelf) or self.recipe not in ('shelves','divided')):
             raise ValueError('Отступ полки шкафа 5 мм, внутренней стойки 1 мм. Для прежних моделей допустим отступ полки 1 мм.')
         if self.dividerPositions is not None:
             if self.recipe!='divided' or len(self.dividerPositions)!=self.sections-1:
@@ -3474,6 +3538,7 @@ class WardrobeRow(StrictModel):
     right: int = Field(ge=0,le=12000,strict=True)
 
 class AssistantCarcass(StrictModel):
+    placementGroup: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
     row: WardrobeRow | None = Field(default=None,exclude_if=lambda v:v is None)
     name: str | None = Field(default=None,min_length=1,max_length=120,exclude_if=lambda v:v is None)
     group_id: UUID

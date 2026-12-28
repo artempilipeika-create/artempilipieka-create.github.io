@@ -23,8 +23,18 @@ export function roomSettings(value={}){
 export function finishSettings(display={}){
   const settings=roomSettings(display),scheme=roomById(display.renderRoomId);
   return {...settings,renderRoomId:scheme?.n??null,wallFinishes:display.wallFinishes||{},
+    ...surfaceChoices(display),
     floorMaterial:scheme&&display.usePaletteFloor?scheme.floor:settings.floorMaterial,
     lightingPreset:scheme&&display.usePaletteLight?scheme.lighting:settings.lightingPreset};
+}
+export function surfaceChoices(display){
+  const valid=value=>/^#[\da-f]{6}$/i.test(value||'');
+  const detail=valid(display.floorTint)?{floorTint:display.floorTint}:{};
+  for(const key of ['ceilingFinish','doorFinish']){
+    const f=display[key];
+    if(valid(f?.color)&&['matte','oak','plaster'].includes(f.texture))detail[key]={color:f.color,texture:f.texture};
+  }
+  return detail;
 }
 export const presetSettings=name=>roomSettings({environmentPreset:name});
 export const designedInterior=name=>['graphite','warm-oak','classic'].includes(name);

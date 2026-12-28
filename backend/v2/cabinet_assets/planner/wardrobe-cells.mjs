@@ -17,7 +17,7 @@ export function resizeSections(f,n){
  if(f.widthLocks?.some(v=>v!=null))throw Error('Снимите фиксацию ширины перед изменением количества секций.');
  if(f.backDivider!=null&&f.backDivider>=n-1)throw Error('На удаляемой стойке стык ХДФ. Сначала верните цельную стенку.');
  const d=f.front?.division;
- const joined=d&&n>oldCount?anchoredShelf(f):null;
+ const joined=d&&d.axisMm==null&&n>oldCount?anchoredShelf(f):null;
  if(d&&d.section>=n){
    const match=anchoredShelf(f).matches.find(a=>a.section<n);
    if(!match)throw Error('Сначала выберите другую перегородку на шаге «Фасады».');

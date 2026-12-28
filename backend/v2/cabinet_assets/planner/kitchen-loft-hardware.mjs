@@ -54,7 +54,7 @@ export function upperLiftNote(u,width){
 
 export function isLoftFront(door){
  const meta=door.assistant_carcass;
- if(door.blank_axis==='front'&&meta&&!meta.spec.kitchenModel&&meta.spec.surround?.upper?.opening==='lift'&&door.item_id.startsWith(meta.group_id+':mezz-door-'))return true;
+ if(door.blank_axis==='front'&&meta&&!meta.spec.kitchenModel&&(meta.spec.liftFront??meta.spec.surround?.upper)?.opening==='lift'&&door.item_id.startsWith(meta.group_id+':mezz-door-'))return true;
  return door.blank_axis==='front'&&meta?.spec.kitchenModel==='wall-loft'&&
   /^door-(left|right)$/.test(door.item_id.slice(meta.group_id.length+1));
 }
@@ -75,8 +75,8 @@ export function loftHardwareNote(spec){
 export function planLoftHardware(door,items){
  if(!isLoftFront(door))return {parts:[],issue:''};
  const {group_id:id,spec}=door.assistant_carcass;
- const upper=!spec.kitchenModel&&spec.surround?.upper;
- const rotation=door.rotation??0, parts=[], prefix=id+(upper?':mezz-':':');
+ const upper=!spec.kitchenModel&&(spec.liftFront??spec.surround?.upper);
+ const rotation=door.rotation??0, parts=[], prefix=id+(upper&&!spec.liftFront?':mezz-':':');
  const at=item=>localPoint(item,rotation);
  const roof=items.find(item=>item.item_id===prefix+'top');
  if(!roof||roof.rotation!==rotation)return {parts,issue:'Для петель подъёмного фасада нужна крыша.'};
@@ -107,7 +107,10 @@ export function planLoftHardware(door,items){
  let issue='';
  for(const side of sides){
   const post=panel?upperPost(panel.index+Number(side==='right'),upper.leaves):side;
-  const host=items.find(item=>item.item_id===(upper?.sharedSides&&['left','right'].includes(post)?id+':':prefix)+post);
+  const middle=spec.liftFront&&post==='divider';
+  const host=middle?items.find(item=>item.item_id.startsWith(id+':divider-')&&item.blank_axis==='side'&&Math.abs(at(item).x-top.x)<.01):
+   items.find(item=>item.item_id===(upper?.sharedSides&&['left','right'].includes(post)?id+':':prefix)+post);
+  if(middle&&!host){issue='Для двух газлифтов на каждой створке нужна перегородка точно по центру антресоли. Выберите две равные секции.';continue;}
   if(!host||host.rotation!==rotation){issue='Для газлифта нужна боковина.';continue;}
   const wall=at(host),sign=side==='left'?1:-1,x=wall.x+sign*host.width/2;
   const fixedY=y-mount.fixedDrop,movingX=x+15*sign,movingY=y-mount.movingDrop;

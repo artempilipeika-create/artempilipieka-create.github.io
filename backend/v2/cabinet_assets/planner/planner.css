@@ -190,6 +190,9 @@ body.mf3d-studio.mf-webgl{position:fixed;inset:0;display:flex;flex-direction:col
 #room-wall-finishes select {width:100%;min-width:0}
 #room-wall-finishes .room-wall-swatch {position:absolute;right:5px;top:10px;width:13px;height:13px;border:1px solid #92998f;border-radius:50%}
 #room-wall-options[hidden] {display:none}
+#room-detail-options:not([hidden]){display:grid;gap:8px;min-width:0}
+#room-detail-options[hidden],#room-detail-options [hidden]{display:none!important}
+#room-detail-options small{line-height:1.4;color:#556759}
 
 #wardrobe-opening{position:absolute;z-index:25;right:54px;bottom:48px;width:min(250px,calc(100% - 32px));max-height:calc(100% - 100px);overflow:auto;box-sizing:border-box;display:grid;gap:10px;padding:13px;background:#fffffc;border:1px solid #ccd5ca;border-radius:9px;box-shadow:0 3px 15px #23392e22;color:#244134}
 #wardrobe-opening[hidden],#wardrobe-opening [hidden],.planner-client #wardrobe-opening{display:none!important}

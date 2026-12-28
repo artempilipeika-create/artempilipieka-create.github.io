@@ -39,7 +39,7 @@ export function alignedShelves(fields,proposal){
  const anchor=doorShelfOptions(f,'all').find(o=>o.y===proposal.y)?.matches[0];
  if(!anchor)throw Error('Не удалось совместить полки. Проверьте зафиксированные размеры.');
  const {section,shelf}=anchor;
- if(f.front?.division)Object.assign(f.front.division,{section,shelf});
+ if(f.front?.division&&f.front.division.axisMm==null)Object.assign(f.front.division,{section,shelf});
  return {fields:f,section,shelf};
 }
 
