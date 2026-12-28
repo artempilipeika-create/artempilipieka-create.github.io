@@ -10,7 +10,7 @@ import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carca
 import {nicheOpenings} from '../../backend/v2/cabinet_assets/planner/wardrobe-niches.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
 import {restoreDrawer,drawerReturn} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawer-return.mjs';
-import {editSheetPost,moveSheetRow,setSheetFixing,widenSheetRow} from '../../backend/v2/cabinet_assets/planner/wardrobe-sheet-model.mjs';
+import {dockSheetDrawer,detachSheetDrawer,editSheetPost,moveSheetRow,setSheetFixing,widenSheetRow} from '../../backend/v2/cabinet_assets/planner/wardrobe-sheet-model.mjs';
 
 const bank=(n=1)=>({kind:'internal',layout:'equal',gap:30,swingPads:{},railLength:400,
  faces:Array.from({length:n},()=>({height:null}))});
@@ -255,4 +255,34 @@ test('save wide, reopen, restore and save retains the custom decor and name of t
   assert.equal(get(other).body_variant_id,id);
   assert.equal(nativeShelfSupports(state.items).filter(k=>k.shelf_blank_id.endsWith(':'+other)).length,4);
  }
+});
+
+test('cover retains manual name, decor, edge tape, grain and production note after reopening the attached project',()=>{
+  const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
+  const adapter=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>state.items[0],refresh(){},material:()=>null});
+  const get=key=>state.items.find(i=>i.item_id.endsWith(':'+key));
+  const keys=()=>new Map(state.items.map(p=>[p.item_id.split(':').at(-1),p.item_id]));
+  const save=(fields,previousPartKeys)=>{
+   const create=!state.items.length;
+   const opts=create?{bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMaterialId:DEFAULT_MATERIALS.front_variant_id,
+    rowPosition:{rotation:0,x:0,z:0,elevation_mm:0}}:{previousPartKeys};
+   const plan=prepareAssistantPlan(adapter,{action:create?'create':'update',spec:wardrobeSpec(fields)},opts);
+   state.items=JSON.parse(JSON.stringify(plan.next));
+   return selectedCarcass(adapter);
+  };
+  save({...fixture(),sectionShelves:[2,0],shelfLevels:[[{mode:'gap',mm:580},{mode:'gap',mm:310}],[]]});
+  const cover=get('shelf-0-0'),upper=get('shelf-0-1');
+  const custom={name:'Моя полка',production_note:'Примечание мастера',body_variant_id:'b343443b-bef8-4e98-b385-01b4444f5802',
+    blank_grain:{axis:'width'},blank_edge_code:'1111',blank_edge_overrides:'1111',blank_edge_thickness_mm:2};
+  Object.assign(cover,custom);upper.name='Остаётся сверху';
+  const c=selectedCarcass(adapter);
+  const up=dockSheetDrawer(c.metadata.spec,0,0,'move',keys(),c);
+  const saved=save(up.fields,up.keys);
+  assert.equal(get('shelf-0-0').name,upper.name);
+  assert.equal(get('shelf-0-1'),undefined);
+  const down=detachSheetDrawer(saved.metadata.spec,0,0,keys());
+  save(down.fields,down.keys);
+  for(const [key,value] of Object.entries(custom))assert.deepEqual(get('shelf-0-0')[key],value);
+  assert.equal(get('shelf-0-1').name,upper.name);
+  assert.equal(get('shelf-0-1').elevation_mm,upper.elevation_mm);
 });

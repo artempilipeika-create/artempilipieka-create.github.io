@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newWardrobe} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {msDefault} from '../../backend/v2/cabinet_assets/planner/modus-ms161.mjs';
 import {checkedBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-bank-move.mjs';
 import {placeSheetRod} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods-ui.mjs';
 import {insertShelves} from '../../backend/v2/cabinet_assets/planner/wardrobe-cells.mjs';
 import {editPartition,splitRailBay} from '../../backend/v2/cabinet_assets/planner/wardrobe-partition.mjs';
 import {installBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
-import {drawerDock,dockSheetDrawer} from '../../backend/v2/cabinet_assets/planner/wardrobe-sheet-model.mjs';
+import {drawerDock,dockSheetDrawer,attachedCover,detachSheetDrawer} from '../../backend/v2/cabinet_assets/planner/wardrobe-sheet-model.mjs';
 import {narrowRow,edge} from '../../backend/v2/cabinet_assets/planner/wardrobe-sheet-width.mjs';
 import {nicheOpenings} from '../../backend/v2/cabinet_assets/planner/wardrobe-niches.mjs';
 import {planFittings} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
@@ -118,5 +118,94 @@ for(const coupe of [false,true]){
   placeSheetRod(f,{...cell,column:0,opening:1},'22109');
   assert.throws(()=>dockSheetDrawer(f,0,0,'height'),/фурнитурой/);
   assert.equal(f.rods.length,1);
+ });
+}
+
+for(const coupe of [false,true]){
+ const style=coupe?'MS161':'hinged';
+ test(style+' pulling down restores the actual board, not a copy of the upper one, after serialization',()=>{
+  let f=fixture(coupe);
+  const own='shelf-0-0',upper='shelf-0-1';
+  f.partFits={[own]:{shelfFixing:'confirmat_dowel',depth:540,anchor:'front',edges:'1101',grain:'width'},
+    [upper]:{depth:480,anchor:'back'}};
+  if(coupe){
+   delete f.partFits[own].depth;delete f.partFits[own].anchor;
+   f.partFits[upper]={grain:'length'};
+  }
+  f.lighting={[own]:[{system:'lira-17.5x6.5',anchor:'front',offset:50,face:0}],
+    left:[{system:'aq-4x8',anchor:'front',face:0,offset:50,niche:own,start:12,end:6}]};
+  f.machining={[own]:[{kind:'groove',face:1,edge:'x0',offset:21,width:5,depth:4}]};
+  checkedBank(f);
+  const saved=structuredClone(f),high=nicheOpenings(f,0)[1].top;
+  for(let n=0;n<3;n++){
+   const snap=dockSheetDrawer(f,0,0,'move',new Map([[own,'a'],[upper,'b']]));
+   assert.equal(snap.fields.sectionShelves[0],1);
+   assert.deepEqual(snap.fields.partFits[own],saved.partFits[upper]);
+   assert.equal(snap.keys.get(own),'b');
+   assert.ok(!snap.fields.lighting?.[own]);
+   assert.ok(!snap.fields.lighting?.left);
+   const again=JSON.parse(JSON.stringify(wardrobeSpec(snap.fields)));
+   again.drawerBanks[0].railLength=350;
+   if(coupe)again.partFits[own].grain='width';else again.partFits[own].depth=470;
+   const back=detachSheetDrawer(again,0,0,snap.keys);
+   f=back.fields;
+   assert.equal(back.keys.get(upper),'b');assert.equal(f.sectionShelves[0],2);
+   assert.equal(nicheOpenings(f,0)[1].top,high);
+   assert.equal(f.drawerBanks[0].height,520);
+   assert.equal(f.drawerBanks[0].railLength,350);
+   assert.equal(f.drawerBanks[0].coverFixing,'confirmat_dowel');
+   assert.equal(f.shelfChoices[0][1],'board/95388');
+   assert.equal(coupe?f.partFits[upper].grain:f.partFits[upper].depth,coupe?'width':470);
+   for(const name of ['partFits','lighting','machining'])assert.deepEqual(f[name][own],saved[name][own]);
+   assert.deepEqual(f.lighting.left,saved.lighting.left);
+   assert.equal(attachedCover(f,0,0),null);
+   assert.throws(()=>detachSheetDrawer(f,0,0),/привязки/);
+   f.partFits[upper]=structuredClone(saved.partFits[upper]);
+  }
+ });
+ test(style+' height grip restores the cap at a new level without disturbing the other faces or the next board',()=>{
+  const f=fixture(coupe,2),start=checkedBank(f).drawerBanks[0].faces[0].height;
+  const raised=dockSheetDrawer(f,0,1,'height').fields;
+  const high=nicheOpenings(raised,0)[0].top;
+  const changed=detachSheetDrawer(raised,0,1,null,575).fields;
+  assert.equal(checkedBank(changed).drawerBanks[0].faces[0].height,start);
+  assert.equal(changed.drawerBanks[0].height,575);
+  assert.equal(nicheOpenings(changed,0)[1].top,high);
+  const restored=detachSheetDrawer(raised,0,1).fields;
+  assert.equal(restored.drawerBanks[0].layout,'equal');
+  assert.equal(attachedCover(raised,0,0),null);
+  raised.gapLocks=[[0],[]];
+  const initial=structuredClone(raised);
+  assert.throws(()=>detachSheetDrawer(raised,0,1),/фиксацию/);
+  assert.deepEqual(raised,initial);
+ });
+ test(style+' detaches the row from a neighbouring bank with its own guide, gap and part keys',()=>{
+  for(const n of [1,2]){
+   const f=fixture(coupe,n);
+   f.shelfLevels[0][1].mm=410;
+   f.drawerBanks[3]=bank();
+   f.drawerBanks[0].gap=32;
+   const original=checkedBank(f),keys=new Map(original.parts.map(p=>[p.key,p.key]));
+   const up=dockSheetDrawer(f,0,0,'move',keys),slot=n===1?0:3;
+   const back=detachSheetDrawer(up.fields,slot,0,up.keys);
+   assert.equal(back.fields.drawerBanks[0].faces.length,n);
+   assert.equal(back.fields.drawerBanks[0].gap,32);assert.equal(back.fields.drawerBanks[3].gap,30);
+   assert.equal(back.fields.drawerBanks[3].height,410);
+   assert.equal(back.fields.sectionShelves[0],2);
+   assert.equal(back.keys.get('drawer-0-0-face'),'drawer-0-0-face');
+   assert.equal(back.keys.get('drawer-3-0-face'),'drawer-3-0-face');
+  }
+ });
+ test(style+' multiple levels release in reverse order, even inside a divided opening',()=>{
+  const f=editPartition(cabinet(coupe),cell).fields;
+  f.nicheSplits[0].columns[0].gaps=[425,300,260,null];
+  f.nicheSplits[0].columns[1].gaps=[670,null];
+  f.drawerBanks=[{...bank(),columnOpening:0}];
+  const first=dockSheetDrawer(f,0,0,'move').fields,second=dockSheetDrawer(first,0,0,'move').fields;
+  assert.equal(second.drawerBanks[0].coverTrail.length,2);
+  const lower=detachSheetDrawer(second,0,0).fields,back=detachSheetDrawer(lower,0,0).fields;
+  assert.equal(lower.drawerBanks[0].height,743);
+  assert.deepEqual(back.nicheSplits[0].columns.map(v=>v.gaps),[[425,300,260,null],[670,null]]);
+  assert.ok(!back.drawerBanks[0].coverTrail);
  });
 }

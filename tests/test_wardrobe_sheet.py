@@ -76,3 +76,33 @@ def test_selected_drawer_pads_require_explicit_sides_and_matching_widths():
     bank['swingPads'].update(rightWidth=90, extraRight=False)
     with pytest.raises(ValidationError):
         CarcassDesign.model_validate(data)
+
+
+def test_drawer_cover_can_roundtrip_while_absent_from_the_active_carcass():
+    from copy import deepcopy
+    import pytest
+    from pydantic import ValidationError
+
+    data = _covered_drawer()
+    bank = data['drawerBanks'][0]
+    saved = dict(mode='cover', row=0, gap=300, before=deepcopy(bank),
+                 own='board/confirmat_dowel', upper='board/95388', joined='board/confirmat_dowel',
+                 partFits=dict(depth=510, anchor='front', shelfFixing='confirmat_dowel'),
+                 panel=dict(name='Полка блока', production_note='Сохранить глубину', blank_edge_code='1111'),
+                 bounded=[dict(host='left', position=0, line=dict(system='aq-4x8', anchor='front',
+                                face=0, offset=50, niche='shelf-0-0', start=12, end=6))])
+    saved['before']['height'] = 300
+    bank['coverTrail'] = [saved]
+    spec = CarcassDesign.model_validate_json(CarcassDesign.model_validate(data).model_dump_json())
+    assert spec.sectionShelves == [1, 0]
+    assert len(spec.drawerBanks[0].faces) == 1
+    link = spec.drawerBanks[0].coverTrail[0]
+    assert link.before.height == 300 and link.before.coverFixing == 'confirmat_dowel'
+    assert link.partFits.depth == 510 and link.panel.blank_edge_code == '1111'
+    assert link.panel.production_note == 'Сохранить глубину'
+    assert link.bounded[0].line.offset == 50
+    for invalid in [dict(row=1), dict(before={**saved['before'], 'coverTrail':[saved]}),
+                    dict(mode='merge'), dict(gap=-1), dict(upper='glass/95388')]:
+        bank['coverTrail'] = [{**saved, **invalid}]
+        with pytest.raises(ValidationError):
+            CarcassDesign.model_validate(data)

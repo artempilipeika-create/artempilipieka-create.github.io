@@ -855,7 +855,7 @@ class DrawerPerimeter(StrictModel):
     bottom: DrawerEdgeGap | None = Field(default=None,exclude_if=lambda v:v is None)
 
 
-class DrawerBank(StrictModel):
+class DrawerBankBase(StrictModel):
     perimeter: DrawerPerimeter | None = Field(default=None,exclude_if=lambda v:v is None)
     swingPads: SwingPads | None = Field(default=None,exclude_if=lambda v:v is None)
     railLength: Literal[250,300,350,400,450,500,550,600] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -2264,6 +2264,61 @@ class BuiltInFrame(StrictModel):
 
 # Only the data affected by a divider join. No recursive project / carcass
 # inside the return record, and no new hardware in the active bill of parts.
+class ReturnedShelf(StrictModel):
+    production_note: str | None = Field(default=None,max_length=2000,exclude_if=lambda v:v is None)
+    name: str | None = Field(default=None,min_length=1,max_length=160,exclude_if=lambda v:v is None)
+    body_variant_id: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
+    blank_edge_code: str | None = Field(default=None,pattern=r'^[01]{4}$',exclude_if=lambda v:v is None)
+    blank_edge_overrides: str | None = Field(default=None,pattern=r'^[01-]{4}$',exclude_if=lambda v:v is None)
+    blank_edge_thickness_mm: float | None = Field(default=None,ge=.4,le=3,exclude_if=lambda v:v is None)
+    blank_edge_materials: list[PanelTape | None] | None = Field(default=None,min_length=4,max_length=4,exclude_if=lambda v:v is None)
+    blank_grain: PanelGrain | None = Field(default=None,exclude_if=lambda v:v is None)
+
+
+class CoverLight(StrictModel):
+    host: PanelCutKey
+    position: int = Field(strict=True,ge=0,le=31)
+    line: LightingLine
+
+
+class AttachedCover(StrictModel):
+    # Only the removed support and the row relationship are stored. No
+    # recursive carcass, active parts, hardware quantities or project IDs.
+    mode: Literal['cover','merge','row']
+    row: int = Field(strict=True,ge=0,le=23)
+    gap: int = Field(strict=True,ge=60,le=3000)
+    before: DrawerBankBase
+    own: ShelfValue
+    upper: ShelfValue
+    joined: ShelfValue
+    upperOverride: bool = False
+    depth: int = Field(default=0,strict=True,ge=0,le=10)
+    receiverLayout: Literal['manual','equal'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    receiverHeights: list[StrictMillimetres | None] | None = Field(default=None,min_length=1,max_length=23,exclude_if=lambda v:v is None)
+    panel: ReturnedShelf | None = Field(default=None,exclude_if=lambda v:v is None)
+    bounded: list[CoverLight] | None = Field(default=None,min_length=1,max_length=64,exclude_if=lambda v:v is None)
+    lighting: list[LightingLine] | None = Field(default=None,min_length=1,max_length=32,exclude_if=lambda v:v is None)
+    machining: PanelCutList | None = Field(default=None,exclude_if=lambda v:v is None)
+    cutouts: PanelOpenings | None = Field(default=None,exclude_if=lambda v:v is None)
+    partFits: WardrobePartFit | None = Field(default=None,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def cover_reference(self):
+        if (self.before.layout is None or self.row>=len(self.before.faces) or
+                self.mode=='cover' and self.row!=len(self.before.faces)-1 or
+                self.mode=='merge' and len(self.before.faces)!=1 or
+                self.mode=='row' and len(self.before.faces)<2 or
+                (self.receiverLayout is not None)!=(self.mode!='cover') or
+                (self.receiverHeights is not None)!=(self.mode!='cover') or
+                any(not v.startswith('board/') for v in (self.own,self.upper,self.joined))):
+            raise ValueError('Проверьте привязку шуфляды к верхней полке.')
+        return self
+
+
+class DrawerBank(DrawerBankBase):
+    coverTrail: list[AttachedCover] | None = Field(default=None,min_length=1,max_length=10,exclude_if=lambda v:v is None)
+
+
 class DrawerReturnLayout(StrictModel):
     sections: int = Field(strict=True,ge=1,le=4)
     sectionShelves: list[Annotated[int, Field(ge=0, le=10, strict=True)]] = Field(min_length=1,max_length=4)
@@ -2286,16 +2341,6 @@ class DrawerReturnLayout(StrictModel):
     partFits: dict[WardrobeFitKey,WardrobePartFit] | None=Field(default=None,max_length=200,exclude_if=lambda v:v is None)
     machining: dict[PanelCutKey,PanelCutList] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
     cutouts: dict[PanelCutKey,PanelOpenings] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
-
-
-class ReturnedShelf(StrictModel):
-    name: str | None = Field(default=None,min_length=1,max_length=160,exclude_if=lambda v:v is None)
-    body_variant_id: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
-    blank_edge_code: str | None = Field(default=None,pattern=r'^[01]{4}$',exclude_if=lambda v:v is None)
-    blank_edge_overrides: str | None = Field(default=None,pattern=r'^[01-]{4}$',exclude_if=lambda v:v is None)
-    blank_edge_thickness_mm: float | None = Field(default=None,ge=.4,le=3,exclude_if=lambda v:v is None)
-    blank_edge_materials: list[PanelTape | None] | None = Field(default=None,min_length=4,max_length=4,exclude_if=lambda v:v is None)
-    blank_grain: PanelGrain | None = Field(default=None,exclude_if=lambda v:v is None)
 
 
 ReturnPartKey=Annotated[str,Field(pattern=r'^[a-zA-Z0-9][a-zA-Z0-9_-]*$',max_length=128)]

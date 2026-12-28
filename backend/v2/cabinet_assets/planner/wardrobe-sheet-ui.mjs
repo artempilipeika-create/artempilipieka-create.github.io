@@ -3,8 +3,8 @@ import {bankCell,checkedBank,destinations,cellTitle} from './wardrobe-bank-move.
 import {installBank,swapDrawerFaces,reshapeDrawerBand,resizeDrawerFace} from './wardrobe-interior-ui.mjs';
 import {changePartition,choose,stepDistance} from './wardrobe-partition-ui.mjs';
 import {narrowRow} from './wardrobe-sheet-width.mjs';
-import {shelfInfo,setSheetFixing,widenSheetRow,moveSheetRow,drawerDock,dockSheetDrawer} from './wardrobe-sheet-model.mjs';
-import {insertShelves,keysAfterInsertion} from './wardrobe-cells.mjs';
+import {shelfInfo,setSheetFixing,widenSheetRow,moveSheetRow,drawerDock,dockSheetDrawer,attachedCover,detachSheetDrawer} from './wardrobe-sheet-model.mjs';
+import {insertShelves,keysAfterInsertion,cellGeometry} from './wardrobe-cells.mjs';
 import {joinDrawer,drawerReturn,restoreDrawer} from './wardrobe-drawer-return.mjs';
 import {jointPhotos} from './hardware-photos.mjs';
 import {fixedMethod} from './case-fasteners.mjs';
@@ -248,6 +248,10 @@ export function wireSheet(ui){
   checkedBank(fields);
   apply({fields,keys:ui.sourceKeys},bankCell(fields,slot),'drawer',index);
  }
+ function detach(slot,index,gap){
+  const result=detachSheetDrawer(ui.fields,slot,index,ui.sourceKeys,gap);
+  afterDrawer(result,result.index);
+ }
  function drawerMenu(hit){
   const slot=Number(hit.dataset.sheetDrawer),index=Number(hit.dataset.row);
   const cell=bankCell(ui.fields,slot),v=ui.previewBuilt.drawerBanks[slot].faces[index];
@@ -263,6 +267,8 @@ export function wireSheet(ui){
   list.append(button('Применить',()=>attempt(()=>{
    if(w.reportValidity()&&h.reportValidity())resize(slot,index,h.valueAsNumber,w.valueAsNumber);
   })));
+  const link=attachedCover(ui.fields,slot,index);
+  if(link)box.append(button(link.mode==='row'?'Вернуть в нижний блок':'Вернуть свою полку · '+link.gap+' мм',()=>attempt(()=>detach(slot,index))));
   const restore=drawerReturn(ui.fields,slot,index);
   if(restore)box.append(button('Вернуть перегородку · '+restore.width+' мм',()=>attempt(()=>narrow(slot,index,restore.width))));
   for(const handle of hit.querySelectorAll('[data-across=true]')){
@@ -307,7 +313,9 @@ export function wireSheet(ui){
   hit.setPointerCapture(e.pointerId);
   const dock=drawerDock(ui.fields,slot,index,mode);
   const board=dock&&root.querySelector('[data-layout-panel="'+dock.target+'"] rect');
-  drag={dock,board,panelX:Number(hit.querySelector('rect').getAttribute('x')),id:e.pointerId,x:e.clientX,y:e.clientY,slot,index,hit,mode,matrix,scale:Number(d.scale)*matrix.a,
+  const link=mode!=='width'&&attachedCover(ui.fields,slot,index);
+  const cell=link&&cellGeometry(ui.fields,bankCell(ui.fields,slot));
+  drag={dock,board,link,span:cell&&cell.sizes[cell.index],panelX:Number(hit.querySelector('rect').getAttribute('x')),id:e.pointerId,x:e.clientX,y:e.clientY,slot,index,hit,mode,matrix,scale:Number(d.scale)*matrix.a,
    across:handle?.dataset.across==='true',dir:Number(handle?.dataset.rowWidth),rect:hit.firstElementChild.nextElementSibling.getBoundingClientRect(),
    restore:oldSide===Number(handle?.dataset.rowWidth)?record:null,face:ui.previewBuilt.drawerBanks[slot].faces[index],fields:ui.fields};
  });
@@ -318,7 +326,8 @@ export function wireSheet(ui){
   if(Math.hypot(dx,dy)<4&&!drag.moved)return;
   drag.moved=true;
   hit.classList.add('sheet-moving');
-  const {dock,board}=drag;
+  const {dock,board,link}=drag;
+  drag.preview?.remove();drag.preview=null;drag.release=false;
   if(dock){
    const rise=-dy/scale,limit=dock.travel-ui.fields.thickness-60;
    const above=(rect.top-e.clientY)/scale-dock.gap;
@@ -332,7 +341,35 @@ export function wireSheet(ui){
     return;
    }
   }
+  if(link&&dy>=4&&Math.abs(dx)<dy&&e.clientX>=rect.left-4&&e.clientX<=rect.right+4){
+   drag.release=true;
+   // Pull the face to recover its original height. With the height grip
+   // the user can also choose a new level, snapping to the stored position.
+   const drop=stepDistance(dy/scale,ui.moveStep),t=ui.fields.thickness;
+   const wanted=drag.span-Math.max(drop,t+60);
+   const free=mode==='height'&&link.mode==='cover'&&wanted>=drag.span-face.height+100;
+   drag.gap=free&&Math.abs(wanted-link.gap)>Math.max(4,Math.round(4/scale))?wanted:link.gap;
+   if(link.mode==='row'){
+    hit.setAttribute('transform','translate(0 '+dy/matrix.d+')');
+    ui.description.textContent='Вернуть шуфляду в нижний блок под её полку';
+   }else{
+    const panel=hit.querySelector('rect'),unit=scale/matrix.d;
+    const clearance=link.before.perimeter?.top??(link.before.kind==='internal'?30:1.5);
+    const delta=link.mode==='cover'?drag.span-drag.gap:face.height+(link.before.perimeter?.bottom??1.5)+clearance-drag.gap;
+    const y=Number(panel.getAttribute('y'))+delta*unit;
+    const rectNode=panel.cloneNode(false);
+    rectNode.setAttribute('y',y-(t+clearance)*unit);rectNode.setAttribute('height',t*unit);
+    rectNode.setAttribute('fill','#b5ddce');rectNode.setAttribute('stroke','#126348');
+    rectNode.setAttribute('pointer-events','none');rectNode.setAttribute('data-return-cover','');
+    hit.parentNode.append(rectNode);drag.preview=rectNode;
+    hit.removeAttribute('transform');
+    hit.querySelector('[data-row-height]').setAttribute('transform','translate(0 '+(y-Number(panel.getAttribute('y')))+')');
+    ui.description.textContent='Отделить от верхней полки · вернуть свою полку · проём '+drag.gap+' мм';
+   }
+   return;
+  }
   if(mode==='move'){
+   if(link)hit.querySelector('[data-row-height]').removeAttribute('transform');
    hit.setAttribute('transform','translate('+dx/matrix.a+' '+dy/matrix.d+')');
    ui.description.textContent='Отпустите над другой шуфлядой для обмена или над свободной нишей для переноса.';
   }else if(mode==='height'){
@@ -357,7 +394,8 @@ export function wireSheet(ui){
  });
  function finish(e){
   if(!drag||e.pointerId!==drag.id)return;
-  const {slot,index,hit,mode,moved,width,height,wide,dir,face,fields,snap,restore,board}=drag;drag=null;
+  const {slot,index,hit,mode,moved,width,height,wide,dir,face,fields,snap,restore,board,release,gap,preview}=drag;drag=null;
+  preview?.remove();
   if(!moved)return;
   const under=document.elementsFromPoint(e.clientX??0,e.clientY??0).filter(v=>root.contains(v)&&!hit.contains(v));
   const other=under.map(v=>v.closest('[data-sheet-drawer]')).find(Boolean);
@@ -369,6 +407,7 @@ export function wireSheet(ui){
   ui.draw();
   if(fields!==ui.fields||e.type!=='pointerup'||ui.busy)return;
   attempt(()=>{
+   if(release)return detach(slot,index,gap);
    if(snap){
     const result=dockSheetDrawer(fields,slot,index,mode,ui.sourceKeys,ui.current);
     return afterDrawer(result,result.index);

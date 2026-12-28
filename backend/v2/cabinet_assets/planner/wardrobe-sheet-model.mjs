@@ -22,7 +22,10 @@ function remap(f,keys,map){
  for(const run of Object.values(f.lighting??{}).flat())if(run.niche&&run.niche!=='top')run.niche=map(run.niche);
  const handles=f.handleGroups?.drawers;
  if(handles?.manual)handles.manual=handles.manual.flatMap(map);
- return keys?new Map(move([...keys])):keys;
+ if(!keys)return keys;
+ const mapped=new Map(move([...keys]));
+ if(keys.returnedPanels)mapped.returnedPanels=Object.fromEntries(move(Object.entries(keys.returnedPanels)));
+ return mapped;
 }
 function putBank(f,slot,b){
  if(slot<0||f.drawerBanks?.[slot])throw conflict('Здесь уже стоит блок шуфляд. Выберите свободную нишу или перенесите соседний блок.');
@@ -243,6 +246,7 @@ export function dockSheetDrawer(fields,slot,index,mode,sourceKeys=null,current=n
  if(!dock)throw Error('Для привязки нужна доступная полка над блоком.');
  const {cell,upper,other,merge}=dock,bank=f.drawerBanks[slot],cap=shelfAddress(f,cell);
  const target=shelfInfo(f,upper),rows=before[slot].faces;
+ const record=rememberCover(f,slot,index,dock,sourceKeys,current);
  if(!target.value.startsWith('board/'))throw Error('Для крепления шуфляд выберите полку из плиты.');
  const prefix='drawer-'+slot+'-',otherPrefix='drawer-'+other+'-';
  let keys=sourceKeys;
@@ -273,15 +277,11 @@ export function dockSheetDrawer(fields,slot,index,mode,sourceKeys=null,current=n
      }
      return k;
    });
-   if(bank.faces.length)return finished(f,keys,{cell:upper,index:0});
+   if(bank.faces.length)return attachCover(finished(f,keys,{cell:upper,index:0}),other,record);
  }else if(rows.length>1){
    bank.layout='manual';
    bank.faces.forEach((face,j)=>{face.height=j===index?null:rows[j].height;});
  }
- const id=sourceKeys?.get(cap),item=id&&current?.items?.find(i=>i.item_id===id);
- if(item?.production_note||item?.blank_edge_overrides||['lighting','cutouts','machining'].some(k=>f[k]?.[cap]?.length)||
-    Object.keys(f.partFits?.[cap]??{}).some(k=>k!=='shelfFixing'))
-   throw Error('На полке блока есть индивидуальные настройки. Перенесите их перед объединением.');
  const next=merge?f.drawerBanks[other]:bank;
  if(merge)f.drawerBanks[other]=null;
  f.drawerBanks[slot]=null;
@@ -294,6 +294,160 @@ export function dockSheetDrawer(fields,slot,index,mode,sourceKeys=null,current=n
  const final=cellGeometry(f,cell);
  if(final.rooms[final.index].top!==cellGeometry(fields,cell).rooms[final.index+1].top)
    throw Error('Не удалось сохранить высоту верхней полки.');
+ return attachCover(result,slot,record,merge?bank.coverTrail:undefined);
+}
+
+// An attachment belongs to the drawer bank, so moving a shelf below it can
+// reindex the whole bank without pointing to another drawer after reopening.
+const panelFields=['body_variant_id','blank_edge_code','blank_edge_overrides','blank_edge_thickness_mm',
+ 'blank_edge_materials','blank_grain','production_note'];
+function rememberCover(f,slot,index,dock,keys,current){
+ const b=f.drawerBanks[slot],{coverTrail,...before}=b,old=shelfInfo(f,dock.cell),upper=shelfInfo(f,dock.upper);
+ const {sizes,index:i}=cellGeometry(f,dock.cell);
+ const mode=!dock.merge?'cover':b.faces.length===1?'merge':'row';
+ const record={mode,row:index,gap:sizes[i],before:structuredClone(before),own:old.value,upper:upper.value,
+  upperOverride:!!f.partFits?.[upper.key]?.shelfFixing,depth:coverTrail?.length??0};
+ if(dock.merge){
+  const to=f.drawerBanks[dock.other];
+  record.receiverLayout=to.layout;record.receiverHeights=to.faces.map(v=>v.height??null);
+ }
+ if(mode==='row')return record;
+ for(const name of settings){
+  const data=f[name]?.[old.key];
+  if(data&&(!Array.isArray(data)||data.length))record[name]=structuredClone(data);
+ }
+ // A vertical LED line whose boundary is the missing board belongs to
+ // this opening. Do not silently lengthen it across the other opening.
+ for(const [host,lines] of Object.entries(f.lighting??{})){
+  if(host===old.key)continue;
+  const keep=lines.filter((line,position)=>{
+   if(line.niche!==old.key)return true;
+   (record.bounded??=[]).push({host,position,line});return false;
+  });
+  if(keep.length)f.lighting[host]=keep;else delete f.lighting[host];
+ }
+ const id=keys?.get(old.key),item=id&&current?.items?.find(v=>v.item_id===id);
+ if(item){
+  const panel={};
+  for(const name of panelFields)if(item[name]!=null)panel[name]=structuredClone(item[name]);
+  const original=current.originalItems?.find(v=>v.item_id===id);
+  if(original&&original.name!==item.name)panel.name=item.name;
+  record.panel=panel;
+ }else if(keys?.returnedPanels?.[old.key])record.panel=structuredClone(keys.returnedPanels[old.key]);
+ return record;
+}
+
+function attachCover(result,slot,record,prior=[]){
+ const f=result.fields,b=f.drawerBanks[slot];
+ record.joined=shelfInfo(f,bankCell(f,slot)).value;
+ const trail=[...prior,...(b.coverTrail??[]),record];
+ if(trail.length>10)throw Error('Сначала верните одну из полок блока.');
+ b.coverTrail=trail;
+ return result;
+}
+
+export function attachedCover(f,slot,index){
+ const b=f.drawerBanks?.[slot],record=b?.coverTrail?.at(-1);
+ if(!record||!b.layout||record.before.kind!==b.kind)return null;
+ const n=record.mode==='cover'?record.before.faces.length:record.receiverHeights.length+1;
+ if(b.faces.length!==n||index!==(record.mode==='cover'?record.row:0))return null;
+ return record;
+}
+
+function restoreLayout(b,layout,heights){
+ if(b.faces.length!==heights.length)throw Error('Изменилось число шуфляд. Проверьте блок перед разделением.');
+ b.layout=layout;
+ b.faces.forEach((face,i)=>{face.height=heights[i]??null;});
+}
+
+function setBoard(f,cell,value){
+ const {section,level,column,opening}=cell;
+ if(column==null){
+  const choices=shelfRows(f);choices[section][level]=value;f.shelfChoices=choices;
+ }else{
+  const c=splitAt(f,section,level).columns[column];
+  (c.choices??=Array(c.gaps.length-1).fill(defaultShelf))[opening]=value;
+ }
+}
+
+// Treat the released cover as another physical part. Keep the identity of
+// the upper shelf and shift all higher panels and mechanisms exactly once.
+export function detachSheetDrawer(fields,slot,index,sourceKeys=null,requestedGap=null){
+ const f=structuredClone(fields),record=attachedCover(f,slot,index);
+ if(!record)throw Error('Для этой шуфляды нет сохранённой привязки.');
+ const b=f.drawerBanks[slot],cell=bankCell(f,slot),{section,level,column,opening}=cell;
+ const {mode,before,row}=record,previous=b.coverTrail.slice(0,-1);
+ if(previous.length)b.coverTrail=previous;else delete b.coverTrail;
+ const upperCell=column==null?{...cell,level:level+1}:{...cell,opening:opening+1};
+ const from='drawer-'+slot+'-';
+ if(mode==='row'){
+  const dest={...cell,level:level-1},to=nicheSlot(section,level-1),target=f.drawerBanks[to];
+  if(level<1||column!=null||!target||target.faces.length+1!==before.faces.length||target.kind!==b.kind||
+     target.columnOpening!=null||splitAt(f,section,level-1))throw Error('Не найден исходный блок под полкой.');
+  const lower='drawer-'+to+'-';
+  target.faces.splice(row,0,b.faces.shift());
+  restoreLayout(target,before.layout,before.faces.map(v=>v.height));
+  restoreLayout(b,record.receiverLayout,record.receiverHeights);
+  const keys=remap(f,sourceKeys,key=>{
+   if(key.startsWith(from+'0-'))return lower+row+'-'+key.slice(from.length+2);
+   if(key.startsWith(from))return from+key.slice(from.length).replace(/^\d+(?=-)/,n=>String(+n-1));
+   if(key.startsWith(lower))return lower+key.slice(lower.length).replace(/^\d+(?=-)/,n=>+n>=row?String(+n+1):n);
+   return key;
+  });
+  return finished(f,keys,{cell:dest,index:row});
+ }
+ const {rooms,index:i,locks,sizes}=cellGeometry(f,cell);
+ const high=rooms[i].top,prior=shelfInfo(f,cell),gap=requestedGap??record.gap;
+ if(locks.includes(i))throw Error('Снимите фиксацию высоты блока перед возвратом полки.');
+ if(!Number.isInteger(gap)||gap<60||sizes[i]-gap-f.thickness<60)
+  throw Error('Для своей полки нужно оставить не менее 60 мм до верхней полки.');
+ f.drawerBanks[slot]=null;
+ insertShelves(f,cell,1,gap);
+ let keys=keysAfterInsertion(sourceKeys,cell,1);
+ let lower=b;
+ if(mode==='merge'){
+  if(column!=null)throw Error('Перенесите блок в исходную секцию перед разделением.');
+  const to=nicheSlot(section,level+1),other='drawer-'+to+'-';
+  lower=structuredClone(before);
+  lower.faces[0]={...b.faces.shift(),height:before.faces[0].height};
+  if(record.depth)lower.coverTrail=previous.slice(0,record.depth);
+  const trail=previous.slice(record.depth);
+  if(trail.length)b.coverTrail=trail;else delete b.coverTrail;
+  restoreLayout(b,record.receiverLayout,record.receiverHeights);
+  putBank(f,to,b);
+  keys=remap(f,keys,key=>{
+   if(!key.startsWith(from)||key.startsWith(from+'0-'))return key;
+   const tail=key.slice(from.length);
+   if(tail.startsWith('spacer-'))return [key,other+tail];
+   return other+tail.replace(/^\d+(?=-)/,n=>String(+n-1));
+  });
+ }else if(gap===record.gap){
+  restoreLayout(lower,before.layout,before.faces.map(v=>v.height));
+ }
+ putBank(f,slot,lower);
+ if(before.coverFixing)lower.coverFixing=before.coverFixing;
+ const ownKey=shelfAddress(f,cell),upperKey=shelfAddress(f,upperCell);
+ setBoard(f,cell,record.own);
+ // Respect explicit edits made to the upper board while it served the bank.
+ if(prior.value===record.joined){
+  setBoard(f,upperCell,record.upper);
+  const fit=f.partFits?.[upperKey];
+  if(!record.upperOverride&&fit?.shelfFixing){
+   delete fit.shelfFixing;if(!Object.keys(fit).length)delete f.partFits[upperKey];
+  }
+ }
+ for(const name of settings)if(record[name])(f[name]??={})[ownKey]=structuredClone(record[name]);
+ for(const {host,position,line} of record.bounded??[]){
+  const rows=(f.lighting??={})[host]??=[];
+  rows.splice(position,0,{...line,niche:ownKey});
+ }
+ const method=choice(record.own,f.thickness).scheme;
+ if(method&&f.drawerFixing&&method!==f.drawerFixing)((f.partFits??={})[ownKey]??={}).shelfFixing=method;
+ if(keys&&record.panel)(keys.returnedPanels??={})[ownKey]=structuredClone(record.panel);
+ const result=finished(f,keys,{cell,index:row});
+ const after=cellGeometry(f,cell);
+ if(after.rooms[i+1]?.top!==high||after.sizes[i]!==gap||shelfInfo(f,cell).value!==record.own)
+  throw Error('Не удалось вернуть полку без изменения верхней полки. Проверьте крепёж и высоту.');
  return result;
 }
 

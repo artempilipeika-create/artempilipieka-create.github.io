@@ -450,5 +450,9 @@ export function keysAfterInsertion(keys,cell,count){
    }
    result.set(moved,original);
  }
+ if(keys.returnedPanels){
+   const panels=new Map(Object.entries(keys.returnedPanels));
+   result.returnedPanels=Object.fromEntries(keysAfterInsertion(panels,cell,count));
+ }
  return result;
 }
