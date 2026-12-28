@@ -4,7 +4,7 @@ import {rodCatalogue} from './wardrobe-rods.mjs';
 import {fittingCatalogue} from './wardrobe-fittings.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {clearGaps,columnWidths,isRightBank,levelOf,nicheSlot,sectionOf,splitAt,writeColumnWidths} from './wardrobe-layout.mjs';
+import {clearGaps,columnWidths,isRightBank,levelOf,nicheSlot,sectionOf,splitAt,writeColumnWidths,innerWidth} from './wardrobe-layout.mjs';
 import {nicheOpenings,trimBanks} from './wardrobe-niches.mjs';
 import {defaultShelf,designShelfGap,shelfRows} from './shelf-choices.mjs';
 import {resizeDividerChoices} from './wardrobe-questionnaire.mjs';
@@ -27,7 +27,7 @@ export function resizeSections(f,n){
    const positions=f.dividerPositions.slice(0,n-1);
    if(n>oldCount){
      const start=positions.length?positions.at(-1)+f.thickness:0;
-     const lastCount=n-oldCount+1,remaining=f.width-2*f.thickness-start-(lastCount-1)*f.thickness;
+     const lastCount=n-oldCount+1,remaining=innerWidth(f)-start-(lastCount-1)*f.thickness;
      let x=start;
      for(let i=0;i<lastCount-1;i++){x+=Math.floor(remaining/lastCount)+(i<remaining%lastCount?1:0);positions.push(x);x+=f.thickness;}
    }

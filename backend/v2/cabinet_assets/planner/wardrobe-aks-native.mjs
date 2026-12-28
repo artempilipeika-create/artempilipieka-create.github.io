@@ -140,7 +140,7 @@ export function drawerCamSeats(panel,items){
      ['x',sign*(9-6.4),j.position.y-panel.elevation_mm,panel.depth/2-34]);
  }
  const match=/:drawer-(\d+)-(\d+)-(rear|side-left|side-right|bottom)$/.exec(panel.item_id??'');
- const bank=match&&panel.assistant_carcass?.spec?.drawerBanks?.[Number(match[1])];
+ const bank=match&&drawerGuide(panel.assistant_carcass?.spec?.drawerBanks?.[Number(match[1])],match[2]);
  if(bank?.railFamily!=='concealed')return [];
  const role=match[3],w=panel.width,d=panel.depth,base=panel.elevation_mm;
  if(role==='rear')return rearFixings(panel).cams.flatMap(y=>[-1,1].map(sign=>['z',sign*(w/2-34),y-base,-d/2+6.4]));
@@ -158,6 +158,7 @@ export function drawerCamSeats(panel,items){
   ...[-1,1].flatMap(side=>[-1,1].map(end=>['y',side*(w/2-34),6.4,end*(d/2-100)]))];
 }
 
+import {drawerGuide,customGuides} from './drawer-guides.mjs';
 function plankFloorScrews(left,width,occupied){
  // Keep these vertical holes clear of the horizontal dowels, cam studs and facing screws.
  const clear=[],right=left+width;
@@ -288,11 +289,12 @@ export function wardrobeHardware(items){
      return;
     }
     const key=prefix+index+'-',sideParts=sides.map(s=>get(key+'side-'+s)),face=get(key+'face'),fore=parts.get(key+'front'),rear=get(key+'rear');
-    if(bank.railFamily==='concealed'){
+    const guide=drawerGuide(bank,index);
+    if(guide.railFamily==='concealed'){
      const hosts=panels.map((p,k)=>spacers[k]??p);
-     const {axis,front,length}=concealedDrawer(bank,{left:sideParts[0],right:sideParts[1],face,fore,rear,floor:get(key+'bottom')},hosts,at,add,joint);
+     const {axis,front,length}=concealedDrawer(guide,{left:sideParts[0],right:sideParts[1],face,fore,rear,floor:get(key+'bottom')},hosts,at,add,joint);
      for(const [k,host] of hosts.entries()){
-      const r=bank.opening==='push'?23.5:23;
+      const r=guide.opening==='push'?23.5:23;
       if(!automatic&&cuts[k].some(([lo,hi])=>axis+r>host.elevation_mm+lo&&axis-r<host.elevation_mm+hi))throw Error('Направляющая PRIME попадает в вырез под петлю.');
      }
      railAxes.push(axis);railFront=front;railLength=length;
@@ -355,6 +357,7 @@ export function wardrobeHardware(items){
     // The 5×30 screw traverses one board and pilots the next. Stagger
     // consecutive joints in Z; stay behind the deepest hinge recess.
     const clear=Math.max(75,...cuts[k].map(([, ,depth=60])=>depth+10));
+    if(customGuides(bank)){railFront=at(p).z+p.depth/2;railLength=p.depth;}
     for(let i=0;i<layers;i++){
      const layer=stack[i],support=stack[i+1],x=at(layer).x+sign*layer.width/2;
      if(layer.width!==18||!close(x-sign*18,at(support).x+sign*support.width/2))

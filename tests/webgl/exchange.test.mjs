@@ -43,3 +43,40 @@ test('unmatched panels and ambiguous or invalid reports cannot overwrite a part'
  assert.throws(()=>compareNative(items,report('x',[0,0,0])),/некорректная/);
  assert.throws(()=>compareNative(items,{schema:7}),/версии/);
 });
+
+import {exportHistory,reviewedProducts} from '../../backend/v2/cabinet_assets/planner/exchange-parts.mjs';
+test('reload keeps changes for this owner and project only, unavailable storage and order of API fields are safe',()=>{
+ const store=new Map(),storage=()=>({getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)});
+ const a=board('x','a'),b=board('y','a'),scene={items:[a,b]};
+ assert.ok(exportHistory(scene,'u','p',storage).save({a:scene.items}));
+ for(const [u,p] of [['u','q'],['v','p'],['u',null]])assert.equal(exportHistory(scene,u,p,storage).last,undefined);
+ const prev=exportHistory({},'u','p',storage).last;
+ const groups=products([Object.fromEntries(Object.entries(a).reverse()),b],prev);
+ assert.deepEqual(groups[0].edits,[]);
+ assert.equal(reviewedProducts(groups,report('x')).size,0);
+ assert.equal(reviewedProducts(groups,{panels:[...report('x').panels,...report('y').panels]}).size,1);
+ storage().setItem([...store.keys()][0],'[broken');
+ assert.equal(exportHistory({},'u','p',storage).last,undefined);
+ const fail=()=>{throw Error('disabled');};
+ assert.equal(exportHistory(scene,'u','p',fail).save({a:[a]}),false);
+ assert.deepEqual(exportHistory(scene,'u','p',fail).last.a,[a]);
+});
+
+import {compareMaps} from '../../backend/v2/cabinet_assets/planner/exchange-parts.mjs';
+test('reference and current drilling reports catch a moved hole at equal counts and reordered edges',()=>{
+ const baseline=report('a'),panel=baseline.panels[0];
+ const h={x:22,y:7,z:18,dx:0,dy:0,dz:-1,depth:12,diameter:5};
+ panel.holes=[h,{...h,x:580}];
+ panel.edges=[{side:'Лево',thickness:1,clip:true},{side:'Право',thickness:2,clip:true}];
+ const changed=structuredClone(baseline),other=changed.panels[0];
+ other.holes.reverse();other.edges.reverse();
+ assert.deepEqual(compareMaps(baseline,changed),{common:1,edges:1,issues:[]});
+ other.holes[1].depth=13;other.edges[1].thickness=2;
+ const result=compareMaps(baseline,changed);
+ assert.equal(result.issues.length,1);
+ for(const t of ['22 / 7 / 18','убрано','добавлено','глуб. 13','кромление'])assert.ok(result.issues[0].includes(t));
+ assert.throws(()=>compareMaps(baseline,report('b')),/нет общих/);
+ assert.throws(()=>compareMaps(baseline,{schema:1,panels:[panel,panel]}),/уникальные/);
+ other.holes[0].dx=null;
+ assert.throws(()=>compareMaps(baseline,changed),/координаты/);
+});

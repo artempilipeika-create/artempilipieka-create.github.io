@@ -193,7 +193,7 @@ def router(settings):
                 WHERE project_id=%s ORDER BY number DESC LIMIT 1''', (project_id,)).fetchone()
             number = (previous['number'] if previous else 0) + 1
             brand = account_brand(user.get('company_name'))
-            materials = material_selection(conn, scene, release_id)
+            materials = material_selection(conn, scene, release_id, uid=user['user_id'])
             stable = module_numbers(scene, sales, variant)
             client, material_ids = projection(name, brand, number, body.variant, body.final,
                                               body.installation_terms.strip(), scene, quote, materials, stable)

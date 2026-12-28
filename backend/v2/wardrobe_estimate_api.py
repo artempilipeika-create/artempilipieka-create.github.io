@@ -58,11 +58,13 @@ def pricing_market(conn, user, scene):
 
 
 def calculate_for_user(conn, user, scene, *, market=None, include_module_breakdown=False, audit=None):
+    from .personal_materials import with_rates
     if scene.get('estimateDecisions') and not set(user.get('roles', ())) & {'admin', 'manager'}:
         scene = {key: value for key, value in scene.items() if key != 'estimateDecisions'}
     market = market if market is not None else pricing_market(conn, user, scene)
     try:
-        return calculate(scene,markup(conn,user),rates=rates_for_catalogue(conn),market=market,
+        rates = with_rates(conn, user['user_id'], rates_for_catalogue(conn))
+        return calculate(scene,markup(conn,user),rates=rates,market=market,
                          include_module_breakdown=include_module_breakdown, audit=audit)
     except RatesUnavailable:
         error(503,'EXCHANGE_RATES_UNAVAILABLE')

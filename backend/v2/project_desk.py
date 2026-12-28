@@ -157,7 +157,7 @@ def register(api, settings, own, project_materials):
                 if issued:
                     price = issued['price']
             return dict(version=snapshot['version'], name=snapshot['name'], scene=scene,
-                        materials=project_materials(conn, scene), price=price)
+                        materials=project_materials(conn, scene, uid=user['user_id']), price=price)
 
     @api.get('/3d-project-desk')
     def desk(request: Request):

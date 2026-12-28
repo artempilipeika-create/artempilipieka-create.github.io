@@ -200,7 +200,7 @@ export function backCut(s,key,legExtension){
   const base=s.bottom==='inset'?panelThickness(s,'bottom')-edgeSeat(b,'bottom').depth:0;
   const stop=b.layout==='perimeter'?Math.min(panelThickness(s,'bottom')/2,base):base;
   const start=legExtension+(b.layout==='sides'?0:Math.max(0,stop));
-  const end=b.layout||s.top==='overlay'?0:Math.max(0,s.thickness-edgeSeat(b,'top').depth);
+  const end=b.layout||s.top==='overlay'?0:Math.max(0,(s.partFits?.top?.stock??s.thickness)-edgeSeat(b,'top').depth);
   if(start)op.start=start;if(end)op.end=end;
  }
  return op;

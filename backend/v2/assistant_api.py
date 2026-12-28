@@ -368,7 +368,9 @@ def router(settings):
             for variant, thickness in [(body.body_material_id, body.spec.thickness), *([(body.front_material_id,18)] if body.spec.front or body.spec.surround or any(body.spec.drawerBanks or []) else []), *([(body.drawer_material_id,18)] if any(body.spec.drawerBanks or []) and body.spec.thickness!=18 else []), *([(body.back_material_id, body.spec.backThickness or 3)] if body.spec.back else [])]:
                 if variant is None:
                     error(422, 'WARDROBE_MATERIAL_REQUIRED')
-                material = catalogue.get_item(conn, release, variant, 'material')
+                from .personal_materials import cards
+                private = cards(conn, owner, variants=[variant])
+                material = private[0] if private else catalogue.get_item(conn, release, variant, 'material')
                 if float(material.get('thickness') or 0) != thickness:
                     error(422, 'WARDROBE_MATERIAL_THICKNESS')
         try:

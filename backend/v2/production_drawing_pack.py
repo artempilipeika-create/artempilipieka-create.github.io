@@ -24,7 +24,7 @@ LOCALIZED_FILES = {
 }
 
 
-def drawing_materials(conn, scene, release):
+def drawing_materials(conn, scene, release, *, uid=None):
     scene = with_default_worktops(scene)
     identities = scene.get('materialIdentities') or {}
     variants = set(identities)
@@ -38,6 +38,9 @@ def drawing_materials(conn, scene, release):
     ids = [UUID(str(value)) for value in variants if value and str(value) != WORKTOP_ID]
     stocks = {key: value for key, (value, _) in
               catalogue.material_snapshots(conn, release, ids, include_archived=True).items()}
+    if uid:
+        from .personal_materials import project_cards
+        stocks.update(project_cards(conn, uid, {str(v) for v in ids} - stocks.keys()))
     if WORKTOP_ID in identities:
         stocks[WORKTOP_ID] = WORKTOP
     labels = {}

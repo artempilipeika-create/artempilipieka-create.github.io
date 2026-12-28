@@ -1,3 +1,4 @@
+import {anyConcealed,panelGuide} from './drawer-guides.mjs';
 // Bounds of the separate cup, arm and mounting plate measured on the installed
 // AKS H0 meshes, in mm from the host face and the back of the closed door.
 const arms={
@@ -13,7 +14,7 @@ const mirrored=(lo,hi,side)=>side==='left'?[lo,hi]:[-hi,-lo];
 // The metal cassette travels as one unit up to the mounting plane.
 export function swingPad(fit,bank,pivot,doorDepth){
  const metal=bank.faces.some(f=>f.system);
- const inset=metal?0:bank.railFamily==='concealed'?6.5:13.5;
+ const inset=metal?0:anyConcealed(bank)?6.5:13.5;
  const [arm,below,above]=fit.armSpan||arms[fit.mesh]||[];
  if(!Number.isFinite(arm))throw Error('Для этой петли нет проверенного габарита выдвижения. Выберите другую петлю.');
  const face=pivot+doorDepth+flange+allowance-1.5;
@@ -64,7 +65,8 @@ export function drawerHingeSpan(fit,side,clear,setback,pivot,doorDepth,slides){
 }
 
 export function railSeat(bank,box){
- const ball=bank.railFamily!=='concealed',push=bank.opening==='push';
+ const guide=panelGuide(bank,box);
+ const ball=guide.railFamily!=='concealed',push=guide.opening==='push';
  const base=box.elevation_mm+(ball?17.5:push?-20:-17);
  // The 300 mm Push rail has a taller fixed flange than the longer lengths.
  return {bottom:base+(!ball&&push?1:0),top:base+(ball?45:push?(box.depth===290?51:47):46),

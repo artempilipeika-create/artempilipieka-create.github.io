@@ -58,7 +58,7 @@ def panel_edge(book, material, variant, thickness, article=''):
     for edge in choices:
         if Decimal(str(edge['thickness'])) == size and Decimal(str(edge['width'])) >= stock:
             return edge
-    if article:
+    if article or material.get('personal'):
         return None
     minimum = 22 if stock <= 18 else 42 if stock <= 38 else stock
     return matching_edge(material, book.get('bazisEdges', {}), thickness=size, min_width=minimum)
@@ -76,6 +76,8 @@ def glued_edge(book, variant, thickness, article=''):
     if not board:
         return None
     if 'bazis' in board:
+        if board['bazis'].get('personal'):
+            return None
         index = book.get('bazisEdges', {})
         return (matching_edge(board['bazis'], index, thickness=thickness, min_width=LAMINATED_PANEL_MM)
                 or matching_edge(board['bazis'], index, min_width=LAMINATED_PANEL_MM))

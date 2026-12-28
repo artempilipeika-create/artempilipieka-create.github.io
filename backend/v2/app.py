@@ -13,7 +13,7 @@ from .db import connect, check_identity
 from .daily_backup import run_worker as run_backup_worker
 from .storage import VolumeStore
 from . import assistant_api
-from . import wardrobe_library, constructor_presets
+from . import wardrobe_library, constructor_presets, personal_materials
 from . import workshop_labels
 from . import commercial_cut_api, constructor_order_api
 from . import activity_api
@@ -100,6 +100,8 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
                 body_limit = (160*1024 if request.url.path.endswith('/worklog') else 512, 'LABEL_BODY_LIMIT')
             if request.url.path=='/api/v2/activity/presence':
                 body_limit = (512, 'ACTIVITY_BODY_LIMIT')
+            elif request.url.path=='/api/v2/personal-materials':
+                body_limit = (9*1024*1024, 'MATERIAL_IMAGE_INVALID')
             elif request.url.path.startswith('/api/v2/orders/') and request.url.path.endswith('/attachments'):
                 body_limit = (14*1024*1024, 'ATTACHMENT_SIZE_LIMIT')
             elif request.url.path.startswith('/api/v2/3d-proposals/'):
@@ -218,6 +220,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
     app.include_router(commercial_cut_api.router(settings))
     app.include_router(assistant_api.router(settings))
     app.include_router(wardrobe_library.router(settings))
+    app.include_router(personal_materials.router(settings))
     app.include_router(constructor_presets.router(settings))
     app.include_router(production_api.router(settings,policy))
     app.include_router(cabinet_ui.router(track_usage=enabled))

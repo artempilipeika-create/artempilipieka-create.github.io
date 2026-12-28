@@ -271,18 +271,26 @@ function panelFitControls(ui,box,part){
   const label=id&&ui.app?.bridge?.material?.(id)?.name;
   finish.append(el('summary','Материал, кромка и текстура · '+t+' мм'),el('small',label||(saved.material?'Свой материал':'Материал корпуса')));
   const input=el('input'),hits=el('div');input.type='search';input.placeholder='Артикул или название';
+  let stock=t;
+  if(['left','right','top','bottom'].includes(key)){
+   ui.select(finish,'Толщина выбранной детали, мм',[...new Set([16,18,25,t])].map(v=>[v,v+' мм']),t,v=>{
+    ++serial;stock=Number(v);hits.replaceChildren();
+    hits.textContent='Выберите подходящую плиту '+stock+' мм. До выбора декора размеры сохранятся.';
+   });
+   finish.append(el('small','Размеры пересчитаются после выбора декора. Разная толщина доступна для простого шкафа с полками и вертикальными стойками.'));
+  }
   input.setAttribute('aria-label','Материал выбранной детали');hits.className='assistant-material-results';
   let serial=0;
   const find=button('Найти материал',async()=>{
    const current=++serial;
    hits.textContent='Поиск…';
    try{
-    const list=await searchQuestionnaireMaterials(ui.app.bridge,input.value,t);
+    const list=await searchQuestionnaireMaterials(ui.app.bridge,input.value,stock);
     if(current!==serial||!panel.isConnected)return;
-    hits.textContent=list.length?'':'Нет совпадений для толщины '+t+' мм.';
-    for(const entry of list)hits.append(button(entry.name+' · '+t+' мм',()=>{
+    hits.textContent=list.length?'':'Нет совпадений для толщины '+stock+' мм.';
+    for(const entry of list)hits.append(button(entry.name+' · '+stock+' мм',()=>{
       if(!panel.isConnected)return;
-      ui.app.bridge.cacheMaterial(entry);apply({material:entry.variant_id,stock:t});
+      ui.app.bridge.cacheMaterial(entry);apply({material:entry.variant_id,stock});
     }));
    }catch{hits.textContent='Не удалось загрузить каталог. Повторите поиск.';}
   });

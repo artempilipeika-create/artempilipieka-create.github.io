@@ -1,0 +1,37 @@
+"""Read the actual browser-generated panels, anchors and mixed gauges."""
+import json
+import os
+import subprocess
+
+from pydantic import ValidationError
+import pytest
+
+from backend.v2.three_d_api import Scene, normalized_project_scene
+
+
+def test_wardrobe_body_edit(tmp_path):
+    target = tmp_path / 'cases.json'
+    subprocess.run(['node', '--test', 'tests/webgl/wardrobe-body-edit.test.mjs'],
+                   env=dict(os.environ, MF_BODY_OUTPUT=str(target)), check=True)
+    records = json.loads(target.read_text(encoding='utf-8'))
+    assert len(records) >= 12
+    mixed = rear = 0
+    for record in records:
+        scene = Scene.model_validate(record)
+        loaded = normalized_project_scene(Scene.model_validate_json(scene.model_dump_json()).model_dump(mode='json'))
+        parts = {p['item_id'].split(':')[-1]: p for p in loaded['items']}
+        s = parts['left']['assistant_carcass']['spec']
+        if s.get('backPanels'):
+            rear += 1
+            assert s['backPanels'] == ['hdf', 'body', 'open']
+            assert 'back-section-2' not in parts
+            assert parts['back-section-1']['depth'] == s['thickness']
+            assert parts['back-section-0']['depth'] == 3
+        if s.get('partFits'):
+            mixed += 1
+            assert parts['left']['width'] == 16 and parts['right']['width'] == 25
+            assert parts['bottom']['height'] == 16 and parts['top']['height'] == 25
+            parts['top']['body_variant_id'] = parts['left']['body_variant_id']
+            with pytest.raises(ValidationError):
+                Scene.model_validate(loaded)
+    assert mixed == 4 and rear == 2

@@ -399,14 +399,15 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 if any(banks[slot].get('coupe'+side.capitalize())==50 and
                        not (banks[slot].get('coupeReturn') or {}).get(side) for side in ('left','right')):
                     depth-=18
-            if 'installed_drawer_depth_mm' in it and banks[slot].get('railFamily')!='concealed':
+            guide=face.get('guide') or banks[slot]
+            if 'installed_drawer_depth_mm' in it and guide.get('railFamily')!='concealed':
                 length=it['installed_drawer_depth_mm']
                 if length is None or not float(length).is_integer() or str(int(length)) not in AKS_GUIDES:
                     return rows,'Проверьте глубину боковины шуфляды для подбора направляющей.'
             else:
-                length=banks[slot].get('railLength') or min(600,((depth-5)//50)*50)
+                length=guide.get('railLength') or min(600,((depth-5)//50)*50)
             rail=AKS_GUIDES.get(str(int(length)))
-            if rail and banks[slot].get('railFamily')!='concealed':
+            if rail and guide.get('railFamily')!='concealed':
                 section,level,right_bank=niche_address(slot)
                 shared=banks[slot].get('columnOpening') is not None or any(
                     z['kind']=='drawers' and z['section']==section and z['level']==level for z in spec.get('nicheSplits') or [])
@@ -436,12 +437,13 @@ def hardware_for(it, *, extra_plinth_foot=False):
         slot,number=map(int,part.group(1,2))
         banks=spec.get('drawerBanks') or []
         bank=banks[slot] if slot<len(banks) else None
-        if bank and bank.get('railFamily')=='concealed' and number<len(bank['faces']) and not bank['faces'][number].get('system'):
-            direct=bank.get('faceFixing','cam')=='cam'
+        guide=(bank['faces'][number].get('guide') or bank) if bank and number<len(bank['faces']) else None
+        if guide and guide.get('railFamily')=='concealed' and not bank['faces'][number].get('system'):
+            direct=guide.get('faceFixing','cam')=='cam'
             role=part[3]
             if role=='bottom':
                 # The cut floor records the fitted nominal length even in an inset niche.
-                mode=bank.get('opening') or 'soft'
+                mode=guide.get('opening') or 'soft'
                 length=int(it['depth'])+10
                 product=PRIME_DRAWERS[mode].get(str(length))
                 if not product:return rows,'Пересчитайте длину направляющей PRIME в анкете шкафа.'

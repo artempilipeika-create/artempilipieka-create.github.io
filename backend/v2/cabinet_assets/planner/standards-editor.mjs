@@ -74,7 +74,7 @@ function picker(parent,title,initial,thickness,request,body=false){
   const serial=++token,t=thickness();results.textContent='Ищем…';
   try{
    const term=[brand?.value,q.value.trim()].filter(Boolean).join(' ');
-   const {items}=await request('/catalogue/materials?thickness='+t+'&family=sheet&limit=100&q='+encodeURIComponent(term));
+   const {items}=await request('/catalogue/materials?thickness='+t+'&family=sheet&limit=100&personal=1&q='+encodeURIComponent(term));
    if(token!==serial||t!==thickness())return;
    results.replaceChildren();
    for(const c of items){

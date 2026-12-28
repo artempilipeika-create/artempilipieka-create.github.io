@@ -254,7 +254,7 @@ export function fillingSummary(built){
    const column=split?' · '+(isRightBank(bank.slot)?'справа':'слева'):'';
    const guides=new Map();
    for(const face of bank.faces){
-    const rail=bank.rail,metal=face.metal;
+    const rail=face.rail??bank.rail,metal=face.metal;
     const name=metal?metal.product.name+(metal.size?.label?' · '+metal.size.label:''):
      rail.family==='concealed'?'PRIME by AKS · скрытый монтаж · '+(rail.opening==='push'?'Push to open':'с доводчиком'):
       'PRIME by AKS · шариковые Soft Close';
@@ -423,6 +423,10 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;
   }
   else if(generated.blank_axis==='front'){item.blank_edge_code=generated.blank_edge_code;item.blank_edge_thickness_mm=old?.blank_axis==='front'&&old.blank_edge_code==='1111'&&old.blank_edge_thickness_mm===2?2:generated.blank_edge_thickness_mm;if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
+  else if(spec.thickness!==18&&/:niche-\d+-\d+(?:-\d+)?-divider$/.test(generated.item_id)){
+   const retained=old?.body_variant_id;
+   item.body_variant_id=retained&&Number(material(retained)?.thickness??18)===18?retained:generated.body_variant_id;
+  }
   else if(spec.desk&&generated.item_id===prefix+':top'){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.deskHutch&&generated.item_id===prefix+':hutch:back'){if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
   else if(generated.item_id.includes(':trim-cap-board-')&&(spec.surround?.cap?.panel||current?.metadata.spec.surround?.cap?.panel)){

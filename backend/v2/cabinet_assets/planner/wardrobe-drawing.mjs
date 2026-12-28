@@ -27,7 +27,7 @@ import {liftDrawing} from './opening-envelope.mjs';
 export const drawingTitles={surround:'Фальшпланки и антресоль','upper-fronts':'Фасады антресоли',lighting:'Подсветка',machining:'Выбор детали',body:'Корпус',sections:'Секции и полки',feet:'Опоры',plinth:'Цоколь',back:'Задняя стенка',fronts:'Фасады'};
 const edge='#495b54',accent='#19664f',wood='#e6dcc9',end='#c4b8a2';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {openingBase,splitAt,columnWidths,fittedPanelKey,postLayout} from './wardrobe-layout.mjs';
+import {openingBase,splitAt,columnWidths,fittedPanelKey,postLayout,panelThickness,sectionSpans} from './wardrobe-layout.mjs';
 const num=n=>Number(n.toFixed(2));
 const points=p=>p.map(([x,y])=>num(x)+','+num(y)).join(' ');
 const polygon=(p,fill)=>'<polygon points="'+points(p)+'" fill="'+fill+'" stroke="'+edge+'" stroke-width=".9" stroke-linejoin="round"/>';
@@ -146,8 +146,11 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    if(pad){
     const bank=built.drawerBanks[pad[1]],left=pad[2]==='left';
     drawing+='<g data-spacer="'+key+'"><title>Проставка '+(left?'слева':'справа')+' · '+(left?bank.spacerL:bank.spacerR)+' мм</title>'+piece+'</g>';
-   }else if(view==='sections'&&selection?.bodySizing&&/^(left|right|bottom|top|divider-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key)){
-     drawing+='<g data-layout-panel="'+key+'" data-body-part="'+key+'" tabindex="0" role="button" aria-label="Настроить деталь '+item.name.replace(/[&<>"']/g,' ')+'" cursor="pointer"><title>Глубина, материал, кромка и обработка</title>'+piece+'</g>';
+   }else if(view==='sections'&&(selection?.bodySizing||selection?.bodyParts)&&/^(left|right|bottom|top|divider-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key)){
+     const drag=selection.bodySizing&&['left','right','bottom','top'].includes(key);
+     const dir=key==='left'||key==='right'?'ew-resize':'ns-resize';
+     const attrs=drag?' data-body-drag="'+key+'" data-scale="'+k+'"':'';
+     drawing+='<g data-layout-panel="'+key+'" data-body-part="'+key+'"'+attrs+' tabindex="0" role="button" aria-label="Настроить деталь '+item.name.replace(/[&<>"']/g,' ')+'" cursor="'+(drag?dir:'pointer')+'"><title>'+(drag?'Потяните для изменения размера. Щелчок откроет настройки детали.':'Глубина, материал, кромка и обработка')+'</title>'+piece+'</g>';
    }else drawing+=view==='sections'&&/^[a-z0-9:-]+$/.test(key)?'<g data-layout-panel="'+key+'">'+piece+'</g>':piece;
  }
  if(facade)for(const face of drawerFacades(s,built.drawerBanks??[])){
@@ -259,19 +262,19 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  }
  if(view==='sections'){
    const widths=sectionWidths(s);section=Math.max(0,Math.min(widths.length-1,section));
-   const left=-W/2+s.thickness+widths.slice(0,section).reduce((sum,w)=>sum+w+s.thickness,0);
-   const y=footHeight(s)+(s.bottomFit==='none'?0:s.thickness);
-   if(selection?.level==null&&selectedShelf==null)drawing+='<rect x="'+num(X(left))+'" y="'+num(Y(H-s.thickness))+'" width="'+num(widths[section]*k)+'" height="'+num((H-s.thickness-y)*k)+'" fill="#316bb0" fill-opacity=".07" stroke="#316bb0" stroke-width="1.8"/>';
-   let start=-W/2+s.thickness;
+   const left=-W/2+panelThickness(s,'left')+widths.slice(0,section).reduce((sum,w)=>sum+w+s.thickness,0);
+   const y=footHeight(s)+(s.bottomFit==='none'?0:panelThickness(s,'bottom')),ceiling=H-panelThickness(s,'top');
+   if(selection?.level==null&&selectedShelf==null)drawing+='<rect x="'+num(X(left))+'" y="'+num(Y(ceiling))+'" width="'+num(widths[section]*k)+'" height="'+num((ceiling-y)*k)+'" fill="#316bb0" fill-opacity=".07" stroke="#316bb0" stroke-width="1.8" pointer-events="none"/>';
+   let start=-W/2+panelThickness(s,'left');
    for(const [sec,width] of widths.entries()){
      const shelves=built.parts.filter(p=>p.key.startsWith('shelf-'+sec+'-')).map(p=>panel(p.item));
      let base=footHeight(s)+openingBase(s,sec);
      if(editor){
        dimensions+=widthDimension(sec,start,width,Y(H)-5-(sec%2&&width*k<38?13:0));
-       if(sec<widths.length-1)handles+=dividerHandle(sec,0,start+width+s.thickness/2,base,H-s.thickness,false);
+       if(sec<widths.length-1)handles+=dividerHandle(sec,0,start+width+s.thickness/2,base,ceiling,false);
      }
      for(let level=0;level<=shelves.length;level++){
-       const top=shelves[level]?.y??(H-s.thickness),active=selection?.level===level&&sec===section;
+       const top=shelves[level]?.y??ceiling,active=selection?.level===level&&sec===section;
        const zone=splitAt(s,sec,level);
        const columnRooms=c=>measuredRooms(s,sec,level,c,built.installedLevels).map(r=>({bottom:r.bottom+footHeight(s),top:r.top+footHeight(s)}));
        const title='Секция '+(sec+1)+', ниша '+(level+1);
@@ -508,6 +511,17 @@ function rear(built){
    d+=rect(X(i.x+i.width/2),Y(y+i.height),i.width*k,i.height*k,i.blank_thickness_mm<10?'#f5f4ee':'#ede3cf');
    if(i.width*k>=52&&i.height*k>=14)d+='<text x="'+num(X(i.x))+'" y="'+num(Y(y+i.height/2))+'" text-anchor="middle" fill="'+edge+'" font-size="8">'+i.width+' × '+i.height+'</text>';
   }
+  if(s.backPanels){
+   for(const [i,span] of sectionSpans(s).entries()){
+    const type=s.backPanels[i],x=X(span.right-W/2),w=k*(span.right-span.left);
+    const title=type==='open'?'Без стенки':type==='hdf'?'ХДФ 3':'ЛДСП '+s.thickness;
+    const note='Секция '+(i+1)+' · '+title;
+    d+='<g data-back-choice-target="'+i+'" role="button" aria-label="'+note+'" tabindex="0" cursor="pointer"><title>'+note+'</title>'+
+     '<rect x="'+num(x)+'" y="'+num(Y(H))+'" width="'+num(w)+'" height="'+num(s.height*k)+'" fill="transparent" stroke="#437665" stroke-width=".6"/>'+
+     '<rect x="'+num(x+1)+'" y="'+num(Y(H)+4)+'" width="'+num(Math.max(1,w-2))+'" height="14" rx="2" fill="#e1f3eb"/>'+
+     '<text x="'+num(x+w/2)+'" y="'+num(Y(H)+14)+'" font-size="8" text-anchor="middle" fill="#1c4939">'+(w>=56?(i+1)+' · '+title:i+1)+'</text></g>';
+   }
+  }
   return d+contours();
  }
  const p=built.parts.find(p=>p.key==='back')?.item;
@@ -537,7 +551,7 @@ function rear(built){
 }
 export function wardrobeDrawing(built,view='body',section=0,front=built.spec.front,selectedShelf=null,selection=null){
  if(view==='surround'||view==='upper-fronts'){
-  const base=surroundDrawing(built,view);
+  const base=surroundDrawing(built,view,selection);
   return view==='upper-fronts'?liftDrawing(built,base):base;
  }
  const s=built.spec,feet=footPlan(s),shelves=(s.sectionShelves??Array(s.sections).fill(s.shelves)).reduce((a,b)=>a+b,0);
@@ -545,7 +559,7 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
  const notes={lighting:'Выберите деталь или линию подсветки. Стрелка показывает направление света.',machining:'Нажмите на деталь шкафа или выберите её в списке.',body:s.sections+' секц. · полок '+shelves+' · плита '+s.thickness+' мм',sections:'Вид спереди · чистая ширина выделенной секции',
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
    plinth:plinthPanel(s)||s.feet?.toeSkipFront&&s.feet.toeMode!=='none'?'Планка '+plinthHeight(s)+' мм · верхний зазор '+plinthGap(s)+' мм':'Цоколь для этого исполнения отсутствует',
-   back:s.backThickness?'ЛДСП '+s.backThickness+' мм · ● эксцентрик   ○ шкант':s.backMount?backMountLabel(s.backMount):s.back?'Накладная ЛХДФ 3 мм':'Открытый корпус без задней стенки',
+   back:s.backPanels?'Вид сзади. Нажмите на секцию для выбора стенки.':s.backThickness?'ЛДСП '+s.backThickness+' мм · ● эксцентрик   ○ шкант':s.backMount?backMountLabel(s.backMount):s.back?'Накладная ЛХДФ 3 мм':'Открытый корпус без задней стенки',
    fronts:s.liftFront?'Подъёмные фасады антресоли. Открывание вверх на газлифтах AKS.':s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+(Object.values(front.hinges??{}).some(s=>s.modusFrame)?
     'Выберите дверь на схеме. Ручка Modus настраивается в параметрах рамки.':'Выберите дверь на схеме. Ручку можно перетащить.'):'Открытый шкаф'};
  let box;

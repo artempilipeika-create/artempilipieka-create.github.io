@@ -697,6 +697,9 @@ class FurnitureItem(StrictModel):
             raise ValueError('Проверьте точность раскроя и высоту каждой части боковой планки от 100 до 2780 мм.')
         mount=group.spec.backMount if group else None
         fit=group.spec.partFits.get(key) if group and group.spec.partFits else None
+        if fit and fit.stock and fit.stock!=group.spec.thickness and key in ('left','right','top','bottom') and (
+                self.blank_thickness_mm!=fit.stock or str(self.body_variant_id)!=str(fit.material)):
+            raise ValueError('Проверьте материал и толщину выбранной детали шкафа.')
         if fit and fit.depth is not None:
             if self.blank_axis not in ('side','horizontal') or self.depth!=fit.depth or self.blank_width_mm!=fit.depth:
                 raise ValueError('Глубина панели не совпадает с индивидуальной настройкой детали.')
@@ -1018,16 +1021,17 @@ class FurnitureItem(StrictModel):
                     elif section>=len(banks) or not banks[section] or index>=len(banks[section].faces):
                         raise ValueError('Деталь шуфляды отсутствует в анкете шкафа.')
                     wood=not hidden and not banks[section].faces[index].system
-                    if wood and banks[section].railLength and drawer[3] in ('side-left','side-right','bottom'):
-                        deduction=10 if banks[section].railFamily=='concealed' else 4 if drawer[3]=='bottom' else 0
+                    guide = (banks[section].faces[index].guide or banks[section]) if wood else None
+                    if wood and guide.railLength and drawer[3] in ('side-left','side-right','bottom'):
+                        deduction=10 if guide.railFamily=='concealed' else 4 if drawer[3]=='bottom' else 0
                         groove=banks[section].faces[index].floorGroove
                         if drawer[3]=='bottom' and groove:
                             deduction=36-2*(groove.depth-(1 if groove.clearance is None else groove.clearance))
-                        if w!=banks[section].railLength-deduction:
+                        if w!=guide.railLength-deduction:
                             raise ValueError('Глубина детали не соответствует зафиксированной направляющей.')
-                    if wood and banks[section].railFamily=='concealed' and t!=18:
+                    if wood and guide.railFamily=='concealed' and t!=18:
                         raise ValueError('Для шуфляды PRIME нужна плита 18 мм.')
-                    if wood and banks[section].railFamily=='concealed' and drawer[3] in ('bottom','side-left','side-right') and w not in (290,340,390,440,490,540):
+                    if wood and guide.railFamily=='concealed' and drawer[3] in ('bottom','side-left','side-right') and w not in (290,340,390,440,490,540):
                         raise ValueError('Глубина детали PRIME должна соответствовать выбранной длине направляющей.')
             trim_face=group and group.spec.surround and (key in ('trim-left-face','trim-right-face') or split_trim and trim[3]=='face') and self.blank_axis=='back'
             cap_upright=group and group.spec.surround and group.spec.surround.cap and key=='trim-cap-upright' and self.blank_axis=='back'
@@ -2031,7 +2035,7 @@ def router(settings):
             record_event(conn,settings,actor=user['user_id'],action='3d.project.duplicated',object_type='3d_project',object_id=pid,reason='User duplicated 3D project')
             return projection(row)
 
-    def project_materials(conn,scene,visuals=None):
+    def project_materials(conn,scene,visuals=None,*,uid=None):
         release=catalogue.active(conn);materials={}
         ids=set()
         if scene.get('items'):
@@ -2052,6 +2056,12 @@ def router(settings):
             for ident,(m,_) in catalogue.material_snapshots(conn,release,[UUID(i) for i in ids],include_archived=True).items():
                 materials[ident]=' · '.join(str(x) for x in (m.get('manufacturer'),m.get('article'),m.get('name')) if x)
                 if visuals is not None:visuals[ident]=visual_metadata(m)
+        if uid and ids - materials.keys():
+            from .personal_materials import project_cards
+            private = project_cards(conn, uid, ids - materials.keys(), previews=visuals is not None)
+            for ident,m in private.items():
+                materials[ident]=' · '.join((m['manufacturer'], m['article'], m['name']))
+                if visuals is not None:visuals[ident]=m['visual']
         return materials
 
     from .project_desk import register as register_desk
@@ -2068,10 +2078,11 @@ def router(settings):
             row=own(conn,user,project_id)
             if row['version']!=version:
                 error(409,'Проект изменился. Откройте деталировку заново.')
-            materials=project_materials(conn,row['scene'])
+            materials=project_materials(conn,row['scene'],uid=user['user_id'])
             numbers=load_sales(conn,project_id)['module_numbers']
             laminated=any(item.get('blank_lamination')=='glued_18_18' for item in row['scene'].get('items', ()))
-            edge_book=wardrobe_estimate.rates_for_catalogue(conn)[0] if laminated else None
+            from .personal_materials import with_rates
+            edge_book=with_rates(conn,user['user_id'],wardrobe_estimate.rates_for_catalogue(conn))[0] if laminated else None
         try:
             with document_language(user.get('language')):
                 data=render(row['name'],row['scene'],materials,user.get('phone') or '',
@@ -2087,7 +2098,7 @@ def router(settings):
                                  'Cache-Control':'private, no-store'})
 
     def specification_bytes(conn,row,preview_png=None,module_previews=None):
-        return render_spec(row['name'],row['scene'],project_materials(conn,row['scene']),preview_png,module_previews or {})
+        return render_spec(row['name'],row['scene'],project_materials(conn,row['scene'],uid=row.get('owner_user_id')),preview_png,module_previews or {})
 
     def specification_response(data):
         filename='Martin_Forest_3D_Project.pdf'
@@ -2135,7 +2146,7 @@ def router(settings):
                 row=own(conn,user,project_id)
                 if row['version']!=version:
                     error(409,'Проект изменился. Откройте закупку заново.')
-                materials=project_materials(conn,row['scene'],visuals)
+                materials=project_materials(conn,row['scene'],visuals,uid=user['user_id'])
                 quote=None
                 if wardrobe_estimate_api.can_price(user):
                     quote=wardrobe_estimate_api.calculate_for_user(conn,user,row['scene'])
@@ -2203,9 +2214,9 @@ def router(settings):
             if row['version']!=version:
                 error(409,'Проект изменился. Скачайте чертежи заново.')
             if package:
-                materials,stocks=production_drawing_pack.drawing_materials(conn,row['scene'],catalogue.active(conn))
+                materials,stocks=production_drawing_pack.drawing_materials(conn,row['scene'],catalogue.active(conn),uid=user['user_id'])
             else:
-                materials=project_materials(conn,row['scene'])
+                materials=project_materials(conn,row['scene'],uid=user['user_id'])
         activity_note(request, user, 'pdf', project_id)
         with document_language(user.get('language')):
             if request.url.path.endswith('/panel-a4.pdf'):
@@ -2283,7 +2294,7 @@ def router(settings):
                 row = own(conn, user, project_id)
                 if row['version'] != body.version:
                     error(409, 'Проект изменился. Откройте альбом заново.')
-                materials = project_materials(conn, row['scene'], visuals)
+                materials = project_materials(conn, row['scene'], visuals, uid=user['user_id'])
                 price = None
                 hidden = (row['scene'].get('albumSettings') or {}).get('hide_prices') is True
                 priced = not hidden and wardrobe_estimate_api.can_price(user)
@@ -2350,7 +2361,7 @@ def router(settings):
             with transaction(settings) as conn:
                 user=identity(conn,request);require(conn,user,'orders.draft.write');row=own(conn,user,project_id)
                 if row['version']!=body.version:error(409,'Проект изменился. Откройте альбом заново.')
-                materials=project_materials(conn,row['scene'])
+                materials=project_materials(conn,row['scene'],uid=user['user_id'])
             try:
                 hero=sales_image(body.hero_data_url);detail=sales_image(body.detail_data_url)
                 previews=_module_previews(row['scene'],body.module_preview_data_urls)

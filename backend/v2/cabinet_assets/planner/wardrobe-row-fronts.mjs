@@ -41,7 +41,7 @@ export function widthPlan(s,keys,mode=s.front.widthMode,values=s.front.leafWidth
    keys.some(k=>onDivider(f,k))||s.sections===2&&keys.some(k=>hingeProduct(f,k).kind==='inset')?1:0;
  const offsets=keys.map((key,i)=>{
   const inset=hingeProduct(f,key).kind==='inset';
-  return [i,i+1].map(j=>j===0||j===n?1.5+(inset?s.thickness:0):
+  return [i,i+1].map(j=>j===0||j===n?1.5+(inset?(s.partFits?.[j===0?'left':'right']?.stock??s.thickness):0):
     inset&&j===pivot?1.5+s.thickness/2:rowGap(f,keys[j-1],keys[j])/2);
  });
  const total=s.width-offsets.flat().reduce((a,b)=>a+b,0);

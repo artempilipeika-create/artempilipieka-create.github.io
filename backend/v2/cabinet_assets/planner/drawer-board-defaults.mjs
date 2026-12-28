@@ -36,8 +36,8 @@ export async function fetchDrawerBoardDefaults(bridge){
   await Promise.all([['white',['W960','960']],['grey',['серый','графит','grey']]].map(async ([finish,queries])=>{
    if(defaults.has(finish)){bridge.cacheMaterial(defaults.get(finish));return;}
    for(const q of queries){
-    const result=await bridge.request('/catalogue/materials?q='+encodeURIComponent(q)+'&thickness=16&limit=100');
-    const material=chooseDrawerBoard(result.items||[],finish);
+    const result=await bridge.request('/catalogue/materials?q='+encodeURIComponent(q)+'&thickness=16&limit=100&personal=0');
+    const material=chooseDrawerBoard((result.items||[]).filter(card=>!card.personal),finish);
     if(!material)continue;
     bridge.cacheMaterial(material);defaults.set(finish,material);break;
    }

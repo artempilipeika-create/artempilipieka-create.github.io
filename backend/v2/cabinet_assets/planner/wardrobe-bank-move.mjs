@@ -46,11 +46,14 @@ export function copyBoxOptions(fields,slot,index,targets,options){
  bankCell(fields,slot);
  const f=structuredClone(fields),faces=f.drawerBanks[slot].faces,source=faces[index];
  if(!source||!targets.length||!options.length)throw Error('Выберите параметры и получателя.');
- for(const name of options)if(!['box','floorGroove','panels'].includes(name)||!source[name])
+ for(const name of options)if(!['box','floorGroove','panels','guide'].includes(name)||!source[name])
   throw Error('Выберите заданные вручную настройки короба.');
  for(const j of targets){
   const dest=faces[j];
   if(!dest||j===index||source.system!==dest.system)throw Error('Выберите другую шуфляду с такой же системой короба.');
+  const locked=(dest.guide??f.drawerBanks[slot]).railLength;
+  if(options.includes('guide')&&locked!=null&&locked!==source.guide.railLength)
+    throw Error('Шуфляда '+(j+1)+' · длина направляющей зафиксирована. Снимите фиксацию перед копированием.');
   for(const name of options){
    if(name!=='panels'){dest[name]=structuredClone(source[name]);continue;}
    for(const [role,panel] of Object.entries(source.panels)){

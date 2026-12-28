@@ -54,7 +54,7 @@ def router(*,track_usage=False,planner_build=None):
         'kitchen-launcher.mjs','wardrobe-panels.mjs','mesh-source.mjs','hardware-fit.mjs','front-alignment.mjs','opening-tour.mjs',
         'duct-joints.mjs','cabinet-openings.mjs','cabinet-sheet.mjs','drawing-editor.mjs','opening-heights.mjs','kitchen-sheet-ui.mjs',
         'part-size.mjs','production-ui.mjs','production-kitchen.mjs','standards-editor.mjs','workshop-rules.mjs','kitchen-library.mjs','production-product.mjs','production-profile.mjs','production.css','facade-gaps.mjs',
-        'personal-hardware.mjs','personal-hardware-ui.mjs',
+        'personal-hardware.mjs','personal-hardware-ui.mjs','personal-materials-ui.mjs',
         'quick-intake.mjs','room-survey.mjs','room-niche.mjs','module-installation.mjs','installation-layout.mjs','installation-controls.mjs',
         'room-contour.mjs','room-contour-ui.mjs','room-installation.mjs',
         'room-pipe-cuts.mjs','room-socket-access.mjs','room-surface-details.mjs','room-access.mjs',
@@ -83,7 +83,7 @@ def router(*,track_usage=False,planner_build=None):
         'part-grain.mjs','part-grain-ui.mjs',
         'history-ui.mjs','wardrobe-custom-panel.mjs','cabinet-workspace.mjs','cabinet-inspection.mjs',
         'wardrobe-bank-move.mjs','wardrobe-bank-drag.mjs',
-        'exchange.mjs',
+        'exchange.mjs','exchange-parts.mjs',
         'sloped-panels.mjs',
         'favourites.mjs',
         'wardrobe-light-crossings.mjs',
@@ -162,6 +162,7 @@ def router(*,track_usage=False,planner_build=None):
                           'shelf-images/114073.webp','shelf-images/112515.webp'})
     planner_files.add('kitchen-pullouts.json')
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8')).values())
+    planner_files.add('drawer-guides.mjs')
     planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs','upper-placement-drawing.mjs','opening-envelope.mjs','vento-preview.mjs'})
     planner_files.update({'voice-kitchen-intent.mjs','voice-kitchen-project.mjs','voice-kitchen-ui.mjs','voice-kitchen.css'})
     planner_files.update({'estimate-sheets.mjs'})

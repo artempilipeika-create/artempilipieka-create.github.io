@@ -51,7 +51,8 @@ export function returnJoints(items,existing,fittings,confirmats){
     const kit=floor?.drawer_kit&&metalTravel(floor);
     if(kit)return {bottom:kit.axis-24,top:kit.axis+24,front:kit.front,length:kit.length};
     if(!box)throw Error('Для проверки присадки проставки нужна боковина шуфляды.');
-    const concealed=bank.railFamily==='concealed',push=concealed&&bank.opening==='push';
+    const guide=face.guide??bank;
+    const concealed=guide.railFamily==='concealed',push=concealed&&guide.opening==='push';
     return {...railSeat(bank,box),front:at(box).z+box.depth/2-(push?4:0),length:box.depth+(concealed?10:0)};
    });
    for(const side of sides){

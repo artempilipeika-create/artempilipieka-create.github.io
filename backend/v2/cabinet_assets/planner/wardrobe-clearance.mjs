@@ -15,6 +15,7 @@ import {doorLabel,doorSide} from './wardrobe-door-layout.mjs';
 import {drawerKit,metalTravel} from './workshop-drawer-kits.mjs';
 import {isVento,ventoPieces} from './vento-preview.mjs';
 import {panelFittings} from './wardrobe-fittings.mjs';
+import {drawerGuide} from './drawer-guides.mjs';
 
 const rad=Math.PI/180,zero=[0,0,0],epsilon=.00001;
 export const maxOpening=105; // PRIME by AKS 112595, manufacturer opening angle.
@@ -297,7 +298,8 @@ export function drawerStroke(items,id,key){
  if(!side)return 0;
  // The enumerated PRIME rails are full extension. Unspecified old assemblies
  // keep their historical display travel; their hardware cannot be identified.
- if(side.assistant_carcass.spec?.drawerBanks?.[Number(key.split('-')[0])]?.railFamily==='concealed')return side.depth+10;
+ const [slot,index]=key.split('-');
+ if(drawerGuide(side.assistant_carcass.spec?.drawerBanks?.[Number(slot)],index)?.railFamily==='concealed')return side.depth+10;
  return aks.rails[side.depth]&&side.assistant_carcass.spec?.drawerBanks?.[Number(key.split('-')[0])]?side.depth:side.depth*.82;
 }
 
@@ -498,7 +500,13 @@ export function clearanceSession(items,entries,room,motion){
   const fixed=items.filter(it=>own(it)&&it.blank_axis==='side').flatMap(it=>fronts(group(it),true)
    .map(p=>placed(p.label,p,-(it.rotation||0)*rad,[it.x,it.elevation_mm,it.z])));
   const spacers=items.filter(it=>own(it)&&it.item_id.includes('-spacer-')&&(it.blank_axis==='side'||it.item_id.endsWith('-nose'))).flatMap(it=>shapes(it));
-  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...spacers,...walls,...outsideDrawers,...lowered],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
+  const row=motion.id+':drawer-'+key+'-';
+  const posts=items.filter(it=>own(it)&&it.blank_axis==='side'&&!it.item_id.startsWith(row)&&
+    /:(?:divider-|post-|custom-|left$|right$)/.test(it.item_id)).flatMap(it=>shapes(it));
+  const neighbors=faces.filter(it=>own(it)&&slidingKey(it)!==key&&
+   !(motion.hostKey&&(key==='0-2'||key===motion.hostKey)&&[motion.hostKey,'0-2'].includes(slidingKey(it))))
+   .flatMap(it=>movableShapes(it));
+  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...spacers,...walls,...outsideDrawers,...lowered,...posts,...neighbors],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
   return blocked&&(!hit||blocked.time<=hit.time)?blocked:hit;
  }
  function wallAllowance(leaf,obstacle,target){

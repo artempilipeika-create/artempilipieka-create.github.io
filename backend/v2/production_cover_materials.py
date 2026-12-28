@@ -61,7 +61,7 @@ def project_finishes(stocks, settings):
         material = stocks.get(variant)
         if not material:
             return None
-        visual = visual_metadata(material) or {}
+        visual = material['visual'] if material.get('personal') else visual_metadata(material) or {}
         swatch = visual.get('render_color')
         color = ImageColor.getrgb(swatch) if isinstance(swatch,str) and re.fullmatch(r'#[\da-fA-F]{6}',swatch) else None
         # Colour samples are for choosing a finish; only the files mapped by

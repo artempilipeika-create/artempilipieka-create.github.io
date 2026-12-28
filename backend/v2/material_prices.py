@@ -159,10 +159,11 @@ def without_private_prices(scene):
     return {key: value for key, value in scene.items() if key not in private}
 
 
-def _catalogue_materials(conn):
+def _catalogue_materials(conn, user_id=None):
     from .wardrobe_estimate import decor_label, rates_for_catalogue
-
-    book, _, _ = rates_for_catalogue(conn)
+    from .personal_materials import with_rates
+    rates = rates_for_catalogue(conn)
+    book, _, _ = with_rates(conn, user_id, rates) if user_id else rates
     formats = book.get('sheetFormats', {})
     rows = {key: {'key':key,'name':name,'article':'','unit':'m2','units':['m2']}
             for key, name in GLASS_MATERIALS.items()}
@@ -224,7 +225,7 @@ def router(settings):
         with transaction(settings) as conn:
             user = owner(conn, request)
             own = load_prices(conn, user['user_id'])
-            available = {} if section=='hardware' else _catalogue_materials(conn)
+            available = {} if section=='hardware' else _catalogue_materials(conn, user['user_id'])
             if section!='materials':
                 available.update(_catalogue_hardware())
             if section!='all':
@@ -243,7 +244,7 @@ def router(settings):
     def edit_price(body: MaterialPriceEdit, request: Request):
         with transaction(settings) as conn:
             user = owner(conn, request)
-            available = _catalogue_materials(conn).get(body.key) if body.key.startswith(('sheet:', 'glass:')) else None
+            available = _catalogue_materials(conn, user['user_id']).get(body.key) if body.key.startswith(('sheet:', 'glass:')) else None
             if body.key.startswith('hardware:'):
                 available = _catalogue_hardware().get(body.key)
                 if body.article and ' '.join(body.article.split())!=body.key.split(':',2)[2] and not (

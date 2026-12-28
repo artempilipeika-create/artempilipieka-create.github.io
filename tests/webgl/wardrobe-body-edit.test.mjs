@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {applyAssistantPlan,prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
+import {readWardrobeRow,resizeRowCabinet,appendWardrobe,anchorRowWidth,prepareWardrobeRow} from '../../backend/v2/cabinet_assets/planner/wardrobe-row.mjs';
+import {addRowCaps} from '../../backend/v2/cabinet_assets/planner/wardrobe-row-cap-ui.mjs';
+import {updatePanelFit} from '../../backend/v2/cabinet_assets/planner/panel-machining-ui.mjs';
+import {resizeBodyEdge} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-ui.mjs';
+import {wardrobeSpec,newWardrobe,resizeWardrobeStock,resizeInstalledDepth} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
+import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
+import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
+import {editPartition} from '../../backend/v2/cabinet_assets/planner/wardrobe-partition.mjs';
+
+const scenes=[],ids={16:crypto.randomUUID(),18:DEFAULT_MATERIALS.body_variant_id,25:crypto.randomUUID()};
+function adapter(){
+ const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
+ return new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),
+  select:id=>{state.selected_item_id=id;},refresh(){},material:()=>null});
+}
+function capture(a){
+ scenes.push(structuredClone({schema_version:2,room:a.room,items:a.items}));
+ a.state.items=JSON.parse(JSON.stringify(a.items));
+ assert.ok(selectedCarcass(a));
+}
+const get=(a,key)=>a.items.find(i=>i.item_id.endsWith(':'+key));
+const model=f=>buildCarcass(wardrobeSpec(f),{idPrefix:'body'});
+const basic=()=>({...newWardrobe(),width:1080,height:2160,depth:600,sections:2,sectionShelves:[2,1],front:{swing:'pair',offset:90}});
+function save(a,f,rotation=0){
+ const spec=wardrobeSpec(f),create=!a.items.length;
+ const plan=prepareAssistantPlan(a,{action:create?'create':'update',spec},{bodyMaterialId:ids[f.thickness],
+  frontMaterialId:DEFAULT_MATERIALS.front_variant_id,...create?{rowPosition:{rotation,x:0,z:0,elevation_mm:0}}:{}});
+ applyAssistantPlan(a,plan);
+}
+for(const [i,wall] of ['A','B','C','D'].entries())test('Anchor row on wall '+wall+' with common caps and toes',()=>{
+ const a=adapter(),row=readWardrobeRow(a,wall);
+ row.left=200;
+ const first=row.cabinets[0];
+ resizeRowCabinet(first,800);
+ first.fields.feet={article:'86502',front:80,rear:60};first.fields.overallHeight=2300;
+ for(let j=0;j<2;j++)resizeRowCabinet(appendWardrobe(a.room,row),800);
+ row.plinth='shared';addRowCaps(row,'flat');
+ const id=row.cabinets[1].id;
+ const apply=r=>applyAssistantPlan(a,prepareWardrobeRow(a,r,id));
+ const ends=()=>['left','right'].map(k=>localPoint(a.items.find(p=>p.item_id===id+':'+k),i*90).x);
+ apply(row);
+ const change=(anchor,width)=>{
+  const old=readWardrobeRow(a,wall),cab=old.cabinets[1];
+  cab.fields=resizeBodyEdge(cab.fields,anchor==='right'?'left':'right',width);
+  anchorRowWidth(old,cab,anchor);apply(old);
+ };
+ const [lo,hi]=ends();
+ change('right',900);assert.deepEqual(ends(),[lo-100,hi]);
+ assert.equal(a.items.find(p=>p.blank_cap_run).width,2500);
+ assert.equal(a.items.find(p=>p.blank_plinth_run).width,2500);
+ capture(a);
+ change('left',800);assert.deepEqual(ends(),[lo-100,hi-100]);
+ change('center',820);assert.deepEqual(ends(),[lo-110,hi-90]);
+ assert.throws(()=>change('center',821),/чётное/);
+ assert.throws(()=>change('right',1050),/Слева/);
+});
+test('Depth with fronts, overlay per section including an open bay, resizable posts and actual back seam',()=>{
+ const f={...basic(),sections:3,sectionShelves:[1,1,1],backPanels:['hdf','body','open']};
+ const draft=resizeInstalledDepth(f,620),b=model(draft);
+ assert.equal(b.spec.depth,584);assert.equal(b.envelope.depth,620);
+ assert.equal(get(b,'back-section-0').depth,3);assert.equal(get(b,'back-section-1').depth,18);
+ assert.ok(!get(b,'back-section-2'));
+ const edge=(b,k)=>get(b,k).x+get(b,k).width/2;
+ assert.equal(edge(b,'back-section-0'),get(b,'divider-0').x);
+ assert.equal(edge(b,'back-section-1'),get(b,'divider-1').x);
+ assert.equal(wardrobeDrawing(b,'back').svg.match(/data-back-choice-target/g).length,3);
+ const a=adapter();save(a,draft);capture(a);
+ const changed=resizeWardrobeStock(draft,16);assert.equal(changed.depth,586);
+ assert.equal(model(changed).envelope.depth,620);
+ save(a,changed);capture(a);
+ assert.equal(get(a,'back-section-1').depth,16);assert.equal(get(a,'back-section-1').body_variant_id,ids[16]);
+ assert.equal(edge(model(changed),'back-section-0'),get(model(changed),'divider-0').x);
+ assert.deepEqual(selectedCarcass(a).metadata.spec.backPanels,f.backPanels);
+});
+test('Recalculate 18 to 16, retain custom fasteners, supports and openings',()=>{
+ const f={...basic(),shelfChoices:[['board/confirmat','board/95388'],['board/95388']],widthLocks:[450,null]};
+ const a=adapter();save(a,f);
+ const before=structuredClone(f),old=get(a,'shelf-1-0').width;
+ const next=resizeWardrobeStock(f,16);assert.deepEqual(f,before);
+ save(a,next,90);capture(a);
+ assert.equal(get(a,'shelf-1-0').width,old+6);
+ assert.equal(get(a,'shelf-0-0').width,450);
+ assert.equal(get(a,'divider-0').width,16);
+ assert.equal(get(a,'divider-0').height,f.height-32);
+ assert.equal(get(a,'top').width,1048);
+ assert.equal(get(a,'door-left').depth,18);
+ const joints=nativeCarcassJoints(a.items);
+ assert.ok(joints.length);
+ assert.ok(joints.filter(j=>j.joint_part==='confirmat').every(j=>j.source_file.includes('side_16')));
+ assert.deepEqual(selectedCarcass(a).metadata.spec.shelfChoices,f.shelfChoices);
+ const wrong={...f,shelfChoices:[['board/134286','board/95388'],['board/95388']]};
+ assert.throws(()=>resizeWardrobeStock(wrong,25),/держатель/);
+});
+for(const overlay of [false,true])test('Independent frame gauges including real attachment axes · '+overlay,()=>{
+ let f=basic();
+ if(overlay)Object.assign(f,{topFit:'overlay',bottomFit:'overlay'});
+ for(const [key,stock] of Object.entries({left:16,right:25,top:25,bottom:16}))f=updatePanelFit(f,key,{stock,material:ids[stock]});
+ const b=model(f),a=adapter();
+ assert.equal(get(b,'top').width,overlay?1080:1039);
+ assert.equal(get(b,'left').height,overlay?2119:2160);
+ assert.equal(get(b,'divider-0').height,2119);
+ assert.equal(get(b,'shelf-0-0').width+get(b,'shelf-1-0').width,1017);
+ save(a,f,270);capture(a);
+ const joints=nativeCarcassJoints(a.items);
+ assert.ok(joints.length>0);
+ for(const j of joints){
+  const host=a.items.find(p=>p.item_id===j.host_blank_id);
+  if(j.joint_part==='confirmat'&&host.blank_thickness_mm!==18)
+   assert.ok(j.source_file.includes('side_'+host.blank_thickness_mm));
+ }
+ assert.deepEqual(selectedCarcass(a).metadata.spec.partFits,f.partFits);
+ save(a,{...f,width:1150});capture(a);
+ assert.equal(get(a,'left').body_variant_id,ids[16]);
+ assert.equal(get(a,'right').body_variant_id,ids[25]);
+ assert.throws(()=>model({...f,feet:{article:'86502',front:80,rear:60}}),/толщина/);
+});
+test('Local divider stays on its own 18 mm stock after changing carcass material',()=>{
+ const f=editPartition({...basic(),sections:1,sectionShelves:[1]},{section:0,level:0}).fields;
+ const a=adapter();save(a,f);save(a,resizeWardrobeStock(f,16));capture(a);
+ assert.equal(get(a,'niche-0-0-divider').width,18);
+ assert.equal(get(a,'niche-0-0-divider').body_variant_id,ids[18]);
+ assert.equal(get(a,'left').body_variant_id,ids[16]);
+});
+test.after(()=>{if(process.env.MF_BODY_OUTPUT)writeFileSync(process.env.MF_BODY_OUTPUT,JSON.stringify(scenes));});

@@ -4,7 +4,7 @@ import {footHeight,supportsFloorDoor} from './plinth-options.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {dresserLeaves} from './dresser-layout.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
-import {sectionSpans,sectionWidths,levelOf,isRightBank} from './wardrobe-layout.mjs';
+import {sectionSpans,sectionWidths,levelOf,isRightBank,panelThickness} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {adjustedHingeDoors,middleDivider,usesDivider,hingeProduct,mountKey,insetDepth,insetPanelDepth,leafDepth,settingFor,doorPushGap,rowGap} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,rowDividerAxes,rowDoorSpans,rowLeafKeys,rowOpening,widthSeams} from './wardrobe-row-fronts.mjs';
@@ -199,11 +199,11 @@ function initialLeaves(s,banks){
   const leaves=spans.map(({key,left,right,side},i)=>{
    const fit=hingeProduct(f,key),inset=fit.kind==='inset',hostKey=mountKey(s,key),inner=hostKey.startsWith('divider-');
    if(!inset&&fit.kind!==(inner?'half':'overlay'))throw Error('Петля должна соответствовать стойке выбранной двери.');
-   const a=left+(inset&&axes.includes(left)?s.thickness/2+1.5:gap(i-1)+(inset&&left===0?s.thickness:0));
-   const b=right-(inset&&axes.includes(right)?s.thickness/2+1.5:gap(i)+(inset&&right===s.width?s.thickness:0));
+   const a=left+(inset&&axes.includes(left)?s.thickness/2+1.5:gap(i-1)+(inset&&left===0?panelThickness(s,'left'):0));
+   const b=right-(inset&&axes.includes(right)?s.thickness/2+1.5:gap(i)+(inset&&right===s.width?panelThickness(s,'right'):0));
    if(b-a>600)throw Error('Фасад '+(i+1)+' шире 600 мм. Поставьте два фасада на широкую секцию или измените положение стойки.');
-   const bottom=1.5+(inset&&s.bottomFit!=='none'?s.thickness:0);
-   return {key,side,left:a,width:b-a,bottom,height:roof-bottom-(inset&&!f.topProfile?s.thickness:0),
+   const bottom=1.5+(inset&&s.bottomFit!=='none'?panelThickness(s,'bottom'):0);
+   return {key,side,left:a,width:b-a,bottom,height:roof-bottom-(inset&&!f.topProfile?panelThickness(s,'top'):0),
     frame:fit.frame,faceOffset:inset?leafDepth(f,key)-insetPanelDepth(f,key)-insetDepth(f,key):leafDepth(f,key)+(fit.backGap??0)+(settingFor(f,key).push?doorPushGap:0),
     hostKey,label:doorLabel(key,f)};
   });

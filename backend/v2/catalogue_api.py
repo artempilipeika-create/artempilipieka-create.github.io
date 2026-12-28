@@ -219,7 +219,9 @@ def router(settings,policy):
             return {'items':[{'file_id':r['file_id'],'name':r['original_name'],'download_url':'/api/v2/files/'+str(r['file_id'])+'/download'} for r in rows if 'client' not in user['roles'] or r['created_by']==user['user_id']]}
 
     @api.get('/catalogue/materials')
-    def materials(request:Request,q:str='',worktops:bool=False,thickness:float|None=Query(None,gt=0),release:UUID|None=None,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=250),family:Literal['sheet','countertop','wall_panel']|None=None):
+    def materials(request:Request,q:str='',worktops:bool=False,thickness:float|None=Query(None,gt=0),release:UUID|None=None,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=250),family:Literal['sheet','countertop','wall_panel']|None=None,personal:bool=False):
+        from . import personal_materials
+        from .constructor_access import can_design
         with transaction(settings) as conn:
             from .constructor_access import manager_grant
             user=identity(conn,request)
@@ -240,10 +242,14 @@ def router(settings,policy):
             if family or any(i.get('group') for i in found):
                 found.sort(key=lambda i:(i.get('manufacturer') or '',i.get('group') or [],
                                          i.get('decor') or i.get('article') or i['name'],float(i['thickness'])))
+            if personal and not release and family in (None, 'sheet') and can_design(conn, user):
+                own = [card for card in personal_materials.cards(conn, user['user_id']) if matches(card, q, selected)]
+                found = own + found
             if thickness is not None:
                 found=[i for i in found if i.get('thickness') is not None and float(i['thickness'])==thickness]
             page=found[offset:offset+limit]
-            bazis_rates.describe_edges(conn,version,page)
+            bazis_rates.describe_edges(conn,version,[i for i in page if not i.get('personal')])
+            personal_materials.describe_edges(conn,version,[i for i in page if i.get('personal')])
             return {'kind':'candidates','catalogue_release':version,
                     'items':[_display_item(i,selected) for i in page],
                     'total':len(found),'next_offset':offset+limit if len(found)>offset+limit else None}
@@ -286,6 +292,13 @@ def router(settings,policy):
                     card=safe_item(*row)
                     bazis_rates.describe_edges(conn,version,[card])
                     return _display_item(card,selected)
+                from . import personal_materials
+                from .constructor_access import can_design
+                if can_design(conn,user):
+                    own = personal_materials.cards(conn,user['user_id'],variants=[variant_id])
+                    if own:
+                        personal_materials.describe_edges(conn,version,own)
+                        return own[0]
             card=catalogue.get_item(conn,version,variant_id,'material')
             bazis_rates.describe_edges(conn,version,[card])
             return _display_item(card,selected)

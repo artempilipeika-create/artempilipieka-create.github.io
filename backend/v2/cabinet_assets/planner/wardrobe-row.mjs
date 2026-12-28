@@ -103,8 +103,20 @@ export function readWardrobeRow(adapter,wall,seed){
   if(!entry.originalFields||!sameAssistantSpec(seed.fields.front,entry.originalFields.front))entry.autoFront=false;
   entry.fields=structuredClone(seed.fields);entry.name=seed.name;entry.editOptions=seed.editOptions;
   entry.materials={...entry.materials,...seed.materials};
+  anchorRowWidth(row,entry,seed.editOptions?.widthAnchor);
  }else if(!members.length)row.cabinets.push(newEntry(Math.min(automaticMaximum,span),null,room));
  return row;
+}
+
+// Moving one side of a cabinet in a continuous row translates the adjoining
+// cabinets on that side. Keep the opposite side and all shared joints fixed.
+export function anchorRowWidth(row,entry,anchor){
+ if(!entry.originalFields||!['right','center'].includes(anchor))return;
+ const delta=surroundLayout(entry.originalFields).width-envelopeWidth(entry);
+ const left=row.left+delta*(anchor==='right'?1:.5);
+ if(!Number.isInteger(left))throw Error('Для привязки по центру ряда измените ширину на чётное число миллиметров.');
+ if(left<0)throw Error('Слева не хватает '+(-left)+' мм до стены. Уменьшите ширину или сохраните левый край.');
+ row.left=left;
 }
 
 export function appendWardrobe(room,row){

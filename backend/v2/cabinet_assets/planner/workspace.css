@@ -231,6 +231,9 @@ dialog.mf-exchange{box-sizing:border-box;width:min(760px,95vw);max-height:88dvh;
 .mf-exchange section{margin:12px 0;max-height:31vh;overflow:auto;overscroll-behavior:contain}
 .mf-exchange section>div{border-top:1px solid #dfe7df;padding:8px;background:#f8faf8;overflow-wrap:anywhere}
 .mf-exchange summary{cursor:pointer;color:#285942}
+.mf-exchange>details{margin:12px 0;padding:10px 12px;border:1px solid #dfe7df;border-radius:8px}
+.mf-exchange select{font:inherit;color:inherit;width:100%;margin-top:8px;padding:8px;border:1px solid #bdcfc4;background:white;border-radius:6px}
+.mf-exchange>details p{color:#75451a}
 .mf-exchange section p{margin:3px 0 5px 21px;color:#49624e}
 .mf-exchange label{display:block;font-weight:600}
 .mf-exchange input[type=checkbox]{width:16px;height:16px;vertical-align:middle;accent-color:#246248}

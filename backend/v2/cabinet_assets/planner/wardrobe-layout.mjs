@@ -21,7 +21,19 @@ export const supportsNicheDivider=(s,section,shelf)=>
 export const localBaseShelf=(s,section)=>s.bottomFit==='none'&&Boolean(s.drawerBanks?.[nicheSlot(section,0)]);
 export const GLUE_PARTS=['top','bottom','left','right'];
 export const gluedPanel=(s,key)=>Boolean(s.gluedPanels?.includes(s.desk&&/^shelf-base-\d+$/.test(key)?'bottom':key));
-export const panelThickness=(s,key)=>gluedPanel(s,key)?36:s.thickness;
+export const panelThickness=(s,key)=>gluedPanel(s,key)?36:GLUE_PARTS.includes(key)?s.partFits?.[key]?.stock??s.thickness:s.thickness;
+export const individualStock=s=>GLUE_PARTS.some(key=>s.partFits?.[key]?.stock!=null&&s.partFits[key].stock!==s.thickness);
+export function checkFrameStock(s){
+ if(!individualStock(s))return;
+ if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.workshop||s.gluedPanels?.length||
+    s.feet||s.hanger||s.bottomFit==='none'||s.surround||s.liftFront||s.rods?.length||s.fittings?.length||
+    s.drawerBanks?.some(Boolean)||s.nichePanels?.length||s.nicheSplits?.length||s.front?.topProfile||
+    s.front?.edgeProfiles&&Object.keys(s.front.edgeProfiles).length||s.front?.division?.gola)
+  throw Error('Разная толщина деталей доступна для простого шкафа с полками и стойками, без опор, обрамления, шуфляд, местных перегородок и механизмов.');
+ for(const key of GLUE_PARTS){
+  if(![16,18,25].includes(panelThickness(s,key)))throw Error('Для деталей корпуса выберите плиту 16, 18 или 25 мм.');
+ }
+}
 export const innerWidth=s=>s.width-panelThickness(s,'left')-panelThickness(s,'right');
 export const openingBase=(s,section)=>s.bottomFit==='none'?(localBaseShelf(s,section)?(s.braceOffset??0)+100+s.thickness:0):panelThickness(s,'bottom');
 export const splitKey=z=>'niche-'+z.section+'-'+z.level;

@@ -12,6 +12,7 @@ import {bodyWidth,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layo
 import {footHeight,deferredFootLift} from './plinth-options.mjs';
 import {validateJoints,nativeCarcassJoints,jointOptions,defaultDividerJoints,minimumDividerCamDepth,supportsCarcassJoints} from './carcass-joints.mjs';
 import {buildCarcass} from './carcass-model.mjs';
+import {shelfSupportPlan} from './sekura.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,shelfRows} from './shelf-choices.mjs';
 import {fitNicheBanks,prepareDrawerCovers,secureNicheSupports,widestReveal} from './wardrobe-niches.mjs';
 export {sectionWidths} from './carcass-model.mjs';
@@ -28,6 +29,62 @@ export const newWardrobe=()=>({autoSwingPads:true,width:800,height:2200,depth:57
 export function resizeDividerChoices(fields){
  if(!supportsCarcassJoints(fields)||fields.sections<=1){delete fields.dividerJoints;return;}
  fields.dividerJoints=Array.from({length:fields.sections-1},(_,i)=>fields.dividerJoints?.[i]??defaultDividerJoints(fields));
+}
+
+// Keep edits transactional. Do not silently substitute default clips,
+// machining or LEDs when the new stock is incompatible with a fitting.
+function verifyResize(fields){
+ const spec=wardrobeSpec(fields),group_id='body-check';
+ for(const table of ['lighting','machining','cutouts','partFits'])for(const [key,original] of Object.entries(fields[table]??{})){
+  if(original&&(!Array.isArray(original)||original.length)&&!spec[table]?.[key])
+   throw Error('Размер несовместим с настройкой детали «'+key+'». Проверьте её перед изменением корпуса.');
+ }
+ const built=buildCarcass(spec,{idPrefix:group_id});
+ const issue=built.drawerIssues?.[0]??built.rodIssues?.[0];
+ if(issue)throw Error(issue);
+ const parts=built.items.map(i=>({...i,assistant_carcass:{spec,group_id}}));
+ nativeCarcassJoints(parts);
+ for(const part of parts)if(part.blank_binding){
+  const support=shelfSupportPlan(part,parts);
+  if(support.error)throw Error(part.name+' · '+support.error);
+ }
+ return built;
+}
+
+export function resizeInstalledDepth(fields,depth){
+ if(!Number.isFinite(depth)||depth<=0)throw Error('Введите готовую глубину шкафа в миллиметрах.');
+ const f=structuredClone(fields);
+ let installed=buildCarcass(wardrobeSpec(f),{idPrefix:'depth-check'}).envelope.depth;
+ for(let i=0;i<3;i++){
+  const delta=Math.round(depth-installed);
+  if(!delta)break;
+  f.depth+=delta;
+  installed=verifyResize(f).envelope.depth;
+ }
+ if(Math.abs(depth-installed)>.001)throw Error('Проверьте выступы и толщину фасадов. Глубина ЛДСП задаётся в целых миллиметрах.');
+ return f;
+}
+
+export function resizeWardrobeStock(fields,thickness){
+ if(![16,18,25].includes(thickness))throw Error('Выберите толщину плиты 16, 18 или 25 мм.');
+ const f=structuredClone(fields),from=f.thickness;
+ if(thickness===from)return f;
+ let before;
+ try{before=buildCarcass(wardrobeSpec(f),{idPrefix:'stock-before'}).envelope;}catch{/* An invalid draft can be repaired by selecting the required stock. */}
+ f.thickness=thickness;
+ resizeDividerChoices(f);
+ for(const [section,row] of shelfRows(f).entries())for(const [level,value] of row.entries()){
+  try{choice(value,thickness);}catch{
+   throw Error('Секция '+(section+1)+' · полка '+(level+1)+' · выбранный держатель не подходит для '+thickness+' мм. Сначала выберите другой держатель.');
+  }
+ }
+ if(f.backPanels?.includes('body'))f.depth+=from-thickness;
+ refitFrontWidths(f);
+ const built=verifyResize(f),after=built.envelope;
+ if(before&&['width','depth','height'].some(k=>Math.abs(before[k]-after[k])>.001))
+  throw Error('При изменении толщины изменится общий габарит. Проверьте обрамление и заднюю стенку.');
+ if(f.widthLocks?.some(n=>n!=null))f.dividerPositions=[...built.spec.dividerPositions];
+ return f;
 }
 function hingesInGaps(built,bank){
  const zero=built.spec.elevation+(footHeight(built.spec)-deferredFootLift(built.spec));
@@ -316,7 +373,7 @@ export function wardrobeSpec(f){
    if(!Object.keys(spec.machining).length)delete spec.machining;
  }
  const fixedShelves=rows.some(row=>row.includes('board/confirmat')||row.includes('board/cam_dowel'));
- const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed'||b?.spacerLeftMm||b?.spacerRightMm||b?.coupeReturn);
+ const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed'||b?.faces?.some(f=>f.guide?.railFamily==='concealed')||b?.spacerLeftMm||b?.spacerRightMm||b?.coupeReturn);
  if(fixedShelves||primeDrawers||spec.joints||spec.dividerJoints){
   const panels=built.items.map(i=>({...i,assistant_carcass:{spec,group_id}}));
   if(!built.drawerBanks?.some(b=>b?.swingReturn||b?.coupeReturn)&&(fixedShelves||spec.joints||spec.dividerJoints))nativeCarcassJoints(panels);

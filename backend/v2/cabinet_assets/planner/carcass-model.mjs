@@ -32,6 +32,7 @@ import {fittedPull,trimFace,validateEdgePull} from './wardrobe-edge-pulls.mjs';
 import {facadeLayout,hasFacadeProfiles,doorSide,usesProfileEdge,handlePlacement,drawerFacades,checkDrawerHandle} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {clearProfileShelves,verifyProfileSupports} from './wardrobe-door-hardware.mjs';
 import {hingeLoad} from './wardrobe-fronts.mjs';
+import {individualStock,checkFrameStock} from './wardrobe-layout.mjs';
 import {minimumDividerCamDepth,nativeCarcassJoints} from './carcass-joints.mjs';
 import {surroundLayout,surroundParts,surroundPart} from './wardrobe-surround.mjs';
 import {blankItem,validateBlank,edgeMeters} from './blanks-model.mjs';
@@ -78,6 +79,7 @@ export function carcassSpec(input={}){
     ['elevation',0,5000,'Низ от пола'],['shelfSetback',0,100,'Отступ полки'],['shelfGap',0,10,'Зазор полки']])
     if(!Number.isInteger(s[key])||s[key]<min||s[key]>max)throw Error(label+': '+min+'–'+max+'.');
   checkEdging(s.edging);
+  checkFrameStock(s);
   if(recipe.id==='sink'&&!s.edging)s.edgePolicy='all';
   if(![.4,.8,1,2,3].includes(s.edgeThickness)||!['front','all','none'].includes(s.edgePolicy))throw Error('Проверьте схему и толщину ПВХ.');
   if(typeof s.back!=='boolean')throw Error('Выберите вариант задней стенки.');
@@ -280,6 +282,8 @@ export function buildCarcass(input={},options={}){
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(toe)item.body_variant_id=plinthMaterial(s,options)??null;
+    if(t!==18&&T===18&&/^niche-\d+-\d+(?:-\d+)?-divider$/.test(key))
+      item.body_variant_id=options.drawerMaterialId??null;
     const rules=s.workRules;
     if((key==='back'||key==='back-right'||key.startsWith('appliance-back-'))&&rules?.rear?.material&&rules.rear.thickness===T)item.body_variant_id=rules.rear.material;
     if(/^drawer-\d+-\d+-bottom$/.test(key)&&rules?.drawer?.bottom&&T===(rules.drawer.family==='ball'?3:rules.drawer.family.startsWith('prime')?18:16))item.body_variant_id=rules.drawer.bottom;
@@ -428,7 +432,7 @@ export function buildCarcass(input={},options={}){
     if(isDrawers&&!bank)throw Error('Для общей стойки добавьте шуфляды в нишу.');
     const supported=isDrawers?[banks[slot],banks[nicheSlot(sec,zone.level,1)]].filter(Boolean):[];
     const front=isDrawers?Math.max(...supported.map(b=>b.mountFront)):0;
-    const depth=isDrawers?front-Math.min(...supported.map(b=>b.mountFront-b.rail.length)):D-innerRear-s.shelfSetback-reserve;
+    const depth=isDrawers?front-Math.min(...supported.map(b=>b.mountFront-(b.railSpan??b.rail.length))):D-innerRear-s.shelfSetback-reserve;
     const z=isDrawers?front-depth/2:shelfCentre;
     const postSetback=reserve||(s.dividerSetback??s.shelfSetback);
     if(halves.length>2&&(isDrawers||bank))throw Error('Для блока шуфляд доступна ниша с одной перегородкой.');
@@ -675,7 +679,7 @@ export function buildCarcass(input={},options={}){
   if(s.partFits||steppedNiches){
     for(const key of Object.keys(s.partFits??{}))if(!depthBounds.has(key))
       throw Error('Не найдена деталь с индивидуальными настройками. Верните её или удалите настройку в обработке деталей.');
-    if(fittedDepth||steppedNiches){
+    if(fittedDepth||steppedNiches||individualStock(s)){
       const installed=items.map(p=>({...p,assistant_carcass:{spec:s,group_id:prefix}}));
       nativeCarcassJoints(installed);
       for(const part of installed)if(part.blank_binding){

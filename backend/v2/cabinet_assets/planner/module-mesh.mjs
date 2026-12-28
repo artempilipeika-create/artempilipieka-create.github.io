@@ -41,10 +41,12 @@ function drawerDryerKey(it){
  const bank=spec.drawerBanks?.[0];
  return bank?.faces.some(f=>f.dryer)?[spec.width,spec.height,spec.depth,spec.front?.topProfile,bank.bottomOffset,bank.faces.map(f=>[f.dryer,f.height])]:null;
 }
+import {panelGuide} from './drawer-guides.mjs';
 function primeBank(it){
  const id=/:drawer-(\d+)-\d+-(?:side-left|side-right|bottom)$/.exec(it.item_id??'');
  const bank=id&&it.assistant_carcass?.spec?.drawerBanks?.[Number(id[1])];
- return bank?.railFamily==='concealed'?(bank.opening??'soft'):null;
+ const guide=panelGuide(bank,it);
+ return guide?.railFamily==='concealed'?(guide.opening??'soft'):null;
 }
 import aksCatalogue from './aks-wardrobe.json' with {type:'json'};
 import {drawerCamSeats,installedCuts} from './wardrobe-aks-native.mjs';

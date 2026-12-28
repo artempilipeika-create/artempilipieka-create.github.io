@@ -49,6 +49,8 @@ def thumbnail(url, max_size=320):
 
 def sample(visual=None):
     visual = visual or {}
+    if isinstance(visual.get('private_sample'), bytes):
+        return {'image': visual['private_sample'], 'color': None, 'label': 'Образец из личного каталога'}
     for key, label in [('texture_url', 'Текстура материала'),
                        ('preview_url', 'Образец, без текстуры')]:
         data = thumbnail(visual.get(key))

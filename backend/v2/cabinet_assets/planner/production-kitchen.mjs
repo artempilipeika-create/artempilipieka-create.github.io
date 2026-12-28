@@ -265,7 +265,7 @@ export function facadeSelector(parent,initial,request){
  find.onclick=async()=>{
   const token=++sequence;list.textContent='Ищем…';
   try{
-   const res=await request('/catalogue/materials?thickness=18&family=sheet&limit=100&q='+encodeURIComponent(input.value.trim()));
+   const res=await request('/catalogue/materials?thickness=18&family=sheet&limit=100&personal=1&q='+encodeURIComponent(input.value.trim()));
    if(token!==sequence||!parent.isConnected)return;
    list.replaceChildren();
    for(const c of res.items.filter(c=>Number(c.thickness)===18&&c.variant_id&&(!c.family||c.family==='board')&&!/МДФ|MDF|фанера|столешница/i.test(c.name))){

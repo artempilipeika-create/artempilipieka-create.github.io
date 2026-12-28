@@ -60,7 +60,7 @@ function widthDimensions(s,g,X,top,floor){
  return svg;
 }
 
-export function surroundDrawing(built,view){
+export function surroundDrawing(built,view,selection){
  const s=built.spec,a=s.surround??{},g=built.envelope,floor=301,total=(s.elevation??0)+g.height;
  const k=Math.min(235/g.width,266/total),X=x=>156+(x-g.centerX)*k,Y=y=>floor-(y+s.elevation)*k;
  const board=(x,y,w,h,fill)=>rect(X(x),Y(y+h),w*k,h*k,fill);
@@ -129,6 +129,18 @@ export function surroundDrawing(built,view){
   if(c.stripHeight)art+='<g opacity="0.6">'+board(start-(c.gapLeft??0),g.upperTop,g.capLength+(c.gapLeft??0)+(c.gapRight??0),c.stripHeight,leaves)+'</g>';
  }
  const left=X(g.minX),right=X(g.maxX),top=Y(g.height);
+ if(view==='surround'&&selection?.bodySizing){
+  for(const [key,title] of [['left','Левая боковина'],['right','Правая боковина'],['top','Крыша'],['bottom','Дно']]){
+   const part=built.parts.find(p=>p.key===key)?.item;
+   if(!part)continue;
+   const side=key==='left'||key==='right',y=part.elevation_mm-s.elevation+deferredFootLift(s);
+   const center=side?X(part.x):X(0),cy=side?Y(feet+s.height/2):Y(y+part.height/2);
+   const size=side?Math.min(90,s.height*k*.65):Math.min(70,w*k*.66);
+   art+='<g data-body-part="'+key+'" data-body-drag="'+key+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="'+title+'" cursor="'+(side?'ew':'ns')+'-resize">'+
+    '<title>'+title+' · потяните для изменения размера или нажмите для настройки</title>'+
+    '<rect x="'+fmt(center-(side?2.5:size/2))+'" y="'+fmt(cy-(side?size/2:2.5))+'" width="'+fmt(side?5:size)+'" height="'+fmt(side?size:5)+'" rx="2" fill="#216349" opacity=".72"/></g>';
+  }
+ }
  art+=widthDimensions(s,g,X,top,floor);
  const dimX=right+14;
  art+=line(dimX,top,dimX,floor)+line(dimX-4,top,dimX+4,top)+line(dimX-4,floor,dimX+4,floor)+label(dimX+7,(top+floor)/2,number(total)+' мм');

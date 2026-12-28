@@ -156,3 +156,37 @@ test('exports the real equal split from the lower facade edge through the downlo
  assert.equal(halves[1].wardrobe_trim.panels.find(p=>p.role==='face').production_note,'Лицевой стык сверху');
  assert.equal(payload.items.filter(row=>row.blank_item_id?.includes(':trim-left')).length,0);
 });
+
+import {createRequire} from 'node:module';
+import {arrangeBlocks,detachPanel,panelWarning} from '../../backend/v2/cabinet_assets/planner/exchange-parts.mjs';
+test('isolated cabinet panel and optional child groups pass the served importer without changing the source',async()=>{
+ const b=buildCarcass({width:1000,height:2100,depth:550,recipe:'shelves',surround:{
+  left:{kind:'filler',width:112},upper:{height:410,leaves:2,opening:'swing',side:'left',divider:true}}},
+  {idPrefix:'w',name:'Шкаф',frontMaterialId:'custom',bodyMaterialId:core.DEFAULT_MATERIALS.body_variant_id,backMaterialId:CARCASS_BACK_MATERIAL_ID});
+ const items=placeCarcass(b,{x:200,z:320,elevation_mm:100,rotation:90})
+  .map(it=>({...it,assistant_carcass:{group_id:'w',name:'Шкаф',spec:b.spec}}));
+ const panel=items.find(it=>it.item_id==='w:left');
+ panel.blank_grain={axis:'length'};
+ const before=JSON.stringify(items);
+ const importer=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const lib=vm.createContext({process,require:createRequire(import.meta.url),objects3d:{NewBlock(){}}});
+ vm.runInContext(importer.slice(0,importer.lastIndexOf('(function main()')),lib);
+ const send=async selection=>{
+  const e=exporter(items);
+  await e.context.exportBazisProjectReady('review',{scene:e.context.state,...selection});
+  const {payload,message}=await e.result();assert.ok(payload,message);
+  lib.validateProjectExport(payload);
+  lib.wardrobeBlockPlan(payload.items);
+  return payload;
+ };
+ const complete=await send({prepare:p=>arrangeBlocks(p,items)});
+ const groups=new Set(complete.items.map(r=>r.cabinet_block?.module_name));
+ for(const name of ['Корпус','Антресоль','Фальшпланки','Фурнитура'])assert.ok(groups.has(name),name);
+ const detached=await send({prepare:p=>detachPanel(p,panel),panelMessage:panelWarning});
+ assert.equal(detached.items.length,1);assert.equal(detached.minimum_importer,'9.9.101');
+ const full=complete.items.find(it=>it.blank_item_id===panel.item_id),one=detached.items[0];
+ for(const prop of ['blank','assembly_module','source_sha256','position','material_assignments'])assert.deepEqual(one[prop],full[prop]);
+ assert.equal(detached.technical_notes[0],panelWarning);
+ assert.throws(()=>detachPanel(complete,{...panel,blank_site_trim:{}}),/комплект/);
+ assert.equal(JSON.stringify(items),before);
+});

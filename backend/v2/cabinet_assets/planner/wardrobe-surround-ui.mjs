@@ -141,6 +141,8 @@ export function heightControl(ui){
 }
 export function updateHeights(ui,built){
  const f=ui.fields,h=lowerBodyHeight(f),body=ui.form.querySelector('[data-body-height]');
+ const installed=ui.form.querySelector('[data-installed-depth]');
+ if(installed&&document.activeElement!==installed)installed.value=built?.envelope.depth??'';
  const gap=ui.form.querySelector('[data-ceiling-gap]');
  if(gap&&gap!==document.activeElement&&Number.isFinite(f.overallHeight))gap.value=ui.app.adapter.room.height-f.overallHeight;
  const joint=f.surround?.cap&&ui.form.querySelector('[data-ceiling-result]');
@@ -645,12 +647,26 @@ export function wireBodySizing(ui){
  if(!root||root.dataset.bodySizing)return;
  root.dataset.bodySizing='1';
  wireUpperShelves(ui,root);
+ const rear=e=>{
+  const hit=e.target.closest?.('[data-back-choice-target]');
+  if(!hit||ui.busy||e.type==='keydown'&&!['Enter',' '].includes(e.key))return;
+  const select=ui.form.querySelector('[data-back-choice="'+hit.dataset.backChoiceTarget+'"]');
+  if(!select)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(ui.diagramExpanded)ui.zoomDiagram(false);
+  select.focus();try{select.showPicker?.();}catch{/* Keyboard selection remains available. */}
+ };
+ root.addEventListener('click',rear,true);root.addEventListener('keydown',rear,true);
  const horizontal=edge=>edge==='left'||edge==='right';
  const current=edge=>horizontal(edge)?ui.fields.width:ui.fields.height;
  const commit=(edge,value,anchor)=>{
   const max=ui.app?.adapter?.room?.height||5000;
   const next=resizeBodyEdge(ui.fields,edge,value,max);
-  if(horizontal(edge))ui.widthAnchor=anchor??(edge==='left'?'right':'left');
+  const widthAnchor=horizontal(edge)?anchor??(edge==='left'?'right':'left'):ui.widthAnchor;
+  if(ui.current?.metadata.row&&!ui.current.metadata.row.arranged&&ui.preparePlan){
+   ui.preparePlan('update',wardrobeSpec(next),next,{...ui.materialOptions(),widthAnchor});
+  }
+  if(horizontal(edge))ui.widthAnchor=widthAnchor;
   ui.fields=next;ui.changed(true);
  };
  function manual(edge){
@@ -659,7 +675,7 @@ export function wireBodySizing(ui){
   box.className='partition-choice';box.dataset.bodyEdit=edge;
   Object.assign(input,{type:'number',step:1,min:200,max:horizontal(edge)?2400:3000,value:current(edge),required:true});
   label.append(input);box.append(label);
-  let anchor=edge==='left'?'right':'left';
+  let anchor=ui.widthAnchor??(edge==='left'?'right':'left');
   if(horizontal(edge)&&ui.current)ui.select(box,'Сохранить',[['left','Левый край'],['right','Правый край'],['center','Центр']],anchor,v=>{anchor=v;});
   const note=el('p'),ok=el('button','Применить'),cancel=el('button','Отмена');
   ok.type=cancel.type='button';
@@ -684,13 +700,27 @@ export function wireBodySizing(ui){
  root.addEventListener('keydown',e=>{
   const hit=e.target.closest?.('[data-body-edge]');
   if(hit&&!ui.busy&&[' ','Enter'].includes(e.key)){e.preventDefault();e.stopImmediatePropagation();manual(hit.dataset.bodyEdge);}
+  const panel=e.target.closest?.('[data-body-part]');
+  if(!panel||ui.busy)return;
+  const edge=panel.dataset.bodyDrag;
+  if([' ','Enter'].includes(e.key)){
+   e.preventDefault();e.stopImmediatePropagation();ui.pickShelf?.(e);return;
+  }
+  if(!edge||!(horizontal(edge)?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown']).includes(e.key))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const sign=['left','top'].includes(edge)?-1:1,delta=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;
+  try{
+   commit(edge,current(edge)+sign*delta*(e.shiftKey?10:1));
+   root.querySelector('[data-body-drag="'+edge+'"]')?.focus({preventScroll:true});
+  }catch(error){ui.description.textContent=error.message;ui.output.textContent=error.message;}
  },true);
  root.addEventListener('pointerdown',e=>{
-  const hit=e.target.closest?.('[data-body-edge]');
-  if(!hit||ui.busy||e.button!==0)return;
+  const hit=e.target.closest?.('[data-body-edge],[data-body-drag]');
+  if(!hit||ui.busy||e.button!==0||e.isPrimary===false)return;
   const matrix=hit.getScreenCTM();if(!matrix)return;
   e.preventDefault();e.stopImmediatePropagation();
-  const edge=hit.dataset.bodyEdge,x=horizontal(edge),start=x?e.clientX:e.clientY;
+  const direct=hit.hasAttribute('data-body-drag'),edge=hit.dataset.bodyEdge??hit.dataset.bodyDrag;
+  const x=horizontal(edge),start=x?e.clientX:e.clientY,owner=direct?hit:root;
   const scale=Math.hypot(matrix.a,matrix.b),k=scale*Number(hit.dataset.scale),initial=current(edge);
   const sign=['left','top'].includes(edge)?-1:1;
   const id=e.pointerId,previous=ui.description.textContent;
@@ -701,18 +731,21 @@ export function wireBodySizing(ui){
    if(!moved&&Math.abs(d)<3)return;
    moved=true;value=Math.round(initial+sign*d/k);
    hit.setAttribute('transform','translate('+(x?d/scale:0)+' '+(x?0:d/scale)+')');
-   hit.querySelector('text').textContent=value;
+   if(!direct)hit.querySelector('text').textContent=value;
    ui.description.textContent=(x?'Ширина':'Высота')+' корпуса · '+value+' мм';
   };
   const finish=p=>{
    if(p.pointerId!==id)return;
-   root.removeEventListener('pointermove',move);root.removeEventListener('pointerup',finish);root.removeEventListener('pointercancel',finish);
-   hit.removeAttribute('transform');hit.querySelector('text').textContent=initial;ui.description.textContent=previous;
-   if(p.type==='pointercancel')return;
-   if(!moved){manual(edge);return;}
+   owner.removeEventListener('pointermove',move);
+   for(const event of ['pointerup','pointercancel','lostpointercapture'])owner.removeEventListener(event,finish);
+   hit.removeAttribute('transform');if(!direct)hit.querySelector('text').textContent=initial;ui.description.textContent=previous;
+   if(p.type!=='pointerup')return;
+   if(!moved){if(!direct)manual(edge);return;}
+   ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
    try{commit(edge,value);}catch(error){ui.description.textContent=error.message;ui.output.textContent=error.message;}
   };
-  root.setPointerCapture(id);root.addEventListener('pointermove',move);root.addEventListener('pointerup',finish);root.addEventListener('pointercancel',finish);
+  owner.setPointerCapture(id);owner.addEventListener('pointermove',move);
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])owner.addEventListener(event,finish);
  },true);
 }
 function wireSurroundDrag(ui){

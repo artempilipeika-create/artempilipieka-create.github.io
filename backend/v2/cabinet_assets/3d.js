@@ -205,6 +205,9 @@ function watchConstructorAccess(){
 }
 
 async function api(path,method='GET',body,headers={},options={}){
+  if(method==='GET'&&/^\/catalogue\/materials(?:\?|$)/.test(path)&&!/[?&]personal=/.test(path)){
+    path+=(path.includes('?')?'&':'?')+'personal=1';
+  }
   const r=await fetch('/api/v2'+path,{method,credentials:'same-origin',...(options.timeoutMs?{signal:AbortSignal.timeout(options.timeoutMs)}:{}),headers:{'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
   if(!r.ok){
     const d=await r.json().catch(()=>({}));
@@ -1221,6 +1224,7 @@ async function syncControls(){
 }
 function materialVisualLabel(m){
   const v=m?.visual||{};
+  if(m?.personal)return 'Свой материал · '+(v.texture_url?'текстура листа':v.preview_url?'фото, примерный цвет в 3D':'без фото');
   if(v.visual_status==='USER_PREVIEW')return 'Твой образец · цвет в 3D приблизительный';
   if(v.texture_url)return v.scale_confirmed===false?'Твоя текстура · масштаб ориентировочный':v.visual_status==='USER_TEXTURE'?'Твоя текстура':'Точная текстура';
   if(v.preview_url)return (v.source_kind==='supplier_preview'?'Образец поставщика':'Образец производителя')+(v.scale_confirmed?'':' · масштаб ориентировочный');
@@ -1635,6 +1639,7 @@ async function exportBazisProjectReady(mode,selection=null){
   button.disabled=true;
   try{
     const account=await api('/auth/me');
+    if(selection?.owner&&account.user_id!==selection.owner)throw Error('Аккаунт изменился. Откройте проект заново.');
     const staffTools=globalThis.MF_CONSTRUCTOR_ACCESS?.apply(account);
     if(direct&&account.capabilities?.constructor_b3d!==true)throw Error('Сборка .b3d недоступна для этого аккаунта.');
     if(!(account.capabilities?.constructor_bazis_export??staffTools)){status('Доступ к экспорту БАЗИС выдаёт администратор.');return;}
@@ -2109,7 +2114,9 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
     payload.editable_b3d=true;
     payload.b3d_warnings=notices;
   }
-  const json=JSON.stringify(payload,null,2);
+  if(payload.items.some(row=>row.blank?.edge_materials||row.blank?.grain_axis))payload.minimum_importer='9.9.101';
+  const outgoing=selection?.prepare?selection.prepare(payload):payload;
+  const json=JSON.stringify(outgoing,null,2);
   if(documentOptions)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+
     pendingCountertops.map(a=>a.label+' · '+a.target.width+' × '+a.target.depth+' мм. '+a.native_notes.join(' ')).join('\n')+
@@ -2120,11 +2127,11 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   a.download=exportSafeName(($('project-name').value.trim()||'Martin_Forest_Project')+(selection?.suffix||''))+'.mf-bazis.json';
   a.style.display='none';document.body.append(a);a.click();a.remove();
   selection?.downloaded?.();
-  globalThis.MF_ACTIVITY?.bazis(project.project_id);
+  if(globalThis.MF_ACTIVITY&&project?.project_id)globalThis.MF_ACTIVITY.bazis(project.project_id);
   setTimeout(()=>URL.revokeObjectURL(href),3000);
+  if(selection?.panelMessage){status(selection.panelMessage);return;}
   const adjusted=payload.items.filter(x=>x.construction?.native_adjustment);
   const guidance=[];
-  if(payload.items.some(row=>row.blank?.edge_materials||row.blank?.grain_axis))payload.minimum_importer='9.9.101';
   if(payload.minimum_importer)guidance.push('Для этого файла нужен импортёр БАЗИС '+payload.minimum_importer+' или новее. Скачать его можно в разделе «Инструменты производства».');
   if(hingeItems.some(it=>it.wardrobe_blum_part))guidance.push('Петли Blum и ответные планки выгружены отдельными деталями. Скачайте актуальный комплект фрагментов в «Инструментах производства».');
   if(hingeItems.some(it=>it.push_install))guidance.push('Типоны AKS и присадка включены в экспорт.');
@@ -2433,7 +2440,7 @@ document.addEventListener('mf:exchange-open',async()=>{
   if($('export-bazis').hidden||$('export-bazis').disabled||!globalThis.MF_PLANNER)return;
   try{
     const {openExchange}=await import('/account/planner/exchange.mjs');
-    openExchange(globalThis.MF_PLANNER,state,()=>state,project?.project_id,options=>exportBazisProjectReady('review',options));
+    openExchange(globalThis.MF_PLANNER,state,()=>state,project?.project_id,options=>exportBazisProjectReady('review',options),user?.user_id);
   }catch(e){status(e.message);}
 });
 window.addEventListener('keydown',e=>{

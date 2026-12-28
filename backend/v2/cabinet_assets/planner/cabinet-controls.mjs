@@ -23,6 +23,17 @@ function selectOptions(select,rows,value){
  if(value!=null)select.value=value;
 }
 
+export function contactAdvice(contact,drawer){
+ if(!contact)return '';
+ const label=String(contact.obstacle??'').toLocaleLowerCase('ru');
+ if(label.includes('пантограф'))return ' Сначала поднимите пантограф или измените его отступ в нише.';
+ if(label.includes('ручк'))return ' Проверьте выступ и положение ручки. Попробуйте изменить угол соседней двери.';
+ if(/петл|планка петли/.test(label))return ' Проверьте ось петли и направляющей, ширину проставки и зазор над фасадом.';
+ if(/перегород|стойк|боковин|простав/.test(label))return ' Проверьте ширину ниши, боковые зазоры и проставку со стороны петель.';
+ if(/шуфляд|ящик/.test(label))return ' Задвиньте соседнюю шуфляду или проверьте высоту и зазор фасадов.';
+ if(/стен|потолок|закладн/.test(label))return ' Проверьте монтажный зазор и положение шкафа в помещении.';
+ return drawer?' Попробуйте увеличить угол двери и проверьте боковые зазоры.':' Уменьшите угол или закройте соседний фасад.';
+}
 class OpeningControls{
  constructor(app){
   this.root=node('section');this.root.id='wardrobe-opening';this.root.hidden=true;
@@ -132,8 +143,7 @@ class OpeningControls{
   if(hidden)options.push(['0-2','Скрытая · за '+(hidden.behind?'верхним':'нижним')+' фасадом']);
   selectOptions(this.drawer,options,m.drawer);
   this.extend.textContent=this.magic?(m.requested==='magic'?'Задвинуть корзины':'Выдвинуть корзины'):m.drawer&&m.drawer===m.requested?'Задвинуть шуфляду':'Выдвинуть шуфляду';
-  const advice=!m.contact?'':m.requested||m.shown?' Задвиньте шуфляду или откройте мешающую дверь шире. Проверьте положение ручек и проставок.':
-   ' Уменьшите угол, закройте соседний фасад или проверьте выступ ручки.';
+  const advice=contactAdvice(m.contact,m.requested||m.shown);
   this.result.textContent=m.message+advice;this.result.hidden=!m.message;this.result.dataset.contact=String(Boolean(m.contact));
  }
 }

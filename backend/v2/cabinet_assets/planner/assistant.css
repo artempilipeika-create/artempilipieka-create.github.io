@@ -819,6 +819,8 @@ dialog .mf-fav-row button.mf-fav-star,dialog button.mf-fav-star,#mf-production .
 dialog .mf-fav-row button.mf-fav-star[aria-pressed=true],dialog button.mf-fav-star[aria-pressed=true],#mf-production .mf-fav-row button.mf-fav-star[aria-pressed=true]{background:#fff7de;color:#98630c;border-color:#deb660}
 
 #planner-assistant-dialog [data-body-edge]{touch-action:none}
+#planner-assistant-dialog [data-body-drag]{touch-action:none}
+#planner-assistant-dialog [data-body-drag]:is(:focus-visible,:hover) rect{fill:#8dc5ac;stroke:#18583e}
 
 /* The existing form stays mounted during full-screen editing. */
 #planner-assistant-dialog .mf-form-resizer,

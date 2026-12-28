@@ -732,7 +732,24 @@ class DrawerFloorGroove(StrictModel):
     offset: int = Field(strict=True,ge=1,le=14)
 
 
+class WoodenDrawerGuide(StrictModel):
+    railFamily: Literal['ball', 'concealed']
+    opening: Literal['soft', 'push'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    faceFixing: Literal['cam', 'plank'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    railLength: Literal[250,300,350,400,450,500,550,600] | None = Field(default=None, exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def matching_guide(self):
+        if self.railFamily == 'ball':
+            if self.opening or self.faceFixing:
+                raise ValueError('Крепление фасада и открывание задаются для скрытых направляющих.')
+        elif not self.opening or not self.faceFixing or self.railLength and not 300 <= self.railLength <= 550:
+            raise ValueError('Проверьте длину, открывание и крепление PRIME для этой шуфляды.')
+        return self
+
+
 class DrawerFace(StrictModel):
+    guide: WoodenDrawerGuide | None = Field(default=None, exclude_if=lambda v:v is None)
     panels: dict[Literal['sides','front','rear','bottom'],DrawerPanelFinish] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
     floorGroove: DrawerFloorGroove | None = Field(default=None,exclude_if=lambda v:v is None)
     box: WoodenDrawerBox | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -840,12 +857,14 @@ class DrawerBank(StrictModel):
 
     def span(self, aligned=False, reveals=None):
         for face in self.faces:
+            if face.guide and (not self.layout or face.system or face.dryer):
+                raise ValueError('Отдельные направляющие выбирают для деревянного короба в нише шкафа.')
             if (face.floorGroove or face.panels) and not self.layout:
                 raise ValueError('Привяжите блок к нише перед настройкой деталей короба.')
             if face.floorGroove:
                 if face.floorGroove.clearance is not None and face.floorGroove.clearance>=face.floorGroove.depth:
                     raise ValueError('Монтажный зазор должен быть меньше глубины паза.')
-                if face.system or self.railFamily=='concealed' or face.floorGroove.offset+face.floorGroove.width>17:
+                if face.system or (face.guide or self).railFamily=='concealed' or face.floorGroove.offset+face.floorGroove.width>17:
                     raise ValueError('Для дна в пазу нужен деревянный короб с шариковыми направляющими и свободное место под ними.')
             if any(p.thickness==3 and p.edges is not None for p in (face.panels or {}).values()):
                 raise ValueError('Для дна ЛХДФ 3 мм кромление недоступно.')
@@ -2017,7 +2036,8 @@ class CarcassDesign(CarcassSpec):
         if side.kind=='filler':
             return True
         front=self.front
-        projection=max((22 if bank.railFamily=='concealed' and bank.opening=='push' else 18
+        projection=max((22 if any((f.guide or bank).railFamily=='concealed' and (f.guide or bank).opening=='push'
+                                 and not f.system for f in bank.faces) else 18
                         for bank in self.drawerBanks or [] if bank and bank.kind=='external'),default=0)
         if front:
             def band(row,swing):
@@ -2129,7 +2149,12 @@ class CarcassDesign(CarcassSpec):
     def panel_thickness(self, key):
         if self.desk and re.fullmatch(r'shelf-base-\d+',key):
             key='bottom'
-        return 36 if key in (self.gluedPanels or ()) else self.thickness
+        if key in (self.gluedPanels or ()):
+            return 36
+        fit=(self.partFits or {}).get(key)
+        if key in ('left','right','top','bottom') and fit and fit.stock:
+            return fit.stock
+        return self.thickness
 
     def clear_widths(self):
         inner=self.width-self.panel_thickness('left')-self.panel_thickness('right')
@@ -2779,6 +2804,13 @@ class CarcassDesign(CarcassSpec):
             wardrobe = not self.kitchenModel and self.recipe in ('shelves','divided')
             if self.dresser or self.desk or not (wardrobe or vitrine_pair):
                 raise ValueError('Ширину створок можно задать для распашного шкафа или двухдверной витрины.')
+        if self.partFits and any(fit.stock and fit.stock!=self.thickness and key in ('left','right','top','bottom') for key,fit in self.partFits.items()):
+            if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.gluedPanels or self.feet
+                    or self.hanger or self.bottomFit=='none' or self.surround or self.liftFront or self.rods or self.fittings
+                    or any(self.drawerBanks or []) or self.nichePanels or self.nicheSplits
+                    or self.front and (self.front.topProfile or self.front.edgeProfiles or self.front.division and self.front.division.gola)
+                    or any(self.panel_thickness(key) not in (16,18,25) for key in ('left','right','top','bottom'))):
+                raise ValueError('Разная толщина боковин, крыши и дна поддерживается для обычного шкафа без дополнительных механизмов.')
         if self.gluedPanels and (not (self.desk or self.dresser) or self.thickness!=18
                 or len(set(self.gluedPanels))!=len(self.gluedPanels) or self.desk=='straight' and 'bottom' in self.gluedPanels):
             raise ValueError('Проверьте детали для склейки ЛДСП 18 + 18 мм.')
@@ -3353,20 +3385,25 @@ class CarcassDesign(CarcassSpec):
                         if max_width<40:
                             raise ValueError('Слишком большие боковые зазоры шуфляд.')
                     span=bank.span(bool(aligned) or self.kitchenStandard in (7,8), reveals)
-                    if bank.railLength:
-                        required=bank.railLength+(3 if bank.railFamily=='concealed' else 5)+(4 if inside and bank.opening=='push' else 0)
-                        if depth<required:
-                            raise ValueError(f'Секция {i+1} · не хватает глубины для зафиксированной направляющей {bank.railLength} мм.')
+                    individual = any(f.guide for f in bank.faces)
+                    if individual and (self.kitchenModel or self.dresser or self.desk):
+                        raise ValueError('Индивидуальные направляющие предусмотрены для ниш шкафа.')
+                    guides = [(f.guide or bank) for f in bank.faces if not f.system] if individual else [bank]
+                    for guide in guides:
+                        if guide.railLength:
+                            required=guide.railLength+(3 if guide.railFamily=='concealed' else 5)+(4 if inside and guide.opening=='push' else 0)
+                            if depth<required:
+                                raise ValueError(f'Секция {i+1} · не хватает глубины для зафиксированной направляющей {guide.railLength} мм.')
+                        if guide.railFamily=='concealed':
+                            push=guide.opening=='push'
+                            if depth-(4 if inside and push else 0)<303 or w-left-right<(226 if push else 200) or push and w-left-right>1206:
+                                raise ValueError(f'Секция {i+1}: недостаточно места для выбранной направляющей PRIME.')
                     if bank.swingPads:
                         for side,pad in [('left',left),('right',right)]:
                             post=getattr(bank.swingPads,side+'Depth')
-                            if pad and post and not mirror and (post>depth or bank.railLength and post<bank.railLength):
+                            if pad and post and not mirror and (post>depth or any(g.railLength and post<g.railLength for g in guides)):
                                 raise ValueError('Проверьте глубину опоры направляющей.')
                     top=(bank.bottomOffset or 0)+span+(self.thickness if inside else 0)
-                    if bank.railFamily=='concealed':
-                        push=bank.opening=='push'
-                        if depth-(4 if inside and push else 0)<303 or w-left-right<(226 if push else 200) or push and w-left-right>1206:
-                            raise ValueError(f'Секция {i+1}: недостаточно места для выбранной направляющей PRIME.')
                     ceiling=self.height-(self.panel_thickness('top') if inside or self.desk and self.gluedPanels else 0)
                     if top>ceiling or w-left-right<163 or depth<255:
                         raise ValueError(f'Секция {i+1}: блоку AKS недостаточно места.')
@@ -3537,7 +3574,7 @@ class CarcassDesign(CarcassSpec):
             if self.recipe!='divided' or len(self.dividerPositions)!=self.sections-1:
                 raise ValueError('Задайте положение каждой внутренней стойки.')
             start=0
-            for end in [*self.dividerPositions,self.width-2*self.thickness]:
+            for end in [*self.dividerPositions,self.width-self.panel_thickness('left')-self.panel_thickness('right')]:
                 if end-start-2*self.shelfGap < 100:
                     raise ValueError('Секция слишком узкая. Измените положение стойки.')
                 start=end+self.thickness

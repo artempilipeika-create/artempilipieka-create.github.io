@@ -6,7 +6,7 @@ import {sectionOf} from './wardrobe-layout.mjs';
 import applications from './blum-applications.json' with {type:'json'};
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
 import pulls from './pull-catalogue.mjs';
-import {sectionWidths} from './wardrobe-layout.mjs';
+import {sectionWidths,panelThickness} from './wardrobe-layout.mjs';
 import {rowFrontMode,rowLeafKeys,rowOpening,rowInnerHinge,rowSupport,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
 
 export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...z1.boardHinges,...z1.hinges,...applications.hinges].map(p=>[p.article,p]));
@@ -137,7 +137,7 @@ export const insetPanelDepth=(f,key)=>frameInfo(settingFor(f,key).modusFrame)?.h
 export const insetDepth=(f,key)=>settingFor(f,key).recess??2;
 export const usesDivider=f=>Object.keys(f?.hinges??{}).some(key=>onDivider(f,key));
 export function dividerAxes(s){
- let x=s.thickness;
+ let x=s.partFits?.left?.stock??s.thickness;
  return sectionWidths(s).slice(0,-1).map(w=>{x+=w+s.thickness;return x-s.thickness/2;});
 }
 export function middleDivider(s){
@@ -201,12 +201,12 @@ export function adjustedHingeDoors(s,rows,anchor){
    else a=center+reveal;
   }
   if(inset){
-   if(near(a,1.5))a+=s.thickness;
+   if(near(a,1.5))a+=panelThickness(s,'left');
    else if(axes.some(x=>near(a,x+1.5)||near(a,x+2)))a=Math.max(a,center+s.thickness/2+1.5);
-   if(near(b,s.width-1.5))b-=s.thickness;
+   if(near(b,s.width-1.5))b-=panelThickness(s,'right');
    else if(axes.some(x=>near(b,x-1.5)||near(b,x-2)))b=Math.min(b,center-s.thickness/2-1.5);
-   if(near(low,1.5)&&s.bottomFit!=='none')low+=s.thickness;
-   if(near(high,s.height-1.5))high-=s.thickness;
+   if(near(low,1.5)&&s.bottomFit!=='none')low+=panelThickness(s,'bottom');
+   if(near(high,s.height-1.5))high-=panelThickness(s,'top');
    if(anchor&&p.key.includes('upper-'))low=Math.max(low,anchor.y+s.thickness+1.5);
    if(anchor&&p.key.includes('lower-'))high=Math.min(high,anchor.y-1.5);
   }

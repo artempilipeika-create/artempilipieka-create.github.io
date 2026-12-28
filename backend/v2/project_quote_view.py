@@ -29,7 +29,7 @@ def selected_materials(item):
             yield 'Полка', str(ident)
 
 
-def material_selection(conn, scene, release):
+def material_selection(conn, scene, release, *, uid=None):
     ids = {ident for item in scene.get('items') or [] for _, ident in selected_materials(item)}
     for key in ('plinths', 'wallPanels'):
         ids.update(str(item['material_id']) for item in scene.get(key) or [] if item.get('material_id'))
@@ -37,6 +37,11 @@ def material_selection(conn, scene, release):
     found = catalogue.material_snapshots(conn, release, [UUID(ident) for ident in ids - {WORKTOP_ID}],
                                          include_archived=True)
     cards.update({ident: safe_item(*row) for ident, row in found.items()})
+    if uid:
+        from .personal_materials import project_cards
+        for key, card in project_cards(conn, uid, ids - cards.keys()).items():
+            cards[key] = {field: card[field] for field in ('name','manufacturer','article','variant_id',
+                                                           'length','width','thickness','grain','rotation')}
     return cards
 
 
