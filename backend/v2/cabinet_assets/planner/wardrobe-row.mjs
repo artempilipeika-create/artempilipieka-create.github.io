@@ -1,6 +1,8 @@
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {localPoint,worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
-import {CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
+import {CARCASS_BACK_MATERIAL_ID,buildCarcass} from './carcass-model.mjs';
+import {alignPullSet,installedSurfacePulls} from './handle-groups.mjs';
+import {requireFit} from './hardware-fit.mjs';
 import {DEFAULT_MATERIALS,placementError} from './furniture-core.mjs';
 import {wardrobeNames} from './wardrobe-blocks.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
@@ -130,6 +132,38 @@ export function alignWardrobes(row,reference,axis){
  row.cabinets.forEach((c,i)=>{c.fields=drafts[i];});
 }
 
+export function rowPulls(row){
+ return row.cabinets.flatMap((entry,index)=>{
+  try{
+   const spec=wardrobeSpec(structuredClone(entry.fields));
+   return installedSurfacePulls(spec).map(({leaf,axis,article})=>({
+    id:index+':'+leaf.key,index,leaf,article,height:axis.height
+   }));
+  }catch(e){throw Error('Шкаф '+(index+1)+' · '+e.message);}
+ });
+}
+export function alignRowPulls(row,ids,height){
+ const wanted=new Set(ids),rows=rowPulls(row).filter(p=>wanted.has(p.id));
+ if(!rows.length||rows.length!==wanted.size)throw Error('Выберите ручки на фасадах ряда.');
+ const pending=[];
+ for(const index of new Set(rows.map(p=>p.index))){
+  const entry=row.cabinets[index];
+  try{
+   const targets=rows.filter(p=>p.index===index).map(p=>p.leaf);
+   const spec=wardrobeSpec(structuredClone(entry.fields));
+   const aligned=alignPullSet(spec,targets,'horizontal',height);
+   const f=structuredClone(entry.fields);
+   for(const l of targets){
+    if(l.slot==null)(f.front.handles??={})[l.key]=aligned.front.handles[l.key];
+    else f.drawerBanks[l.slot].faces[l.index].handle=aligned.drawerBanks[l.slot].faces[l.index].handle;
+   }
+   if(aligned.handleGroups)f.handleGroups=aligned.handleGroups;
+   requireFit(buildCarcass(wardrobeSpec(f),{idPrefix:'row-pulls-'+index}));
+   pending.push({entry,f});
+  }catch(e){throw Error('Шкаф '+(index+1)+' · '+e.message);}
+ }
+ for(const {entry,f} of pending){entry.fields=f;entry.autoFront=false;}
+}
 export function equalWardrobes(room,row){
  const usable=wallLength(room,row.wall)-row.left-row.right;
  const units=row.cabinets.map(c=>({...c,fields:structuredClone(c.fields)}));

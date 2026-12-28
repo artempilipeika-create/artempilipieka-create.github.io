@@ -3,6 +3,8 @@ import {blankStockThickness} from './blanks-model.mjs';
 import {searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {edgeCaption} from './edging.mjs';
 import {openingPoints} from './panel-openings.mjs';
+import {grainControls} from './part-grain-ui.mjs';
+import {grainNote} from './part-grain.mjs';
 import {productId,category,categories,isPanel,edgeEditable,edgeEdit,registerEdges,colors,tapeColor,
  operation,rename,groupRows,enclosed,elevationRects,replaceDecor,estimateScene} from './part-register.mjs';
 
@@ -57,6 +59,17 @@ export class PartRegister{
      this.plan=true;this.panel.open=true;this.draw();
    });
    b.dataset.productionOnly='';b.className='secondary';b.id='mf-show-parts';menu.append(b);
+   const exchange=button('Сверка с БАЗИС',()=>{
+    if(!this.staff())return;
+    const details=menu.closest('details');if(details)details.open=false;
+    document.dispatchEvent(new Event('mf:exchange-open'));
+   });
+   exchange.className='secondary';exchange.dataset.productionOnly='';exchange.id='mf-exchange';
+   const original=document.querySelector('#export-bazis');
+   if(original){
+    const sync=()=>{exchange.hidden=original.hidden;};
+    menu.append(exchange);sync();new MutationObserver(sync).observe(original,{attributes:true,attributeFilter:['hidden']});
+   }
   }
   this.host.addEventListener('mf:parts-rendered',()=>{if(this.active)this.draw();});
   this.panel.addEventListener('toggle',()=>{
@@ -158,7 +171,7 @@ export class PartRegister{
    const mark=g?g.index+'.'+String(++g.count).padStart(2,'0'):'—';
    const m=it?adapter.material(r.part?.material?.variant_id??(r.role==='front'?it.front_variant_id:it.body_variant_id)):null;
    const material=r.row.cells[3].textContent;
-   const op=operation(it,r.part);
+   const op=[operation(it,r.part),it?.blank_grain&&grainNote(it)].filter(Boolean).join(' · ');
    return {...r,owner,key,mark,it,material,article:m?.article??'',thickness:r.part?.thickness??it?.blank_thickness_mm,
      operation:op,terms:normalize([owner,mark,material,m?.article,r.title,op,it?.production_note].join(' '))};
   });
@@ -237,6 +250,7 @@ export class PartRegister{
    box.append(el('small',metrics.sides.map(s=>s.name+' '+mm(s.t)).join(' · ')+' мм'));
    if(m)box.append(el('p',[m.name,m.article].filter(Boolean).join(' · ')));
    if(m?.auto_edges&&metrics.code.includes('1'))box.append(el('small',edgeCaption(m,metrics.t)));
+   grainControls(this,it,box,m);
    if(this.edges&&edgeEditable(it))this.edgeEditor(it,metrics);
   }
   const edit=el('details');edit.append(el('summary','Название и примечание для цеха'));

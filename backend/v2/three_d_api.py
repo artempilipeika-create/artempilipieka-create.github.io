@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
 from .assistant_model import PanelOpenings
+from .panel_grain import PanelGrain
 from .activity_api import note as activity_note
 from .assistant_model import KitchenRows, KitchenGaps, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, UpperKB, LowerKB, TallKB, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
@@ -532,6 +533,7 @@ class FurnitureItem(StrictModel):
     blank_vent: VentCut|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_machining: PanelCutList|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_cutouts: PanelOpenings|None=Field(default=None,exclude_if=lambda v:v is None)
+    blank_grain: PanelGrain|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_pull: InsetEdgeGrip|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_binding: BlankBinding|None=None
     blank_hook: BlankHook|None=None
@@ -695,6 +697,11 @@ class FurnitureItem(StrictModel):
                     or not re.fullmatch(r'(?:(?:mezz-)?(?:top|bottom|back|left|right)|shelf-vent-(?:hood-cap|(?:mezz-)?floor|fixed-[0-3])|vent-(?:mezz-)?turn-[lr])',key)
                     or min(hole.u,hole.v,self.blank_width_mm-hole.u,self.blank_length_mm-hole.v)<hole.diameter/2+3):
                 raise ValueError('Проверьте вырез под воздуховод и его привязку к модулю.')
+        if self.blank_grain and (self.module_type!='blank' or self.blank_lamination or
+                self.blank_front_material or self.blank_front_frame or
+                self.blank_shelf and not self.blank_shelf.startswith('board/') or
+                self.blank_grain.grid and self.blank_axis!='front'):
+            raise ValueError('Проверьте направление текстуры и тип детали.')
         if group and (group.spec.cutouts or {}).get(key) != self.blank_cutouts:
             raise ValueError('Вырезы на детали должны совпадать с анкетой шкафа.')
         if self.blank_cutouts:

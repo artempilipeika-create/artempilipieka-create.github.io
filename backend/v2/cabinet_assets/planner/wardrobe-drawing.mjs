@@ -380,6 +380,20 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    }
    drawing+=label(200,279,'MS '+plan.series.sku+' · '+plan.n+' ств. · '+plan.B+' × '+plan.T+' мм');
  }
+ if(editor&&selection.bodySizing){
+   const mid=X(0),cy=Y(H/2),top=Y(H),low=Y(footHeight(s));
+   const grip=(edge,x,y,vertical,value,label)=>{
+    const w=vertical?26:9,h=vertical?9:26;
+    return '<g data-body-edge="'+edge+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="'+label+' · '+value+' мм" cursor="'+(vertical?'ns':'ew')+'-resize">'+
+     '<title>'+label+'. Потяните за край или нажмите для точного ввода.</title>'+
+     '<rect x="'+num(x-w/2)+'" y="'+num(y-h/2)+'" width="'+w+'" height="'+h+'" rx="3" fill="#e4f3ed" stroke="#286951"/>'+
+     '<text x="'+num(x)+'" y="'+num(y+2.6)+'" font-size="7.5" text-anchor="middle" fill="#124b39"'+(vertical?'':' transform="rotate(-90 '+num(x)+' '+num(y)+')"')+'>'+value+'</text></g>';
+   };
+   ends+=grip('left',X(-W/2)-5,cy,false,W,'Ширина корпуса · левая боковина');
+   ends+=grip('right',X(W/2)+5,cy,false,W,'Ширина корпуса · правая боковина');
+   ends+=grip('top',mid+Math.min(18,W*k/4),top+1,true,s.height,'Высота корпуса · крыша');
+   if(s.bottomFit!=='none')ends+=grip('bottom',mid,low+4,true,s.height,'Высота корпуса · дно');
+ }
  return view==='sections'?'<g data-cabinet-art="">'+drawing+dimensions+handles+ends+'</g>'+selectedOutline:drawing;
 }
 function underside(s,envelope){

@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import Field,BeforeValidator,model_validator
 from .auth_api import StrictModel
 from .calculation_math import dec
+from .panel_grain import GrainGrid
 
 Exact=Annotated[Decimal,BeforeValidator(dec)]
 Positive=Annotated[Exact,Field(gt=0,le=100000)]
@@ -60,6 +61,7 @@ class Detail(StrictModel):
     customer_reason: Reason | None=None
     rotation: bool=Field(default=False,strict=True)
     grain: Literal['none','length','width','unknown']='unknown'
+    grain_grid: GrainGrid|None=Field(default=None,exclude_if=lambda v:v is None)
     route: Literal['solid','glued_18_18']='solid'
     glue_backing: GlueBacking | None=None
     packaging: bool=Field(default=False,strict=True)

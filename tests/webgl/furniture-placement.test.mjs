@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
-import {furniture,lineAt,snapFurniture,shiftFurniture,toePlan,sharedPostPlan} from '../../backend/v2/cabinet_assets/planner/furniture-placement.mjs';
+import {furniture,lineAt,snapFurniture,shiftFurniture,toePlan,sharedPostPlan,commonUpperPlan,roofRun} from '../../backend/v2/cabinet_assets/planner/furniture-placement.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {rotateShortcut,quarterTurn} from '../../backend/v2/cabinet_assets/planner/mobility.mjs';
 import {Interaction} from '../../backend/v2/cabinet_assets/planner/interaction.mjs';
@@ -14,6 +14,18 @@ import {newDresser,syncDresser} from '../../backend/v2/cabinet_assets/planner/dr
 import {surroundLayout} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
 import {worldPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {resizeBodyEdge} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-ui.mjs';
+import {duplicateSection} from '../../backend/v2/cabinet_assets/planner/wardrobe-section-presets.mjs';
+import {editPartition} from '../../backend/v2/cabinet_assets/planner/wardrobe-partition.mjs';
+
+test('Mirror a section keeping its locked side, full copy leaves the input intact',()=>{
+ const f=editPartition({...newWardrobe(),width:1600,sections:2,sectionShelves:[1,0]},{section:0,level:0}).fields;
+ Object.assign(f.nicheSplits[0],{leftWidth:300,lockedLeft:true});
+ const orig=structuredClone(f);
+ assert.equal(duplicateSection(f,0,1,true).fields.nicheSplits[1].lockedRight,300);
+ assert.equal(duplicateSection(f,0,1).fields.nicheSplits[1].leftWidth,300);
+ assert.deepEqual(f,orig);
+});
 
 function scenario(dresser=false,r=0,sections=1){
  const state={room:{width:5000,depth:5000,height:2700,setup_complete:true},items:[]};
@@ -31,6 +43,55 @@ function scenario(dresser=false,r=0,sections=1){
  return a;
 }
 const dump=(name,a,items)=>{if(process.env.MF_TEST_OUTPUT)writeFileSync(process.env.MF_TEST_OUTPUT+'/'+name+'.json',JSON.stringify({schema_version:2,room:a.room,items}));};
+
+test('Edge sizing keeps body top when raising bottom and respects upper lock',()=>{
+ const f={...newWardrobe(),width:900,height:2000};
+ const g=resizeBodyEdge(f,'bottom',1900);
+ assert.equal(g.elevation,100);
+ assert.equal(g.height,1900);
+ assert.equal(f.height,2000);
+ assert.equal(resizeBodyEdge(g,'left',970).width,970);
+ assert.throws(()=>resizeBodyEdge(g,'bottom',2100),/на полу/);
+ f.surround={upper:{height:400,heightLock:'body'}};
+ assert.throws(()=>resizeBodyEdge(f,'top',2100),/зафиксирована/);
+});
+for(const r of [0,90,180,270])test('Right edge anchors width after rotation '+r,()=>{
+ const a=scenario(false,r),[first]=furniture(a.items);
+ a.state.items=first.parts;a.select(first.parts[0].item_id);
+ const plan=prepareAssistantPlan(a,{action:'update',spec:wardrobeSpec({...first.spec,width:900})},{widthAnchor:'right'});
+ assert.equal(furniture(plan.next)[0].right,first.right);
+});
+
+for(const r of [0,90,180,270])test('Common upper cabinet is a separate editable assembly at '+r,()=>{
+ const a=scenario(false,r),[first,second,other]=furniture(a.items);
+ const original=structuredClone(a.items),ids=[second.id,first.id];
+ const base=roofRun(a.items,ids);
+ assert.equal(base.width,2000);
+ assert.equal(base.elevation,first.pos.elevation_mm+first.box.height);
+ const plan=commonUpperPlan(a,a.items,ids,{height:460,front:'four',shelves:1,atSeams:true});
+ assert.equal(plan.spec.width,2000);assert.equal(plan.spec.sections,2);
+ assert.deepEqual(plan.widths,[973,973]);
+ assert.deepEqual(plan.next.slice(0,a.items.length),original);
+ const cabinet=furniture(plan.next).at(-1);
+ assert.equal(cabinet.left,first.left);assert.equal(cabinet.right,second.right);
+ assert.equal(cabinet.back,first.back);assert.equal(cabinet.r,r);
+ assert.equal(cabinet.parts.filter(p=>p.blank_axis==='front').length,4);
+ assert.equal(cabinet.parts.filter(p=>p.item_id.includes(':shelf-')).length,2);
+ const shifted=commonUpperPlan(a,a.items,ids,{height:470,width:1800,depth:550,dx:50,dz:15,sections:1});
+ const u=furniture(shifted.next).at(-1);
+ assert.equal(u.left,first.left+50);assert.equal(u.back,first.back+15);
+ assert.throws(()=>commonUpperPlan(a,a.items,[second.id,other.id]),/соседние/);
+ assert.throws(()=>commonUpperPlan(a,a.items,ids,{height:1200}),/потолка/);
+ assert.throws(()=>commonUpperPlan(a,plan.next,ids));
+ assert.deepEqual(a.items,original);
+ a.state.items=JSON.parse(JSON.stringify(plan.next));a.select(cabinet.parts[0].item_id);
+ const selected=selectedCarcass(a);
+ assert.equal(selected.metadata.group_id,plan.id);
+ const next=prepareAssistantPlan(a,{action:'update',spec:wardrobeSpec({...plan.spec,sectionShelves:[1,0]})});
+ assert.equal(next.items[0].assistant_carcass.group_id,plan.id);
+ assert.deepEqual(JSON.parse(JSON.stringify(next.next.filter(p=>p.assistant_carcass.group_id!==plan.id))),JSON.parse(JSON.stringify(original)));
+ if(!r)dump('common-upper',a,plan.next);
+});
 
 test('R works in different layouts, never overrides editing, IME or modifier shortcuts',()=>{
  const key={code:'KeyR',key:'к'};

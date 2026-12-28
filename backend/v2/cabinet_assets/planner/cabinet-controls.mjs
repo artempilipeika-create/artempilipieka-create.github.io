@@ -32,6 +32,25 @@ class OpeningControls{
   this.angleRow=label('Угол открывания','wardrobe-opening-angle',this.range);
   this.angle=node('output');this.angle.setAttribute('for',this.range.id);this.angleRow.append(this.angle);
   this.range.oninput=()=>app.scene.setWardrobeAngle(this.range.valueAsNumber);
+  this.precise=node('div');this.precise.className='mf-manual-angle';
+  this.degrees=node('input');Object.assign(this.degrees,{type:'number',min:0,max:maxOpening,step:.1,required:true});
+  this.degrees.setAttribute('aria-label','Точный угол выбранной двери, °');
+  this.degrees.title='Введите угол в градусах и нажмите Enter';
+  this.degrees.onchange=()=>{
+   if(this.degrees.reportValidity())app.scene.setWardrobeAngle(this.degrees.valueAsNumber);
+   this.degrees.value=this.range.value;
+  };
+  this.degrees.onkeydown=e=>{
+   if(e.key==='Enter'){e.preventDefault();this.degrees.blur();}
+   if(e.key==='Escape'){e.stopPropagation();this.degrees.value=this.range.value;this.degrees.blur();}
+  };
+  const pose=(name,angle,title)=>{
+   const b=button(name,()=>app.scene.setWardrobeAngle(angle??Number(this.range.max)));
+   b.title=title;b.setAttribute('aria-label',title);return b;
+  };
+  this.precise.append(this.degrees,pose('0°',0,'Закрыть выбранную дверь'),pose('45°',45,'Открыть выбранную дверь на 45°'),
+    pose('Макс.',null,'Открыть выбранную дверь до допустимого угла'));
+  this.root.append(this.precise);
   this.drawer=node('select');this.drawerRow=label('Шуфляда','wardrobe-opening-drawer',this.drawer);
   this.drawer.onchange=()=>{app.scene.wardrobeMotion.drawer=this.drawer.value;app.cabinets?.sync();};
   this.extend=button('Выдвинуть шуфляду',()=>{
@@ -56,13 +75,15 @@ class OpeningControls{
  sync(m,members,s){
   this.pin.hidden=Boolean(s.coupeMS161||s.workshop?.magicCorner||s.kitchenBasket);
   const leaves=members.filter(viewingDoor),drawers=members.filter(it=>drawerFacadeKey(leafKey(it)));
-  this.leafRow.hidden=this.angleRow.hidden=!leaves.length;
+  this.leafRow.hidden=this.angleRow.hidden=this.precise.hidden=!leaves.length;
   this.magic=Boolean(s.workshop?.magicCorner);
   this.drawerRow.hidden=!drawers.length;this.extend.hidden=!drawers.length&&!this.magic;
   selectOptions(this.leaf,leaves.map(it=>[it.item_id,viewingDoorLabel(it)]),m.leaf);
   if(m.leaf){
    const degrees=m.degrees(m.leaf),text=degrees.toLocaleString('ru-RU')+'°';
    this.range.max=angleLimit(leaves.find(it=>it.item_id===m.leaf));this.range.value=degrees;this.angle.value=text;this.range.setAttribute('aria-valuetext',text);
+   this.degrees.max=this.range.max;
+   if(document.activeElement!==this.degrees)this.degrees.value=this.range.value;
   }
   const options=drawers.map(it=>{
    const {slot,index}=drawerFacadeKey(leafKey(it)),section=sectionOf(slot),level=levelOf(slot);
@@ -73,7 +94,9 @@ class OpeningControls{
   if(hidden)options.push(['0-2','Скрытая · за '+(hidden.behind?'верхним':'нижним')+' фасадом']);
   selectOptions(this.drawer,options,m.drawer);
   this.extend.textContent=this.magic?(m.requested==='magic'?'Задвинуть корзины':'Выдвинуть корзины'):m.drawer&&m.drawer===m.requested?'Задвинуть шуфляду':'Выдвинуть шуфляду';
-  this.result.textContent=m.message;this.result.hidden=!m.message;this.result.dataset.contact=String(Boolean(m.contact));
+  const advice=!m.contact?'':m.requested||m.shown?' Задвиньте шуфляду или откройте мешающую дверь шире. Проверьте положение ручек и проставок.':
+   ' Уменьшите угол, закройте соседний фасад или проверьте выступ ручки.';
+  this.result.textContent=m.message+advice;this.result.hidden=!m.message;this.result.dataset.contact=String(Boolean(m.contact));
  }
 }
 

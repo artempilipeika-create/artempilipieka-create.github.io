@@ -9,6 +9,9 @@ import {trimSides,upperPush,upperLayout} from './wardrobe-surround.mjs';
 import {defaultBackMount} from './panel-machining.mjs';
 import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
+import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
+import {prepareHeightFields,updateBodySize} from './wardrobe-trim-layout.mjs';
 
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
 function number(ui,box,label,obj,key,min,max,step='1'){
@@ -138,12 +141,15 @@ export function surroundControls(ui){
    select(ui,upper,'Боковины антресоли',[['separate','Отдельный корпус'],['shared','Общие боковины · 18 + 18 мм',!!(u.bodyDepth||u.groove||u.projection!=null||fields.topFit==='overlay'||fields.gluedPanels?.length)]],u.sharedSides?'shared':'separate',v=>{
     if(v==='shared')u.sharedSides=true;else delete u.sharedSides;
    });
-   select(ui,upper,'При изменении высоты антресоли',[['total','Сохранить общую высоту'],['body','Сохранить основной корпус']],ui.upperLock??'total',v=>ui.upperLock=v);
+   select(ui,upper,'При изменении высоты антресоли',[['total','Сохранить общую высоту'],['body','Зафиксировать основной корпус'],['upper','Зафиксировать антресоль']],u.heightLock??'total',v=>{
+    if(v==='total')delete u.heightLock;else u.heightLock=v;
+   });
+   height.readOnly=u.heightLock==='upper';
    const base=fields.overallHeight-u.height;
    height.oninput=()=>{
     if(!height.checkValidity()||!height.value)return;
     u.height=height.valueAsNumber;
-    if(ui.upperLock==='body')fields.overallHeight=base+u.height;
+    if(u.heightLock==='body')fields.overallHeight=base+u.height;
     ui.changed();
    };
    height.onchange=()=>ui.render();
@@ -321,6 +327,95 @@ function upperInterior(ui,box,u){
  }
 }
 
+export function resizeBodyEdge(fields,edge,value,roomHeight=5000){
+ const next=structuredClone(fields);
+ prepareHeightFields(next);
+ if(!Number.isInteger(value))throw Error('Для размера нужны целые миллиметры.');
+ if(edge==='left'||edge==='right'){
+  if(value<200||value>2400)throw Error('Ширина корпуса от 200 до 2400 мм.');
+  next.overallWidth+=value-next.width;
+ }else{
+  if(next.surround?.upper?.heightLock==='body')throw Error('Высота корпуса зафиксирована в настройках антресоли.');
+  if(value<200||value>3000)throw Error('Высота корпуса от 200 до 3000 мм.');
+  if(edge==='bottom'){
+   next.elevation=(next.elevation??0)+next.height-value;
+   if(next.elevation<0)throw Error('Дно уже на полу. Для увеличения высоты потяните крышу вверх.');
+  }else if(edge==='top')next.overallHeight+=value-next.height;
+  else throw Error('Выберите боковину, дно или крышу.');
+  if(next.overallHeight>roomHeight)throw Error('Верх шкафа выходит за потолок.');
+ }
+ updateBodySize(next);refitFrontWidths(next);wardrobeSpec(next);
+ return next;
+}
+
+export function wireBodySizing(ui){
+ const root=ui.drawing;
+ if(!root||root.dataset.bodySizing)return;
+ root.dataset.bodySizing='1';
+ const horizontal=edge=>edge==='left'||edge==='right';
+ const current=edge=>horizontal(edge)?ui.fields.width:ui.fields.height;
+ const commit=(edge,value,anchor)=>{
+  const max=ui.app?.adapter?.room?.height||5000;
+  const next=resizeBodyEdge(ui.fields,edge,value,max);
+  if(horizontal(edge))ui.widthAnchor=anchor??(edge==='left'?'right':'left');
+  ui.fields=next;ui.changed(true);
+ };
+ function manual(edge){
+  root.parentElement.querySelector('[data-body-edit]')?.remove();
+  const box=el('div'),fields=ui.fields,input=el('input'),label=el('label',horizontal(edge)?'Ширина корпуса, мм':'Высота корпуса, мм');
+  box.className='partition-choice';box.dataset.bodyEdit=edge;
+  Object.assign(input,{type:'number',step:1,min:200,max:horizontal(edge)?2400:3000,value:current(edge),required:true});
+  label.append(input);box.append(label);
+  let anchor=edge==='left'?'right':'left';
+  if(horizontal(edge)&&ui.current)ui.select(box,'Сохранить',[['left','Левый край'],['right','Правый край'],['center','Центр']],anchor,v=>{anchor=v;});
+  const note=el('p'),ok=el('button','Применить'),cancel=el('button','Отмена');
+  ok.type=cancel.type='button';
+  ok.onclick=()=>{
+   if(ui.busy||fields!==ui.fields){box.remove();return;}
+   if(!input.reportValidity())return;
+   try{commit(edge,input.valueAsNumber,anchor);box.remove();}catch(e){note.textContent=e.message;}
+  };
+  cancel.onclick=()=>box.remove();
+  input.onkeydown=e=>{
+   if(!['Escape','Enter'].includes(e.key))return;
+   e.preventDefault();e.stopPropagation();if(e.key==='Escape')box.remove();else ok.click();
+  };
+  box.append(ok,cancel,note);root.parentElement.append(box);input.focus();input.select();
+ }
+ root.addEventListener('keydown',e=>{
+  const hit=e.target.closest?.('[data-body-edge]');
+  if(hit&&!ui.busy&&[' ','Enter'].includes(e.key)){e.preventDefault();e.stopImmediatePropagation();manual(hit.dataset.bodyEdge);}
+ },true);
+ root.addEventListener('pointerdown',e=>{
+  const hit=e.target.closest?.('[data-body-edge]');
+  if(!hit||ui.busy||e.button!==0)return;
+  const matrix=hit.getScreenCTM();if(!matrix)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const edge=hit.dataset.bodyEdge,x=horizontal(edge),start=x?e.clientX:e.clientY;
+  const scale=Math.hypot(matrix.a,matrix.b),k=scale*Number(hit.dataset.scale),initial=current(edge);
+  const sign=['left','top'].includes(edge)?-1:1;
+  const id=e.pointerId,previous=ui.description.textContent;
+  let moved=false,value=initial;
+  const move=p=>{
+   if(p.pointerId!==id)return;
+   const d=(x?p.clientX:p.clientY)-start;
+   if(!moved&&Math.abs(d)<3)return;
+   moved=true;value=Math.round(initial+sign*d/k);
+   hit.setAttribute('transform','translate('+(x?d/scale:0)+' '+(x?0:d/scale)+')');
+   hit.querySelector('text').textContent=value;
+   ui.description.textContent=(x?'Ширина':'Высота')+' корпуса · '+value+' мм';
+  };
+  const finish=p=>{
+   if(p.pointerId!==id)return;
+   root.removeEventListener('pointermove',move);root.removeEventListener('pointerup',finish);root.removeEventListener('pointercancel',finish);
+   hit.removeAttribute('transform');hit.querySelector('text').textContent=initial;ui.description.textContent=previous;
+   if(p.type==='pointercancel')return;
+   if(!moved){manual(edge);return;}
+   try{commit(edge,value);}catch(error){ui.description.textContent=error.message;ui.output.textContent=error.message;}
+  };
+  root.setPointerCapture(id);root.addEventListener('pointermove',move);root.addEventListener('pointerup',finish);root.addEventListener('pointercancel',finish);
+ },true);
+}
 function wireSurroundDrag(ui){
  const root=ui.drawing;
  if(!root||root.dataset.surroundDrag)return;
@@ -330,6 +425,7 @@ function wireSurroundDrag(ui){
   if(!edge||event.button!==0||ui.busy)return;
   const key=edge.dataset.surroundEdge,f=ui.fields,t=f.surround?.[key],up=key==='upper';
   if(!t||!up&&t.kind!=='filler')return;
+  if(up&&t.heightLock==='upper'){ui.description.textContent='Снимите фиксацию высоты антресоли.';return;}
   const svg=edge.ownerSVGElement,transform=svg.getScreenCTM();
   const scale=Number(edge.dataset.scale)*(transform?Math.hypot(transform.a,transform.b):svg.getBoundingClientRect().width/svg.viewBox.baseVal.width);
   if(!scale)return;
@@ -340,7 +436,7 @@ function wireSurroundDrag(ui){
    if(e.pointerId!==id)return;
    const delta=((up?e.clientY:e.clientX)-point)*(key==='right'?-1:1)/scale;
    t[prop]=Math.min(up?1500:1200,Math.max(up?150:40,Math.round(before+delta)));
-   if(up&&ui.upperLock==='body')f.overallHeight=total+t.height-before;
+   if(up&&t.heightLock==='body')f.overallHeight=total+t.height-before;
    ui.changed();
   };
   const finish=e=>{

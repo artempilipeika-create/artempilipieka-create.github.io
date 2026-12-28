@@ -146,6 +146,7 @@ export function blankItem(input={}){
     ...(input.blank_front_frame?{blank_front_frame:input.blank_front_frame}:{}),
     ...(input.blank_vent?{blank_vent:{...input.blank_vent}}:{}),
     ...(input.blank_cutouts?.length?{blank_cutouts:structuredClone(input.blank_cutouts)}:{}),
+    ...(input.blank_grain?{blank_grain:structuredClone(input.blank_grain)}:{}),
     ...(input.blank_ceiling_step?{blank_ceiling_step:{...input.blank_ceiling_step}}:{}),
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
     ...(input.blank_edge_pull?{blank_edge_pull:{...input.blank_edge_pull}}:{}),

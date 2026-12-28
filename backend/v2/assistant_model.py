@@ -477,7 +477,18 @@ class DoorHingeSetting(StrictModel):
         return self.central or DOOR_HINGES[self.article]['kind']=='half'
 
 
+class LeafReveal(StrictModel):
+    # Distances from the corresponding joint centre or outside edge. Zero
+    # on floorGap explicitly restores the body datum for just this leaf.
+    left: float | None = Field(default=None,ge=1,le=10,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
+    right: float | None = Field(default=None,ge=1,le=10,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
+    top: float | None = Field(default=None,ge=1,le=10,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
+    bottom: float | None = Field(default=None,ge=1,le=10,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
+    floorGap: int | None = Field(default=None,ge=0,le=300,strict=True,exclude_if=lambda v:v is None)
+
+
 class OverlayFront(StrictModel):
+    reveals: dict[LeafKey,LeafReveal] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
     widthMode: Literal['equal','manual'] | None = Field(default=None,exclude_if=lambda v:v is None)
     leafWidths: dict[LeafKey,Annotated[float,Field(strict=True,gt=0,le=600,multiple_of=.5)]] | None = Field(
         default=None,max_length=3,exclude_if=lambda v:v is None)
@@ -1039,6 +1050,7 @@ class SurroundSide(StrictModel):
 
 class SurroundUpper(StrictModel):
     height: int = Field(ge=150, le=1500, strict=True)
+    heightLock: Literal['body','upper'] | None = Field(default=None,exclude_if=lambda v:v is None)
     sharedSides: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     openFront: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     bodyDepth: int | None = Field(default=None,ge=100,le=1200,strict=True,exclude_if=lambda v:v is None)
@@ -2126,6 +2138,9 @@ class CarcassDesign(CarcassSpec):
             if key not in {p[0] for p in leaves} or key in configured and (configured[key].modusFrame or configured[key].article in Z1_HINGES):
                 raise ValueError('Выравниватель FLAT требует глухую створку.')
         if configured.keys()-{p[0] for p in leaves}:raise ValueError('Петля относится к отсутствующей створке.')
+        if f.reveals and (f.reveals.keys()-{p[0] for p in leaves} or self.kitchenModel or self.coupeMS161 or
+                          self.desk or self.dresser or f.topProfile or d and d.gola):
+            raise ValueError('Проверьте индивидуальные отступы накладных створок.')
         floor_gap=self.feet.floorGap if self.feet else None
         extended=False
         for key,left,right,bottom,top in leaves:
@@ -2169,12 +2184,30 @@ class CarcassDesign(CarcassSpec):
                 if d and key.startswith('door-lower-'):top=min(top,y-1.5)
             for a,b,inside,end,start in zones:
                 if not inside and a<right and b>left and start<top and end>bottom:bottom=max(bottom,end+1.5)
-            if floor_gap is not None and not key.startswith('door-upper-') and bottom<=10+self.thickness:
+            individual=(f.reveals or {}).get(key)
+            distance=floor_gap
+            if individual:
+                if key in (f.edgeProfiles or {}) or setup and (setup.special or setup.modusFrame or
+                        setup.article in Z1_HINGES or DOOR_HINGES[setup.article]['kind']=='inset'):
+                    raise ValueError('Для рамки, профиля или вкладной двери нужны штатные отступы.')
+                if individual.floorGap is not None:
+                    distance=individual.floorGap
+                    if (not self.feet or self.feet.article in DECOR_FEET or distance>self.feet.height or
+                            self.feet.article=='118779' and distance and floor_gap is None or
+                            key.startswith('door-upper-') or bottom>10):
+                        raise ValueError('Проверьте отступ двери от пола и высоту опор.')
+                left+=(individual.left or 1.5)-1.5
+                right-=(individual.right or 1.5)-1.5
+                top-=(individual.top or 1.5)-1.5
+                bottom+=(individual.bottom or 1.5)-1.5
+            if distance==0:
+                extended=True
+            if distance and not key.startswith('door-upper-') and bottom<=10+self.thickness:
                 if setup and (DOOR_HINGES[setup.article]['kind']=='inset' or
                               modus_frames.FACTORY.get(setup.modusFrame,{}).get('factory') in ('MF 10','MF 20')):
                     raise ValueError('Для фасада в пол нужна накладная дверь с боковым креплением.')
                 if bottom<=10:
-                    bottom=floor_gap-self.feet.height
+                    bottom=distance-self.feet.height
                     extended=True
             h=top-bottom
             if h<=0:continue
@@ -2929,7 +2962,7 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Материал фасадов для цоколя должен совпадать по толщине с корпусом.')
         if attached or own or self.kitchenModel=='wall-loft':
             pass  # These modules define the front geometry independently of the standard swing doors.
-        elif self.front and (floor_gap is not None or self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
+        elif self.front and (floor_gap is not None or self.front.reveals or self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
             self.validate_door_layout(zones,drawer_pulls)
         elif self.front and not any(b and b.kind=='external' for b in self.drawerBanks or []):
             count = 2 if self.front.swing=='pair' else 1

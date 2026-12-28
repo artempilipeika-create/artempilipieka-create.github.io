@@ -8,6 +8,7 @@ export function plinthFoot(spec){
  return leg&&spec.feet.heightMm!=null?{...leg,height:spec.feet.heightMm}:leg;
 }
 export const footHeight=spec=>decorFoot(spec)?.height??plinthFoot(spec)?.height??(spec?.feet?10:0);
+export const leafFloorGap=(s,key)=>s.front?.reveals?.[key]?.floorGap??s.feet?.floorGap;
 export const supportsFloorDoor=s=>!s.kitchenModel&&!s.desk&&!s.dresser&&!s.coupeMS161&&
  Boolean(plinthFoot(s)||s.feet?.article==='118779');
 // Legacy M6 assemblies add 10 mm on placement. A dropped leaf needs that lift

@@ -30,6 +30,20 @@ export function withHingeLock(front,key,index,mm){
  if(locks.length)value.lockedAxes=locks;else delete value.lockedAxes;
  return {...front,hinges:{...front.hinges,[key]:value}};
 }
+export function lockVisibleHinges(fields,axes,key){
+ const own=axes.filter(h=>h.key===key);
+ if(!own.length)throw Error('Для этой двери нет рассчитанных осей петель.');
+ const draft=structuredClone(fields);
+ for(const axis of own){
+  if(!Number.isFinite(axis.fromBottom))throw Error('Проверьте положение оси.');
+  draft.front=withHingeLock(draft.front,key,axis.index,Number(axis.fromBottom.toFixed(3)));
+ }
+ const built=buildCarcass(wardrobeSpec(draft),{idPrefix:'locked-hinges'});
+ if(built.drawerIssues.length)throw Error(built.drawerIssues[0]);
+ if(own.some(axis=>!built.hingeLocations.some(h=>h.key===key&&h.index===axis.index&&Math.abs(h.fromBottom-axis.fromBottom)<.001)))
+  throw Error('Расстановка петель изменилась. Проверьте чертёж.');
+ return draft;
+}
 function setHingeLock(ui,key,index,mm){
  const front=withHingeLock(ui.fields.front,key,index,mm);
  if(mm!=null)try{
@@ -83,7 +97,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  if(!product.factory&&!ui.fields.kitchenModel&&(axes.length||current.lockedAxes)){
   const panel=el('details');panel.append(el('summary','Положение и фиксация петель'));
   panel.open=!!current.lockedAxes;
-  panel.append(el('small','Введите размер от нижнего края фасада. На чертеже секций ось можно перетащить, щелчок меняет фиксацию.'));
+  panel.append(el('small','Введите расстояние от нижнего или верхнего края. На чертеже секций ось можно перетащить, щелчок меняет фиксацию.'));
   for(const axis of axes){
    const label=el('label','Петля '+(axis.index+1)+' · сверху '+Number(axis.fromTop.toFixed(3))+' мм · снизу, мм');
    const input=el('input');input.type='number';input.step='any';input.min='1';input.max=String(leaf.height-1);
@@ -91,8 +105,19 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    input.onchange=()=>{if(!input.value||!input.reportValidity()||!setHingeLock(ui,key,axis.index,input.valueAsNumber))input.value=String(Number(axis.fromBottom.toFixed(3)));};
    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}};
    label.append(input);
-   panel.append(label,button(axis.locked?'🔒 Снять фиксацию':'🔓 Зафиксировать',()=>setHingeLock(ui,key,axis.index,axis.locked?null:input.valueAsNumber)));
+   const topLabel=el('label','Петля '+(axis.index+1)+' · от верха, мм'),top=el('input');
+   Object.assign(top,{type:'number',step:'any',min:'1',max:String(leaf.height-1),value:Number(axis.fromTop.toFixed(3))});
+   top.onchange=()=>{
+    const mm=Number((leaf.height-top.valueAsNumber).toFixed(3));
+    if(!top.value||!top.reportValidity()||!setHingeLock(ui,key,axis.index,mm))top.value=String(Number(axis.fromTop.toFixed(3)));
+   };
+   top.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();top.blur();}};
+   topLabel.append(top);panel.append(label,topLabel,button(axis.locked?'🔒 Снять фиксацию':'🔓 Зафиксировать',()=>setHingeLock(ui,key,axis.index,axis.locked?null:input.valueAsNumber)));
   }
+  if(axes.some(axis=>!axis.locked))panel.append(button('Зафиксировать все петли этой двери',()=>{
+   try{ui.fields=lockVisibleHinges(ui.fields,axes,key);ui.selectedDoor=key;ui.changed(true);}
+   catch(e){ui.output.textContent=e.message;}
+  }));
   if(current.lockedAxes)panel.append(button('Снять фиксацию всех петель этой двери',()=>{
    const {lockedAxes,...next}=current;(f.hinges??={})[key]=next;ui.changed(true);
   }));

@@ -4,13 +4,13 @@ import {applyAssistantPlan} from './assistant-model.mjs';
 import {readWardrobeRow,remainingWidth,appendWardrobe,equalWardrobes,prepareWardrobeRow,rowWalls,wallLength} from './wardrobe-row.mjs';
 import {alignmentControls,validateAlignment} from './wardrobe-shelf-alignment.mjs';
 import {backFitControls} from './wardrobe-back.mjs';
-import {resizeRowCabinet,alignWardrobes} from './wardrobe-row.mjs';
+import {resizeRowCabinet,alignWardrobes,rowPulls,alignRowPulls} from './wardrobe-row.mjs';
 import {setRowFront,shelfLayouts,divisionPreset,doorSettings,rowControls,frontWidthControls} from './wardrobe-door-ui.mjs';
 import {lowerBodyHeight} from './wardrobe-trim-layout.mjs';
 import {trimAllowance,trimWidth} from './plinth-options.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {rowFrontMode} from './wardrobe-row-fronts.mjs';
-import {doorShelfOptions,baseWardrobeDoors} from './wardrobe-door-layout.mjs';
+import {doorShelfOptions,baseWardrobeDoors,doorLabel} from './wardrobe-door-layout.mjs';
 import {setSectionShelfCount} from './wardrobe-cells.mjs';
 
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
@@ -67,6 +67,41 @@ function diagram(row,room,selected,choose){
  }
  gap(remainingWidth(room,row),'row-free');gap(row.right,'row-allowance');
  return band;
+}
+function rowPullControls(ui,editor){
+ const details=node('details'),body=node('div');
+ details.className='production-gaps';details.append(node('summary','Общая высота ручек в ряду'),body);
+ details.ontoggle=()=>{
+  if(!details.open||body.childElementCount)return;
+  const row=ui.row;
+  try{
+   const pulls=rowPulls(row);
+   if(!pulls.length){body.append(node('small','Сначала установите накладные ручки на двери или наружные шуфляды.'));return;}
+   const all=node('div'),target=node('input'),label=node('label','Ось ручек от пола, мм');
+   Object.assign(target,{type:'number',min:0,max:8000,required:true,step:'any',value:Number((pulls.find(p=>p.index===ui.selected)??pulls[0]).height.toFixed(3))});
+   label.append(target);
+   const choices=[];
+   for(const p of pulls){
+    const rowBox=node('div'),wrap=node('label'),check=node('input');
+    const owner=row.cabinets[p.index],title=p.leaf.label||doorLabel(p.leaf.key,owner.fields.front);
+    check.type='checkbox';check.checked=p.index===ui.selected;check.style.width='auto';
+    wrap.className='surround-toggle';wrap.append(check,node('span','Шкаф '+(p.index+1)+' · '+title+' · арт. '+p.article));
+    const source=button('По этой · '+Number(p.height.toFixed(3))+' мм',()=>{target.value=String(Number(p.height.toFixed(3)));});
+    rowBox.className='wardrobe-row-actions';rowBox.append(wrap,source);all.append(rowBox);choices.push({check,id:p.id});
+   }
+   const mark=checked=>{for(const r of choices)r.check.checked=checked;};
+   const actions=node('div');actions.className='wardrobe-row-actions';
+   actions.append(button('Выделить все ручки',()=>mark(true)),button('Снять выделение',()=>mark(false)));
+   body.append(node('small','Отметьте ручки и укажите высоту центра от пола. Модели и ориентация сохранятся. Изменения попадут в проект при применении ряда.'),actions,all,label,
+    button('Выровнять выбранные ручки',()=>{
+     if(!target.reportValidity())return;
+     const ids=choices.filter(r=>r.check.checked).map(r=>r.id),height=target.valueAsNumber;
+     ui.action(()=>alignRowPulls(row,ids,height));
+     if(!ui.status.textContent)ui.status.textContent='Ручек на оси '+height+' мм · '+ids.length+'.';
+    }));
+  }catch(e){body.append(node('small',e.message));}
+ };
+ editor.append(details);
 }
 export class WardrobeRowUI{
  constructor(wizard){
@@ -184,6 +219,7 @@ export class WardrobeRowUI{
     if(index==null)delete f.backDivider;else f.backDivider=index;
    }));
    editor.append(backs,remove);
+   rowPullControls(this,editor);
   }
   this.status=node('p');this.status.setAttribute('role','status');body.append(this.status);
   const footer=node('div');footer.className='assistant-footer';

@@ -7,7 +7,7 @@ import {plinthPanel,plinthFoot,plinthBoards} from './plinth-options.mjs';
 import {rowWardrobe,toeSegment,linkSegments} from './wardrobe-plinth-link.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {footPlan} from './wardrobe-feet.mjs';
-import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {shelfRows} from './shelf-choices.mjs';
 import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
@@ -27,7 +27,7 @@ export function furniture(items){
   const id=m.group_id;
   if(!groups.has(id)){
    const spec=m.spec,box=surroundLayout(spec),pos=m.position,r=pos.rotation,p=localPoint(pos,r);
-   const name=spec.dresser?'Комод':'Шкаф';
+   const name=spec.dresser?'Комод':m.name?.startsWith('Антресоль ')&&spec.elevation>0?'Антресоль':'Шкаф';
    const n=groups.size+1;
    // Work in the cabinet's own plane. The envelope may include a sloped cover,
    // dresser top overhang or a deeper mezzanine, none of which is a door.
@@ -264,6 +264,65 @@ function freshParts(adapter,unit,spec,position,materials){
  const items=[],draft=Object.create(adapter,{items:{value:items},selected:{value:null},state:{value:{...adapter.state,items}}});
  return prepareAssistantPlan(draft,{action:'create',spec},{id:unit.id,cabinetName:unit.meta.name,...materials,
   rowPosition:position,row:{arranged:true,wall:wall(position.rotation),left:0,right:0,plinth:'separate'}}).items;
+}
+
+// An upper cabinet is a normal, independently editable wardrobe. No lower
+// panel or metadata is regenerated, even when the bases share a plinth.
+export function roofRun(items,ids){
+ const wanted=new Set(ids);
+ const units=furniture(items).filter(u=>wanted.has(u.id)).sort((a,b)=>a.left-b.left);
+ if(!units.length||units.length!==wanted.size)fail('Выберите шкафы под антресолью.');
+ const first=units[0],last=units.at(-1),elevation=first.pos.elevation_mm+first.box.bodyTop;
+ for(const [i,u] of units.entries()){
+  if(u.spec.dresser||u.spec.surround?.upper||u.spec.surround?.cap||!near(u.box.bodyTop,u.box.height))
+   fail(u.label+' · над шкафом нужна свободная крыша без выступающих планок.');
+  if(!['inset','overlay'].includes(u.spec.topFit??'inset'))fail(u.label+' · нужна сплошная крыша.');
+  if(u.r!==first.r||i&&!near(u.left,units[i-1].right))fail('Выберите соседние шкафы без зазоров вдоль одной стены.');
+  if(!near(elevation,u.pos.elevation_mm+u.box.bodyTop))fail('Выровняйте верх шкафов перед установкой антресоли.');
+ }
+ if(!Number.isInteger(elevation))fail('Для монтажа задайте отметку верха шкафов в целых мм.');
+ const width=mmSpan(last.right-first.left);
+ return {units,elevation,width,depth:first.spec.depth,left:first.left,back:first.back,r:first.r};
+}
+const mmSpan=n=>Math.round(n*1000)/1000;
+export function commonUpperPlan(adapter,items,ids,settings={}){
+ const {units,elevation,width:span,depth:baseDepth,left,back,r}=roofRun(items,ids);
+ const available=adapter.room.height-elevation;
+ const {id=crypto.randomUUID(),width=span,depth=baseDepth,height=Math.min(500,Math.floor(available)),dx=0,dz=0,
+  front='none',sections=Math.min(4,units.length),shelves=0}=settings;
+ if(items.some(p=>idOf(p)===id))fail('Антресоль уже добавлена.');
+ if(!Number.isInteger(height)||height<200||height>Math.min(3000,available))
+  fail('До потолка '+available+' мм. Для отдельной антресоли оставьте от 200 мм.');
+ if(!Number.isInteger(width)||width<200||width>2400)fail('Ширина отдельного корпуса от 200 до 2400 мм. Для более длинного ряда выберите часть шкафов.');
+ if(!Number.isInteger(depth)||depth<200||depth>1200)fail('Глубина ЛДСП от 200 до 1200 мм.');
+ if(![dx,dz].every(n=>Number.isFinite(n)&&Number.isInteger(4*n)))fail('Укажите смещение с шагом 0,25 мм.');
+ if(!Number.isInteger(sections)||sections<1||sections>4||!Number.isInteger(shelves)||shelves<0||shelves>10)fail('Проверьте количество секций и полок.');
+ const source=units[0],lower=source.spec,t=lower.thickness;
+ const fields={...newWardrobe(),width,height,elevation,depth,thickness:t,sections,sectionShelves:Array(sections).fill(shelves),clearLayout:true};
+ for(const k of ['edgePolicy','edgeThickness','drawerFixing','topFit','back','backThickness','backMount','assembly','joints'])
+   if(lower[k]!=null)fields[k]=structuredClone(lower[k]);
+ if(!lower.joints)delete fields.joints;
+ if(front!=='none'){
+  if(!['left','right','pair','triple','four'].includes(front))fail('Выберите открывание фасадов антресоли.');
+  fields.front={swing:front,offset:lower.front?.offset??90};
+ }
+ if(settings.atSeams&&sections>1){
+  if(sections!==units.length)fail('Для привязки стоек к стыкам число секций должно совпадать с числом шкафов.');
+  fields.dividerPositions=units.slice(0,-1).map(u=>Math.round(u.right-left-dx-1.5*t));
+ }
+ const spec=wardrobeSpec(fields),box=surroundLayout(spec);
+ const x=left+dx,z=back+dz;
+ for(const u of units)if(Math.min(u.right,x+box.width)<=Math.max(u.left,x)||Math.min(u.base,z+box.depth)<=Math.max(u.back,z))
+   fail('Антресоль не перекрывает '+u.label.toLowerCase()+'. Сдвиньте корпус или измените выбранный ряд.');
+ const position={...worldPoint({x:x+box.width/2,z:z+box.depth/2},r),rotation:r,elevation_mm:elevation};
+ const body=source.parts.find(p=>p.item_id===source.id+':left'&&p.blank_thickness_mm===t)?.body_variant_id;
+ const backMaterialId=source.parts.find(p=>p.item_id===source.id+':back')?.body_variant_id;
+ const frontMaterialId=source.parts.find(p=>p.blank_axis==='front'&&p.blank_thickness_mm===18&&!p.blank_front_frame)?.body_variant_id;
+ const name='Антресоль '+(furniture(items).filter(u=>u.meta.name?.startsWith('Антресоль ')).length+1);
+ const parts=freshParts(adapter,{id,meta:{name}},spec,position,{bodyMaterialId:body,backMaterialId,frontMaterialId:frontMaterialId??(t===18?body:null)});
+ const next=[...items,...parts];
+ checkFurniture(adapter,next,[id]);
+ return {id,spec,position,next,box,span,dx,dz,elevation,available,widths:sectionWidths(spec)};
 }
 
 function standardBody(adapter,o){

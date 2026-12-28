@@ -18,6 +18,7 @@ from . import bazis_rates, catalogue, edging, sheet_price_list, sink_drawers
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import constructor_stock, sheet_estimator
+from . import panel_grain
 from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, STANDARD_GLUE_ALLOWANCE_MM, glue_tape_key
 from .estimate_market import stock_price_key
 from .execution_drafts import reference_geometry
@@ -586,7 +587,7 @@ def panel_costs(scene, book, lines):
         owners[item['item_id']]=item
         grain, rotation = constructor_stock.orientation(board)
         batches[(material_key,stock,worktop38)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
-                                                 qty=layers,grain=grain,rotation=rotation))
+                                                 qty=layers,**panel_grain.settings(item,grain,rotation)))
         lines.work(operations,'pack',length*width/1000000,unit='м²')
         for cut in item.get('estimate_cuts',()):
             qty=None if cut['mm'] is None else decimal(cut['mm'])/1000

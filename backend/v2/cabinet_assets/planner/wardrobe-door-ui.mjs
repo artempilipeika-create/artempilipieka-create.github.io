@@ -20,7 +20,8 @@ import {alignmentControls,validateAlignment} from './wardrobe-shelf-alignment.mj
 import {resizeSections} from './wardrobe-cells.mjs';
 import {rowFrontMode,rowLeafKeys,rowInnerHinge,rowDividerAxes,rowSupport,rowDoorSpans,rowMount,widthBands,widthPlan,setFrontWidths} from './wardrobe-row-fronts.mjs';
 import {doorHardware,doorLabel,baseWardrobeDoors,doorShelfOptions,isFacadeProfile,isSurfacePull,pullHalfWidth,usesProfileEdge,wardrobeDoors,drawerFacadeKey,drawerFacades,orientHandle,mirrorHandle,handlePlacement,pullHeight,setPullHeight} from './wardrobe-door-layout.mjs';
-import {footHeight} from './plinth-options.mjs';
+import {footHeight,supportsFloorDoor} from './plinth-options.mjs';
+import {leafRevealDraft,revealKeys} from './facade-gaps.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 
 const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
@@ -351,7 +352,7 @@ export function frontWidthControls(ui,f,box){
 }
 function cleanHandles(f,leaves){
  const ids=new Set(leaves.map(d=>d.key));
- for(const field of ['handles','edgeProfiles'])if(f[field]){
+ for(const field of ['handles','edgeProfiles','reveals'])if(f[field]){
   for(const key of Object.keys(f[field]))if(!ids.has(key))delete f[field][key];
   if(!Object.keys(f[field]).length)delete f[field];
  }
@@ -452,7 +453,7 @@ export function reverseSingleLeaf(fields,side,width){
  if(!f||f.division||!['left','right'].includes(f.swing)||!['left','right'].includes(side)||side===f.swing)
   throw Error('Выберите отдельную распашную дверь.');
  const from='door-'+f.swing,to='door-'+side;
- for(const map of [f.hinges,f.handles,f.edgeProfiles,fields.doorFittings,fields.machining,fields.lighting]){
+ for(const map of [f.hinges,f.handles,f.edgeProfiles,f.reveals,fields.doorFittings,fields.machining,fields.lighting]){
   if(map?.[from]==null)continue;
   map[to]=map===f.handles?reversedPull(map[from],width):map[from];
   delete map[from];
@@ -461,6 +462,61 @@ export function reverseSingleLeaf(fields,side,width){
  clearRowOptions(f);f.swing=side;
 }
 
+function revealControls(ui,picker,selected,leaf){
+ const s=ui.fields,f=s.front;
+ if(!f||leaf.slot!=null||s.kitchenModel||selected.some(l=>l.slot!=null))return;
+ const keys=selected.map(l=>l.key);
+ const custom=keys.some(k=>f.reveals?.[k]);
+ if(!custom&&(f.topProfile||f.division?.gola||keys.some(k=>{
+  const fit=hingeProduct(f,k);
+  return fit.frame||fit.kind==='inset'||f.hinges?.[k]?.special||f.edgeProfiles?.[k]?.length;
+ })))return;
+ const details=el('details');details.className='production-gaps';details.dataset.leafReveals='';
+ details.open=ui.openReveals===leaf.key;
+ details.ontoggle=()=>{if(details.isConnected)ui.openReveals=details.open?leaf.key:null;};
+ const title=keys.length>1?'Зазоры выбранных дверей · '+keys.length:'Зазоры выбранной двери';
+ const grid=el('div');grid.className='production-gap-grid';
+ const status=el('small');status.setAttribute('role','status');
+ details.append(el('summary',title+(custom?' · индивидуальные':'')),
+  el('small','От края шкафа или от оси стыка. Зазор на стыке равен сумме отступов соседних створок. Пустое поле оставляет общий размер.'),grid);
+ const values=key=>[...new Set(keys.map(k=>f.reveals?.[k]?.[key]))];
+ const edits={};
+ const field=(key,label,min,max,step)=>{
+  const group=values(key),input=el('input'),wrap=el('label',label);
+  Object.assign(input,{type:'number',min,max,step,value:group.length===1?group[0]??'':'',placeholder:group.length>1?'Разные':'Общий'});
+  input.setAttribute('aria-label',title+' · '+label);
+  input.oninput=()=>{edits[key]=input.value===''?null:input.valueAsNumber;};
+  wrap.append(input);grid.append(wrap);return input;
+ };
+ for(const [key,name] of Object.entries({left:'Слева',right:'Справа',top:'Сверху',bottom:'Снизу'}))
+  field(key,name+', мм',1,10,.5);
+ if(supportsFloorDoor(s)&&selected.every(d=>!d.key.startsWith('door-upper-')&&d.bottom<=10)){
+  const group=values('floorGap'),gap=group[0],choices=[['inherit','Как у шкафа'],['body','По корпусу'],['floor','До пола, свой зазор',s.feet.article==='118779'&&s.feet.floorGap==null]];
+  if(group.length>1)choices.unshift(['mixed','Разные настройки',true]);
+  const mode=group.length>1?'mixed':gap==null?'inherit':gap===0?'body':'floor';
+  const input=field('floorGap','До пола, мм',1,footHeight(s),1);
+  const show=choice=>{
+   input.disabled=choice!=='floor';input.parentElement.hidden=input.disabled;
+   if(choice==='floor'&&!(input.valueAsNumber>0))input.value=String(s.feet.floorGap??10);
+  };
+  ui.select(details,'Перекрытие цоколя',choices,mode,v=>{
+   show(v);edits.floorGap=v==='body'?0:v==='floor'?input.valueAsNumber:null;
+  });
+  show(mode);
+ }
+ const save=(change,reset=false)=>{
+  try{
+   if(!reset&&[...grid.querySelectorAll('input')].some(n=>!n.disabled&&!n.reportValidity()))return;
+   if(!Object.keys(change).length)throw Error('Выберите сторону и задайте отступ.');
+   const draft=leafRevealDraft(s,keys,change);
+   if(!reset)requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'reveal-check'}));
+   ui.fields=draft;ui.openReveals=leaf.key;ui.changed(true);
+  }catch(e){status.textContent=e.message;}
+ };
+ details.append(el('small','Для двери до пола нижний край задаётся расстоянием от пола. Изменяются только заполненные или очищенные вручную поля.'),
+  btn('Применить отступы',()=>save(edits)),btn('Вернуть общие зазоры',()=>save(Object.fromEntries([...revealKeys,'floorGap'].map(k=>[k,null])),true)),status);
+ picker.append(details);
+}
 function faceSelectionControls(ui,picker,choices,leaf){
  if(ui.isDesk||ui.isDresser||ui.isCoupe)return;
  const visible=choices.filter(q=>!!q.internal===!!leaf.internal),selected=selectedFaces(ui,visible,leaf);
@@ -474,6 +530,7 @@ function faceSelectionControls(ui,picker,choices,leaf){
   if(selected.length>1)row.append(btn('Оставить один фасад',()=>applyKeys([leaf])));
   picker.append(row,el('small','Выбрано '+selected.length+' из '+visible.length+'. Shift и щелчок по фасаду меняют выделение. Последний выбранный фасад задаёт ось.'));
  }
+ revealControls(ui,picker,selected,leaf);
  const h=leaf.slot!=null?ui.fields.drawerBanks?.[leaf.slot]?.faces[leaf.index]?.handle:ui.fields.front?.handles?.[leaf.key];
  if(!h||isFacadeProfile(h))return;
  try{

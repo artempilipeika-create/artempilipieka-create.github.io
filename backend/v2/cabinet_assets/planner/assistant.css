@@ -770,3 +770,5 @@ dialog .mf-fav-tabs button[aria-pressed=true],#mf-production .mf-fav-tabs button
 .mf-fav-row button:first-child{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
 dialog .mf-fav-row button.mf-fav-star,dialog button.mf-fav-star,#mf-production .mf-fav-row button.mf-fav-star{color:#345c48;background:white;border:1px solid #b5c3b9;border-radius:8px;display:inline-grid;place-content:center;padding:0;margin:0;text-align:center;width:34px;min-width:34px;height:34px;font-size:21px}
 dialog .mf-fav-row button.mf-fav-star[aria-pressed=true],dialog button.mf-fav-star[aria-pressed=true],#mf-production .mf-fav-row button.mf-fav-star[aria-pressed=true]{background:#fff7de;color:#98630c;border-color:#deb660}
+
+#planner-assistant-dialog [data-body-edge]{touch-action:none}

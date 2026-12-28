@@ -66,13 +66,14 @@ function fitAxes(ideal,lo,hi,blocked,banks,spacing=64,locks=[]){
  return axes;
 }
 
+import {leafFloorGap} from './plinth-options.mjs';
 function axisConstraints(door,host,items,side,shelves,count,section,fit){
  const {group_id,spec}=door.assistant_carcass;
  const sign=side==='left'?1:-1,at=p=>localPoint(p,door.rotation);
  const zero=door.elevation_mm,wall=at(host).x+sign*host.width/2,back=at(door).z-door.depth/2;
  const pivot=sign*(at(door).x-wall)-door.width/2+1.5;
  const blocked=shelves.map(([lo,hi])=>[lo-32,hi+32]);
- if(spec.feet?.floorGap!=null){
+ if(leafFloorGap(spec,door.item_id.slice(group_id.length+1))>0){
   const bottom=items.find(p=>p.item_id===group_id+':bottom');
   if(bottom)blocked.push([-door.height,bottom.elevation_mm+bottom.height-zero+32]);
  }
@@ -343,8 +344,9 @@ export function doorHinges(door,items,constraintsOnly=false){
  const regular=!cargoUpper&&!spec.dresser&&!fit.frame&&!settingFor(front,key).special;
  const gaps=regular?spec.facadeGaps:null;
  const meeting=fit.kind==='half'?meetingGap(front,key,spec):0;
- const split=meeting===4?Math.max(4,gaps?.between??4):gaps?.between??meeting;
- const sideGap=fit.factory==='MF 10'?2:gaps?.side??1.5;
+ const ownGap=regular?front.reveals?.[key]?.[side]:undefined;
+ const split=ownGap!=null?2*ownGap+(meeting===4?1:0):meeting===4?Math.max(4,gaps?.between??4):gaps?.between??meeting;
+ const sideGap=fit.factory==='MF 10'?2:ownGap??gaps?.side??1.5;
  const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-split)/2:host.width-sideGap;
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
  if(fit.backGap&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');
@@ -358,7 +360,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  if(fit.plate?.pilots.some(([dz])=>z-dz+2>at.z+host.depth/2||z-dz-2<at.z-host.depth/2))throw Error('Крепление планки Blum выходит за глубину стойки.');
  if(!fit.plate&&(z-37+3>at.z+host.depth/2||z-37-3<at.z-host.depth/2))throw Error('Крепление петли выходит за глубину стойки.');
  const cupMargin=fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
- if(gaps&&fit.kind==='overlay'&&sideGap!==1.5&&(cupMargin<3||cupMargin>7))
+ if((gaps||ownGap!=null)&&fit.kind==='overlay'&&sideGap!==1.5&&(cupMargin<3||cupMargin>7))
    throw Error('Боковой зазор '+sideGap+' мм не подходит для петли '+fit.article+'. Проверьте отступ чашки и толщину стойки.');
  if(!fit.frame&&fit.kind!=='overlay'&&(cupMargin<3||cupMargin>7))throw Error('Эта толщина стойки требует другой планки или присадки PRIME. Проверьте наложение фасада.');
  const center=hostKey.startsWith('divider-');
@@ -420,7 +422,7 @@ export function doorHinges(door,items,constraintsOnly=false){
         y-seat.h/2<support.elevation_mm-(pad&&seat.host==='top'?18:0)||y+seat.h/2>support.elevation_mm+support.height+(pad&&seat.host==='bottom'?18:0))
       throw Error(fit.frame+' · паз скрытой петли выходит за опору. Нужна дверь на всю высоту корпуса.');
     }else if(y-30<host.elevation_mm||y+30>host.elevation_mm+host.height||
-      spec.feet?.floorGap!=null&&items.some(p=>p.item_id===group.group_id+':bottom'&&y-30<p.elevation_mm+p.height)||
+      leafFloorGap(spec,door.item_id.slice(group.group_id.length+1))>0&&items.some(p=>p.item_id===group.group_id+':bottom'&&y-30<p.elevation_mm+p.height)||
       obstacles.some(([a,b])=>seat.y>=a-30&&seat.y<=b+30))
        throw Error(fit.frame+' · окно петли пересекает полку или выходит за стойку. Ось от низа '+seat.y+' мм.');
     return {article:def.article,name:def.article,factory:fit.factory,door_side:side,host_blank_id:support.item_id,

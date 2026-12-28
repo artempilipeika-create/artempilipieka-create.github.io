@@ -45,12 +45,40 @@ export function gapControls(parent,title,value,change){
  return read;
 }
 const near=(a,b)=>Math.abs(a-b)<.001;
+export const revealKeys=['left','right','top','bottom'];
+// The individual value is an inset from the cabinet outline or from
+// the joint centre. The two adjacent insets form the finished reveal.
+export function leafRevealDraft(fields,keys,change){
+ if(!fields.front||!keys.length)throw Error('Сначала выберите распашные двери.');
+ const draft=structuredClone(fields),map=draft.front.reveals??={};
+ for(const key of keys){
+  if(!key.startsWith('door-'))throw Error('Выберите только распашные двери.');
+  const entry={...map[key]};
+  for(const [side,value] of Object.entries(change)){
+   if(![...revealKeys,'floorGap'].includes(side))throw Error('Проверьте сторону фасада.');
+   if(value==null)delete entry[side];
+   else{
+    const valid=side==='floorGap'?Number.isInteger(value)&&value>=0&&value<=300:
+     Number.isInteger(value*2)&&value>=1&&value<=10;
+    if(!valid)throw Error('Укажите зазор от 1 до 10 мм с шагом 0,5 мм. Отступ от пола задаётся целыми миллиметрами.');
+    entry[side]=value;
+   }
+  }
+  if(Object.keys(entry).length)map[key]=entry;else delete map[key];
+ }
+ if(!Object.keys(map).length)delete draft.front.reveals;
+ return draft;
+}
 export function fitGaps(s,rows){
- const g=customGaps(s.facadeGaps);
- if(!g||!rows.length||s.coupeMS161||s.dresser)return rows;
+ const custom=customGaps(s.facadeGaps);
+ if(!custom&&!s.front?.reveals||!rows.length||s.coupeMS161||s.dresser)return rows;
+ const g=custom??standardGaps;
  const overlap=(low,high,start,end)=>Math.max(low,start)<Math.min(high,end)-.01;
  return rows.map(p=>{
-  const fit=s.front?.hinges?.[p.key];
+  const fit=s.front?.hinges?.[p.key],adjust=s.front?.reveals?.[p.key];
+  if(adjust&&(p.frame||fit?.special||fit?.modusFrame||p.faceOffset<=0||s.kitchenModel||s.front.topProfile||
+      s.front.division?.gola||s.front.edgeProfiles?.[p.key]?.length||s.desk))
+   throw Error('Уберите индивидуальные отступы перед установкой рамки, вкладной двери или профильной системы.');
   if(p.frame||fit?.special||fit?.modusFrame||p.faceOffset<=0)return p;
   const left=p.left,right=left+p.width,low=p.bottom,high=low+p.height;
   const seam=(a,b)=>near(a,b+3)?(g.between-3)/2:near(a,b+4)?Math.max(0,(g.between-4)/2):0;
@@ -64,6 +92,14 @@ export function fitGaps(s,rows){
    if(overlap(left,right,q.left,q.left+q.width)){
     b=seam(low,q.bottom+q.height)||b;t=seam(q.bottom,high)||t;
    }
+  }
+  if(adjust){
+   for(const k of revealKeys)if(adjust[k]!=null&&(!Number.isInteger(adjust[k]*2)||adjust[k]<1||adjust[k]>10))
+    throw Error('Проверьте зазор выбранной створки. Допустимо от 1 до 10 мм с шагом 0,5 мм.');
+   if(adjust.left!=null)l=adjust.left-1.5;
+   if(adjust.right!=null)r=adjust.right-1.5;
+   if(adjust.top!=null)t=adjust.top-1.5;
+   if(adjust.bottom!=null)b=adjust.bottom-1.5;
   }
   if(p.width-l-r<40||p.height-b-t<40)throw Error('Проверьте зазоры фасадов. Недостаточно места для створки.');
   const width=p.width-l-r,height=p.height-b-t;

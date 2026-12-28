@@ -1617,8 +1617,10 @@ function exportMaterialDescriptor(id){
   return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.name||null,
     article:m.article||null,thickness:m.thickness||null,...(m.auto_edges?{auto_edges:m.auto_edges}:{})}:null;
 }
-async function exportBazisProjectReady(mode){
+async function exportBazisProjectReady(mode,selection=null){
   const direct=mode==='b3d';
+  const live=currentBazisScene(),snapshot=selection&&JSON.stringify(live);
+  const state=selection?.scene||live;
   const button=$('export-bazis');
   if(button.disabled)return;
   button.disabled=true;
@@ -1645,13 +1647,19 @@ async function exportBazisProjectReady(mode){
       const original=JSON.stringify(state.items);
       const profiles=await globalThis.MF_BLANKS_NATIVE.nativeLiraProfiles(state.items,api);
       if(original!==JSON.stringify(state.items))throw Error('Шкаф изменился во время расчёта профиля. Повторите экспорт.');
-      return exportBazisProject(profiles,options);
+      if(selection&&(currentBazisScene()!==live||JSON.stringify(live)!==snapshot))throw Error('Проект изменился. Обновите список изменений.');
+      return exportBazisProject(profiles,options,selection);
     }
-    return exportBazisProject([],options);
+    if(selection&&(currentBazisScene()!==live||JSON.stringify(live)!==snapshot))throw Error('Проект изменился. Обновите список изменений.');
+    return exportBazisProject([],options,selection);
   }catch(error){status('Экспорт не создан: '+(error.message||String(error)));}
   finally{button.disabled=false;}
 }
-function exportBazisProject(liraProfiles=[], documentOptions=null){
+function currentBazisScene(){return state;}
+function exportBazisProject(liraProfiles=[], documentOptions=null, selection=null){
+  return buildBazisProject(selection?.scene||state,liraProfiles,documentOptions,selection);
+}
+function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(state.items.some(p=>p.blank_cutouts?.length||Object.keys(p.assistant_carcass?.spec?.cutouts??{}).length)){
     status('Сквозные вырезы требуют согласования в цехе. Экспорт БАЗИС остановлен. Скачайте чертежи деталей А3.');
     return;
@@ -2096,8 +2104,9 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
   const href=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=href;
-  a.download=exportSafeName($('project-name').value.trim()||'Martin_Forest_Project')+'.mf-bazis.json';
+  a.download=exportSafeName(($('project-name').value.trim()||'Martin_Forest_Project')+(selection?.suffix||''))+'.mf-bazis.json';
   a.style.display='none';document.body.append(a);a.click();a.remove();
+  selection?.downloaded?.();
   globalThis.MF_ACTIVITY?.bazis(project.project_id);
   setTimeout(()=>URL.revokeObjectURL(href),3000);
   const adjusted=payload.items.filter(x=>x.construction?.native_adjustment);
@@ -2393,6 +2402,13 @@ $('copy-share').onclick=()=>copyShare();
 $('download-hardware').onclick=()=>downloadHardwareReport().catch(e=>status(e.message));
 $('download-spec').onclick=()=>openKitchenAlbumFlow().catch(e=>status(e.message));
 $('export-bazis').onclick=exportBazisProjectReady;
+document.addEventListener('mf:exchange-open',async()=>{
+  if($('export-bazis').hidden||$('export-bazis').disabled||!globalThis.MF_PLANNER)return;
+  try{
+    const {openExchange}=await import('/account/planner/exchange.mjs');
+    openExchange(globalThis.MF_PLANNER,state,()=>state,project?.project_id,options=>exportBazisProjectReady('review',options));
+  }catch(e){status(e.message);}
+});
 window.addEventListener('keydown',e=>{
   if(plannerRequested)return;
   const tag=document.activeElement?.tagName;

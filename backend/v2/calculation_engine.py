@@ -51,7 +51,8 @@ def calculate(inputs):
             if owner=='customer' and group['provided_sheets']!=provided_sheets:
                 issues.append({'category':'materials','code':'CUSTOMER_SHEET_COUNT_CONFLICT','state':'invalid'})
             group['routes'].add(route)
-            group['parts'].append({'detail_id':part_id,'length':plain(pl),'width':plain(pw),'qty':pq,'rotation':detail['rotation'],'grain':detail['grain']})
+            group['parts'].append({'detail_id':part_id,'length':plain(pl),'width':plain(pw),'qty':pq,'rotation':detail['rotation'],'grain':detail['grain'],
+                                   **({'grain_grid':detail['grain_grid']} if detail.get('grain_grid') else {})})
             return material_key
 
         if route=='glued_18_18':

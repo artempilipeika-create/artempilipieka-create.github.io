@@ -1,6 +1,7 @@
 import {angleLimit,clearanceSession,viewingDoor,viewingDoorLabel} from './wardrobe-clearance.mjs';
 import {frameInfo} from './modus-frame.mjs';
 import {approachGaps,accessMessages} from './room-access.mjs';
+import {grainIssues} from './part-grain.mjs';
 import {mountedPlan} from './modus-runs.mjs';
 import {integralFront,pullBoxes,workshopFronts,machineBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
 import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,placementError,dimensionError,kitchenRuns,kitchenSettings,tallShelfAdjustment} from './furniture-core.mjs';
@@ -206,6 +207,7 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
   }catch(e){add('modus-row','error',e.message);}
   if(!items.length)add('empty','warning','В проекте ещё нет модулей.');
   const re=roomError(room);if(re)add('room','error',re);
+  for(const issue of grainIssues(items,material))add('grain-group','error',issue.message,issue.item,'Отметьте фасады заново в деталировке или разделите группу.');
   if(room.setup_complete!==true)add('survey','warning','Подтвердите размеры помещения в замере.');
   if(room.survey==null)add('survey-detail','info','Расположение выступов и коммуникаций не подтверждено замером.');
   if(room.measurements?.walls.length&&!room.measurements.confirmation)

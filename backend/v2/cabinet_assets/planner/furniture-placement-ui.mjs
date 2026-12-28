@@ -1,6 +1,6 @@
 import {assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {furniture,furnitureCount,lineAt,idOf,nearestSnap,snapFurniture,shiftFurniture,sharedPostPlan,toePlan,commitFurniture,footDiagram,
- distances,positionFurniture,alignFurniture,resizeFurniture,distributeWidths,magneticShift} from './furniture-placement.mjs';
+ distances,positionFurniture,alignFurniture,resizeFurniture,distributeWidths,magneticShift,roofRun,commonUpperPlan} from './furniture-placement.mjs';
 import {PlacementView} from './furniture-placement-view.mjs';
 import {rowToeDiagram,toeSection} from './wardrobe-row-toe-ui.mjs';
 import {plinthFoot} from './plinth-options.mjs';
@@ -194,6 +194,51 @@ export class PlacementUI{
   fields.append(row(source,small('База · '+active.label),button('Выровнять',()=>this.editPosition(()=>
    alignFurniture(this.app.adapter,this.items,this.sel,this.anchor,axis)))));
  }
+ openUpper(){
+  try{
+   const base=roofRun(this.items,this.sel);
+   this.upperBase=base;this.plan=null;this.stage='upper';this.viewer.reset();this.direction=base.r;this.view='front';
+   this.upper={id:crypto.randomUUID(),width:base.width,height:Math.max(200,Math.min(500,Math.floor(this.app.adapter.room.height-base.elevation))),
+    depth:base.depth,dx:0,dz:0,sections:Math.min(4,base.units.length),front:'none',shelves:0,atSeams:false};
+   this.render();
+  }catch(e){this.notice(e.message,true)}
+ }
+ upperControls(){
+  const u=this.upper,base=this.upperBase;
+  const back=button('Отмена',()=>{this.idle();this.render()});
+  const create=button('Добавить антресоль',()=>this.save(this.plan.next,[u.id],u.id),true,true);
+  const configure=button('Применить и открыть анкету',()=>{
+   if(!this.plan)return;
+   this.save(this.plan.next,[u.id],u.id);this.apply();
+   if(!this.dialog.open)this.editor.wizard.open('update');
+  },false,true);
+  const drawn=el('div','fp-row');
+  const preview=()=>{
+   this.plan=null;create.disabled=configure.disabled=true;drawn.replaceChildren();
+   try{
+    const plan=commonUpperPlan(this.app.adapter,this.items,this.sel,u);
+    this.plan=plan;create.disabled=configure.disabled=false;
+    this.notice('Антресоль '+fmt(u.width)+' × '+fmt(u.height)+' × '+fmt(plan.box.depth)+' мм · от пола '+fmt(plan.elevation)+' мм',false,
+     'До потолка '+fmt(plan.available-u.height)+' мм');
+    const widths=plan.widths.map(fmt).join(' / '),overhang=u.width+u.dx-base.width;
+    drawn.append(small('В свету '+widths+' мм · слева '+fmt(u.dx)+' мм · справа '+fmt(-overhang)+' мм · от задней стенки '+fmt(u.dz)+' мм'));
+   }catch(e){this.notice(e.message,true)}
+   this.viewer.invalidate();
+  };
+  const size=(k,label,min=200,step=1)=>{
+   const field=el('label','fp-field',label),input=numberField(label,u[k],step,min);
+   input.oninput=()=>{u[k]=input.valueAsNumber;preview()};field.append(input);return field;
+  };
+  const front=select('Фасады',[['none','Открытая'],['left','Один левый'],['right','Один правый'],['pair','Два распашных'],['triple','Три распашных'],['four','Четыре распашных']],u.front,v=>{u.front=v;preview()});
+  const sections=select('Секции',[[1,'Одна'],[2,'Две'],[3,'Три'],[4,'Четыре'],...(base.units.length>1&&base.units.length<=4?[['seams','По стыкам шкафов']]:[])],
+    u.atSeams?'seams':u.sections,v=>{u.atSeams=v==='seams';u.sections=u.atSeams?base.units.length:Number(v);preview()});
+  this.bar.append(row(el('strong','','Отдельная антресоль'),small('Ряд '+fmt(base.width)+' мм'),space(),sections,front),
+    row(size('width','Ширина, мм'),size('height','Высота, мм'),size('depth','Глубина ЛДСП, мм'),size('shelves','Полок в секции',0)));
+  this.options.append(row(size('dx','Вправо, мм',-12000,.25),size('dz','Вперёд, мм',-12000,.25),
+    small('Для смещения влево или назад введите отрицательное число.')),drawn);
+  this.footer.append(small('Нижние шкафы сохранятся. Антресоль можно редактировать отдельно.'),space(),back,configure,create);
+  preview();
+ }
  openWidths(list){
   const units=list.slice().sort((a,b)=>a.x-b.x);
   this.stage='widths';this.widths=units.map(u=>u.box.width);this.locked=units.map(()=>false);
@@ -334,6 +379,8 @@ export class PlacementUI{
    const step=snap.step?'Ступенька по фасадам '+fmt(snap.step)+' мм':'Фасады в одну линию';
    this.notice(snap.error||step+' · за '+(mover.spec.dresser?'комодом':'шкафом')+' '+mover.n+' до стены '+fmt(snap.clearance??0)+' мм',!!snap.error,snap.error?'': 'Между корпусами '+fmt(snap.gap??0)+' мм');
    this.footer.append(small('Предпросмотр · '+target.label+' остаётся на месте.'),space(),button('Отмена',()=>{this.idle();this.render()}),button(snap.same?'Выделить ряд':'Поставить',()=>this.place(),true,!!snap.error));
+  }else if(this.stage==='upper'){
+   this.upperControls();
   }else if(this.stage==='widths'){
    this.widthControls(list);
   }else if(this.stage==='post'){
@@ -351,6 +398,14 @@ export class PlacementUI{
    tools.append(space());
    if(single&&all.length>1&&!group)tools.append(button('Поставить вплотную',()=>this.preview(nearestSnap(this.app.adapter,this.items,active.id)),true));
    if(count===2&&list.every(o=>!o.spec.dresser))tools.append(button('Общая стойка 18 мм',()=>this.previewPost('outside')));
+   if(count&&list.every(o=>!o.spec.dresser))tools.append(button(count>1?'Общая антресоль':'Антресоль сверху',()=>this.openUpper()));
+   if(single&&active.name==='Антресоль')tools.append(button('Открыть анкету антресоли',()=>{
+    try{
+     if(this.history.length)this.apply();
+     else{this.app.adapter.select(active.parts[0].item_id);this.dialog.close();}
+     if(!this.dialog.open)this.editor.wizard.open('update');
+    }catch(error){this.notice(error.message,true)}
+   }));
    if(count>1&&list.every(o=>series.includes(o.id)&&!o.spec.dresser))tools.append(button('Ширины и стыки',()=>this.openWidths(list)));
    if(count)tools.append(button(group?'Изменить цоколь':single?'Цоколь':'Объединить цоколи',()=>this.openToe(ids),!single||!!group));
    this.bar.append(tools);

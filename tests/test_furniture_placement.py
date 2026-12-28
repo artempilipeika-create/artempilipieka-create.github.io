@@ -22,6 +22,19 @@ def layouts(tmp_path_factory):
     return {f.stem: f.read_text(encoding="utf-8") for f in dest.glob('*.json')}
 
 
+def test_common_upper_is_a_separate_saved_module(layouts):
+    model = Scene.model_validate_json(layouts['common-upper'])
+    scene = normalized_project_scene(Scene.model_validate_json(model.model_dump_json()).model_dump(mode='json'))
+    items = scene['items']
+    first, = [i for i in items if i['item_id'].endswith(':left') and i['elevation_mm']==2000]
+    parent = first['assistant_carcass']
+    assert parent['spec']['width']==2000
+    assert parent['spec']['height']==460
+    assert parent['spec']['sectionShelves']==[1, 1]
+    assert len({p['assistant_carcass']['group_id'] for p in items})==4
+    assert len([p for p in items if p['blank_axis']=='front' and p['elevation_mm']>=2000])==4
+
+
 def test_boundary_edit_preserves_two_real_sides_and_original_groups(layouts):
     model = Scene.model_validate_json(layouts['resized'])
     scene = normalized_project_scene(Scene.model_validate_json(model.model_dump_json()).model_dump(mode='json'))

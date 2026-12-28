@@ -115,6 +115,27 @@ function alignedPull(s,leaf,mode,target){
  }
  return next;
 }
+// Set an absolute handle centre while preserving each article and orientation.
+// The calling editor validates hinges and drilling on the complete candidate.
+export function alignPullSet(s,targets,mode,coordinate){
+ if(!targets.length||!['horizontal','vertical'].includes(mode)||!Number.isFinite(coordinate)||coordinate<0||coordinate>8000)
+  throw Error('Выберите ручки и укажите координату оси в миллиметрах.');
+ const draft=structuredClone(s);
+ const axis={height:coordinate,axis:coordinate};
+ const changes=targets.map(l=>[l,alignedPull(s,l,mode,axis)]);
+ install(draft,changes);
+ for(const [leaf] of changes)flagPullOverride(draft,leaf);
+ return draft;
+}
+export function installedSurfacePulls(spec){
+ const banks=drawerSections(spec,sectionWidths(spec));
+ const leaves=[...baseWardrobeDoors(spec,banks),...drawerFacades(spec,banks)];
+ return leaves.flatMap(leaf=>{
+  const h=valueOf(spec,leaf);if(!h||blocked(spec,leaf))return [];
+  const axis=handleAxes(spec,leaf,h);
+  return axis?[{leaf,axis,article:h.article}]:[];
+ });
+}
 // Validate the full candidate before mutating any selected door. No implicit
 // propagation to the matching leaf, even when both belong to the same group.
 export function selectedPullDraft(s,source,targets,operation){

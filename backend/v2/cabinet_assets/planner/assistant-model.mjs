@@ -282,7 +282,7 @@ export function findAssistantCabinetPosition(adapter,spec,box){
  return {...position,elevation_mm:spec.elevation};
 }
 
-export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,resetSideEdges=false,resetShelfMaterials=false,rowPosition,row,finishPanel}={}){
+export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,resetSideEdges=false,resetShelfMaterials=false,rowPosition,row,finishPanel,widthAnchor='left'}={}){
  if(!['create','update'].includes(plan.action)||!plan.spec)throw Error('Нет предложения для применения.');
  const current=plan.action==='update'?selectedCarcass(adapter):null;
  if(plan.action==='update'&&!current)throw Error('Выберите деталь корпуса, созданного помощником.');
@@ -312,10 +312,11 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  if(joined){
   position={...position,x:joined.position.x,z:joined.position.z};
  }else if(current&&!rowPosition){
-  // Resize from the right and front, keeping the left edge and rear envelope.
+  // Existing projects keep their left edge unless the operator chooses another datum.
   const previous=surroundLayout(current.metadata.spec);
   const offset=spec.kitchenModel?kitchenWallOffset(spec,built.envelope)-kitchenWallOffset(current.metadata.spec,previous):0;
-  const delta=worldPoint({x:(built.width-previous.width)/2,z:(built.depth-previous.depth)/2+offset},position.rotation);
+  const direction=spec.kitchenModel?1:widthAnchor==='right'?-1:widthAnchor==='center'?0:1;
+  const delta=worldPoint({x:direction*(built.width-previous.width)/2,z:(built.depth-previous.depth)/2+offset},position.rotation);
   position.x+=delta.x;position.z+=delta.z;
  }
  if(!position)position=findAssistantCabinetPosition(adapter,built.spec,built.envelope);

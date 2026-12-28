@@ -3,6 +3,7 @@ from functools import lru_cache
 
 from . import bazis_rates, catalogue, constructor_stock, edging, kitchen_estimate, wardrobe_estimate
 from .calculation_math import dec
+from . import panel_grain
 from .commercial_dimensions import GLUED_FINISHED_SIZES, colour_edge
 from .constructor_cutlist import _decimal, panel_edges, part_identity, positioned_panels
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
@@ -13,6 +14,7 @@ def build(conn, project, release):
     from .project_sales import load_sales
 
     details, warnings = [], set()
+    panel_grain.verify_layout(project['scene'].get('items') or [])
     book = wardrobe_estimate.rates_for_catalogue(conn,release)[0]
 
 
@@ -87,6 +89,10 @@ def build(conn, project, release):
             cut_note.append('Размер прямоугольной заготовки. Контур по 3D-проекту')
             warnings.add('Для фигурных деталей указаны прямоугольные заготовки. Контуры мастерская проверит отдельно.')
         grain, rotation = constructor_stock.orientation(material)
+        if item.get('blank_grain'):
+            cut_note.insert(0,panel_grain.note(item))
+            if item['blank_grain'].get('grid'):
+                warnings.add('Сохраните группы рисунка по позициям фасадов. При ручном импорте в БАЗИС сверьте карту и порядок деталей.')
         edges = {}
         for side, edge in zip(('L1','L2','W1','W2'), sides['length']+sides['width']):
             if edge:
@@ -104,7 +110,7 @@ def build(conn, project, release):
                             length=str(_decimal(part['length'])), width=str(_decimal(part['width'])),
                             qty=part.get('qty',1), material=material, size_basis='finished', matched_edge_milling=True,
                             supply_source='company', route=route, packaging=False,
-                            grain=grain, rotation=rotation, edges=edges))
+                            edges=edges, **panel_grain.settings(item,grain,rotation)))
     if not details:
         raise ValueError('В сохранённом проекте нет деталей для распила.')
     if len(details)>1000 or sum(d['qty'] for d in details)>10000:

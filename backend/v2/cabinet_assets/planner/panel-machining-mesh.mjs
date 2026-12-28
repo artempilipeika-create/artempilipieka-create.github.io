@@ -94,7 +94,7 @@ export function carvedGeometry(source,position,tools){
  }
  return geometry;
 }
-export function machineBoardMeshes(factory,item,meshes,grain){
+export function machineBoardMeshes(factory,item,meshes,grain,offset=null){
  const tools=(item.blank_machining??[]).map(op=>cutter(item,op));
  if(item.blank_vent)tools.push(cutter(item,item.blank_vent));
  for(const op of item.blank_cutouts??[])tools.push(cutter(item,op,true));
@@ -105,11 +105,11 @@ export function machineBoardMeshes(factory,item,meshes,grain){
   original.computeBoundingBox();
   const bounds=original.boundingBox.clone().translate(mesh.position);
   const active=tools.filter((_,i)=>boxes[i].intersectsBox(bounds));if(!active.length)continue;
-  const key=JSON.stringify(['machining',oldKey,mesh.position.toArray(),item.blank_axis,item.width,item.height,item.depth,item.blank_machining,item.blank_vent,item.blank_cutouts]);
+  const key=JSON.stringify(['machining',oldKey,mesh.position.toArray(),item.blank_axis,item.width,item.height,item.depth,item.blank_machining,item.blank_vent,item.blank_cutouts,grain,offset]);
   mesh.geometry=factory.acquire(key,()=>{
    const g=carvedGeometry(original,mesh.position,active);
    if(g.attributes.position.count)physicalPanelUV(g,{x:item.width,y:item.height,z:item.depth},grain,
-    {x:mesh.position.x*1000,y:mesh.position.y*1000-item.height/2,z:mesh.position.z*1000});
+    {x:mesh.position.x*1000+(offset?.x??0),y:mesh.position.y*1000-item.height/2+(offset?.y??0),z:mesh.position.z*1000});
    return g;
   });
   factory.pool.get(oldKey).refs--;mesh.userData.geometryKey=key;

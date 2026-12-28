@@ -158,6 +158,9 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали для распила должен быть положительным.')
         notes = [value for value in (note, part.get('productionNote')) if value]
+        if item.get('blank_grain'):
+            from .panel_grain import note as grain_note
+            notes.insert(0,grain_note(item))
         if item.get('blank_cutouts'):
             from .assistant_model import PanelOpening
             labels = {'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
