@@ -291,6 +291,11 @@ def project(data):
         require(isinstance(it, dict) and isinstance(it.get('source_file'), str)
                 and re.fullmatch(r'[^\x00-\x1f\\/:*?"<>|]{1,240}\.fr3d', it['source_file'], re.I)
                 and SHA.fullmatch(str(it.get('source_sha256'))))
+        blank = it.get('blank')
+        if isinstance(blank, dict) and ('openings' in blank or blank.get('schema') == 3):
+            require(blank.get('schema') == 3 and blank.get('openings_confirmed') is True
+                    and isinstance(blank.get('openings'), list) and 1 <= len(blank['openings']) <= 16
+                    and data.get('minimum_importer') == '9.9.104', 422)
     try:
         raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
     except (ValueError, RecursionError):
@@ -359,6 +364,8 @@ def editable_input(data):
     for item in data['items']:
         require(isinstance(item, dict))
         if not item.get('source_file') or not item.get('source_sha256'):
+            blank = item.get('blank')
+            require(not isinstance(blank, dict) or ('openings' not in blank and blank.get('schema') != 3), 422)
             notes.append('Без исходного фрагмента — ' + str(item.get('name') or 'деталь')[:140])
         else:
             kept.append(item)

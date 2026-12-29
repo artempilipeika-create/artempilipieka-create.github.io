@@ -142,7 +142,7 @@ def router(*,track_usage=False,planner_build=None):
     from .assistant_model import ASSETS
     import json
     planner_files.update({'wardrobe-z1-data.json','wardrobe-z1-meshes.json','blum-applications.json',
-                          'blum-application-meshes.json','hardware-readiness.mjs','panel-opening-hardware.mjs','panel-opening-checks.mjs','wardrobe-row-stock.mjs'})
+                          'blum-application-meshes.json','hardware-readiness.mjs','panel-opening-hardware.mjs','panel-opening-checks.mjs','panel-opening-export.mjs','wardrobe-row-stock.mjs'})
     planner_files.update(v['photo'] for v in json.loads((ASSETS.parent.parent/'estimate_data/hardware.json').read_text()).values()
                          if v.get('photo','').startswith('hardware-photos/') and (ASSETS/v['photo']).is_file())
     blum_catalogue = json.loads((ASSETS/'wardrobe-z1-data.json').read_text())

@@ -1682,8 +1682,10 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
     return;
   }
   if(state.items.some(p=>p.blank_cutouts?.length||Object.keys(p.assistant_carcass?.spec?.cutouts??{}).length)){
-    status('Сквозные вырезы требуют согласования в цехе. Экспорт БАЗИС остановлен. Скачайте чертежи деталей А3.');
-    return;
+    try{
+      if(!globalThis.MF_BLANKS_NATIVE?.assertApprovedOpenings)throw Error('Обновите страницу для проверки вырезов БАЗИС.');
+      globalThis.MF_BLANKS_NATIVE.assertApprovedOpenings(state.items);
+    }catch(error){status(error.message);return;}
   }
   // Export is read-only: do not migrate source pins in the active scene.
   const editable=documentOptions?.b3d===true;
@@ -2133,6 +2135,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(payload.items.some(row=>row.blank?.edge_materials||row.blank?.grain_axis))payload.minimum_importer='9.9.101';
   if(payload.items.some(row=>row.blank?.thickness===16&&/:drawer-\d+-\d+-(?:side-left|side-right|front)$/.test(row.blank_item_id)||
     row.blank?.thickness===4&&/:drawer-\d+-\d+-bottom$/.test(row.blank_item_id)))payload.minimum_importer='9.9.102';
+  if(payload.items.some(row=>row.blank?.openings))payload.minimum_importer='9.9.104';
   const outgoing=selection?.prepare?selection.prepare(payload):payload;
   const json=JSON.stringify(outgoing,null,2);
   if(documentOptions)return json;

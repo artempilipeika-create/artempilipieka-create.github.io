@@ -85,9 +85,23 @@ def check_coupe_access(scene):
 
 
 def check_manual_openings(scene):
-    if any(p.get('blank_cutouts') or ((p.get('assistant_carcass') or {}).get('spec') or {}).get('cutouts')
-           for p in scene.get('items', ())):
-        raise ValueError('Сквозные вырезы требуют согласования в цехе. Передача в БАЗИС остановлена.')
+    items = scene.get('items', ())
+    targets = [p for p in items if p.get('blank_cutouts')]
+    if not targets and not any(((p.get('assistant_carcass') or {}).get('spec') or {}).get('cutouts') for p in items):
+        return
+    if not targets or not all(p.get('blank_opening_review') for p in targets):
+        raise ValueError('БАЗИС · подтвердите согласование вырезов с цехом в окне «Проверить проект».')
+    node = which('node')
+    if not node:
+        raise OSError('Node unavailable')
+    run = subprocess.run([node, str(ROOT / 'constructor_native.mjs'), '--check-openings'],
+                         input=json.dumps(items, ensure_ascii=False, default=str).encode(),
+                         env=_renderer_env(), capture_output=True, timeout=15, check=False)
+    if run.returncode:
+        reason = run.stderr.decode('utf-8', errors='replace')[:500]
+        if run.returncode != 1 or not reason.startswith('БАЗИС · ') or '\n' in reason:
+            raise ValueError('БАЗИС · не удалось проверить согласование вырезов.')
+        raise ValueError(reason)
 
 
 def render_document(row, materials, *, legacy_module_order=False, editable_b3d=False):

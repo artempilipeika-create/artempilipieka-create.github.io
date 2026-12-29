@@ -60,6 +60,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const data=JSON.parse(readFileSync(0, 'utf8'));
     if(process.argv[2]==='--coupe-access')requireCoupeAccess(data);
+    else if(process.argv[2]==='--check-openings')globalThis.MF_BLANKS_NATIVE.assertApprovedOpenings(data);
     else process.stdout.write(await nativeDocument(data));
   } catch (error) {
     process.stderr.write(String(error.message).slice(0, 1000));

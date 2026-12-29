@@ -42,10 +42,12 @@ import {nativeShelfSupports} from './sekura.mjs';
 import {hookNativeItem} from './blank-hook.mjs';
 import {nativeMetalDrawers} from './workshop-drawer-kits.mjs';
 import {corniceConflict,kitchenUpperAccessoryPlans} from './kitchen-top-trims.mjs';
+import {assertApprovedOpenings} from './panel-opening-export.mjs';
 export const BLANK_SOURCES={"0000": {"file": "Заготовка_1.Без ПВХ.fr3d", "sha256": "2d1ab93e53d1691e1db7d058a1001888d3953400a0c6a237a150fa3b3fdd022e"}, "1000": {"file": "Заготовка_2.ПВХ_1000.fr3d", "sha256": "832a1af0a6e126a75af5ab54286c3f24892ed6eddc03e60b60612ca39b373a25"}, "1010": {"file": "Заготовка_3.ПВХ_1010..fr3d", "sha256": "dcc7cdbb5a0555789ca0955bf35fce22242b6a286c5795a27983e9701644989f"}, "1110": {"file": "Заготовка_4.ПВХ_1110..fr3d", "sha256": "a532f5ac5c4a6912e66ce7c9ca43caadf0e7f76a2c1e6ffab208b41511340b10"}, "1011": {"file": "Заготовка_5.ПВХ_1011..fr3d", "sha256": "e07c4d7834c384a3bb7a7e5a12e8c88d97ae238ff011a5db9b75e9c0f10aadfb"}, "1111": {"file": "Заготовка_6.ПВХ_в круг..fr3d", "sha256": "bdd018565b8d860277e5d1dcd6b1312486754f53d67ca63fdc7626f11127a5d3"}};
 
-export function blankNativeItem(it,material,items=[],liraArticles=[]){
- if(it.blank_cutouts?.length)throw Error('Вырезы на детали «'+it.name+'» требуют согласования. Передача в БАЗИС остановлена.');
+export function blankNativeItem(it,material,items=[],liraArticles=[],reviews=null){
+ const approved=it.blank_cutouts?.length?(reviews??assertApprovedOpenings(items.includes(it)?items:[...items,it])).get(it):null;
+ if(it.blank_cutouts?.length&&!approved)throw Error('БАЗИС · подтвердите вырезы детали «'+it.name+'».');
  const error=validateBlank(it);if(error)throw Error(error);
  if(it.blank_lamination)throw Error(it.name+' · для склейки 18 + 18 мм выберите «Раскрой» или скачайте деталировку Excel.');
  const profile=frameInfo(it.blank_front_frame);
@@ -78,6 +80,8 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const auto=[...b.code].some((bit,i)=>bit==='1'&&!it.blank_edge_materials?.[i]);
  const edgeNote=[manualTapeNote(it),material?.auto_edges&&!stock&&auto?'Кромка '+b.edgeThickness+' мм в цвет «'+material.name+'». Точный артикул согласовать.':''].filter(Boolean).join(' ');
  const tab=it.blank_ceiling_step;
+ if(approved&&(golaCuts.length||shelfCuts.length||step||b.width!==it.blank_width_mm||b.length!==it.blank_length_mm))
+  throw Error('БАЗИС · проверьте контур детали «'+it.name+'».');
  // The donor is centred on the entire stock. Preserve the back edge at all rotations.
  const delta=worldPoint({x:0,z:(tab?.projection??0)/2},it.rotation||0);
  const workshopNote=it.blank_plinth_notch?toeNotchNote(it):tab?ceilingStepNote(it):it.blank_vent?'Сквозной вырез Ø'+it.blank_vent.diameter+' мм · центр по ширине '+it.blank_vent.u+' мм, по длине '+it.blank_vent.v+' мм.':it.blank_front_material==='mdf'?'МДФ 12 мм · EXPANDO T · два Ø10 × 6 на петлю. Окраска плоскостей и торцов.':
@@ -108,14 +112,15 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  source_default:{width:18,height:600,depth:510},elastic_resize:false,
  target:{width:it.width,height:it.height,depth:tab?b.width:it.depth},
  position:{x:it.x+delta.x,y:b.elevation,z:it.z+delta.z},rotation:it.rotation||0,
- material_assignments:{body:material},production_note:[grainNote(it),it.production_note,edgeNote,spec?.backDivider!=null&&['back','back-right'].includes(key)?seamNote(spec,key==='back'?0:1):'',upperNote,workshopNote,...cableMarks.map(m=>'Вывод кабеля · секция '+(m.section+1)+'. Центр от левого края корпуса '+m.x+' мм, от низа корпуса '+m.y+' мм.'),...Object.entries(it.assistant_carcass?.spec.doorFittings??{}).filter(([k])=>it.item_id===it.assistant_carcass.group_id+':'+k).map(([,v])=>{const p=fittingCatalogue[v.variant];return p.name+' · AKS '+p.article+' · '+v.quantity+' шт. '+p.manual+' Фрагмент «'+p.file+'».';}),...(it.blank_machining??[]).map((op,i)=>{
+ material_assignments:{body:material},production_note:[grainNote(it),it.production_note,edgeNote,...(approved?.descriptions??[]),spec?.backDivider!=null&&['back','back-right'].includes(key)?seamNote(spec,key==='back'?0:1):'',upperNote,workshopNote,...cableMarks.map(m=>'Вывод кабеля · секция '+(m.section+1)+'. Центр от левого края корпуса '+m.x+' мм, от низа корпуса '+m.y+' мм.'),...Object.entries(it.assistant_carcass?.spec.doorFittings??{}).filter(([k])=>it.item_id===it.assistant_carcass.group_id+':'+k).map(([,v])=>{const p=fittingCatalogue[v.variant];return p.name+' · AKS '+p.article+' · '+v.quantity+' шт. '+p.manual+' Фрагмент «'+p.file+'».';}),...(it.blank_machining??[]).map((op,i)=>{
   if(!op.lightSystem)return '';
   const m=lightingSystems[op.lightSystem],length=b.length-(op.start??0)-(op.end??0);
   const article=liraArticles[i]??m.profile?.stock.find(s=>s.length_mm>=length)?.article??m.led_article;
   return m.label+(article?' · арт. '+article:'')+' · паз '+op.width+' × '+op.depth+' мм · длина '+length+' мм';
  }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка '+(it.blank_edge_pull.article.startsWith('TW ')?'Modus ':'AKS ')+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
  // Older stations must stop rather than produce a rectangular side without its recess.
- blank:{schema:it.blank_plinth_notch?2:1,...(it.blank_plinth_notch?{plinth_notch:it.blank_plinth_notch}:{}),...(tab?{ceiling_step:tab}:{}),...(it.blank_vent?{vent:it.blank_vent}:{}),...((tab||!spec||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
+ blank:{schema:approved?3:it.blank_plinth_notch?2:1,
+   ...(approved?{openings:structuredClone(it.blank_cutouts),openings_confirmed:true}:{}),...(it.blank_plinth_notch?{plinth_notch:it.blank_plinth_notch}:{}),...(tab?{ceiling_step:tab}:{}),...(it.blank_vent?{vent:it.blank_vent}:{}),...((approved||tab||!spec||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
    (b.length%1||b.width%1)&&Number.isInteger(2*b.length)&&Number.isInteger(2*b.width)?{size_step_mm:.5}:{}),
  ...(it.blank_edge_materials?{edge_materials:structuredClone(it.blank_edge_materials)}:{}),
  ...(it.blank_grain?.axis?{grain_axis:it.blank_grain.axis}:{}),
@@ -138,6 +143,7 @@ function topTrimNativeItems(state,lookup){
  });
 }
 function nativeItems(items,lookup,liraRows=[]){
+ const reviews=assertApprovedOpenings(items);
  const plan=mountedPlan(items);
  const profiles=new Map(kitchenKBPlans(items).filter(p=>!p.falseBottom).map(p=>[p.item.item_id,p]));
  const articles=new Map();
@@ -153,7 +159,7 @@ function nativeItems(items,lookup,liraRows=[]){
    const row=trim.get(it.item_id);
    if(row)rows.push(row);
   }else{
-   const row=blankNativeItem(it,lookup(it.body_variant_id),items,articles.get(it.item_id));
+   const row=blankNativeItem(it,lookup(it.body_variant_id),items,articles.get(it.item_id),reviews);
    const mounted=plan.parts.get(it.item_id)??[];
    if(mounted.length){
      row.blank.modus_components=mounted.map(({note,...part})=>part);
@@ -167,10 +173,14 @@ function nativeItems(items,lookup,liraRows=[]){
    rows.push(row);
   }
  }
+ for(const [item] of reviews){
+  if(rows.filter(row=>row.blank_item_id===item.item_id&&row.blank?.openings?.length===item.blank_cutouts.length).length!==1)
+   throw Error('БАЗИС · не удалось передать вырезы детали «'+item.name+'».');
+ }
  return rows;
 }
 import {routeIssue} from './hood-route.mjs';
-globalThis.MF_BLANKS_NATIVE={routeIssue,hardwareReadiness,retiredCornerBatten,fitSavedKitchenDrawers,fitSavedBlindHinges,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeDryers(items),...nativeHangers(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>{
+globalThis.MF_BLANKS_NATIVE={assertApprovedOpenings,routeIssue,hardwareReadiness,retiredCornerBatten,fitSavedKitchenDrawers,fitSavedBlindHinges,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeDryers(items),...nativeHangers(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>{
  if(!isLoftFront(it))return [...nativeDoorHinges(it,items),...doorPush(it,items)];
  const {parts,issue}=planLoftHardware(it,items);
  const invalid=loftFragmentIssue(parts);

@@ -2,6 +2,9 @@ import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
 import {projectDesk,revisionChoices} from './project-desk.mjs';
 import {hardwareReadiness,readinessLabels} from './hardware-readiness.mjs';
 import {auditOpenings} from './opening-audit.mjs';
+import {edgeLabels} from './panel-machining.mjs';
+import {openingReviews} from './panel-opening-export.mjs';
+import {commitProposal} from './project-proposal.mjs';
 import {checkProject} from './project-checks.mjs?v=20261212-assist';
 import {showTechnology} from './technology-preview.mjs?v=20261212-assist';
 import {fitSavedKitchenDrawers,fitSavedBlindHinges} from './assistant-model.mjs';
@@ -196,6 +199,44 @@ export class ProjectSafety {
      row.append(mark,el('span',value));badges.append(row);
     }
     this.checkList.append(badges);
+    const reviews=openingReviews(this.bridge.state().items);
+    if(reviews.length){
+      this.checkList.append(el('strong','Сквозные вырезы · БАЗИС'),
+       el('small','X и Y от начала координат детали до нижнего левого угла габарита выреза, мм. На участках без назначения ПВХ нет.'));
+      for(const row of reviews){
+        const {item,approved,stamp,problem}=row;
+        const line=el('article',null,'mf-version-row'),info=el('div');
+        info.append(el('strong',item.name+' · '+item.blank_width_mm+' × '+item.blank_length_mm+' мм'),
+          el('small',problem||(approved?'Согласовано с цехом':item.blank_opening_review?'Деталь изменилась. Нужна повторная сверка.':'Ожидает согласования с цехом')));
+        const edges=edgeLabels[item.blank_axis];
+        if(edges)info.append(el('small','X от торца «'+edges[0]+'», Y от торца «'+edges[2]+'».'));
+        for(const [i,description] of row.descriptions.entries())info.append(el('small',(i+1)+'. '+description));
+        for(const note of row.notes)info.append(el('small',note));
+        line.append(info);
+        if(!problem&&!this.app.workspace?.isClient()){
+          const check=el('input');check.type='checkbox';
+          const action=button(approved?'Снять согласование':'Подтвердить для БАЗИС',()=>{
+            const state=this.app.adapter.state;
+            const current=openingReviews(state.items).find(r=>r.item.item_id===item.item_id);
+            if(current&&!current.problem&&current.stamp===stamp&&current.approved===approved&&(approved||check.checked)){
+              const items=structuredClone(state.items),part=items.find(p=>p.item_id===item.item_id);
+              if(approved)delete part.blank_opening_review;
+              else part.blank_opening_review=stamp;
+              commitProposal(this.app,{items},'Согласование вырезов · '+item.name);
+            }
+            this.showChecks();
+          });
+          if(!approved){
+            const label=el('label');Object.assign(label.style,{display:'flex',alignItems:'center',gap:'8px'});
+            Object.assign(check.style,{width:'18px',height:'18px',minHeight:'18px',flexShrink:0});
+            label.append(check,' Чертёж, кромка и присадка согласованы с цехом');
+            info.append(label);action.disabled=true;check.onchange=()=>{action.disabled=!check.checked;};
+          }
+          line.append(action);
+        }
+        this.checkList.append(line);
+      }
+    }
     if(motions.length){
       const details=el('details'),contacts=motions.filter(m=>m.contact).length;
       details.append(el('summary','Открывание и выдвижение · '+motions.length+' движений · препятствий '+contacts));
@@ -211,7 +252,7 @@ export class ProjectSafety {
       }
       this.checkList.append(details);
     }
-    if(!issues.length)this.checkList.append(el('p','Замечаний по текущему проекту нет.'));
+    if(!issues.length&&reviews.every(r=>r.approved))this.checkList.append(el('p','Замечаний по текущему проекту нет.'));
     const severity={error:'Исправить',warning:'Проверить',info:'Уточнить'};
     for(const issue of issues){
       const row=el('article',null,'mf-version-row'),info=el('div');

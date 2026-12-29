@@ -372,7 +372,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
     }):null;
     if(manualCuts?.length)item.blank_machining=[...generatedCuts,...manualCuts];
     else if(!generated.blank_machining)delete item.blank_machining;
-    if(!generated.blank_cutouts)delete item.blank_cutouts;
+    if(!generated.blank_cutouts){delete item.blank_cutouts;delete item.blank_opening_review;}
    if(!generated.blank_shelf)delete item.blank_shelf;
    if(!generated.blank_vent)delete item.blank_vent;
    if(!generated.blank_ceiling_step)delete item.blank_ceiling_step;

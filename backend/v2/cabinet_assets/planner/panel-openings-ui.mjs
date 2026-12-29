@@ -223,8 +223,8 @@ export function throughControls(ui,box,part,parts){
  holder.className='panel-openings';holder.append(summary);box.append(holder);
  holder.open=ui.openingKey===key||Boolean(cuts.length);
  const feedback=element('small');feedback.setAttribute('role','status');
- const info=element('small','Для назначения кромки нажмите на участок выреза. Вырез проходит через всю плиту. До согласования с цехом экспорт БАЗИС заблокирован. Сверьте кромку, крепёж и присадку по чертежу.');
- if(item.blank_thickness_mm<10)info.textContent='Сквозной вырез ХДФ без кромки. Проверьте координаты на чертеже. До согласования с цехом экспорт БАЗИС заблокирован.';
+ const info=element('small','Для назначения кромки нажмите на участок выреза. Вырез проходит через всю плиту. Для БАЗИС подтвердите согласование с цехом в окне «Проверить проект». Сверьте кромку, крепёж и присадку по чертежу.');
+ if(item.blank_thickness_mm<10)info.textContent='Сквозной вырез ХДФ без кромки. Проверьте координаты на чертеже. Для БАЗИС подтвердите согласование с цехом в окне «Проверить проект».';
  holder.append(info);
  const mounting=previewMounts(ui.previewBuilt,part),zones=openingZones(item),warnings=new Map();
  if(mounting.points.length)holder.append(element('small','Фиолетовым показан крепёж. Крест без габарита обозначает только ось. Глубину сверления и размеры площадок сверьте по монтажной схеме.'));

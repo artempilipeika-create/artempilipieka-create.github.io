@@ -565,6 +565,7 @@ class FurnitureItem(StrictModel):
     blank_ceiling_step: CeilingStep|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_vent: VentCut|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_machining: PanelCutList|None=Field(default=None,exclude_if=lambda v:v is None)
+    blank_opening_review: str|None=Field(default=None,min_length=1,max_length=65536,exclude_if=lambda v:v is None)
     blank_cutouts: PanelOpenings|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_site_trim: SiteTrim|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_install: InstallationBoard|None=Field(default=None,exclude_if=lambda v:v is None)

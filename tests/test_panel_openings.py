@@ -40,6 +40,21 @@ def test_manual_opening_persists_and_fails_closed_before_native_export():
             constructor_document.render_document({'scene':scene()}, {}, editable_b3d=editable)
 
 
+def test_station_requires_a_complete_opening_panel_and_a_compatible_importer():
+    from backend.v2 import b3d_station
+    panel = dict(schema=3, openings_confirmed=True, openings=scene()['items'][0]['blank_cutouts'])
+    item = dict(blank=panel, source_file='test.fr3d', source_sha256='0'*64)
+    doc = dict(format='martin-forest-bazis-native-v24', minimum_importer='9.9.104', items=[item])
+    assert b3d_station.project(doc)
+    for change in (dict(schema=1), dict(openings_confirmed=False), dict(openings=[])):
+        with pytest.raises(HTTPException):
+            b3d_station.project(dict(doc, items=[dict(item, blank={**panel, **change})]))
+    with pytest.raises(HTTPException):
+        b3d_station.project(dict(doc, minimum_importer='9.9.103'))
+    with pytest.raises(HTTPException):
+        b3d_station.editable_input(dict(doc, items=[item, dict(item, source_file=None)]))
+
+
 def test_openings_reach_a3_manual_a4_and_cut_list_with_the_same_geometry():
     data = scene()
     docs = assembly_documents.prepare(data,production=True)
