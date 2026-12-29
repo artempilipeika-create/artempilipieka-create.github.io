@@ -366,6 +366,12 @@
 .panel-openings summary{font-weight:600;cursor:pointer;color:#19664f}
 .panel-openings canvas{display:block;width:100%;height:auto;touch-action:none;cursor:move;margin:8px 0}
 .panel-openings .opening-issue,.panel-openings [role=status]{color:#a4321c}
+.panel-openings .opening-report{background:#e8f4ec;color:#225940;border-radius:6px;padding:.65rem .8rem;font-size:.9rem;line-height:1.45}
+.panel-openings .opening-report.opening-issue,.panel-openings button.opening-review{background:#fff4ed;color:#812d19;border:1px solid #ebc2ac;text-align:left}
+.panel-openings button.opening-review{padding:.55rem .75rem;white-space:normal;margin:.25rem 0}
+.panel-openings .opening-report ol{padding-left:1.45rem;margin:.25rem 0}
+.panel-openings .opening-report li::marker{font-weight:700;color:#b42318}
+.panel-openings .opening-report small{margin-bottom:0}
 .panel-openings label,.panel-openings small{display:block;margin:.4rem 0}
 .cut-section svg{display:block;width:100%;height:8rem}.cut-section figcaption{font-size:.85rem;color:#334b40}
 #planner-assistant-dialog [data-cut-profile]{touch-action:none}

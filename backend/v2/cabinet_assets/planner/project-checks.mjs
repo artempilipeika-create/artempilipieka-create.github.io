@@ -217,7 +217,7 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
   for(const issue of installationIssues(scene,plinthPlans))add(issue.code,issue.severity,issue.message,issue.item,'',issue.fix);
   const dividers=new Map();
   for(const {item,message} of openingAlerts(items))
-   add('cutout-hardware','warning',message,item,'Откройте обработку детали и перенесите вырез или крепление. Сверьте присадку с производственным чертежом.');
+   add('cutout-hardware','warning',message,item,'Откройте «Обработка детали» и выберите вырез. Сверьте паз, кромку и присадку на чертеже.');
   for(const item of items){
     const group=item.assistant_carcass;
     if(!group?.spec||!(group.spec.sections>1||group.spec.joints||group.spec.front||

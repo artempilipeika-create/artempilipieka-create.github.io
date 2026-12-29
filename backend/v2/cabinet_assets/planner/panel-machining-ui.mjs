@@ -1,5 +1,6 @@
 import {lineEditor} from './panel-line-editor.mjs';
 import {throughControls} from './panel-openings-ui.mjs';
+import {openingZones,openingContacts,contactLabel} from './panel-opening-checks.mjs';
 import {fittedPanelKey,panelDepthSpan,panelThickness} from './wardrobe-layout.mjs';
 import {wardrobeSpec,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
@@ -475,10 +476,15 @@ export function machiningControls(ui){
      for(const [field,value] of Object.entries(next)){op[field]=value;fields[field].value=value;}
      redraw();
    });plan.replaceChildren();
+   let draft;
+   try{draft=openingZones({...item,blank_machining:[op],blank_edge_code:'0000'},Math.max(0,extra)+(index??saved.length));}
+   catch{return;}
+   const conflicts=(item.blank_cutouts??[]).flatMap((cut,i)=>
+    openingContacts(item,cut,[],draft).map(c=>part.label+' · вырез №'+(i+1)+' · '+contactLabel(c)));
+   if(conflicts.length)feedback.textContent='Проверьте выбранную обработку. '+conflicts.join(' / ');
    if(op.kind==='miter')return;
    const along=op.edge.startsWith('x');
    const span=along?item.blank_length_mm:item.blank_width_mm,across=along?item.blank_width_mm:item.blank_length_mm;
-   try{panelMachiningPlan(op,item.blank_width_mm,item.blank_length_mm,item.blank_thickness_mm);}catch{return;}
    const labels=edgeLabels[item.blank_axis],i=along?2:0;
    lineEditor(plan,{...op,span,across,fixed:op.kind==='rabbet',reverse:op.edge.endsWith('1'),near:labels[i]+' торец',far:labels[i+1]+' торец'},next=>{
      for(const k of Object.keys(next))if(fields[k]){
