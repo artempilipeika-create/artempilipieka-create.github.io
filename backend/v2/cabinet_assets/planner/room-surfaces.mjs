@@ -8,6 +8,42 @@ import {interiorPalette,addWallInterior,interiorCeiling,marbleFloor} from './roo
 import {wallCoating} from './render-rooms/catalogue.mjs';
 
 const S=.001;
+const trimHeight=65,trimDepth=8;
+
+// Clip the footprint to the thin strip along the wall before projecting it.
+// A bounding box projected onto a diagonal wall alone would remove too much.
+export function skirtingSpans(edge,panels,boxes){
+  const {x,z,dx,dz,nx,nz,length}=edge;
+  const cuts=[];
+  for(const b of boxes){
+    if(b.minY>=trimHeight||b.maxY<=0)continue;
+    const corners=[[b.minX,b.minZ],[b.maxX,b.minZ],[b.maxX,b.maxZ],[b.minX,b.maxZ]].map(([u,v])=>
+      [(u-x)*dx+(v-z)*dz,(u-x)*nx+(v-z)*nz]);
+    const hits=[];
+    for(let i=0;i<4;i++){
+      const [u,v]=corners[i],[s,t]=corners[(i+1)%4];
+      if(v>=0&&v<=trimDepth)hits.push(u);
+      for(const depth of [0,trimDepth])if((v<depth)!==(t<depth))
+        hits.push(u+(s-u)*(depth-v)/(t-v));
+    }
+    if(hits.length)cuts.push([Math.min(...hits),Math.max(...hits)]);
+  }
+  cuts.sort((a,b)=>a[0]-b[0]);
+  const result=[];
+  for(const p of panels){
+    if(p.elevation!==0)continue;
+    let start=p.offset-length/2;
+    const end=start+p.width;
+    for(const [a,b] of cuts){
+      if(a>=end||start>=end)break;
+      if(b<=start)continue;
+      if(a-start>.01)result.push([start,a]);
+      start=Math.max(start,b);
+    }
+    if(end-start>.01)result.push([start,end]);
+  }
+  return result;
+}
 
 export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) {
   const root=new THREE.Group(),daylight=roomDaylight(r,settings);
@@ -19,7 +55,26 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
   let floorTexture=null,surfaceTexture=null,plasterMap=null,clientFloor=null,ceiling=null;
   const make=(w,h,d,x,y,z,color)=>{const material=new THREE.MeshStandardMaterial({color,roughness:.82});const m=new THREE.Mesh(boxGeometry,material);m.userData.ownMaterial=true;m.scale.set(w*S,h*S,d*S);m.position.set(x*S,y*S,z*S);m.receiveShadow=true;root.add(m);return m;};
   const floor=make(r.width,20,r.depth,0,-12,0,settings.floorMaterial==='oak'?'#ffffff':settings.floorMaterial==='concrete'?'#b8b7b3':'#d9d8d1');
-  const walls=[];
+  const walls=[],skirts=[];
+  // Only decorative room trim is shortened. Measured obstacles and furniture
+  // plinths belong to the project and are kept in their original coordinates.
+  const syncSkirting=boxes=>{
+    for(const {surface,edge,panels,pieces} of skirts){
+      const spans=skirtingSpans(edge,panels,boxes);
+      while(pieces.length>spans.length){
+        const m=pieces.pop();surface.remove(m);m.material.dispose();
+      }
+      spans.forEach(([start,end],i)=>{
+        if(!pieces[i]){
+          const m=make(1,trimHeight,trimDepth,0,trimHeight/2,trimDepth/2,palette?.trim||'#edece7');
+          m.userData.roomSkirting=true;
+          surface.add(m);pieces.push(m);
+        }
+        pieces[i].scale.x=(end-start)*S;
+        pieces[i].position.x=(start+end)*.5*S;
+      });
+    }
+  };
   floor.material.roughness=settings.floorMaterial==='oak'?.78:.84;daylightSurface(floor.material,daylight,'floor');
   const contour=r.measurements?.contour;
   if(contour?.closed){
@@ -76,10 +131,7 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
       surface.position.set(x*S,0,z*S);
       surface.userData={wall,ownMaterial:true,plane:{nx:-dz,nz:dx,x:x*S,z:z*S}};
       surface.receiveShadow=true;root.add(surface);walls.push(surface);
-      for(const p of panels.filter(v=>v.elevation===0)){
-        const trim=make(p.width,65,8,p.offset+(p.width-length)/2,32.5,4,palette?.trim||'#edece7');
-        surface.add(trim);
-      }
+      skirts.push({surface,panels,edge:{x,z,dx,dz,length,nx:-dz,nz:dx},pieces:[]});
     }
   }else for(const wall of ['a','b','c','d']){
     const horizontal=['a','c'].includes(wall),axis=horizontal?'z':'x',sign=['a','d'].includes(wall)?-1:1;
@@ -99,17 +151,14 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
     surface.userData={wall,axis,sign,ownMaterial:true};surface.receiveShadow=true;root.add(surface);walls.push(surface);
     if(palette&&!coating)addWallInterior(surface,{style:settings.environmentPreset,wall,length,height:r.height,panels,
       openings:(r.features||[]).filter(f=>f.wall===wall&&['window','door'].includes(f.kind))},palette,daylight,anisotropy,invalidate,manager);
-    for(const p of panels.filter(p=>p.elevation===0)){
-      const along=-length/2+p.offset+p.width/2;
-      const trim=horizontal?make(p.width,65,9,along,32.5,edge-sign*4,'#edece7'):make(9,65,p.width,edge-sign*4,32.5,along,'#edece7');
-      if(palette)trim.material.color.copy(palette.trim);
-      Object.assign(trim.userData,{axis,sign});walls.push(trim);
-    }
+    const basis=horizontal?{x:0,z:edge,dx:1,dz:0,nx:0,nz:-sign}:{x:edge,z:0,dx:0,dz:1,nx:-sign,nz:0};
+    skirts.push({surface,panels,edge:{...basis,length},pieces:[]});
   }
   if(!ceiling&&(palette||settings.renderRoomId||settings.ceilingFinish)){ceiling=interiorCeiling(r,palette?.ceiling||'#e2e1db');root.add(ceiling);}
   finishSurface(ceiling,settings.ceilingFinish,r.width,r.depth,invalidate,manager);
   if(settings.floorTint)for(const m of [floor,clientFloor].filter(Boolean))m.material.color.multiply(new THREE.Color(settings.floorTint));
-  return {root,walls,roomFloorBase:floor,clientFloor,ceiling,floorTexture,palette,ready,
+  syncSkirting([]);
+  return {root,walls,syncSkirting,roomFloorBase:floor,clientFloor,ceiling,floorTexture,palette,ready,
     disposeMaps(){for(const texture of [floorTexture,surfaceTexture,plasterMap])texture?.dispose();}};
 }
 

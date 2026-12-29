@@ -75,7 +75,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     </div>
     <ul class="mf-album-pages" aria-label="Содержание альбома"><li>Обложка</li><li>План модулей</li><li>Прозрачные 2D-чертежи с размерами</li><li data-hardware>Материалы и фурнитура</li><li data-cost-page>Стоимость и подписи</li></ul>
     <p data-message role="status" aria-live="polite">Сохраняем проект и проверяем готовый фоторендер…</p>
-    <div class="mf-sales-actions"><button data-create disabled>Создать фоторендер и PDF</button><button data-check class="secondary" hidden>Обновить статус</button><button data-build class="secondary" hidden>Собрать PDF из готового рендера</button><a data-view-download class="presentation-download" hidden>Скачать 3D-вид</a><a data-photo class="presentation-download" hidden>Скачать фоторендер</a><a data-pdf class="presentation-download" hidden>Скачать альбом · PDF</a></div>`;
+    <div class="mf-sales-actions"><button data-create disabled>Создать фоторендер и PDF</button><button data-check class="secondary" hidden>Обновить статус</button><button data-build class="secondary" hidden>Собрать PDF из готового рендера</button><a data-view-download class="presentation-download" hidden>Скачать 3D-вид</a><button data-view-large class="secondary" hidden>Скачать 3D в 4К · PNG</button><a data-photo class="presentation-download" hidden>Скачать фоторендер</a><a data-pdf class="presentation-download" hidden>Скачать альбом · PDF</a></div>`;
   document.body.append(d);d.showModal();
   const q=s=>d.querySelector(s),say=t=>q('[data-message]').textContent=t;
   const showError=error=>{
@@ -129,6 +129,8 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     }
     const frozenPhoto=requested||Boolean(hero)||!views?.hero;
     const fallback=views?.surfaces==='fallback';
+    q('[data-view-large]').hidden=frozenPhoto||fallback;
+    q('[data-view-large]').disabled=busy||views?.surfaces==='loading';
     q('[data-view-label]').hidden=frozenPhoto||fallback;
     q('[data-view]').disabled=busy||frozenPhoto;
     q('[data-style]').disabled=busy||frozenPhoto||fallback;
@@ -390,6 +392,21 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   q('[data-build]').onclick=()=>perform(build);
   q('[data-photo]').onclick=e=>{if(!hero||!same()){e.preventDefault();say('Проект изменился. Откройте альбом заново.');}};
   q('[data-view-download]').onclick=e=>{if(!views?.hero||!same())e.preventDefault();};
+  q('[data-view-large]').onclick=()=>perform(async()=>{
+    if(requested||hero||!views?.hero)return;
+    say('Готовим PNG 3840 × 2700 на вашем устройстве…');
+    const {canvas}=await capture(mode,angle,style,false,true);
+    if(closed)return;
+    if(!canvas)throw Error('Для этого ракурса доступен только обычный 3D-вид.');
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(closed)return;
+    assertSame();
+    if(!blob)throw Error('Не удалось сохранить PNG. Скачайте обычный 3D-вид.');
+    const url=URL.createObjectURL(blob);
+    try{await file(url,'Martin_Forest_3D_3840x2700.png');}
+    finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
+    say('3D-вид готов. PNG 3840 × 2700 сохранён без платной генерации.');
+  });
   q('[data-pdf]').onclick=e=>{if(!same()||!pdfURL){e.preventDefault();say('Проект изменился. Откройте альбом заново для сохранённой версии.');}};
   const draftNotice='Можно выбрать и скачать бесплатный 3D-вид. Исправьте указанные параметры и заново откройте альбом для выгрузки PDF.';
   refresh();

@@ -1,5 +1,5 @@
 import {InteriorScene} from './interior-scene.mjs';
-import {cabinetId,cabinetEnvelope,isInterior} from './cabinet-actions.mjs';
+import {cabinetId,cabinetEnvelope,cabinetPlacementItems,isInterior} from './cabinet-actions.mjs';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {bindOrbit} from './cabinet-workspace.mjs';
@@ -113,7 +113,7 @@ export class PlannerScene{
     if(this.floorJoints)this.floorJoints.visible=!this.clientFloor?.visible;
     if(this.ceiling)this.ceiling.visible=this.mode==='3d'&&this.camera.position.y<r.height*S;
     this.interior?.visibility();
-    if(this.mode==='3d')this.studioRender.render(this.scene,this.camera);else this.renderer.render(this.scene,this.camera);this.placeLabel();
+    if(this.mode==='3d')this.studioRender.render(this.scene,this.camera,Boolean(this.exportSize));else this.renderer.render(this.scene,this.camera);this.placeLabel();
   }
   applyQuality(mode='auto'){
     this.qualityMode=['auto','balanced','high'].includes(mode)?mode:'auto';
@@ -154,7 +154,7 @@ export class PlannerScene{
     const r=this.adapter.room,settings=finishSettings(this.adapter.state?.displaySettings);
     const anisotropy=Math.min(12,this.renderer.capabilities.getMaxAnisotropy());
     const surfaces=buildRoomSurfaces(r,settings,this.factory.geometry,anisotropy,()=>this.invalidate());
-    this.surfaces=surfaces;
+    this.surfaces=surfaces;this.skirtingKey=null;
     this.roomRoot=surfaces.root;
     this.scene.add(this.roomRoot);
     this.renderRooms.surfacesReady=surfaces.ready;
@@ -253,6 +253,15 @@ export class PlannerScene{
           }else if(g.userData.productionRun&&part)m.material=this.factory.material(role,part.visual_variant_id??part.material.variant_id);
         });
       }
+    }
+    const footprints=cabinetPlacementItems(this.adapter.items).flatMap(it=>{
+      const box=bounds(it,this.adapter.room,false);
+      return box.areas||[box];
+    }).filter(b=>b.minY<65&&b.maxY>0);
+    const trimKey=JSON.stringify(footprints);
+    if(this.skirtingKey!==trimKey){
+      this.surfaces.syncSkirting(footprints);this.skirtingKey=trimKey;
+      this.renderer.shadowMap.needsUpdate=true;
     }
     this.wallFinishes.sync();
     this.interior?.sync();

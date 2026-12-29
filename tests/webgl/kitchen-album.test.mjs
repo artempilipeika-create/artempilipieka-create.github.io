@@ -31,8 +31,9 @@ function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,
       return {ok:!pdfFails||pdfAttempts>1,headers:{get:key=>key==='X-MF-Album-Price'?JSON.stringify(summary):null},json:async()=>({}),blob:async()=>new Blob(['PDF'])};}
   });
   vm.runInContext(source.replace('export async function','async function'),context);
-  const options={workshopAllowed,hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{if(saveIssue)throw saveIssue;state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle,style,thumbnail)=>{
+  const options={workshopAllowed,hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{if(saveIssue)throw saveIssue;state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle,style,thumbnail,large)=>{
       captures.push({mode,angle,style,thumbnail});
+      if(large)return {canvas:{toBlob(cb,type){assert.equal(type,'image/png');cb(new Blob(['4K']));}}};
       return {hero:angle==='current'?'data:image/png;base64,Y3VycmVudA==':angle==='right'?'data:image/png;base64,cmlnaHQ=':view,detail:view,geometry:[{item_id:"a"}]};
     },
     request:async(path,method='GET',body)=>{requests.push({path,method,body});
@@ -50,6 +51,21 @@ function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,
   return {captures,downloads,gets,open:()=>context.openKitchenAlbum(options),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
     get paid(){return paid;},state,setResult:r=>current=r,tick:async()=>{const f=[...timers.values()][0];assert.ok(f);timers.clear();await f();}};
 }
+test('A standalone 4K download follows the chosen lighting and angle and never requests or replaces a paid render',async()=>{
+  const h=harness();await h.open();
+  await h.q('[data-pick-right]').onclick();
+  h.q('[data-style]').value='evening';await h.q('[data-style]').onchange();
+  const previous=h.q('[data-view-download]').href,requests=h.requests.length;
+  assert.equal(h.q('[data-view-large]').hidden,false);
+  await h.q('[data-view-large]').onclick();
+  assert.equal(h.captures.at(-1).angle,'right');
+  assert.equal(h.captures.at(-1).style,'evening');
+  assert.deepEqual(h.downloads,['Martin_Forest_3D_3840x2700.png']);
+  assert.equal(h.paid,0);assert.equal(h.requests.length,requests);
+  assert.equal(h.q('[data-view-download]').href,previous);
+  const ready=harness({existing:{state:'ready',image_data_url:photo}});
+  await ready.open();assert.equal(ready.q('[data-view-large]').hidden,true);
+});
 test('Glass is identified before consent, never attributed to a previously paid image',async()=>{
  const glass=[{name:'Стекло рифлёное графит',count:2},{name:'Стекло рифлёное бронза',count:1}];
  const h=harness({glass});await h.open();

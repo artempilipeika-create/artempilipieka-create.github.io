@@ -1,14 +1,14 @@
 import {finishGeometry} from './mesh-source.mjs';
 import {viewForAspect} from './presentation.mjs';
-import {previewStrips} from './presentation-strips.mjs';
+import {lightForStill} from './presentation-strips.mjs';
 
 // Capture styles are temporary WebGL light changes. No geometry, finishes or
 // saved room settings change. setPresentation in finally restores all lights.
 const PHOTO_LIGHTS={
-  catalog:  [0xfffdfb,2.10,0xffffff,.82,.83,.80,1.05,.42,52],
-  lived_in: [0xfff3e2,2.52,0xeaf2ff,.60,.68,.73,1.03,.54,44],
-  premium:  [0xfff6eb,2.92,0xe0edff,.47,.54,.88,.99,.61,38],
-  evening:  [0xffcd94,1.72,0xc0d7ff,.45,.48,.54,.96,.58,54]
+  catalog:  [0xfffdfb,2.52,0xffffff,.68,.76,.76,1.05,.62,88],
+  lived_in: [0xfff0df,2.92,0xeaf2ff,.51,.55,.68,1.04,.73,78],
+  premium:  [0xfff3e4,3.38,0xe3efff,.39,.39,.77,1.01,.81,69],
+  evening:  [0xffdbb6,1.83,0xffeee0,.31,.25,.36,.95,.74,112]
 };
 function applyLight(scene,style){
   const light=PHOTO_LIGHTS[style];
@@ -43,12 +43,20 @@ export async function albumSurfaceStatus(scene){
 
 // Synchronous capture: no RAF can observe an intermediate export camera/size.
 // The actual WebGL scene is rendered with its existing studio lighting and AO.
-export function captureAlbumViews(scene,{detail=true,savedView=null,wardrobe=false,angle=null,style=null,thumbnail=false}={}){
+export function captureAlbumViews(scene,{detail=true,savedView=null,wardrobe=false,angle=null,style=null,thumbnail=false,large=false}={}){
   const shot=savedView||(!angle&&!wardrobe&&scene.renderRooms?.room&&scene.mode==='3d'?scene.captureView():null);
+  const width=large?3840:thumbnail?512:2048,height=width*45/64;
+  if(large){
+    const r=scene.renderer,gl=r.getContext?.();
+    if(r.capabilities?.maxTextureSize<width||gl&&gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)<width)
+      throw Error('Устройство не поддерживает кадр 3840 × 2700. Скачайте обычный 3D-вид.');
+  }
   // Album references use the same full-size render, independent of the editor
   // viewport. render() also updates cutaway walls after moving the camera.
+  const canvas=capturePresentation(scene,{width,height,view:wardrobe?'wardrobe':!angle&&scene.renderRooms?.room?'room':'threeQuarter',savedView:shot,albumAngle:angle,style});
+  if(large)return {canvas};
   return {
-    hero:capturePresentation(scene,{width:thumbnail?512:2048,height:thumbnail?360:1440,view:wardrobe?'wardrobe':!angle&&scene.renderRooms?.room?'room':'threeQuarter',savedView:shot,albumAngle:angle,style}).toDataURL('image/jpeg',.97),
+    hero:canvas.toDataURL('image/jpeg',.97),
     ...(detail?{detail:capturePresentation(scene,{width:1536,height:1024,view:'front'}).toDataURL('image/png')}:{})
   };
 }
@@ -63,7 +71,7 @@ export function capturePresentation(scene,{width,height,view='threeQuarter',save
   try{
     scene.stopOrbitInertia();scene.exportSize={width,height};scene.width=width;scene.height=height;
     r.setPixelRatio(1);r.setSize(width,height,false,true);scene.studioRender.maxDimension=Math.max(width,height);
-    scene.studioRender.occlusionSamples=Math.max(width,height)>=3000?32:24;
+    scene.studioRender.occlusionSamples=Math.max(width,height)>=1500?32:16;
     scene.perspective.aspect=width/height;scene.perspective.updateProjectionMatrix();
     scene.setPresentation(true);
     if(savedView||view==='current')scene.restoreView(viewForAspect(savedView||previous.view,width/height));
@@ -72,8 +80,11 @@ export function capturePresentation(scene,{width,height,view='threeQuarter',save
     applyLight(scene,style);
     scene.selectedBox.visible=false;scene.hoverBox.visible=false;scene.guides.visible=false;
     for(const [box]of boxes)box.visible=false;
-    clearStrips=previewStrips(scene,stripMode);
+    clearStrips=lightForStill(scene,stripMode,style);
     scene.render();
+    const gl=r.getContext?.();
+    if(gl&&(gl.isContextLost()||gl.drawingBufferWidth!==width||gl.drawingBufferHeight!==height))
+      throw Error('Устройство не смогло подготовить изображение такого размера. Выберите меньший размер.');
     const result=document.createElement('canvas');result.width=width;result.height=height;
     result.getContext('2d').drawImage(scene.canvas,0,0,width,height);
     // Force origin-clean validation while finally can still restore the scene.

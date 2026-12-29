@@ -56,7 +56,10 @@ def prompt(scene, materials, style):
                     'panel':key,'outer_decor':finish,'inner_decor':second,
                     'outer_face':key if axis=='side' or key==positive else 'bottom',
                     'edge_on_full_36mm':p.get('blank_edge_code')})
-            grain = None if framed or glass else 'vertical' if axis in ('side','front') else 'horizontal'
+            across = (p.get('blank_grain') or {}).get('axis') == 'width'
+            grain = (None if framed or glass else
+                     {'side': 'depth', 'front': 'horizontal', 'horizontal': 'depth', 'back': 'vertical'}.get(axis)
+                     if across else 'vertical' if axis in ('side', 'front') else 'horizontal')
             x, z = local(p)
             cabinet['parts'].append([key, axis, p['width'], p['height'], p['depth'], x, p.get('elevation_mm', 0), z,
                                      finish, grain, bool(p.get('doors_open'))])
@@ -65,12 +68,6 @@ def prompt(scene, materials, style):
                     'panel':key, 'axis':axis, 'blank_width':p['blank_width_mm'], 'blank_length':p['blank_length_mm'],
                     **{field:cut.get(field, 0) for field in ('kind','x','y','w','h','fromX','fromY','r')}
                 })
-            for cut in p.get('blank_machining') or []:
-                if cut.get('lightSystem') == 'lira-1708':
-                    cabinet.setdefault('fitted_lights', []).append({
-                        'panel':key, 'model':'AKS LIRA-1708, silver aluminium, milky diffuser, 4000 K',
-                        **{field:cut.get(field, 0) for field in ('edge','face','offset','start','end')}
-                    })
         cabinets.append(cabinet)
 
     others = [{k: it[k] for k in ('name', 'module_type', 'width', 'height', 'depth', 'x', 'z', 'rotation', 'layout',

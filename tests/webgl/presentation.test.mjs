@@ -76,6 +76,21 @@ test('album references use the complete presentation pass at export size even in
   }finally{globalThis.document=old;}
 });
 
+test('the 3840px album download draws a fresh frame at the cover aspect within device limits',()=>{
+  const s=mockScene(),old=globalThis.document,frames=[];
+  s.render=()=>{if(s.exportSize)frames.push([s.width,s.height,s.studioRender.occlusionSamples]);};
+  globalThis.document={createElement:()=>({getContext:()=>({drawImage(){},getImageData(){}})})};
+  try{
+    s.renderer.capabilities={maxTextureSize:2048};
+    assert.throws(()=>captureAlbumViews(s,{large:true}),/3840/);
+    s.renderer.capabilities.maxTextureSize=4096;
+    const {canvas}=captureAlbumViews(s,{large:true,angle:'right',style:'evening'});
+    assert.equal(canvas.width,3840);assert.equal(canvas.height,2700);
+    assert.deepEqual(frames,[[3840,2700,32]]);
+    assert.equal(s.exportSize,null);assert.equal(s.width,1000);assert.equal(s.studioRender.occlusionSamples,8);
+  }finally{globalThis.document=old;}
+});
+
 test('client album captures only its original hero when the second image is disabled',()=>{
   const s=mockScene(),old=globalThis.document,views=[];
   s.render=()=>{if(s.exportSize)views.push(s.clientView);};

@@ -23,7 +23,13 @@ SURFACES = ('Match the reference camera precisely: same crop, projection and sub
             'Follow the supplied texture scale and per-panel grain direction, including rotated grain. '
             'Matt surfaces diffuse highlights, satin has a soft sheen and gloss has defined reflections. '
             'Visible board edges retain their matching edge banding. Use fine contact shadows where panels '
-            'meet, natural reflections and sharp joint lines. No invented lighting fixtures or people. ')
+            'meet, natural reflections and sharp joint lines. No invented lighting fixtures or people. '
+            'Relight like an architectural photograph with a large soft side source, gentle indirect fill, '
+            'contact under the base and a gradual falloff into recesses. Keep shadow detail readable. '
+            'Show true-scale pores and narrow edge highlights only on the correct surfaces. No plastic '
+            'sheen, outlines, smoothing, excessive sharpening or bloom. Keep the product in focus. '
+            'Room skirting ends at the cabinet sides. It must never cross the cabinet back, drawer or '
+            'inside an open bay. Preserve the actual furniture plinth and all joints. ')
 
 
 def furniture_kind(scene):
