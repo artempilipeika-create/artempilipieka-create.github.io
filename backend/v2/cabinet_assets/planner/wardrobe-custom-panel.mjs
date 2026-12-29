@@ -1,4 +1,4 @@
-import {columnWidths,splitAt,nicheSlot,sectionWidths,dividerKey} from './wardrobe-layout.mjs';
+import {columnWidths,splitAt,openingSlot,sectionWidths,dividerKey} from './wardrobe-layout.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {rearClearance} from './panel-machining.mjs';
 import {removePanels} from './wardrobe-custom-commands.mjs';
@@ -9,7 +9,7 @@ export function nicheVolume(s,p,levels){
    throw Error('Для собственной детали изменилась секция или перегородка. Проверьте её нишу.');
  const widths=zone?columnWidths(zone,all[p.section]):[all[p.section]];
  const room=measuredRooms(s,p.section,p.level,p.column,levels)[zone?p.opening:p.level];
- const bank=s.drawerBanks?.[nicheSlot(p.section,p.level,index)];
+ const bank=s.drawerBanks?.[openingSlot(s,p.section,p.level,index,p.opening)];
  if(!room||bank&&(bank.columnOpening==null||bank.columnOpening===p.opening))
    throw Error('Выберите свободную нишу для своей детали.');
  const left=widths.slice(0,index).reduce((v,w)=>v+w+(zone?.postStock??18),0);

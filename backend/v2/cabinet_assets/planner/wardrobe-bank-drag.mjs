@@ -1,5 +1,5 @@
 import {address,bankCell,cellTitle,destinations,liftBank,relocateBank} from './wardrobe-bank-move.mjs';
-import {nicheSlot,splitAt} from './wardrobe-layout.mjs';
+import {cellSlot,splitAt} from './wardrobe-layout.mjs';
 
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const action=(text,onclick)=>Object.assign(element('button',text),{type:'button',onclick});
@@ -62,7 +62,7 @@ export function bankMoveDialog(ui,slot,request={}){
     if(!lift&&!to)throw Error('Свободного проёма нет. Освободите нишу или измените высоту.');
     const next=lift?liftBank(initial,slot,shift.valueAsNumber,ui.sourceKeys):
       relocateBank(initial,slot,to,ui.sourceKeys,copy);
-    const bank=next.built.drawerBanks[nicheSlot(next.cell.section,next.cell.level,next.cell.column??0)];
+    const bank=next.built.drawerBanks[cellSlot(next.fields,next.cell)];
     const before=ui.previewBuilt?.drawerBanks?.[slot];
     const message=(before?dimensions(before)+' → ':'')+dimensions(bank);
     result.replaceChildren(element('strong',cellTitle(next.cell)),element('p','Ширина установки × высота блока · '+message),
@@ -80,7 +80,7 @@ export function bankMoveDialog(ui,slot,request={}){
   destination.hidden=lift;rise.hidden=help.hidden=!lift;
   const previous=target.value;target.replaceChildren();
   for(const [key,cell] of byId){
-   if(copy&&nicheSlot(cell.section,cell.level,cell.column??0)===slot)continue;
+   if(copy&&cellSlot(initial,cell)===slot)continue;
    target.add(new Option(cellTitle(cell),key));
   }
   if([...target.options].some(o=>o.value===previous))target.value=previous;

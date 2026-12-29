@@ -1,6 +1,6 @@
 // The questionnaire stores full shelves by section and split shelves by opening.
 // Change the topology in finished millimetres, then re-index every reference once.
-import {bankColumn,columnOpenings,columnRoom,columnWidths,dividerKey,levelOf,nicheSlot,postLayout,postBridge,sectionOf,splitAt,writeColumnWidths} from './wardrobe-layout.mjs';
+import {openingSlot,bankColumn,columnOpenings,columnRoom,columnWidths,dividerKey,levelOf,nicheSlot,postLayout,postBridge,sectionOf,splitAt,writeColumnWidths} from './wardrobe-layout.mjs';
 import {branchSlot,branchPost,branchShelf,branchLayout} from './wardrobe-layout.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {nicheOpenings,secureNicheSupports,trimBanks} from './wardrobe-niches.mjs';
@@ -70,7 +70,7 @@ function moveNeighbors(f,s,first,last,delta,zone,keys,mapping){
  for(const [i,b] of (f.drawerBanks??[]).entries())if(b&&sectionOf(i)===s){
    const level=levelOf(i);
    if(occupied(level))throw Error('Перегородка пересекает блок шуфляд. Выберите другую границу.');
-   if(level>last)slots.set(i,nicheSlot(s,level+delta,bankColumn(i)));
+   if(level>last)slots.set(i,nicheSlot(s,level+delta,bankColumn(i),i));
  }
  if(slots.size){
    const banks=[...f.drawerBanks];
@@ -237,7 +237,7 @@ function editColumn(f,request,sourceKeys,data,promotion=null){
  for(const [i,b] of (f.drawerBanks??[]).entries())if(b&&sectionOf(i)===s&&levelOf(i)===l){
    const col=bankColumn(i);
    if(touches(col)||b.columnOpening==null||b.kind!=='internal')throw Error('Сначала перенесите шуфляды из изменяемой колонки.');
-   if(remap(col)!==col)slots.set(i,nicheSlot(s,l,remap(col)));
+   if(remap(col)!==col)slots.set(i,nicheSlot(s,l,remap(col),i));
  }
  for(const r of [...(f.rods??[]),...(f.fittings??[])])if(r.section===s&&r.level===l){
    if(r.bridge)throw Error('Перенесите штангу или механизм с опорной полки перед изменением числа колонок.');
@@ -422,7 +422,7 @@ function editBranch(f,request,sourceKeys,data){
  };
  let b=list.find(b=>b.id===r.id);
  if(r.add){
-   if(r.parent==null&&f.drawerBanks?.[nicheSlot(zone.section,zone.level,r.column)]?.columnOpening===r.opening)
+   if(r.parent==null&&f.drawerBanks?.[openingSlot(f,zone.section,zone.level,r.column,r.opening)]?.columnOpening===r.opening)
     throw Error('Этот проём занимает блок шуфляд. Выберите проём над ним или рядом.');
    if(fittings.some(p=>(p.nested??p.column)===branchSlot(r.parent,r.column)&&p.opening===r.opening))
     throw Error('Сначала перенесите штангу или механизм из разделяемого проёма.');

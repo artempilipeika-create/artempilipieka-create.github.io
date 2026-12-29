@@ -74,7 +74,8 @@ test('shift within the same column does not alias source with neighbor, locked o
  const snapshot=structuredClone(other.fields);
  assert.throws(()=>relocateBank(other.fields,1,place(1,0,1)),/уже есть/);
  assert.deepEqual(other.fields,snapshot);
- assert.ok(destinations(other.fields,1).every(p=>p.section===0||p.level>0||p.column!==1));
+ const available=destinations(other.fields,1).filter(p=>p.section===1&&p.level===0&&p.column===1);
+ assert.deepEqual(available,[place(1,0,1,1)]);
  const locked=example();locked.gapLocks=[[0],[]];
  assert.throws(()=>liftBank(locked,0,120),/фиксацию/);
 });

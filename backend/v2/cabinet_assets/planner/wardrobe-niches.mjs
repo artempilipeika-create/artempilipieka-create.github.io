@@ -1,7 +1,7 @@
 import {divideParts,halfMm,onHalfMm} from './part-size.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
-import {columnOpenings,columnRoom,bankColumn,levelOf,openingBase,nicheSlot,panelThickness,sectionOf,sectionSpans,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
+import {openingSlot,columnOpenings,columnRoom,bankColumn,levelOf,openingBase,nicheSlot,panelThickness,sectionOf,sectionSpans,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 
 export {nicheSlot};
@@ -85,7 +85,8 @@ export function fitNicheBanks(spec,banks){
         throw Error('Проём разделён вложенной перегородкой. Выберите свободный проём между полками.');
       const span=col&&columnRoom(zone,index,opening,spec.thickness);
       const cell=span&&columnOpenings(span.bottom,span.top,col,spec.thickness)[bank.columnOpening];
-      if(!cell||bank.columnOpening>=col.gaps.length-1)throw Error('Над блоком шуфляд нужна полка в выбранной колонке.');
+      if(!cell||bank.columnOpening===col.gaps.length-1&&(level>=spec.sectionShelves[section]||cell.top!==opening.top))
+        throw Error('Над блоком шуфляд нужна полка в выбранной колонке.');
       return {...bank,bottomOffset:cell.bottom-(bank.kind==='internal'?spec.thickness:0),height:cell.top-cell.bottom};
     }
     const inside=bank.kind==='internal',base=inside?opening.bottom:opening.overlayBottom,top=inside?opening.top:opening.overlayTop;
@@ -120,14 +121,22 @@ export function prepareDrawerCovers(spec){
     if(!row||level>row.length)throw Error('Для выбранной ниши не хватает полок.');
     if(bank.columnOpening!=null){
       const col=splitAt(spec,section,level)?.columns?.[bankColumn(slot)],index=bank.columnOpening;
-      if(!col||!Number.isInteger(index)||index<0||index>=col.gaps.length-1)throw Error('Над шуфлядами в колонке нужна закреплённая полка.');
+      // When the drawer above widens, its new full-width support replaces
+      // the local cover. It is the same board, with the same fastening.
+      const common=col&&index===col.gaps.length-1&&level<row.length;
+      if(!col||!Number.isInteger(index)||index<0||index>=col.gaps.length-1&&!common)
+        throw Error('Над шуфлядами в колонке нужна закреплённая полка.');
       col.choices??=Array(col.gaps.length-1).fill(defaultShelf);
       const fix=i=>spec.partFits?.['shelf-niche-'+section+'-'+level+'-'+bankColumn(slot)+'-'+i]?.shelfFixing??
         spec.drawerFixing??bank.coverFixing??(col.choices[index]?.startsWith('board/confirmat')?col.choices[index].slice(6):'cam_dowel');
-      const fixing=fix(index);
+      const fixing=common?spec.partFits?.['shelf-'+section+'-'+level]?.shelfFixing??spec.drawerFixing??bank.coverFixing??'cam_dowel':fix(index);
       if(bank.kind==='internal')bank.coverFixing=fixing;
-      col.choices[index]='board/'+fixing;
-      if(index>0)col.choices[index-1]='board/'+fix(index-1);
+      if(common)row[level]='board/'+fixing;
+      else col.choices[index]='board/'+fixing;
+      // The shelf between two blocks belongs to the lower block. Its own
+      // fastening must win regardless of creation order or sparse slot IDs.
+      if(index>0&&!spec.drawerBanks[openingSlot(spec,section,level,bankColumn(slot),index-1)])
+        col.choices[index-1]='board/'+fix(index-1);
       continue;
     }
     const previous=row[level];

@@ -15,7 +15,7 @@ import {changeOpening,verifyOpening} from './cabinet-openings.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {hasPartition,setDresserWidth,syncDresser} from './dresser-layout.mjs';
 import {cellGeometry,heightLimits,writeHeights,insertShelves,keysAfterInsertion,minimumClearWidth,resizeSections,setClearHeight,setClearWidth,toggleHeightLock} from './wardrobe-cells.mjs';
-import {nicheSlot,sectionOf,splitAt} from './wardrobe-layout.mjs';
+import {cellSlot,openingSlot,nicheSlot,sectionOf,splitAt} from './wardrobe-layout.mjs';
 import {installBank} from './wardrobe-interior-ui.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 
@@ -185,7 +185,7 @@ export function cellControls(ui,parent){
    const lock=button(locked?'Снять фиксацию ширины':'Зафиксировать ширину',()=>change(ui,next=>toggleWidthLock(next,widthCell)));
    lock.className='cell-lock';lock.setAttribute('aria-pressed',String(locked));box.append(lock);
  }
- const bank=f.drawerBanks?.[nicheSlot(section,level,cell.column??0)];
+ const bank=f.drawerBanks?.[cellSlot(f,cell)];
  if(column?bank?.columnOpening!==index:!zone&&!bank){
    const row=el('div');row.className='cell-insert';let count=1;
    const max=Math.min(10-sizes.length+1,Math.floor((sizes[index]-60)/(60+f.thickness)));
@@ -203,7 +203,7 @@ export function cellControls(ui,parent){
      box.append(row);
    }
  }
- if((!zone||column)&&!f.drawerBanks?.[nicheSlot(section,level)])box.append(button('Выбрать штангу',()=>{ui.interior='rod';ui.render();}));
+ if((!zone||column)&&!bank)box.append(button('Выбрать штангу',()=>{ui.interior='rod';ui.render();}));
  if(!zone&&!f.drawerBanks?.[nicheSlot(section,level)]){
    box.append(button('Добавить шуфляды',()=>installBank(ui,section,level)));
  }
@@ -280,7 +280,7 @@ export function selectCell(ui,{section,level,column=0,opening=0},axis,wholeWidth
  ui.levelIndex=level;ui.shelfScopes[section]=String(level);ui.step=2;ui.view='sections';ui.wholeWidth=wholeWidth;
  if(!ui.pending)ui.output.textContent='';
  const rods=ui.fields.rods?.filter(r=>sameRodCell(r,activeCell(ui)))??[];
- const bank=ui.fields.drawerBanks?.[nicheSlot(section,level,column)];
+ const bank=ui.fields.drawerBanks?.[openingSlot(ui.fields,section,level,column,opening)];
  if(axis)ui.interior='cell';
  else if(bank?.columnOpening===opening||bank&&bank.columnOpening==null||ui.interior==='drawer'&&!splitAt(ui.fields,section,level)?.columns)ui.interior='drawer';
  else if(ui.interior!=='fitting')ui.interior=rods.length||ui.interior==='rod'?'rod':'cell';
@@ -317,7 +317,7 @@ export function executeNicheAction(ui,key,shelf){
  // its left column. Keep the SVG address through the form redraw.
  const cell=shelf?drawingShelf(shelf):activeCell(ui),{section,level,column}=cell;
  if(shelf)ui.chosenShelf=shelfAddress(ui.fields,cell);
- const f=ui.fields,zone=splitAt(f,section,level),bank=f.drawerBanks?.[nicheSlot(section,level,column??0)];
+ const f=ui.fields,zone=splitAt(f,section,level),bank=f.drawerBanks?.[cellSlot(f,cell)];
  const show=part=>{ui.interior=part;ui.render();};
  if(key==='custom'){
    try{panelEditor(ui,cell,wardrobeSpec(f),fn=>change(ui,next=>{fn(next);validateDrawing(next);}));}

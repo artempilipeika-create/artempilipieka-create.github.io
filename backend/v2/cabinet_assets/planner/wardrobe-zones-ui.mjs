@@ -1,6 +1,6 @@
 import {changePartition} from './wardrobe-partition-ui.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {splitAt,columnWidths,postLayout,columnRoom,columnOpenings,branchLayout,branchSlot} from './wardrobe-layout.mjs';
+import {columnSlots,openingSlot,splitAt,columnWidths,postLayout,columnRoom,columnOpenings,branchLayout,branchSlot} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,secureNicheSupports} from './wardrobe-niches.mjs';
 import {setClearHeight,setClearWidth} from './wardrobe-cells.mjs';
 import {wardrobeSpec,canFollowBodyStock} from './wardrobe-questionnaire.mjs';
@@ -89,7 +89,7 @@ function branchControls(ui,box,zone,room,width){
  const tree=branchLayout(zone,room,t,width);
  const sub=element('details');sub.dataset.branchControls='';
  sub.append(element('summary','Вложенные ниши · колонка '+(col+1)));
- const occupied=(parent,column,i)=>parent==null&&ui.fields.drawerBanks?.[nicheSlot(section,level,column)]?.columnOpening===i||
+ const occupied=(parent,column,i)=>parent==null&&ui.fields.drawerBanks?.[openingSlot(ui.fields,section,level,column,i)]?.columnOpening===i||
    zone.branches?.some(b=>b.parent===parent&&b.column===column&&b.opening===i);
  const choices=(parent,column,rooms)=>rooms.flatMap((r,i)=>{
    const h=r.top-r.bottom;
@@ -125,7 +125,7 @@ function branchControls(ui,box,zone,room,width){
        number(detail,'Просвет '+(opening+1)+label+', мм',r.top-r.bottom,60,top-bottom,
           height=>on({id,column,opening,height}),true);
      if(part.rooms.length>1)detail.append(action('Выровнять проёмы'+side,()=>on({id,column,equal:true})));
-     if(!zone.postStock&&!ui.fields.drawerBanks?.[nicheSlot(section,level,root)]&&part.rooms.some((_,i)=>!occupied(id,column,i)))
+     if(!zone.postStock&&!columnSlots(ui.fields,section,level,root).length&&part.rooms.some((_,i)=>!occupied(id,column,i)))
       detail.append(action('Шуфляды'+side+' от перегородки '+(id+1),()=>{
        ui.branchDrawerTarget={id,side:column};ui.interior='drawer';ui.render();
        ui.form.querySelector('[data-branch-drawers]')?.scrollIntoView?.({block:'nearest'});
@@ -258,14 +258,14 @@ export function splitControls(ui,parent,section){
    if(!ui.isDresser&&!ui.isDesk&&!f.coupeMS161&&f.bottomFit!=='none'){
     try{branchControls(ui,box,zone,room,w);}catch(error){box.append(element('small',error.message));}
    }
-   const bank=f.drawerBanks?.[nicheSlot(section,level,ui.column??0)];
+   const bank=f.drawerBanks?.[openingSlot(f,section,level,ui.column??0,ui.gapIndex??0)];
    if(bank?.columnOpening!=null)box.append(action('Настроить шуфляды в колонке',()=>{ui.interior='drawer';ui.render();}));
    ui.select(box,'Полок в выбранной колонке',Array.from({length:11},(_,i)=>[i,String(i)]),col.gaps.length-1,v=>{
      const n=Number(v);
      if(zone.branches?.some(b=>b.parent==null&&b.column===ui.column&&b.opening>=Math.min(n,col.gaps.length-1))){
        ui.render();ui.output.textContent='Последний проём удерживает вложенную перегородку.';return;
      }
-     if(bank?.columnOpening>=n){
+     if(columnSlots(f,section,level,ui.column??0).some(i=>f.drawerBanks[i].columnOpening>=n)){
        ui.render();ui.output.textContent='Эта полка ограничивает шуфляды. Сначала уберите блок шуфляд.';return;
      }
      if(n<col.gaps.length-1&&[...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===(ui.column??0)&&r.nested==null&&!r.bridge&&r.opening>=n)){

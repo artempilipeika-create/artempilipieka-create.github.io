@@ -21,7 +21,18 @@ def niche_slot(section, level, column=0):
     return 66 + level + 11 * column if section == 3 else section + 3 * level + 33 * column
 
 
+BANK_PAGE = 880  # 4 sections x 11 levels x 20 columns, matching wardrobe-layout.mjs
+BANK_LIMIT = 10 * BANK_PAGE
+
+
+def bank_in_opening(banks, section, level, column, opening):
+    base = niche_slot(section, level, column or 0)
+    return next((bank for i in range(base, len(banks), BANK_PAGE)
+                 if (bank := banks[i]) and bank.columnOpening in (None, opening or 0)), None)
+
+
 def niche_address(slot):
+    slot %= BANK_PAGE
     if slot >= 88:
         return slot % 4, slot % 44 // 4, slot // 44
     if slot < 66:
@@ -2329,7 +2340,7 @@ class DrawerReturnLayout(StrictModel):
     topGaps: list[Gap | None] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     gapLocks: list[Annotated[list[LockIndex],Field(max_length=11)]] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
     widthLocks: list[Annotated[int,Field(ge=100,le=2300,strict=True)] | None] | None = Field(default=None,min_length=2,max_length=4,exclude_if=lambda v:v is None)
-    drawerBanks: list[DrawerBank | None] = Field(min_length=1,max_length=880)
+    drawerBanks: list[DrawerBank | None] = Field(min_length=1,max_length=BANK_LIMIT)
     shelfChoices: list[Annotated[list[ShelfValue], Field(max_length=10)]] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
     dividerJoints: list[CarcassJoints] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
     drawerFixing: Literal['cam_dowel','confirmat','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -2347,8 +2358,8 @@ ReturnPartKey=Annotated[str,Field(pattern=r'^[a-zA-Z0-9][a-zA-Z0-9_-]*$',max_len
 
 
 class DrawerReturn(StrictModel):
-    slot: int = Field(strict=True,ge=0,le=879)
-    origin: int = Field(strict=True,ge=0,le=879)
+    slot: int = Field(strict=True,ge=0,le=BANK_LIMIT-1)
+    origin: int = Field(strict=True,ge=0,le=BANK_LIMIT-1)
     row: int = Field(strict=True,ge=0,le=23)
     width: float = Field(ge=40,le=2400,multiple_of=.5)
     before: DrawerReturnLayout
@@ -2534,7 +2545,7 @@ class CarcassDesign(CarcassSpec):
     topGaps: list[Gap | None] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     nicheSplits: list[NicheSplit] | None = Field(default=None,min_length=1,max_length=44,exclude_if=lambda v:v is None)
     nichePanels: list[NichePanel] | None = Field(default=None,min_length=1,max_length=32,exclude_if=lambda v:v is None)
-    drawerBanks: list[DrawerBank | None] | None = Field(default=None,min_length=1,max_length=880,exclude_if=lambda v:v is None)
+    drawerBanks: list[DrawerBank | None] | None = Field(default=None,min_length=1,max_length=BANK_LIMIT,exclude_if=lambda v:v is None)
     shelfLevels: list[Annotated[list[ShelfLevel | None], Field(max_length=10)]] | None = Field(default=None, max_length=4, exclude_if=lambda v:v is None)
     front: OverlayFront | None = Field(default=None,exclude_if=lambda v:v is None)
     backThickness: Literal[16,18] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -2589,7 +2600,11 @@ class CarcassDesign(CarcassSpec):
         ceiling=self.height-top_thickness
         # Match the positive-position rounding and anchored runs in shelf-levels.mjs.
         nearest=lambda value: int(value+.5)
-        base=(100+(self.braceOffset or 0)+t if self.drawerBanks and niche_slot(section,0)<len(self.drawerBanks) and self.drawerBanks[niche_slot(section,0)] else 0) if self.bottomFit=='none' else bottom_thickness
+        base=bottom_thickness
+        if self.bottomFit=='none':
+            banks=self.drawerBanks or []
+            supported=any(banks[i] for i in range(niche_slot(section,0),len(banks),BANK_PAGE))
+            base=100+(self.braceOffset or 0)+t if supported else 0
         if not any(levels) and not self.clearLayout:
             free=ceiling-bottom_thickness-count*t
             if free<(count+1)*60: raise ValueError('Для полок недостаточно высоты.')
@@ -3147,9 +3162,8 @@ class CarcassDesign(CarcassSpec):
             bounds=self.niche_bounds(f.section,True)
             slot=niche_slot(f.section,f.level)
             banks=self.drawerBanks or []
-            bank_slot=niche_slot(f.section,f.level,f.column or 0)
-            bank=banks[bank_slot] if (f.column or 0)<2 and bank_slot<len(banks) else None
-            if f.level>=len(bounds) or bank and (bank.columnOpening is None or bank.columnOpening==f.opening):
+            bank=bank_in_opening(banks,f.section,f.level,f.column,f.opening)
+            if f.level>=len(bounds) or bank:
                 raise ValueError('Для механизма AKS нужна свободная ниша.')
             z=zones.get(slot)
             width=widths[f.section]
@@ -3273,9 +3287,8 @@ class CarcassDesign(CarcassSpec):
             rooms=self.niche_bounds(r.section,True)
             slot=niche_slot(r.section,r.level)
             old=banks[niche_slot(r.section,0)] if len(banks)>niche_slot(r.section,0) else None
-            bank_slot=niche_slot(r.section,r.level,r.column or 0)
-            bank=banks[bank_slot] if bank_slot<len(banks) else None
-            if r.level>=len(rooms) or bank and (bank.columnOpening is None or bank.columnOpening==r.opening) or (old and not old.layout):
+            bank=bank_in_opening(banks,r.section,r.level,r.column,r.opening)
+            if r.level>=len(rooms) or bank or (old and not old.layout):
                 raise ValueError('Для штанги нужна свободная ниша.')
             low,high=rooms[r.level]
             zone=zones.get(slot)
@@ -3796,8 +3809,8 @@ class CarcassDesign(CarcassSpec):
                 if zone.branches:
                     if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.bottomFit=='none'
                             or self.front and (self.front.topProfile or self.front.division and self.front.division.gola)
-                            or any(b.parent is None and (i:=niche_slot(zone.section,zone.level,b.column))<len(banks)
-                                   and banks[i] and banks[i].columnOpening==b.opening for b in zone.branches)
+                            or any(b.parent is None and bank_in_opening(banks,zone.section,zone.level,b.column,b.opening)
+                                   for b in zone.branches)
                             or any(r.section==zone.section and r.level==zone.level
                                    for r in self.nichePanels or [])):
                         raise ValueError('Проверьте конструкцию шкафа с вложенными нишами.')
@@ -3822,8 +3835,15 @@ class CarcassDesign(CarcassSpec):
         if self.drawerBanks:
             if self.recipe not in ('shelves','divided') and not own or len(self.drawerBanks)<self.sections:
                 raise ValueError('Проверьте секции с шуфлядами.')
+            occupied_banks=set()
             for slot,bank in enumerate(self.drawerBanks):
                 if bank is None: continue
+                address=(slot % BANK_PAGE,bank.columnOpening or 0)
+                if address in occupied_banks:
+                    raise ValueError('В этом проёме уже установлен блок шуфляд.')
+                occupied_banks.add(address)
+                if slot>=BANK_PAGE and bank.columnOpening is None:
+                    raise ValueError('Для дополнительного блока нужен отдельный проём колонки.')
                 if self.kitchenModel!='base-oven' and any(f.height is not None and f.height<100 for f in bank.faces):raise ValueError('Высота фасада шуфляды от 100 мм.')
                 i,level,right_bank=niche_address(slot)
                 if i>=self.sections or i>=len(widths):
@@ -3873,11 +3893,12 @@ class CarcassDesign(CarcassSpec):
                                 edges=[(low,high),*posts,(low,high)]
                                 a,b=edges[int(right_bank):int(right_bank)+2]
                                 low,high=max(a[0],b[0]),min(a[1],b[1])
-                            if bank.columnOpening>=len(column.gaps)-1:
+                            common=bank.columnOpening==len(column.gaps)-1
+                            if bank.columnOpening>=len(column.gaps) or common and (level+1>=len(bounds) or high!=bounds[level][1]):
                                 raise ValueError('Над шуфлядами в колонке нужна закреплённая полка.')
                             low,high=column.openings(low,high,self.thickness)[bank.columnOpening]
-                            row=column.choices or []
-                            shelf_index=bank.columnOpening
+                            row=(self.shelfChoices[i] if self.shelfChoices else []) if common else column.choices or []
+                            shelf_index=level if common else bank.columnOpening
                         else:
                             row=self.shelfChoices[i] if self.shelfChoices and i<len(self.shelfChoices) else []
                             shelf_index=level

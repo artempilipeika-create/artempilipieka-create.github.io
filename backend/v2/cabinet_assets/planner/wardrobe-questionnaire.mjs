@@ -1,6 +1,6 @@
 import {wardrobeHardware} from './wardrobe-aks-native.mjs';
 import {resolvedCoverage} from './wardrobe-niches.mjs';
-import {sectionWidths as calculatedWidths,nicheSlot} from './wardrobe-layout.mjs';
+import {sectionWidths as calculatedWidths,columnSlots} from './wardrobe-layout.mjs';
 import {canLight,rodLightRuns} from './wardrobe-lighting.mjs';
 import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
@@ -68,7 +68,7 @@ export function resizeInstalledDepth(fields,depth){
 
 export function canFollowBodyStock(f,z){
  return z.kind==='shelves'&&!f.desk&&!f.dresser&&!f.kitchenModel&&!f.coupeMS161&&!f.front?.topProfile&&!f.front?.division?.gola&&
-  !z.columns?.some((_,c)=>f.drawerBanks?.[nicheSlot(z.section,z.level,c)]);
+  !z.columns?.some((_,c)=>columnSlots(f,z.section,z.level,c).length);
 }
 export function resizeWardrobeStock(fields,thickness,{includePartitions=false}={}){
  if(![16,18,25].includes(thickness))throw Error('Выберите толщину плиты 16, 18 или 25 мм.');

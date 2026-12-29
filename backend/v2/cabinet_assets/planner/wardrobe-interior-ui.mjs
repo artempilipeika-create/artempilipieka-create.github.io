@@ -5,7 +5,7 @@ import {checkedBank,transferDrawerSettings,copyBoxOptions} from './wardrobe-bank
 import {drawerGuide,guideCode,withGuide,customGuides,railDescription} from './drawer-guides.mjs';
 import {wireBankMoves,bankMoveDialog} from './wardrobe-bank-drag.mjs';
 import {snapPartField,divideParts,onHalfMm} from './part-size.mjs';
-import {splitAt,sectionOf,levelOf,openingBase,returnSide,bankColumn,branchLayout,branchSlot,sectionWidths} from './wardrobe-layout.mjs';
+import {cellSlot,openingSlot,columnSlots,splitAt,sectionOf,levelOf,openingBase,returnSide,bankColumn,branchLayout,branchSlot,sectionWidths} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
 import {wardrobeSpec,automaticSwingPads,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
@@ -680,11 +680,11 @@ export function drawerBoardControls(ui,container,slot,i,bank){
 }
 
 function prepareColumnBank(f,keys,cell,kind,count,heightMm=null,position='bottom'){
- const {section,level,column,opening}=cell,slot=nicheSlot(section,level,column);
+ const {section,level,column,opening}=cell,slot=cellSlot(f,cell);
  const {zone,sizes,index:selected}=cellGeometry(f,cell);
  let index=selected;
  if(!zone?.columns?.[column]||slot<0||!sizes[index])throw Error('Выберите проём между перегородками.');
- if(f.drawerBanks?.[slot])throw Error('В колонке уже установлен блок шуфляд.');
+ if(f.drawerBanks?.[slot])throw Error('В этом проёме уже установлен блок шуфляд.');
  if(zone.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');
  if(zone.branches?.some(b=>b.parent==null&&b.column===column&&b.opening===selected))
   throw Error('Проём разделён вложенной перегородкой. Выберите свободный проём между полками.');
@@ -1105,7 +1105,7 @@ export function depthGuidePlan(fields){
  const locks=[];
  for(const [slot,bank] of (fields.drawerBanks??[]).entries()){
   if(!bank?.layout)continue;
-  const place='Секция '+(sectionOf(slot)+1)+' · ниша '+(levelOf(slot)+1)+(bank.columnOpening!=null?' · колонка '+(bankColumn(slot)+1):'');
+  const place='Секция '+(sectionOf(slot)+1)+' · ниша '+(levelOf(slot)+1)+(bank.columnOpening!=null?' · колонка '+(bankColumn(slot)+1)+' · проём '+(bank.columnOpening+1):'');
   if(bank.railLength!=null)locks.push({slot,index:null,key:'railLength',length:bank.railLength,title:place+' · блок'});
   for(const [index,face] of bank.faces.entries()){
    const length=face.guide?.railLength??face.guideLength;
@@ -1215,7 +1215,7 @@ function branchBankControls(ui,box,zone,column){
    clear();
    try{
     const stamp=JSON.stringify(source),request={...targets[selected],section,level,count,position,height:height.value===''?null:height.valueAsNumber};
-    const plan=planBranchBank(source,{...request,releaseParentLocks:true},ui.sourceKeys),slot=nicheSlot(section,level,plan.column);
+    const plan=planBranchBank(source,{...request,releaseParentLocks:true},ui.sourceKeys),slot=openingSlot(plan.fields,section,level,plan.column,plan.index);
     const bank=plan.built.drawerBanks[slot],fitted=plan.fields.drawerBanks[slot];
     if(plan.keptWidth)preview.append(el('p','Ширины обеих новых колонок будут зафиксированы. Общая ширина сохранится.'));
     if(plan.released.length)preview.append(el('p','Для новой схемы нужно снять замки высоты родительской колонки. Размеры останутся прежними. Затронуты '+plan.released.join(', ')+'.'));
@@ -1236,9 +1236,10 @@ function branchBankControls(ui,box,zone,column){
 }
 export function drawerControls(ui,parent,section){
  const f=ui.fields,level=Math.min(ui.nicheIndex??0,f.sectionShelves[section]),zone=splitAt(f,section,level),shared=zone?.kind==='drawers';
- const column=Math.min(ui.column??0,(zone?.columns?.length??2)-1),local=zone?.kind==='shelves'&&zone.columns.some((_,c)=>f.drawerBanks?.[nicheSlot(section,level,c)]?.columnOpening!=null);
+ const column=Math.min(ui.column??0,(zone?.columns?.length??2)-1),local=zone?.kind==='shelves'&&zone.columns.some((_,c)=>columnSlots(f,section,level,c).length);
  if(zone)ui.column=column;
- const slot=nicheSlot(section,level,shared||local?column:0);
+ const openingIndex=Math.min(ui.gapIndex??0,(zone?.columns?.[column]?.gaps.length??1)-1);
+ const slot=local?openingSlot(f,section,level,column,openingIndex):nicheSlot(section,level,shared?column:0);
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(legacy&&!legacy.layout){legacyControls(ui,parent,section);return;}
  const box=el('fieldset');box.className='niche-editor';box.append(el('legend','Шуфляды · секция '+(section+1)+' · ниша '+(level+1)));parent.append(box);
@@ -1255,12 +1256,17 @@ export function drawerControls(ui,parent,section){
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }
  if(pair&&zone.branches?.length)try{branchBankControls(ui,box,zone,column);}catch(e){box.append(el('p',e.message));}
- if(pair&&!f.drawerBanks?.[nicheSlot(section,level,column)]){
+ if(local){
+   const choices=zone.columns.flatMap((col,c)=>col.gaps.map((_,j)=>[c+'-'+j,
+     (multi?'Колонка '+(c+1):c?'Справа':'Слева')+' · проём '+(j+1)+' снизу'+(f.drawerBanks?.[openingSlot(f,section,level,c,j)]?' · шуфляды':'')]));
+   ui.select(box,'Блок шуфляд',choices,column+'-'+openingIndex,v=>{[ui.column,ui.gapIndex]=v.split('-').map(Number);ui.render();});
+ }
+ if(pair&&!f.drawerBanks?.[slot]){
    const group=el('details');group.open=true;
    group.append(el('summary','Один блок между полками'));
    let side=column,opening=Math.min(ui.gapIndex??0,zone.columns[column].gaps.length-1),count=null,kind='internal';
-   const targets=zone.columns.flatMap((col,c)=>f.drawerBanks?.[nicheSlot(section,level,c)]?[]:
-     col.gaps.flatMap((_,j)=>zone.branches?.some(b=>b.parent==null&&b.column===c&&b.opening===j)?[]:[[c+'-'+j,(multi?'Колонка '+(c+1):c?'Справа':'Слева')+' · проём '+(j+1)+' снизу']]));
+   const targets=zone.columns.flatMap((col,c)=>col.gaps.flatMap((_,j)=>
+     f.drawerBanks?.[openingSlot(f,section,level,c,j)]||zone.branches?.some(b=>b.parent==null&&b.column===c&&b.opening===j)?[]:[[c+'-'+j,(multi?'Колонка '+(c+1):c?'Справа':'Слева')+' · проём '+(j+1)+' снизу']]));
    if(!targets.some(t=>t[0]===side+'-'+opening)){
      box.append(el('p','Здесь есть вложенная перегородка. Выберите проём слева или справа от неё.'));
      return;
@@ -1284,14 +1290,14 @@ export function drawerControls(ui,parent,section){
    box.append(el('p','В этой нише перегородка с наполнением. Для двух блоков шуфляд с общей стойкой освободите обе колонки или выберите другую секцию.'),
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }
- if(shared||local)ui.select(box,'Блок шуфляд',multi?zone.columns.map((_,c)=>[String(c),'Колонка '+(c+1)]):[['0','Левый блок'],['1','Правый блок']],column,v=>{ui.column=Number(v);ui.render();});
+ if(shared)ui.select(box,'Блок шуфляд',multi?zone.columns.map((_,c)=>[String(c),'Колонка '+(c+1)]):[['0','Левый блок'],['1','Правый блок']],column,v=>{ui.column=Number(v);ui.render();});
  let bank=f.drawerBanks?.[slot];
  if(!bank&&shared&&zone.emptySide){
   if(!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel)box.append(action('Повторить соседний блок в этой половине',()=>bankMoveDialog(ui,nicheSlot(section,level,1-column),{copy:true,to:{section,level,column,opening:0}})));
   box.append(el('p','Эта половина оставлена свободной.'),action('Вернуться к шуфляде',()=>{ui.column=1-column;ui.render();}));return;
  }
  if(!bank){
-   if(local){box.append(el('p','В выбранной колонке нет шуфляд.'));return;}
+   if(local)return;
    let kind='internal',count=null,height=null;
    ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,kind,value=>{kind=value;});
    ui.select(box,'Сколько шуфляд поставить',[['auto','По высоте ниши'],...Array.from({length:24},(_,i)=>[i+1,String(i+1)])],'auto',value=>{count=value==='auto'?null:Number(value);});
@@ -1360,8 +1366,6 @@ export function drawerControls(ui,parent,section){
   move.dataset.drawerBlockMove='';
   box.append(el('small','На чертеже тяните за зелёный крест. Для копии удерживайте Ctrl.'),move);
   if(!local)box.append(el('small','Синюю стрелку тяните вбок для изменения ширины или на другой ряд для обмена шуфлядами.'));
-  if(local&&ui.gapIndex!=null&&bank.columnOpening!==ui.gapIndex)
-   box.append(action('Перенести в этот проём',()=>bankMoveDialog(ui,slot,{to:{section,level,column,opening:ui.gapIndex}})));
  }
  if(canReturn&&!local)resizeDrawerControls(ui,box,section,level,shared?column:0,bank,shared);
  if(canReturn)drawerSizeActions(ui,box,slot,built,bank);

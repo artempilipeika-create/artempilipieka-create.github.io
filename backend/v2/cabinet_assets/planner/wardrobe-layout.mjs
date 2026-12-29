@@ -3,25 +3,51 @@ import {choice,defaultShelf} from './shelf-choices.mjs';
 // The first three sections keep their historical item IDs. A fourth section
 // appends eleven levels per column after the two original blocks of 33.
 export const rightBankOffset=33;
-export function nicheSlot(section,level,column=0){
+// One page contains all historical addresses (20 columns × 11 levels × 4
+// sections). Extra blocks reuse the same address on a new page. Their actual
+// opening is stored on the bank, so moving a shelf never renames a drawer.
+export const bankPage=880,bankLimit=bankPage*10;
+export function nicheSlot(section,level,column=0,source=0){
+ const page=Math.floor(source/bankPage)*bankPage;
  // Keep every original slot. Each further column adds four sections by eleven levels.
- if(column>1)return column>=20?-1:column*44+level*4+section;
- return section===3?66+level+11*column:section+3*level+rightBankOffset*column;
+ if(column>1)return column>=20?-1:page+column*44+level*4+section;
+ return page+(section===3?66+level+11*column:section+3*level+rightBankOffset*column);
 }
-export const sectionOf=slot=>slot>=88?slot%4:slot<66?slot%3:3;
+export function columnSlots(f,section,level,column=0){
+ const result=[],banks=f.drawerBanks;
+ for(let i=nicheSlot(section,level,column);i>=0&&i<(banks?.length??0);i+=bankPage)
+  if(banks[i])result.push(i);
+ return result;
+}
+// Look up the selected opening first, even if an earlier block was deleted.
+// For an empty opening return a free address without reserving or renumbering.
+export function openingSlot(f,section,level,column=0,opening=0){
+ const base=nicheSlot(section,level,column),banks=f.drawerBanks;
+ if(base<0)return -1;
+ let free=base;
+ for(let i=base;i<(banks?.length??0);i+=bankPage){
+  const b=banks[i];
+  if(!b)continue;
+  if(b.columnOpening==null||b.columnOpening===opening)return i;
+  if(i===free)free+=bankPage;
+ }
+ return free;
+}
+export const cellSlot=(f,c)=>openingSlot(f,c.section,c.level,c.column??0,c.opening??0);
+export const sectionOf=input=>{const slot=input%bankPage;return slot>=88?slot%4:slot<66?slot%3:3;};
 export function drawerSupportKey(s,section,side){
  return side==='left'?(section===0?'left':'divider-'+(section-1)):
   (section===s.sections-1?'right':'divider-'+section);
 }
-export const levelOf=slot=>slot>=88?Math.floor(slot%44/4):slot<66?Math.floor((slot%rightBankOffset)/3):(slot-66)%11;
-export const isRightBank=slot=>slot<66?slot>=rightBankOffset:slot>=77;
-export const bankColumn=slot=>slot>=88?Math.floor(slot/44):Number(isRightBank(slot));
+export const levelOf=input=>{const slot=input%bankPage;return slot>=88?Math.floor(slot%44/4):slot<66?Math.floor((slot%rightBankOffset)/3):(slot-66)%11;};
+export const isRightBank=input=>{const slot=input%bankPage;return slot<66?slot>=rightBankOffset:slot>=77;};
+export const bankColumn=input=>{const slot=input%bankPage;return slot>=88?Math.floor(slot/44):Number(isRightBank(slot));};
 export const outerBankSide=(split,slot,side)=>bankColumn(slot)===(side==='left'?0:(split?.columns?.length??2)-1);
 export const splitAt=(s,section,level)=>s.nicheSplits?.find(z=>z.section===section&&z.level===level);
 export const splitDrawer=(split,bank)=>split?.kind==='drawers'||split?.kind==='shelves'&&bank?.columnOpening!=null;
 export const supportsNicheDivider=(s,section,shelf)=>
  Boolean(splitAt(s,section,shelf)||splitAt(s,section,shelf+1));
-export const localBaseShelf=(s,section)=>s.bottomFit==='none'&&Boolean(s.drawerBanks?.[nicheSlot(section,0)]);
+export const localBaseShelf=(s,section)=>s.bottomFit==='none'&&(Boolean(s.drawerBanks?.[nicheSlot(section,0)])||columnSlots(s,section,0).length>0);
 export const GLUE_PARTS=['top','bottom','left','right'];
 export const gluePartKey=(s,key)=>s?.desk&&/^shelf-base-\d+$/.test(key)?'bottom':key;
 export const glueLayers=(s,key)=>s?.glueLayers?.[gluePartKey(s,key)];

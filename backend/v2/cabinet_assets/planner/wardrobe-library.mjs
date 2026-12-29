@@ -3,7 +3,7 @@ import {buildCarcass} from './carcass-model.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {prepareHeightFields} from './wardrobe-trim-layout.mjs';
 import {clearSection,layoutSourceKeys,sectionContents} from './wardrobe-ready-layouts.mjs';
-import {sectionOf,levelOf,nicheSlot,bankColumn,sectionWidths} from './wardrobe-layout.mjs';
+import {bankPage,sectionOf,levelOf,nicheSlot,bankColumn,sectionWidths} from './wardrobe-layout.mjs';
 import {trimBanks} from './wardrobe-niches.mjs';
 import {shelfRows} from './shelf-choices.mjs';
 import {rodRoom,planRods,fitRodDepth} from './wardrobe-rods.mjs';
@@ -117,7 +117,7 @@ export function mapSectionPart(key,from,to){
  if(!m)return null;
  const n=Number(m[2]),drawer=m[1]==='drawer-';
  if((drawer?sectionOf(n):n)!==from)return null;
- return m[1]+(drawer?nicheSlot(to,levelOf(n),bankColumn(n)):to)+m[3];
+ return m[1]+(drawer?nicheSlot(to,levelOf(n),bankColumn(n),n):to)+m[3];
 }
 function remapParts(parts,from,to){
  const out={};
@@ -150,7 +150,7 @@ export function captureSection(spec,i){
  for(const [slot,bank] of (spec.drawerBanks??[]).entries()){
   if(!bank||sectionOf(slot)!==i)continue;
   if(!bank.layout)throw Error('Сначала привяжите блок шуфляд к нише.');
-  banks.push({level:levelOf(slot),column:bankColumn(slot),bank});
+  banks.push({level:levelOf(slot),column:bankColumn(slot),bank,...(slot>=bankPage?{sourceSlot:slot}:{})});
  }
  const local=prop=>(spec[prop]??[]).filter(v=>v.section===i).map((v,index)=>({...v,section:0,...(v.id?{id:prop+index}:{})}));
  const sideLights={};
@@ -200,8 +200,8 @@ export function fillSection(fields,i,record,keys){
   (f.lighting??={})[key]=[...kept,...remapNiches(runs,0,i).map(line=>({...line,face}))];
  }
  if(s.splits.length) (f.nicheSplits??=[]).push(...s.splits.map(v=>({...v,section:i})));
- for(const {level,column,bank} of s.banks){
-  const slot=nicheSlot(i,level,column);
+ for(const {level,column,bank,sourceSlot=0} of s.banks){
+  const slot=nicheSlot(i,level,column,sourceSlot);
   (f.drawerBanks??=[])[slot]=bank;
   if(bank.coverFixing&&f.drawerFixing&&bank.coverFixing!==f.drawerFixing&&!notes.length)
    notes.push('Крепление полок шуфляд принято по настройке шкафа.');

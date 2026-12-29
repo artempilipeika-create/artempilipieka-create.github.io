@@ -50,6 +50,11 @@ test('side drawers only occupy the chosen local opening',()=>{
  assert.equal(form.fields.drawerBanks[nicheSlot(0,0,1)].columnOpening,1);
  assert.equal(form.fields.drawerBanks[0],null);
  assert.deepEqual(form.fields.nicheSplits[0].columns.map(c=>c.gaps.length),[2,3]);
+ const original=structuredClone(form.fields.drawerBanks[33]);
+ installBank(form,0,0,null,false,'internal',{column:1,opening:0,count:1});
+ assert.equal(form.output.textContent,undefined);
+ assert.deepEqual(form.fields.drawerBanks[33],original);
+ assert.equal(form.fields.drawerBanks[913].columnOpening,0);
  const saved=structuredClone(form.fields);
  installBank(form,0,0,null,false,'internal',{column:1,opening:0,count:1});
  assert.deepEqual(form.fields,saved);

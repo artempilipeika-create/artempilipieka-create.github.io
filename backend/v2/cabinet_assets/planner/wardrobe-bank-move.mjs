@@ -1,5 +1,5 @@
 import {cellGeometry,insertShelves,keysAfterInsertion,writeHeights} from './wardrobe-cells.mjs';
-import {splitAt,sectionOf,levelOf,bankColumn} from './wardrobe-layout.mjs';
+import {cellSlot,openingSlot,splitAt,sectionOf,levelOf,bankColumn} from './wardrobe-layout.mjs';
 import {nicheSlot,trimBanks,topReveal,revealAfter} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
@@ -82,14 +82,13 @@ export function copyBoxOptions(fields,slot,index,targets,options){
 export const address=cell=>[cell.section,cell.level,cell.column??'',cell.opening??0].join('/');
 export const cellTitle=cell=>'Секция '+(cell.section+1)+' · ниша '+(cell.level+1)+(cell.column!=null?
  ' · колонка '+(cell.column+1)+' · проём '+((cell.opening??0)+1):'');
-const slotFor=c=>nicheSlot(c.section,c.level,c.column??0);
 
 function checkTarget(f,from,to,copy){
  const {section,level,column,opening=0}=to;
  const valid=n=>Number.isInteger(n)&&n>=0;
  if(!valid(section)||section>=f.sections||!valid(level)||level>f.sectionShelves[section])
   throw Error('Ниша изменилась. Выберите её ещё раз.');
- const zone=splitAt(f,section,level),toSlot=slotFor(to);
+ const zone=splitAt(f,section,level),toSlot=cellSlot(f,to);
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(legacy&&!legacy.layout)throw Error('Сначала привяжите свободный блок этой секции к нише.');
  if(zone?.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');
@@ -100,7 +99,7 @@ function checkTarget(f,from,to,copy){
  if(zone?!valid(column)||column>=(zone.columns?.length??2):column!=null)throw Error('Выберите конкретную нишу между стойками.');
  if(!valid(opening)||opening>=(zone?.columns?.[column]?.gaps.length??1))
    throw Error('Выберите существующий проём колонки.');
- if(f.drawerBanks?.[toSlot]&&(copy||toSlot!==from))throw Error('В колонке уже есть блок. Выберите свободную нишу.');
+ if(f.drawerBanks?.[toSlot]&&(copy||toSlot!==from))throw Error('В проёме уже есть блок. Выберите свободную нишу.');
  if(zone?.kind==='drawers'){
   const neighbor=f.drawerBanks[nicheSlot(section,level,1-column)];
   if(neighbor?.kind!==f.drawerBanks[from].kind)throw Error('У соседних блоков должно совпадать исполнение фасадов.');
@@ -131,7 +130,7 @@ export function destinations(f,from,copy=false){
 function result(f,target,keys){
  f.drawerBanks=trimBanks(f.drawerBanks,f.sections);
  const built=checkedBank(f);
- if(!built.drawerBanks[slotFor(target)])throw Error('Проверьте выбранное положение шуфляд.');
+ if(!built.drawerBanks[cellSlot(f,target)])throw Error('Проверьте выбранное положение шуфляд.');
  return {fields:f,keys,cell:target,built};
 }
 export function sourceLeaves(f,from,source,destination={}){
@@ -163,9 +162,10 @@ function neededHeight(bank){
  return Math.ceil(height);
 }
 
-export function relocateBank(fields,from,destination,sourceKeys=null,copy=false){
+export function relocateBank(fields,from,destination,sourceKeys=null,copy=false,splitRow=false){
  const f=structuredClone(fields),source=bankCell(f,from),to={...destination,opening:destination.opening??0};
- const slot=slotFor(to),bank=structuredClone(f.drawerBanks[from]);
+ const sameColumn=source.section===to.section&&source.level===to.level&&source.column===to.column;
+ const slot=!copy&&!splitRow&&sameColumn?from:cellSlot(f,to),bank=structuredClone(f.drawerBanks[from]);
  if(address(source)===address(to))throw Error('Выберите другую нишу или измените высоту.');
  if(f.bottomFit==='none'&&source.level===0&&!copy)throw Error('Перенос нижнего блока меняет опорную полку шкафа без дна.');
  checkTarget(f,from,to,copy);
@@ -202,7 +202,8 @@ export function liftBank(fields,slot,delta,sourceKeys=null){
   throw Error('Для новой полки снизу поднимите блок минимум на '+(f.thickness+60)+' мм при наличии дна.');
  if(index+1>=sizes.length)throw Error('Нужна свободная ниша над верхней полкой блока.');
  if(locks.some(i=>Math.abs(i-index)<=1))throw Error('Снимите фиксацию высоты соседних ниш.');
- if(!column&&[index-1,index+1].some(i=>i>=0&&(f.drawerBanks[nicheSlot(section,i)]||splitAt(f,section,i))))
+ if([index-1,index+1].some(i=>i>=0&&(column?f.drawerBanks[openingSlot(f,section,level,cell.column,i)]:
+      f.drawerBanks[nicheSlot(section,i)]||splitAt(f,section,i))))
   throw Error('Соседнюю полку использует перегородка или другой блок. Выберите другую нишу.');
  const before=checkedBank(structuredClone(f)).drawerBanks[slot];
  sizes[index+1]-=delta;

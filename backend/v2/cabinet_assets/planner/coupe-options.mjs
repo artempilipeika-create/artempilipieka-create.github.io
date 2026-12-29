@@ -14,7 +14,7 @@ export function sectionAccess(spec){
  });
 }
 
-const moveSlot=(slot,exchange)=>nicheSlot(exchange(sectionOf(slot)),levelOf(slot),bankColumn(slot));
+const moveSlot=(slot,exchange)=>nicheSlot(exchange(sectionOf(slot)),levelOf(slot),bankColumn(slot),slot);
 function swapContents(f,exchange){
  for(const key of ['sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks']){
    if(f[key])f[key]=Array.from({length:f.sections},(_,i)=>f[key][exchange(i)]??(key==='topGaps'?null:[]));

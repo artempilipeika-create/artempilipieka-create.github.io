@@ -1,4 +1,4 @@
-import {bankColumn,sectionOf,levelOf,nicheSlot,splitAt} from './wardrobe-layout.mjs';
+import {cellSlot,bankColumn,sectionOf,levelOf,nicheSlot,splitAt} from './wardrobe-layout.mjs';
 import {bankCell,checkedBank,destinations,cellTitle} from './wardrobe-bank-move.mjs';
 import {installBank,swapDrawerFaces,reshapeDrawerBand,resizeDrawerFace} from './wardrobe-interior-ui.mjs';
 import {changePartition,choose,stepDistance} from './wardrobe-partition-ui.mjs';
@@ -22,7 +22,6 @@ function button(title,fn){
  const b=element('button',title);b.type='button';b.onclick=fn;return b;
 }
 const address=d=>({section:Number(d.section),level:Number(d.niche??d.shelfIndex),column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)});
-const slotOf=cell=>nicheSlot(cell.section,cell.level,cell.column??0);
 
 export function wireSheet(ui){
  const root=ui.drawing;
@@ -85,7 +84,7 @@ export function wireSheet(ui){
  function apply(result,cell,part,index=0){
   close();ui.fields=result.fields;ui.sourceKeys=result.keys;
   select(cell,part);ui.shelfScopes={};ui.shelfDrafts={};ui.chosenShelf=null;
-  ui.activeDrawer=part==='drawer'?{slot:slotOf(cell),index}:null;
+  ui.activeDrawer=part==='drawer'?{slot:cellSlot(ui.fields,cell),index}:null;
   ui.output.textContent='';ui.changed(true);
  }
  function attempt(fn){
@@ -116,7 +115,7 @@ export function wireSheet(ui){
    const before=ui.fields;
    installBank(ui,section,level,null,false,'internal',{count:1,...(column==null?{}:{column,opening})});
    if(before===ui.fields&&ui.output.textContent)choose(ui,ui.output.textContent,[]);
-   else{ui.activeDrawer={slot:slotOf(cell),index:0};ui.draw();}
+   else{ui.activeDrawer={slot:cellSlot(ui.fields,cell),index:0};ui.draw();}
   });
   action('Полка',()=>{
    const f=structuredClone(ui.fields);insertShelves(f,cell,1);checkedBank(f);

@@ -1,6 +1,6 @@
 import {bankCell,checkedBank} from './wardrobe-bank-move.mjs';
 import {reshapeDrawerBand} from './wardrobe-interior-ui.mjs';
-import {nicheSlot,splitAt,sectionWidths,columnWidths,writeColumnWidths} from './wardrobe-layout.mjs';
+import {cellSlot,splitAt,sectionWidths,columnWidths,writeColumnWidths} from './wardrobe-layout.mjs';
 
 export const edge=(face,dir)=>face.x+dir*face.width/2;
 
@@ -47,7 +47,7 @@ export function narrowRow(fields,slot,index,dir,width,mode,sourceKeys=null,padWi
    const result=reshapeDrawerBand(f,{section,level,index,mode:'single'},keys);
    f=result.fields;keys=result.keys;cell={...cell,level:result.level};index=0;
   }
-  const b=f.drawerBanks[nicheSlot(section,cell.level,column??0)];
+  const b=f.drawerBanks[cellSlot(f,cell)];
   for(const hand of mode==='both'?['Left','Right']:[dir<0?'Left':'Right']){
    const key=hand.toLowerCase(),prior=hand==='Left'?before.spacerL:before.spacerR;
    const size=padWidth??Math.round(prior+delta/(mode==='both'?2:1));
@@ -61,7 +61,7 @@ export function narrowRow(fields,slot,index,dir,width,mode,sourceKeys=null,padWi
    }
   }
  }
- const built=checkedBank(f),to=nicheSlot(section,cell.level,cell.column??0),after=built.drawerBanks[to]?.faces[index];
+ const built=checkedBank(f),to=cellSlot(f,cell),after=built.drawerBanks[to]?.faces[index];
  if(!after||after.width>=face.width||mode!=='both'&&Math.abs(edge(after,-dir)-edge(face,-dir))>.01)
    throw Error('Не удалось сохранить противоположный край. Проверьте ширину фасада и настройки проставок.');
  return {fields:f,keys,cell,index,width:after.width};

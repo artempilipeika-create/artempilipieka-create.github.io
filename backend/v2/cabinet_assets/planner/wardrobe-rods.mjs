@@ -1,5 +1,5 @@
 import {rearClearance,backTrim} from './panel-machining.mjs';
-import {individualStock} from './wardrobe-layout.mjs';
+import {cellSlot,individualStock} from './wardrobe-layout.mjs';
 import {verifiedRod,mountRows} from './rod-mounts.mjs';
 import {mezzanineGeometry,upperLayout,upperShelfLevels} from './wardrobe-surround.mjs';
 import {upperLeaves,upperLiftPlan,upperLiftNote,planLoftHardware} from './kitchen-loft-hardware.mjs';
@@ -28,7 +28,7 @@ export function rodRoom(s,cell,levels){
  let bay=supportBay(zone,base,cell,s.thickness);
  const old=s.drawerBanks?.[nicheSlot(section,0)];
  if(old&&!old.layout)throw Error('Сначала привяжите блок шуфляд этой секции к нише.');
- const bank=s.drawerBanks?.[nicheSlot(section,level,cell.column??0)];
+ const bank=s.drawerBanks?.[cellSlot(s,cell)];
  if(zone?.kind==='drawers'||bank&&(bank.columnOpening==null||bank.columnOpening===(cell.opening??0)))
    throw Error('Эту нишу занимают шуфляды. Выберите проём над ними.');
  let left=-s.width/2+panelThickness(s,'left')+widths.slice(0,section).reduce((x,w)=>x+w+s.thickness,0);

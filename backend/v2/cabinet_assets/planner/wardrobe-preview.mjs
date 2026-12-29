@@ -319,7 +319,7 @@ export class WardrobePreview{
     if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
     if(key==='cargo'||key==='hutch'){this.showDrawer(this.motion.requested===key?null:key);return;}
     const slot=Number(key.split('-')[0]);
-    this.showDrawer(this.motion.requested===key?null:key);this.onPick(sectionOf(slot),levelOf(slot),bankColumn(slot));
+    this.showDrawer(this.motion.requested===key?null:key);this.onPick(sectionOf(slot),levelOf(slot),bankColumn(slot),slot);
   }
   invalidate(){
     if(!this.root.hidden&&!this.frame)this.frame=requestAnimationFrame(t=>this.draw(t));

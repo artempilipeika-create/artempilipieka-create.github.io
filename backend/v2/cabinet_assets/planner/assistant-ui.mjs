@@ -38,7 +38,7 @@ import {fitIssue,checkHinge} from './hardware-fit.mjs';
 import {fitsPull} from './handle-groups.mjs';
 import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.mjs';
 import {keysAfterInsertion,minimumClearWidth,setClearWidth,setSectionShelfCount} from './wardrobe-cells.mjs';
-import {GLUE_PARTS,nicheSlot,splitAt,wallSupports} from './wardrobe-layout.mjs';
+import {cellSlot,GLUE_PARTS,nicheSlot,splitAt,wallSupports} from './wardrobe-layout.mjs';
 import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
 import {footHeight,plinthFoot,plinthPanel,plinthGap,plinthHeight} from './plinth-options.mjs';
 import {floorControls,plinthSettings,colorSetting,drawFloor,drawFootEditor,changeFootRow} from './wardrobe-floor-ui.mjs';
@@ -159,8 +159,8 @@ export class AssistantUI{
   this.railNotice=el('div');this.railNotice.dataset.railChange='';this.railNotice.className='wardrobe-rail-notice';this.railNotice.setAttribute('role','status');this.railNotice.setAttribute('aria-live','polite');this.railNotice.hidden=true;
   this.zoom=button('Развернуть схему',()=>this.zoomDiagram(!this.diagramExpanded));this.zoom.className='cell-zoom';
   figureHead.append(this.figureTitle,this.zoom);aside.append(figureHead,this.railNotice,this.drawing,this.dimensions,this.description);const visuals=el('div');visuals.className='assistant-visuals';
-  this.livePreview=new WardrobePreview(this.app,(section,level,column)=>{
-   const opening=this.fields.drawerBanks?.[nicheSlot(section,level,column)]?.columnOpening;
+  this.livePreview=new WardrobePreview(this.app,(section,level,column,pickedSlot)=>{
+   const opening=this.fields.drawerBanks?.[pickedSlot??nicheSlot(section,level,column)]?.columnOpening;
    if(this.step===2&&opening!=null){selectCell(this,{section,level,column,opening});return;}
    this.activeSection=section;this.nicheIndex=level;this.column=column;this.render();
   });
@@ -1560,7 +1560,7 @@ export class AssistantUI{
    if(this.coupePanel)renderAccess(this,built);
    if(this.railNotice)this.updateRailNotice(built);this.refreshReady?.();
    if(view==='lighting')this.wardrobePanels.updateLightQuote(this,built,issue);
-   const cell=activeCell(this),slot=nicheSlot(cell.section,cell.level,cell.column??0);
+   const cell=activeCell(this),slot=cellSlot(this.fields,cell);
    const selected=this.step===2;
    const {svg,caption}=wardrobeDrawing(built,view,this.activeSection,this.fields.front,selected&&this.interior==='shelf'?this.levelIndex:null,
      {editFeet:view==='feet'&&this.step===0&&!issue,footKey:this.footKey,lighting:view==='lighting',lightIndex:this.lightIndex,partKey:this.partKey,showFronts:this.showMachiningFronts,rodId:this.interior==='rod'?this.rodId:null,editor:view==='sections',level:selected?cell.level:null,column:cell.column,opening:cell.opening,door:this.selectedDoor,internalFronts:!!this.inspectInternalFronts,

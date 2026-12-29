@@ -4,7 +4,7 @@ import {rodCatalogue} from './wardrobe-rods.mjs';
 import {fittingCatalogue,isFittedRod,planFitting} from './wardrobe-fittings.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {clearGaps,columnWidths,bankColumn,levelOf,nicheSlot,sectionOf,splitAt,writeColumnWidths,innerWidth} from './wardrobe-layout.mjs';
+import {columnSlots,openingSlot,clearGaps,columnWidths,bankColumn,levelOf,nicheSlot,sectionOf,splitAt,writeColumnWidths,innerWidth} from './wardrobe-layout.mjs';
 import {nicheOpenings,trimBanks} from './wardrobe-niches.mjs';
 import {defaultShelf,designShelfGap,shelfRows} from './shelf-choices.mjs';
 import {resizeDividerChoices} from './wardrobe-questionnaire.mjs';
@@ -116,7 +116,7 @@ export function setSectionShelfCount(f,section,count){
  if(f.drawerBanks){
    const banks=[];
    f.drawerBanks.forEach((bank,slot)=>{
-     if(bank)banks[sectionOf(slot)===section?nicheSlot(section,shifted(levelOf(slot)),bankColumn(slot)):slot]=bank;
+     if(bank)banks[sectionOf(slot)===section?nicheSlot(section,shifted(levelOf(slot)),bankColumn(slot),slot):slot]=bank;
    });
    f.drawerBanks=trimBanks(banks,f.sections);
  }
@@ -200,7 +200,7 @@ export function heightLimits(f,cell){
  if(other<0)reason=column?'Высоту задают границы ниши с перегородкой.':'Высоту задают дно и крыша корпуса.';
  else if(locks.includes(index)||locks.includes(other))reason='Для перемещения полки снимите фиксацию размера.';
  else if(!column&&legacy&&!legacy.layout)reason='Положение задаётся в параметрах существующего блока шуфляд.';
- else if(!column&&f.drawerBanks?.[nicheSlot(cell.section,other)])reason='Эта полка ограничивает соседний блок шуфляд.';
+ else if(f.drawerBanks?.[column?openingSlot(f,cell.section,cell.level,cell.column,other):nicheSlot(cell.section,other)])reason='Эта полка ограничивает соседний блок шуфляд.';
  return {...data,other,min:60,max:other<0?sizes[index]:sizes[index]+sizes[other]-60,reason};
 }
 export function toggleHeightLock(f,cell){
@@ -228,8 +228,8 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  if(locks.includes(index))throw Error('Снимите фиксацию высоты выбранной ниши.');
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(!column&&(zone||f.drawerBanks?.[nicheSlot(section,level)]||legacy&&!legacy.layout))throw Error('Для полок выберите свободную нишу.');
- const bank=column?f.drawerBanks?.[nicheSlot(section,level,cell.column)]:null;
- if(bank?.columnOpening===index)throw Error('Этот проём занимает блок шуфляд. Выберите проём над ним.');
+ const columnBanks=column?columnSlots(f,section,level,cell.column).map(slot=>f.drawerBanks[slot]):[];
+ if(columnBanks.some(b=>b.columnOpening===index))throw Error('Этот проём занимает блок шуфляд. Выберите проём над ним.');
  const fittingField=column?'opening':'level';
  const affectedFittings=(f.fittings??[]).filter(r=>r.section===section&&(column?r.level===level&&r.column===cell.column&&r.nested==null&&!r.bridge:true));
  const retained=affectedFittings.filter(r=>r[fittingField]===index);
@@ -278,7 +278,7 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  sizes.splice(index,1,...gaps);
  if(column){
    for(const b of zone?.branches??[])if(b.parent==null&&b.column===cell.column&&b.opening>index)b.opening+=count;
-   if(bank?.columnOpening>index)bank.columnOpening+=count;
+   for(const bank of columnBanks)if(bank.columnOpening>index)bank.columnOpening+=count;
    if(column.choices)column.choices.splice(index,0,...Array(count).fill(defaultShelf));
    if(column.locks)column.locks=newLocks;
  }else{
@@ -291,7 +291,7 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
    if(f.drawerBanks){
      const banks=[];
      f.drawerBanks.forEach((bank,slot)=>{
-       if(bank)banks[sectionOf(slot)===section&&levelOf(slot)>level?nicheSlot(section,levelOf(slot)+count,bankColumn(slot)):slot]=bank;
+       if(bank)banks[sectionOf(slot)===section&&levelOf(slot)>level?nicheSlot(section,levelOf(slot)+count,bankColumn(slot),slot):slot]=bank;
      });
      f.drawerBanks=trimBanks(banks,f.sections);
    }
@@ -326,8 +326,8 @@ export function distributeShelves(f,cells){
      let last=first+1;while(picked.has(last))last++;
      const active=i=>i>=first&&i<=last;
      const structural=!column&&Array.from({length:last-first+1},(_,i)=>i+first).some(i=>splitAt(f,s,i)||f.drawerBanks?.[nicheSlot(s,i)]);
-     const bank=column&&f.drawerBanks?.[nicheSlot(s,l,c)];
-     if(structural||bank&&active(bank.columnOpening)||!column&&active(doorAnchorIndex(f,s))&&doorAnchorIndex(f,s)!==last)
+     const occupied=column&&columnSlots(f,s,l,c).some(slot=>active(f.drawerBanks[slot].columnOpening));
+     if(structural||occupied||!column&&active(doorAnchorIndex(f,s))&&doorAnchorIndex(f,s)!==last)
        throw Error('Выбранная полка ограничивает шуфляды, стык дверей или перегородку.');
      if(locks.some(active))throw Error('Снимите фиксацию высоты в выбранных проёмах.');
      const count=last-first+1,span=sizes.slice(first,last+1).reduce((a,b)=>a+b,0);
@@ -377,12 +377,12 @@ export function deleteShelf(f,cell,keys){
  const key=shelfAddress(f,cell);
  if(Object.values(f.lighting??{}).some(rows=>rows.some(r=>r.niche===key)))throw Error('Эта полка ограничивает подсветку на стойке.');
  if(column){
-   const bank=f.drawerBanks?.[nicheSlot(s,l,c)];
+   const banks=columnSlots(f,s,l,c).map(slot=>f.drawerBanks[slot]);
    const branches=splitAt(f,s,l)?.branches??[];
    if(branches.some(b=>b.parent==null&&b.column===c&&neighboring(b.opening)))throw Error('Полка удерживает вложенную перегородку.');
-   if(bank&&neighboring(bank.columnOpening))throw Error('Полка ограничивает блок шуфляд.');
+   if(banks.some(bank=>neighboring(bank.columnOpening)))throw Error('Полка ограничивает блок шуфляд.');
    for(const b of branches)if(b.parent==null&&b.column===c&&b.opening>i)b.opening--;
-   if(bank?.columnOpening>i)bank.columnOpening--;
+   for(const bank of banks)if(bank.columnOpening>i)bank.columnOpening--;
    column.choices?.splice(i,1);
  }else{
    if(doorAnchorIndex(f,s)===i||f.nicheSplits?.some(z=>z.section===s&&neighboring(z.level)))throw Error('Полка удерживает перегородку или стык дверей.');
@@ -390,7 +390,7 @@ export function deleteShelf(f,cell,keys){
    for(const [slot,bank] of (f.drawerBanks??[]).entries())if(bank){
      const level=levelOf(slot);
      if(sectionOf(slot)===s&&(!bank.layout||neighboring(level)))throw Error('Полка ограничивает шуфляды.');
-     const target=sectionOf(slot)===s&&level>i?nicheSlot(s,level-1,bankColumn(slot)):slot;
+     const target=sectionOf(slot)===s&&level>i?nicheSlot(s,level-1,bankColumn(slot),slot):slot;
      banks[target]=bank;
    }
    if(f.drawerBanks)f.drawerBanks=trimBanks(banks,f.sections);
@@ -446,7 +446,7 @@ export function keysAfterInsertion(keys,cell,count){
    }else{
      moved=key.replace(/^shelf-(\d+)-(\d+)$/,(all,s,i)=>+s===section&&+i>=level?'shelf-'+s+'-'+(+i+count):all)
        .replace(/^(shelf-)?niche-(\d+)-(\d+)-/,(all,prefix,s,i)=>+s===section&&+i>level?(prefix??'')+'niche-'+s+'-'+(+i+count)+'-':all)
-       .replace(/^drawer-(\d+)-/,(all,id)=>sectionOf(+id)===section&&levelOf(+id)>level?'drawer-'+nicheSlot(section,levelOf(+id)+count,bankColumn(+id))+'-':all);
+       .replace(/^drawer-(\d+)-/,(all,id)=>sectionOf(+id)===section&&levelOf(+id)>level?'drawer-'+nicheSlot(section,levelOf(+id)+count,bankColumn(+id),+id)+'-':all);
    }
    result.set(moved,original);
  }

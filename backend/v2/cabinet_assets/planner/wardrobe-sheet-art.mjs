@@ -1,5 +1,5 @@
 import {isFittedRod} from './wardrobe-fittings.mjs';
-import {sectionOf,levelOf,bankColumn,splitAt,nicheSlot} from './wardrobe-layout.mjs';
+import {sectionOf,levelOf,bankColumn,splitAt,openingSlot} from './wardrobe-layout.mjs';
 
 // Preview the joint on the current SVG without committing intermediate
 // dimensions to the project or to undo history.
@@ -48,7 +48,7 @@ export function postGrips(section,level,x,high,low,local,column,multi,k){
 export const postMiddle=(x,y,h)=>h<23?'':arrow(x,y,false,Math.min(5,h/7));
 export function insertPoint(s,section,level,column,opening,x,y,w,h){
  if(h<12||w<12)return '';
- const zone=splitAt(s,section,level),b=s.drawerBanks?.[nicheSlot(section,level,column??0)];
+ const zone=splitAt(s,section,level),b=s.drawerBanks?.[openingSlot(s,section,level,column??0,opening)];
  if(b&&(b.columnOpening==null||b.columnOpening===opening)||zone?.kind==='drawers'||
    zone?.branches?.some(v=>v.column===column&&v.opening===opening&&v.parent==null))return '';
  const here=item=>item.section===section&&item.level===level&&(item.column??null)===column&&(item.opening??0)===opening;

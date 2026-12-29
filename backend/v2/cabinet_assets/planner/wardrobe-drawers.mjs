@@ -7,7 +7,7 @@ import {hingeBackClearance,plateSpan,spacerNotchDepth,swingPad,swingReturnWidth}
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import {ovenBottomRecess,facadeOvenDatum,upperOvenFront} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
-import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness,returnSide,bankColumn,outerBankSide} from './wardrobe-layout.mjs';
+import {bankPage,bankLimit,sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness,returnSide,bankColumn,outerBankSide} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {anchoredShelf} from './wardrobe-door-layout.mjs';
 import {rowFrontMode,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
@@ -201,9 +201,15 @@ export function fitSwingPads(s,forced=new Set()){
 
 export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
  const banks=s.drawerBanks??Array(widths.length).fill(null);
- if(banks.length<widths.length||banks.length>880)throw Error('Проверьте количество ниш с шуфлядами.');
+ if(banks.length<widths.length||banks.length>bankLimit)throw Error('Проверьте количество ниш с шуфлядами.');
+ const occupied=new Set();
  return banks.map((bank,slot)=>{
   if(!bank)return null;
+  if(slot>=bankPage&&(!bank.layout||bank.columnOpening==null||splitAt(s,sectionOf(slot),levelOf(slot))?.kind!=='shelves'))
+    throw Error('Для дополнительного блока нужен отдельный проём между полками колонки.');
+  const address=(slot%bankPage)+'/'+(bank.columnOpening??0);
+  if(occupied.has(address))throw Error('В этом проёме уже установлен блок шуфляд.');
+  occupied.add(address);
   const i=sectionOf(slot),sectionWidth=widths[i];
   if(sectionWidth==null)throw Error('Проверьте секцию шуфляд.');
   const split=splitAt(s,i,levelOf(slot)),shared=splitDrawer(split,bank),rightBank=isRightBank(slot);

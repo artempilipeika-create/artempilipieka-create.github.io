@@ -19,7 +19,7 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings,checkUpperRodMachining} from './wardrobe-rods.mjs';
 import {checkRodMounts} from './rod-mounts.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
-import {sectionSpans} from './wardrobe-layout.mjs';
+import {columnSlots,sectionSpans} from './wardrobe-layout.mjs';
 import {glueLayers} from './wardrobe-layout.mjs';
 import {fittedPanelKey,panelDepthSpan} from './wardrobe-layout.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
@@ -446,7 +446,7 @@ export function buildCarcass(input={},options={}){
       throw Error('Для перегородок ниш 16 мм нужен корпус 16 мм без профиля Gola.');
     const halves=columnWidths(zone,widths[sec]),a=supports[sec],b=supports[sec+1];
     const leftEdge=a.x+a.width/2,isDrawers=zone.kind==='drawers';
-    const bankSlots=halves.map((_,column)=>nicheSlot(sec,zone.level,column));
+    const bankSlots=halves.flatMap((_,column)=>columnSlots(s,sec,zone.level,column));
     if(!isDrawers&&bankSlots.some(k=>banks[k]&&s.drawerBanks[k].columnOpening==null))throw Error('Укажите отдельный проём для шуфляд в колонке.');
     const bank=bankSlots.map(k=>banks[k]).find(Boolean);
     if(bank&&zone.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');

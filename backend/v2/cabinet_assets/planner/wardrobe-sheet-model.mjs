@@ -1,6 +1,6 @@
 // Converting a case post to a T joint is an edit to the two neighbouring
 // openings. Keep actual heights and part identities while their addresses change.
-import {sectionWidths,columnOpenings,splitAt,nicheSlot,levelOf,sectionOf,bankColumn,dividerKey,supportsNicheDivider} from './wardrobe-layout.mjs';
+import {cellSlot,openingSlot,sectionWidths,columnOpenings,splitAt,nicheSlot,levelOf,sectionOf,bankColumn,dividerKey,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {writeHeights,insertShelves,keysAfterInsertion,shelfAddress,cellGeometry,deleteShelf} from './wardrobe-cells.mjs';
 import {shelfRows,defaultShelf,choice} from './shelf-choices.mjs';
 import {trimBanks,nicheOpenings} from './wardrobe-niches.mjs';
@@ -66,7 +66,7 @@ function pair(f,s,keys){
  const slots=new Map(),banks=entries(f);if(banks.length)f.drawerBanks=[];
  for(const [slot,b] of banks){
   const i=sectionOf(slot),l=levelOf(slot);
-  const to=near(i)?nicheSlot(s,0,i-s):nicheSlot(shift(i),l,bankColumn(slot));
+  const to=near(i)?openingSlot(f,s,0,i-s,l):nicheSlot(shift(i),l,bankColumn(slot),slot);
   if(near(i)){
    if(!b.layout)throw Error('Сначала привяжите шуфляды к нише.');
    b.columnOpening=l;
@@ -126,7 +126,8 @@ function restore(f,s,held,keys){
  }
  for(const record of held.drawers){
   const {b,slot}=record,{level,column,opening}=find(record,true);
-  const to=nicheSlot(s,level,column??0);
+  const preferred=nicheSlot(s,level,column??0,column==null?0:slot);
+  const to=column!=null&&f.drawerBanks?.[preferred]?openingSlot(f,s,level,column,opening):preferred;
   if(column==null)delete b.columnOpening;else b.columnOpening=opening;
   putBank(f,to,b);targets.set(slot,to);
  }
@@ -233,6 +234,7 @@ export function drawerDock(f,slot,index,mode){
  if(i+2>=rooms.length||locks.includes(i)||locks.includes(i+1))return null;
  if(column==null&&splitAt(f,section,level+1))return null;
  const upper=column==null?{...cell,level:level+1}:{...cell,opening:opening+1};
+ if(column!=null&&f.drawerBanks?.[cellSlot(f,upper)])return null;
  const other=column==null?nicheSlot(section,level+1):null;
  const merge=other!=null&&!!f.drawerBanks?.[other];
  if(bank.faces.length>1&&(mode==='move'?!merge:merge))return null;
@@ -457,8 +459,8 @@ export function moveSheetRow(fields,slot,index,cell,sourceKeys=null){
  const f=structuredClone(fields),from=bankCell(f,slot),b=f.drawerBanks[slot];
  if(!b.faces[index])throw Error('Выберите шуфляду.');
  if(b.faces.length===1)return relocateBank(f,slot,cell,sourceKeys);
- if(cell.section===from.section&&cell.level===from.level&&cell.column===from.column)
-  throw Error('В колонке уже есть блок. Выберите соседнюю колонку.');
+ if(cell.section===from.section&&cell.level===from.level&&cell.column===from.column&&(cell.opening??0)===from.opening)
+  throw Error('В проёме уже есть блок. Выберите свободный проём.');
  const row=b.faces.splice(index,1)[0],rest=structuredClone(b);
  if(rest.layout==='manual'&&!rest.faces.some(face=>face.height==null))rest.faces.at(-1).height=null;
  b.faces=[{...row,height:null}];b.layout='equal';
@@ -469,10 +471,10 @@ export function moveSheetRow(fields,slot,index,cell,sourceKeys=null){
   if(!Number.isInteger(i))return [k,'rest-'+tail];
   return i===index?prefix+tail.replace(/^\d+/,'0'):'rest-'+tail.replace(/^\d+/,String(i>index?i-1:i));
  });
- const next=relocateBank(f,slot,cell,parked);
+ const next=relocateBank(f,slot,cell,parked,false,true);
  const g=next.fields;
  const shifted=next.added&&cell.column==null&&cell.section===from.section&&cell.level<from.level;
- const to=nicheSlot(from.section,from.level+Number(shifted),from.column??0);
+ const to=nicheSlot(from.section,from.level+Number(shifted),from.column??0,slot);
  putBank(g,to,rest);
  const split=splitAt(g,from.section,levelOf(to));
  if(split?.kind==='drawers')delete split.emptySide;
@@ -554,7 +556,9 @@ function expandRow(f,slot,index,direction,sourceKeys,prefer,built){
  if(zone?.columns?.length!==2||zone.postRanges||zone.branches?.length||c!==Number(direction<0))
   throw Error('Потяните край через соседнюю перегородку к боковине.');
  if(zone.lockedLeft||zone.lockedRight!=null)throw Error('Для расширения снимите фиксацию ширины перегородки.');
- const held=park(f,s,l,keys),at=held.drawers.findIndex(d=>d.c===c);
+ const opening=main?source.level:source.opening;
+ const held=park(f,s,l,keys),at=held.drawers.findIndex(d=>d.c===c&&d.b.columnOpening===opening);
+ if(at<0)throw Error('Проём шуфляды изменился. Выберите её ещё раз.');
  const [selected]=held.drawers.splice(at,1),{room,slot:was}=selected;
  const other=zoneRooms(f,s,l,1-c);
  const occupied=held.drawers.concat(held.hardware).some(d=>d.room.bottom<room.top&&d.room.top>room.bottom);

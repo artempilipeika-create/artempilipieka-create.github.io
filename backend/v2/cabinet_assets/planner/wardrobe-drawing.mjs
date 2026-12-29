@@ -13,7 +13,7 @@ import {openingPoints} from './panel-openings.mjs';
 import {isEdgePull,verticalEdge} from './wardrobe-edge-pulls.mjs';
 import hardware from './pull-catalogue.mjs';
 import {doorLabel,doorShelfOptions,baseWardrobeDoors,drawerFacades,handlePlacement,isFacadeProfile,surfacePullFinishes} from './wardrobe-door-layout.mjs';
-import {mm,mmText,nicheSlot} from './wardrobe-niches.mjs';
+import {mm,mmText} from './wardrobe-niches.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {seamNails} from './wardrobe-back.mjs';
 import {backRows} from './carcass-joints.mjs';
@@ -29,7 +29,7 @@ import {liftDrawing} from './opening-envelope.mjs';
 export const drawingTitles={surround:'Фальшпланки и антресоль','upper-fronts':'Фасады антресоли',lighting:'Подсветка',machining:'Выбор детали',body:'Корпус',sections:'Секции и полки',feet:'Опоры',plinth:'Цоколь',back:'Задняя стенка',fronts:'Фасады'};
 const edge='#495b54',accent='#19664f',wood='#e6dcc9',end='#c4b8a2';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {branchLayout,branchSlot} from './wardrobe-layout.mjs';
+import {openingSlot,branchLayout,branchSlot} from './wardrobe-layout.mjs';
 import {openingBase,splitAt,columnWidths,fittedPanelKey,postLayout,panelThickness,sectionSpans} from './wardrobe-layout.mjs';
 const num=n=>Number(n.toFixed(2));
 const points=p=>p.map(([x,y])=>num(x)+','+num(y)).join(' ');
@@ -296,8 +296,8 @@ function elevationView(built,view,section,front,selectedShelf,selection){
        const title='Секция '+(sec+1)+', ниша '+(level+1);
        let outerBank=false;
        if(active||actions&&!zone){
-         if(active&&!(actions&&s.drawerBanks?.[nicheSlot(sec,level,selection.column??0)]))selectedOutline=highlight(start,base,width,top,sec+'-'+level);
-         const side=zone?selection.column??0:0,slot=nicheSlot(sec,level,side);
+         if(active&&!(actions&&s.drawerBanks?.[openingSlot(s,sec,level,selection.column??0,selection.opening??0)]))selectedOutline=highlight(start,base,width,top,sec+'-'+level);
+         const side=zone?selection.column??0:0,slot=openingSlot(s,sec,level,side,selection?.opening??0);
          const bank=built.drawerBanks?.[slot],sub=built.spec.drawerBanks?.[slot]?.columnOpening;
          if(bank){
            outerBank=sheetEditor&&(outer||!actions&&selection.drawerDetail)&&!zone&&(sec===widths.length-1||sec===0);
@@ -373,7 +373,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              drawing+='<g class="niche-target" role="button" tabindex="0"'+attrs+' aria-label="'+caption+'"><title>'+caption+'</title>'+
                rect(X(l),Y(r.top),w*k,(r.top-r.bottom)*k,selected?'rgba(38,114,189,.12)':'transparent','none')+'</g>';
              if(actions&&col)ends+=insertPoint(s,sec,level,c,j,X(l+w/2),Y((r.bottom+r.top)/2),w*k,(r.top-r.bottom)*k);
-             if(selected&&!(actions&&s.drawerBanks?.[nicheSlot(sec,level,c)]?.columnOpening===j))selectedOutline=highlight(l,r.bottom,w,r.top,sec+'-'+level+'-'+c+'-'+j);
+             if(selected&&!(actions&&s.drawerBanks?.[openingSlot(s,sec,level,c,j)]?.columnOpening===j))selectedOutline=highlight(l,r.bottom,w,r.top,sec+'-'+level+'-'+c+'-'+j);
              if(col&&(outer&&widths.length===1&&spans.length===2||active&&selection.column===c))
               dimensions+=measure(sec,j,r.bottom,r.top,outer?outerX(widths.length===1?(c?1:-1):sec===0?-1:1):l+w*.63,c,level);
              if(col&&j<rooms.length-1){

@@ -62,7 +62,7 @@ export function mirrorContents(original,width){
   m=/^drawer-(\d+)-(.*)$/.exec(key);
   if(m){
    const slot=+m[1],level=levelOf(slot);
-   const id=zones.has(level)?nicheSlot(0,level,last(level)-bankColumn(slot)):slot;
+   const id=zones.has(level)?nicheSlot(0,level,last(level)-bankColumn(slot),slot):slot;
    return 'drawer-'+id+'-'+m[2].replace(/-(left|right)(?=-|$)/,(_,x)=>x==='left'?'-right':'-left');
   }
   return key;
