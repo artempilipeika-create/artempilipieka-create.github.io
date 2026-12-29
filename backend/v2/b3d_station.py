@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 from . import b3d_archive, catalogue
@@ -36,6 +36,7 @@ LIFETIME = 72 * 3600
 TIMEOUT = 15 * 60
 LOCK = threading.Lock()
 RENDER = threading.BoundedSemaphore(2)
+REVIEW = threading.BoundedSemaphore(1)
 COUNTERS = ('loaded', 'fragments', 'panels', 'hardware', 'holes', 'edges', 'cuts', 'notes')
 STAGES = {'queued', 'checking', 'building', 'saving', 'reopening', 'uploading'}
 
@@ -191,7 +192,7 @@ def cleanup(root):
             if job.get('archived') or job.get('archiving'):
                 # Retry the private object deletion outside the queue lock.
                 write(path(root, entry.stem, '.expired'), {'id': entry.stem})
-            for ext in ('.part', '.input', '.b3d', '.json'):
+            for ext in ('.part', '.input', '.b3d', '.json', '.review'):
                 path(root, entry.stem, ext).unlink(missing_ok=True)
         elif job['state'] in STAGES and (job.get('started') or job['created']) + TIMEOUT <= now and (
                 job.get('started') or not job.get('editable')):
@@ -231,7 +232,7 @@ def find(root, key):
 def public(job):
     return {k: v for k, v in job.items() if k in (
         'name', 'id', 'created', 'expires', 'state', 'stats', 'hash', 'bytes', 'reason',
-        'warnings', 'partial', 'version', 'sample', 'queued_offline')}
+        'warnings', 'partial', 'version', 'sample', 'queued_offline', 'audit')}
 
 
 def station_status(root, scope):
@@ -263,7 +264,7 @@ def new_job(root, name, sha, count, sample=False, scope=''):
 
 
 def fail(root, job, reason):
-    for suffix in ('.input', '.part'):
+    for suffix in ('.input', '.part', '.review'):
         path(root, job['id'], suffix).unlink(missing_ok=True)
     job.update(state='failed', reason=reason)
     save(root, job)
@@ -374,15 +375,87 @@ def editable_input(data):
     return warnings(notes)
 
 
-def enqueue(settings, request, uid, scope, data):
+def prepared_job(settings, request, scope, data):
+    from . import wardrobe_model_audit as audit
+    from .three_d_api import Scene, normalized_project_scene
+
+    reference = None
     if scope:
+        scene = data.get('scene')
         data = scene_document(settings, request, scope, data)
         require(data.get('editable_b3d') is True, 422)
+    else:
+        scene = data.pop('inspection_scene', None)
+    if scene is not None and data.get('editable_b3d') is True:
+        try:
+            checked = normalized_project_scene(Scene.model_validate(scene).model_dump(mode='json'))
+            reference = audit.snapshot(checked, data)
+        except (ValueError, KeyError, TypeError):
+            reference = {'unavailable': True}
+    if reference is None and data.get('wardrobe_ids'):
+        reference = {'unavailable': True}
+    return data, reference
+
+
+def finish_review(settings, key, sha):
+    # Parse outside the queue lock. A corrupt or older BZ85 must never take down the transfer.
+    from .wardrobe_model_audit import inspect
+    with locked(settings) as root:
+        job = find(root, key)
+        if job.get('state') != 'ready' or job.get('hash') != sha or not job.get('audit'):
+            return
+        reference = path(root, key, '.review')
+        file = path(root, key, '.b3d')
+    try:
+        report = inspect(file.read_bytes(), read(reference))
+    except Exception:
+        report = inspect(b'', None)
+    with locked(settings) as root:
+        job = find(root, key)
+        if job.get('state') == 'ready' and job.get('hash') == sha:
+            job['audit'] = report
+            save(root, job)
+            reference.unlink(missing_ok=True)
+
+
+async def compare_body(request):
+    # One length-prefixed UTF-8 snapshot and one binary BZ85 file. No filenames or storage.
+    limit, file_limit = 24_000_000, 96 * 1024**2
+    raw = bytearray()
+    async for chunk in request.stream():
+        require(len(raw)+len(chunk) <= limit + file_limit + 4, 413)
+        raw.extend(chunk)
+    length = int.from_bytes(raw[:4], 'big')
+    require(0 < length <= limit and 0 < len(raw)-length-4 <= file_limit, 413)
+    try:
+        payload = json.loads(raw[4:4+length])
+        require(isinstance(payload, dict) and raw[4+length:8+length] == b'BZ85')
+        del raw[:4+length]
+        return payload, raw
+    except (ValueError, RecursionError):
+        require(False)
+
+
+def compare_upload(settings, request, scope, data, model):
+    from .wardrobe_model_audit import inspect
+    document, reference = prepared_job(settings, request, scope, data)
+    require(reference and document.get('editable_b3d') is True, 422)
+    notes = editable_input(document)
+    if notes and reference.get('panels'):
+        reference['warnings'].extend(notes)
+    project(document)
+    return inspect(model, reference)
+
+
+def enqueue(settings, request, uid, scope, data):
+    data, reference = prepared_job(settings, request, scope, data)
     editable = data.get('editable_b3d') is True
     notes = editable_input(data) if editable else []
     raw = project(data)
     name = str(data.get('project_name') or 'Мебель')[:100]
     key = {k: v for k, v in data.items() if k != 'exported_at'}
+    if reference:
+        key['inspection_191'] = reference
     fingerprint = digest(json.dumps([key, notes], sort_keys=True, ensure_ascii=False).encode())
     with locked(settings, uid) as root:
         if editable:
@@ -397,6 +470,9 @@ def enqueue(settings, request, uid, scope, data):
         # even if the machine changes state before the next mail worker tick.
         if job['queued_offline']:
             job.update(queue_notification={'status': 'pending'}, notification={'status': 'pending'})
+        if reference:
+            write(path(root, job['id'], '.review'), reference)
+            job['audit'] = {'status': 'pending'}
         write(path(root, job['id'], '.input'), raw)
         save(root, job)
         return public(job)
@@ -460,6 +536,16 @@ def router(settings):
         uid, scope = browser(settings, request)
         data = await body(request, 24_000_000)
         return await asyncio.to_thread(enqueue, settings, request, uid, scope, data)
+
+    @api.post('/inspect')
+    async def compare(request: Request):
+        _, scope = browser(settings, request)
+        require(REVIEW.acquire(blocking=False), 429)
+        try:
+            data, model = await compare_body(request)
+            return await asyncio.to_thread(compare_upload, settings, request, scope, data, model)
+        finally:
+            REVIEW.release()
 
     @api.get('/jobs/{key}/file')
     def download(key: str, request: Request):
@@ -553,12 +639,15 @@ def router(settings):
             return FileResponse(path(root, key, '.input'), media_type='application/json')
 
     @api.post('/worker/{key}/part')
-    async def upload(key: str, request: Request):
+    async def upload(key: str, request: Request, background_tasks: BackgroundTasks):
         machine(request)
         data = await body(request, CHUNK * 4 // 3 + 200_000)
         with locked(settings) as root:
             job = find(root, key)
             require(not job.get('scope') or shared(), 403)
-            return accept(root, job, data)
+            response = accept(root, job, data)
+            if job['state'] == 'ready' and job.get('audit'):
+                background_tasks.add_task(finish_review, settings, key, job['hash'])
+            return response
 
     return api

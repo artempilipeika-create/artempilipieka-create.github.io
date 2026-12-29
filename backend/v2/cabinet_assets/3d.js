@@ -180,8 +180,17 @@ function syncB3dAccess(account){
       $('status').textContent='';
       const doc=await exportBazisProjectReady('b3d');
       if(!doc)throw Error($('status').textContent||'Завершите подготовку проекта и повторите выгрузку.');
+      const data=JSON.parse(doc);
+      if(data.wardrobe_ids?.length){
+        const body=JSON.stringify({...data,inspection_scene:scenePayload()});
+        if(new Blob([body]).size<=24000000)return body;
+      }
       return doc;
-    },{verified:account.email_verified,labels:account.capabilities?.workshop_labels===true});
+    },{verified:account.email_verified,labels:account.capabilities?.workshop_labels===true,
+      wardrobes:state.items.some(it=>{
+        const s=it.assistant_carcass?.spec;
+        return ['divided','shelves'].includes(s?.recipe)&&!s.kitchenModel&&!s.dresser&&!s.desk;
+      })});
   };
   $('planner-exports').before(b3d);
 }
@@ -2136,6 +2145,11 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(payload.items.some(row=>row.blank?.thickness===16&&/:drawer-\d+-\d+-(?:side-left|side-right|front)$/.test(row.blank_item_id)||
     row.blank?.thickness===4&&/:drawer-\d+-\d+-bottom$/.test(row.blank_item_id)))payload.minimum_importer='9.9.102';
   if(payload.items.some(row=>row.blank?.openings))payload.minimum_importer='9.9.104';
+  const wardrobeIds=state.items.filter(it=>{
+    const s=it.assistant_carcass?.spec;
+    return ['divided','shelves'].includes(s?.recipe)&&!s.kitchenModel&&!s.dresser&&!s.desk;
+  }).map(it=>it.assistant_carcass.group_id).filter(Boolean);
+  if(wardrobeIds.length)payload.wardrobe_ids=[...new Set(wardrobeIds)];
   const outgoing=selection?.prepare?selection.prepare(payload):payload;
   const json=JSON.stringify(outgoing,null,2);
   if(documentOptions)return json;
