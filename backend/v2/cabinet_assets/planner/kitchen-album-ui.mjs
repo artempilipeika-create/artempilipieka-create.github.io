@@ -1,4 +1,4 @@
-// One saved project, one paid original for the client PDF.
+// One saved project, one paid original per chosen room for the client PDF.
 function albumSubject(items=[]){
  const spec=it=>it.assistant_carcass?.spec;
  const wardrobe=items.some(it=>it.module_type==='wardrobe'||it.module_type==='blank'&&!spec(it)?.kitchenModel&&
@@ -16,7 +16,8 @@ function albumProblem(error,scene){
   }).filter(Boolean);
   return details.join(' ')||'Проверьте размеры и комплектацию проекта.';
 }
-export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNumber,hasCurrentView=false,workshopAllowed=false,preferCurrent=false}){
+export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNumber,hasCurrentView=false,workshopAllowed=false,preferCurrent=false,
+  roomStylePicker,initialRoomStyle='project'}){
   if(document.getElementById('kitchen-album-dialog'))return;
   const d=document.createElement('dialog');d.id='kitchen-album-dialog';d.className='mf-sales-dialog mf-kitchen-album';
   d.setAttribute('aria-labelledby','kitchen-album-title');
@@ -37,6 +38,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       <button type="button" class="secondary" data-steps-book disabled hidden><strong>06 · Сборка по шагам · А4</strong><small>Монтаж, разнесённые виды и вырезы</small></button>
     </nav>
     <p class="mf-docs-help">Документы для одной версии. Выгрузка PDF не запускает платную генерацию.</p>
+    <div data-room-options></div>
     <div class="mf-photo-stage">
       <section class="mf-photo-paper" aria-label="Обложка альбома">
         <div class="mf-album-cover">
@@ -70,7 +72,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
         <button type="button" data-compare-toggle class="secondary" hidden>Сравнить с 3D</button>
         <button type="button" data-accept class="secondary" hidden>Сверил, использовать рендер</button>
         <button type="button" data-alternate class="secondary" hidden>Взять 3D-вид для PDF</button>
-        <label class="mf-sales-check"><input data-consent type="checkbox">Разрешаю одну платную генерацию выбранного кадра.</label>
+        <label class="mf-sales-check"><input data-consent type="checkbox">Разрешаю одну платную генерацию выбранного кадра и стиля комнаты.</label>
       </section>
     </div>
     <ul class="mf-album-pages" aria-label="Содержание альбома"><li>Обложка</li><li>План модулей</li><li>Прозрачные 2D-чертежи с размерами</li><li data-hardware>Материалы и фурнитура</li><li data-cost-page>Стоимость и подписи</li></ul>
@@ -85,6 +87,9 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   let draftOnly=false;
   let frozen,views,angle='full',hero=null,pdfURL=null,busy=true,automatic=false,closed=false,requested=false,timer=null;
   let style='lived_in',cover=null,reference=null,review=false,useFree=false,splitFrames=null,geometryAllowed=true;
+  let room=initialRoomStyle,preflightCache=null;
+  const roomBody=()=>room==='project'?{}:{room_style:room};
+  const showRoom=roomStylePicker?.(q('[data-room-options]'),key=>changeRoom(key));
   const angles=['left','full','right'];
   if(preferCurrent&&hasCurrentView)angle='current';
   const styleTips={
@@ -129,6 +134,8 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     }
     const frozenPhoto=requested||Boolean(hero)||!views?.hero;
     const fallback=views?.surfaces==='fallback';
+    q('[data-room-options]').hidden=fallback;
+    showRoom?.(room,busy||!views?.hero||(requested&&!hero));
     q('[data-view-large]').hidden=frozenPhoto||fallback;
     q('[data-view-large]').disabled=busy||views?.surfaces==='loading';
     q('[data-view-label]').hidden=frozenPhoto||fallback;
@@ -142,7 +149,8 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       button.disabled=busy||frozenPhoto||fallback;
       button.setAttribute('aria-pressed',String(key===angle));
     }
-    q('[data-style-info]').textContent=hero?'Сохранённый фоторендер. Повторной оплаты нет.':styleTips[style];
+    q('[data-style-info]').textContent=hero?'Сохранённый фоторендер. Повторной оплаты нет.':
+      styleTips[style]+(room!=='project'&&!draftOnly&&automatic?' Новый фоторендер в другом стиле оплачивается отдельно.':'');
     const glass=q('[data-reeded-glass]');
     glass.hidden=!glass.textContent||Boolean(hero);
     const note={loading:'Текстуры загружаются. Откройте альбом после загрузки.',missing:'Для части деталей нет образца. Перед оплатой проверьте цвет в 3D.',color:'Часть материалов показана однотонным цветом без текстуры.',fallback:'Для выбора ракурса нужен режим 3D с WebGL.'}[views?.surfaces];
@@ -252,6 +260,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   };
   const consume=async result=>{
     if(closed)return;assertSame();
+    if(result.state==='ready'&&(result.room_style||'project')!==room)throw Error('Для этой комнаты получен другой снимок. Откройте альбом заново.');
     const brand=q('[data-cover-brand]');
     brand.textContent=result.brand_name||'';
     brand.hidden=!brand.textContent||brand.textContent==='MARTIN FOREST';
@@ -328,11 +337,15 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     },true);
   }
   const poll=()=>{if(closed||hero||!requested)return;if(busy)timer=setTimeout(poll,1000);else return perform(check);};
-  const check=async()=>{say('Проверяем сохранённый результат без новой генерации…');await consume(await request(`/3d-projects/${frozen.id}/sales-photo`));};
+  const check=async()=>{
+    say('Проверяем сохранённый результат без новой генерации…');
+    const query=room==='project'?'':'?room_style='+encodeURIComponent(room);
+    await consume(await request(`/3d-projects/${frozen.id}/sales-photo`+query));
+  };
   q('[data-create]').onclick=()=>perform(async()=>{
     if(draftOnly||requested||views?.surfaces==='loading'||!automatic||!q('[data-consent]').checked||!orderNumber())return;
     requested=true;refresh();say('Создаём один фоторендер. Затем сверим его с исходным видом.');
-    await consume(await request(`/3d-projects/${frozen.id}/sales-photo`,'POST',{version:frozen.version,preview_data_url:views.hero,request_id:crypto.randomUUID(),paid_confirmed:true,render_style:style}));
+    await consume(await request(`/3d-projects/${frozen.id}/sales-photo`,'POST',{version:frozen.version,preview_data_url:views.hero,request_id:crypto.randomUUID(),paid_confirmed:true,render_style:style,...roomBody()}));
   });
   q('[data-order]').onchange=()=>perform(async()=>{
     if(draftOnly)return;
@@ -346,7 +359,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     if(views?.surfaces==='fallback'||closed)return;
     for(const key of angles){
       if(closed)return;
-      const preview=key===angle?views:await capture(mode,key,style,true);
+      const preview=key===angle?views:await capture(mode,key,style,true,false,room);
       if(closed)return;
       // Use the same in-memory decoder as the cover. The editor only allows
       // same-origin image URLs, and no camera frame should require an upload.
@@ -358,13 +371,66 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       }finally{bitmap.close();}
     }
   };
+  const loadRoom=async()=>{
+    // A failed save must never look up an old receipt or send unsaved edits as
+    // a paid frame, estimate or production document for an older revision.
+    if(draftOnly){await refreshShots();if(!closed)say(draftNotice);return;}
+    // Only receipts predating room styles can require a full image signature.
+    const result=await request(`/3d-projects/${frozen.id}/sales-photo/reuse`,'POST',{
+      version:frozen.version,preview_data_url:room==='project'?views.hero:'',...roomBody()
+    });
+    if(closed)return;
+    // A missing provider/key must not prevent retrieval of an already paid image.
+    if(result.state==='none'&&preflightCache?.version!==frozen.version){
+      say('Проверяем сборку PDF до платной генерации…');
+      const preflight=`/3d-projects/${frozen.id}/sales-album/preflight`, options={version:frozen.version,edition:'r05',include_hardware:true};
+      let details;
+      try{
+        details=await request(preflight,'POST',{...options,elevation_geometry:views.geometry});
+      }catch(error){
+        if(!views.geometry||![400,413,422].includes(error.status))throw error;
+        details=await request(preflight,'POST',options);geometryAllowed=false;
+        views.geometry=undefined;
+      }
+      if(details?.preview){showPrice(details.preview);await draw(views.hero);}
+      if(details?.reeded_glass?.length){
+        const panes=details.reeded_glass.map(p=>p.name+' × '+p.count).join(' · ');
+        q('[data-reeded-glass]').textContent='Вертикальное рифление · '+panes;
+      }
+      const capabilities=await request('/3d-sales-capabilities');
+      preflightCache={version:frozen.version,automatic:capabilities.automatic_render};
+    }
+    automatic=Boolean(preflightCache?.version===frozen.version&&preflightCache.automatic);
+    await consume(result);
+    if(!closed&&!hero&&!requested)await refreshShots();
+  };
+  const changeRoom=async key=>{
+    if(key===room||!views?.hero||busy||(requested&&!hero))return;
+    return perform(async()=>{
+      say('Примеряем отделку и проверяем готовый снимок…');
+      q('[data-consent]').checked=false;
+      const next=await capture(mode,angle,style,false,false,key);
+      if(closed)return;
+      assertSame();
+      if(!geometryAllowed)next.geometry=undefined;
+      await compare(false);splitFrames?.forEach(frame=>frame.close());splitFrames=null;
+      invalidatePDF();
+      requested=false;hero=null;reference=null;review=false;useFree=false;
+      automatic=false;
+      q('[data-inspection]').hidden=true;
+      q('[data-message]').setAttribute('role','status');
+      views=next;room=key;refresh();
+      await draw(views.hero);
+      if(!closed)await loadRoom();
+    });
+  };
   const changeShot=async(chosen,look)=>{
     if(requested||hero||!frozen||busy)return;
     return perform(async()=>{
       say('Обновляем освещение и ракурс в 3D…');
       q('[data-consent]').checked=false;
       try{
-        const next=await capture(mode,chosen,look);assertSame();
+        const next=await capture(mode,chosen,look,false,false,room);assertSame();
         if(closed)return;
         if(!geometryAllowed)next.geometry=undefined;
         await draw(next.hero);invalidatePDF();
@@ -395,7 +461,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   q('[data-view-large]').onclick=()=>perform(async()=>{
     if(requested||hero||!views?.hero)return;
     say('Готовим PNG 3840 × 2700 на вашем устройстве…');
-    const {canvas}=await capture(mode,angle,style,false,true);
+    const {canvas}=await capture(mode,angle,style,false,true,room);
     if(closed)return;
     if(!canvas)throw Error('Для этого ракурса доступен только обычный 3D-вид.');
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
@@ -429,34 +495,9 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       q('[data-client-book] small').textContent='4 листа · без цен';
     }
     q('[data-order]').value=frozen.scene?.albumSettings?.order_number||'';
-    views=await capture(mode,angle,style);
+    views=await capture(mode,angle,style,false,false,room);
     if(closed)return;
     await draw(views.hero);
-    // A failed save must never look up an old receipt or send unsaved edits as
-    // a paid frame, estimate or production document for an older revision.
-    if(draftOnly){await refreshShots();if(!closed)say(draftNotice);return;}
-    const result=await request(`/3d-projects/${frozen.id}/sales-photo/reuse`,'POST',{version:frozen.version,preview_data_url:views.hero});
-    if(closed)return;
-    // A missing provider/key must not prevent retrieval of an already paid image.
-    if(result.state==='none'){
-      say('Проверяем сборку PDF до платной генерации…');
-      const preflight=`/3d-projects/${frozen.id}/sales-album/preflight`, options={version:frozen.version,edition:'r05',include_hardware:true};
-      let details;
-      try{
-        details=await request(preflight,'POST',{...options,elevation_geometry:views.geometry});
-      }catch(error){
-        if(!views.geometry||![400,413,422].includes(error.status))throw error;
-        details=await request(preflight,'POST',options);geometryAllowed=false;
-        views.geometry=undefined;
-      }
-      if(details?.preview){showPrice(details.preview);await draw(views.hero);}
-      if(details?.reeded_glass?.length){
-        const panes=details.reeded_glass.map(p=>p.name+' × '+p.count).join(' · ');
-        q('[data-reeded-glass]').textContent='Вертикальное рифление · '+panes;
-      }
-      const capabilities=await request('/3d-sales-capabilities');automatic=capabilities.automatic_render;
-    }
-    await consume(result);
-    if(!closed&&!hero&&!requested)await refreshShots();
+    await loadRoom();
   }catch(error){if(!closed)showError(error);}finally{busy=false;if(!closed)refresh();}
 }

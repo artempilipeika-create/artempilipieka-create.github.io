@@ -824,17 +824,19 @@ async function openKitchenAlbumFlow(){
   const currentView=plannerScene?.mode==='3d'&&!plannerScene.isFallback?plannerScene.captureView():null;
   let surfaces;
   let geometry;
-  const {openKitchenAlbum}=await import('/account/planner/kitchen-album-ui.mjs?v=20261229-album-light');
+  const {openKitchenAlbum}=await import('/account/planner/kitchen-album-ui.mjs?v=20261229-room-styles');
+  const {roomStylePicker}=await import('/account/planner/room-styles.mjs?v=20261229-room-styles');
   const cleanSnapshot=()=>{const scene=scenePayload();delete scene.selected_item_id;delete scene.view_mode;
     return {id:project?.project_id,version:project?.version,name:$('project-name').value.trim(),user:user?.user_id,scene};};
   return openKitchenAlbum({
+    roomStylePicker,initialRoomStyle:plannerScene?.roomStyle,
     save:async()=>{if(!state.items.length)throw Error('Добавьте мебель в проект.');await saveProject();},
     snapshot:cleanSnapshot,
     workshopAllowed:$('download-drawing-package')?.hidden===false,
     setOrderNumber:value=>{state.albumSettings={...state.albumSettings,order_number:value};updateAll();},
     hasCurrentView:Boolean(currentView),
     preferCurrent:Boolean(currentView&&plannerScene?.renderRooms?.id),
-    capture:async(mode,view='full',style='lived_in',thumbnail=false,large=false)=>{
+    capture:async(mode,view='full',style='lived_in',thumbnail=false,large=false,roomStyle='project')=>{
       if(geometry===undefined){
         try{
           const {albumGeometry}=await import('/account/planner/album-geometry.mjs?v=20261029-album-pagination');
@@ -846,10 +848,10 @@ async function openKitchenAlbumFlow(){
       }
       const scene=globalThis.MF_PLANNER?.scene;
       if(!scene||scene.isFallback){const data=capturePdfPreviews().preview_data_url;if(!data)throw Error('Не удалось получить вид проекта.');return {hero:data,geometry,surfaces:"fallback"};}
-      const {captureAlbumViews,albumSurfaceStatus}=await import('/account/planner/presentation-capture.mjs?v=20261229-album-light');
+      const {captureAlbumViews,albumSurfaceStatus}=await import('/account/planner/presentation-capture.mjs?v=20261229-room-styles');
       await scene.renderRooms?.waitReady();
       if(!surfaces||surfaces==='loading')surfaces=await albumSurfaceStatus(scene);
-      return {...captureAlbumViews(scene,{detail:false,wardrobe:mode==='wardrobe',angle:view,style,thumbnail,large,
+      return {...captureAlbumViews(scene,{detail:false,wardrobe:mode==='wardrobe',angle:view,style,thumbnail,large,roomStyle,
         savedView:view==='current'?currentView:null}),geometry,surfaces};
     },
     request:(path,method='GET',body)=>api(path,method,body,{},{timeoutMs:325000})

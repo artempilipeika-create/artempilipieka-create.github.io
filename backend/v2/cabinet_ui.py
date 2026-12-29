@@ -120,6 +120,9 @@ def router(*,track_usage=False,planner_build=None):
         'render-rooms/catalogue.mjs','render-rooms/city.exr','render-rooms/forest.exr','render-rooms/skies.txt',
         'render-rooms/kitchen.glb','render-rooms/wardrobe.glb','render-rooms/file-studio.mjs','render-rooms/file-studio.css'})
     planner_files.update(f'render-rooms/{n:02d}.{ext}' for n in range(1,16) for ext in ('glb','webp'))
+    planner_files.update({'room-styles.mjs','room-style-view.mjs'})
+    planner_files.update(f'render-rooms/style-{style}.webp' for style in
+                         ('modern','japandi','loft','lux','scandi','classic','minimal'))
     planner_files.update({'coupe-access.mjs','coupe-options.mjs','coupe-ui.mjs','coupe-preview.mjs','cabinet-preview.mjs','preview-stage.mjs'})
     planner_files.update({'interior-catalog.mjs','interior-pack.mjs','interior-studio.mjs','interior-studio.css'})
     planner_files.update({'interior-scene.mjs','interior-layout.mjs','interior-survey.mjs','mf-interior-45.bin'})

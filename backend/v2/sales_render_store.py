@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from uuid import UUID
 
-from .photo_direction import STYLES
+from .photo_direction import ROOMS, STYLES
 
 
 class RenderNotStarted(ValueError):
@@ -28,6 +28,8 @@ def read(root, owner, project, request_id):
     receipt = path / 'request.json'
     metadata = json.loads(receipt.read_text(encoding='utf-8')) if receipt.exists() else {}
     public = {'render_style': metadata.get('render_style', 'catalog')}
+    if 'room_style' in metadata:
+        public['room_style'] = metadata['room_style']
     if 'version' in metadata:
         public['version'] = metadata['version']
     result = path / 'result.json'
@@ -38,12 +40,16 @@ def read(root, owner, project, request_id):
     return {**public, 'state': 'pending'}
 
 
-def once(root, owner, project, request_id, version, preview, generate, render_style='catalog', scene_key=None):
+def once(root, owner, project, request_id, version, preview, generate, render_style='catalog', scene_key=None, room_style='project'):
     if render_style not in STYLES:
         raise ValueError('Неизвестный стиль фоторендера')
     path = location(root, owner, project, request_id)
     # Retain the original signature for existing catalogue receipts.
     style_signature = '\nrender_style=' + render_style if render_style != 'catalog' else ''
+    if room_style != 'project':
+        if room_style not in ROOMS:
+            raise ValueError('Неизвестный стиль комнаты')
+        style_signature += '\nroom_style=' + room_style
     signature = hashlib.sha256((str(version) + '\n' + preview + style_signature).encode()).hexdigest()
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -55,6 +61,8 @@ def once(root, owner, project, request_id, version, preview, generate, render_st
         return read(root, owner, project, request_id)
     # Claim before contacting the provider. Do not delete receipts on failure.
     receipt = {'signature': signature, 'version': version, 'render_style': render_style}
+    if room_style != 'project':
+        receipt['room_style'] = room_style
     if scene_key:
         receipt['scene_key'] = scene_key
     request_temp = path / 'request.tmp'
@@ -76,6 +84,8 @@ def once(root, owner, project, request_id, version, preview, generate, render_st
         except Exception:
             result['geometry_check']={'state':'insufficient','axes':[]}
     result['render_style'] = render_style
+    if room_style != 'project':
+        result['room_style'] = room_style
     temporary = path / 'result.tmp'
     temporary.write_text(json.dumps(result), encoding='utf-8')
     temporary.replace(path / 'result.json')
@@ -152,6 +162,8 @@ def current(root, owner, project, scene, version, preview=None):
         if not receipt.exists():
             continue
         metadata = json.loads(receipt.read_text())
+        if metadata.get('room_style', 'project') != scene.get('_photo_room', 'project'):
+            continue
         matches_scene = metadata.get('scene_key') == key
         if not metadata.get('scene_key'):
             # Older versions stored only version + preview signature. Never guess
@@ -199,5 +211,5 @@ def for_scene(root, owner, project, request_id, version, scene, preview, generat
     if not _claim(slot, request_id):
         return _index_result(root, owner, project, slot, key)
     result = once(root, owner, project, request_id, version, preview, generate,
-                  render_style=render_style, scene_key=key)
+                  render_style=render_style, scene_key=key, room_style=scene.get('_photo_room', 'project'))
     return {**result, 'request_id': str(request_id)}

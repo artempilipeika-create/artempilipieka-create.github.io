@@ -31,8 +31,10 @@ function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,
       return {ok:!pdfFails||pdfAttempts>1,headers:{get:key=>key==='X-MF-Album-Price'?JSON.stringify(summary):null},json:async()=>({}),blob:async()=>new Blob(['PDF'])};}
   });
   vm.runInContext(source.replace('export async function','async function'),context);
-  const options={workshopAllowed,hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{if(saveIssue)throw saveIssue;state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle,style,thumbnail,large)=>{
-      captures.push({mode,angle,style,thumbnail});
+  const options={workshopAllowed,hasCurrentView:true,
+    roomStylePicker:(node,choose)=>{node.choose=choose;return (key,busy)=>{node.key=key;node.disabled=busy;};},
+    setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{if(saveIssue)throw saveIssue;state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle,style,thumbnail,large,room)=>{
+      captures.push({mode,angle,style,thumbnail,room});
       if(large)return {canvas:{toBlob(cb,type){assert.equal(type,'image/png');cb(new Blob(['4K']));}}};
       return {hero:angle==='current'?'data:image/png;base64,Y3VycmVudA==':angle==='right'?'data:image/png;base64,cmlnaHQ=':view,detail:view,geometry:[{item_id:"a"}]};
     },
@@ -48,9 +50,51 @@ function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,
       if(retryFirst&&paid===1)return {state:'failed',message:'Сервис занят',retry_allowed:true};
       current=renderPending?{state:'pending'}:{state:'ready',image_data_url:photo};return current;
     }};
-  return {captures,downloads,gets,open:()=>context.openKitchenAlbum(options),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
+  return {captures,downloads,gets,open:(initialRoomStyle)=>context.openKitchenAlbum({...options,initialRoomStyle}),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
     get paid(){return paid;},state,setResult:r=>current=r,tick:async()=>{const f=[...timers.values()][0];assert.ok(f);timers.clear();await f();}};
 }
+test('Room previews carry into the album, all views and PNG, and changing room clears consent',async()=>{
+  const h=harness();await h.open('japandi');
+  const picker=h.q('[data-room-options]');
+  assert.equal(picker.key,'japandi');
+  assert.ok(h.captures.every(c=>c.room==='japandi'));
+  await h.q('[data-pick-right]').onclick();
+  h.q('[data-consent]').checked=true;
+  await picker.choose('loft');
+  assert.equal(h.q('[data-consent]').checked,false);
+  assert.equal(h.q('[data-view]').value,'right');
+  assert.equal(h.paid,0);
+  assert.equal(h.requests.filter(r=>r.path.endsWith('/preflight')).length,1);
+  assert.equal(h.requests.filter(r=>r.path.endsWith('/reuse')).at(-1).body.preview_data_url,'');
+  assert.ok(h.captures.slice(-3).every(c=>c.room==='loft'));
+  await h.q('[data-view-large]').onclick();
+  assert.equal(h.captures.at(-1).room,'loft');
+  await picker.choose('project');
+  assert.equal(picker.key,'project');
+  assert.equal(h.requests.filter(r=>r.path.endsWith('/reuse')).at(-1).body.room_style,undefined);
+  assert.equal(h.paid,0);
+});
+test('Switching from a saved photograph only bills on confirmation and checks the chosen room',async()=>{
+  const h=harness({existing:{state:'ready',image_data_url:photo},renderPending:true});
+  await h.open();
+  const picker=h.q('[data-room-options]');
+  h.setResult({state:'none'});
+  await picker.choose('scandi');
+  assert.equal(h.q('[data-photo]').hidden,true);assert.equal(h.q('[data-pdf]').hidden,true);
+  assert.equal(h.paid,0);assert.equal(h.q('[data-create]').disabled,true);
+  h.q('[data-consent]').checked=true;
+  await h.q('[data-create]').onclick();
+  assert.equal(h.paid,1);
+  assert.equal(h.requests.at(-1).body.room_style,'scandi');
+  assert.equal(picker.disabled,true);
+  h.setResult({state:'ready',room_style:'scandi',image_data_url:photo});
+  await h.tick();
+  assert.ok(h.requests.at(-1).path.endsWith('?room_style=scandi'));
+  assert.equal(h.q('[data-photo]').hidden,false);
+  h.setResult({state:'ready',image_data_url:photo});
+  await picker.choose('project');
+  assert.equal(h.paid,1);assert.equal(picker.key,'project');
+});
 test('A standalone 4K download follows the chosen lighting and angle and never requests or replaces a paid render',async()=>{
   const h=harness();await h.open();
   await h.q('[data-pick-right]').onclick();

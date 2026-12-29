@@ -28,6 +28,7 @@ from .sales_album import render as render_sales, image_bytes as sales_image
 from .photo_brand import account_brand, branded_photo, download_name
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
 from .photo_glass import reeded_summary
+from .photo_direction import RoomStyle, photo_scene
 from . import wardrobe_estimate, wardrobe_estimate_api
 from .material_prices import MaterialPriceValue, material_price_key, material_price_unit, without_private_prices
 from .pricing_currency import Currency
@@ -1871,10 +1872,12 @@ class SalesPhotoRender(StrictModel):
     request_id: UUID
     paid_confirmed: Literal[True]
     render_style: Literal['catalog','lived_in','premium','evening']='catalog'
+    room_style: RoomStyle='project'
 
 class SalesPhotoLookup(StrictModel):
     version: int=Field(ge=1)
     preview_data_url: str=Field(max_length=11_000_000)
+    room_style: RoomStyle='project'
 
 def _preview_png(value,max_bytes=4_000_000):
     if not value:return None
@@ -2472,9 +2475,10 @@ def router(settings):
             with transaction(settings) as conn:
                 ready=own(conn,identity(conn,request),project_id)
                 if ready['version']!=body.version:error(409,'Проект изменился. Откройте альбом заново.')
+            scene=photo_scene(row['scene'],body.room_style)
             result=sales_render_store.for_scene(settings.storage_root,user['user_id'],project_id,body.request_id,
-                body.version,row['scene'],body.preview_data_url,
-                lambda:sales_render.generate(str(user['user_id']),row['scene'],materials,body.preview_data_url,body.render_style),
+                body.version,scene,body.preview_data_url,
+                lambda:sales_render.generate(str(user['user_id']),scene,materials,body.preview_data_url,body.render_style),
                 render_style=body.render_style)
         except ValueError as exc:error(400,str(exc))
         with transaction(settings) as conn:
@@ -2494,15 +2498,15 @@ def router(settings):
             user=identity(conn,request);row=own(conn,user,project_id)
             if row['version']!=body.version:error(409,'Проект изменился. Откройте альбом заново.')
         result = sales_render_store.current(settings.storage_root,user['user_id'],project_id,
-                                            row['scene'],row['version'],body.preview_data_url)
+                                            photo_scene(row['scene'],body.room_style),row['version'],body.preview_data_url)
         return photo_view(result, user)
 
     @api.get('/3d-projects/{project_id}/sales-photo')
-    def sales_photo_current(project_id:UUID,request:Request):
+    def sales_photo_current(project_id:UUID,request:Request,room_style:RoomStyle='project'):
         with transaction(settings) as conn:
             user=identity(conn,request);row=own(conn,user,project_id)
         result = sales_render_store.current(settings.storage_root,user['user_id'],project_id,
-                                            row['scene'],row['version'])
+                                            photo_scene(row['scene'],room_style),row['version'])
         return photo_view(result, user)
 
     def saved_photo(project_id, request_id, request):
@@ -2511,7 +2515,8 @@ def router(settings):
         result=sales_render_store.read(settings.storage_root,user['user_id'],project_id,request_id)
         if result is None:error(404,'Запуск не найден.')
         if result.get('version',row['version'])!=row['version']:
-            current=sales_render_store.current(settings.storage_root,user['user_id'],project_id,row['scene'],row['version'])
+            scene=photo_scene(row['scene'],result.get('room_style','project'))
+            current=sales_render_store.current(settings.storage_root,user['user_id'],project_id,scene,row['version'])
             if not current or current.get('request_id')!=str(request_id):error(409,'Проект изменился. Откройте альбом заново.')
         return result, user
 

@@ -137,7 +137,26 @@ def test_route_requires_confirmation_ownership_and_current_version(tmp_path,monk
     row['version']=4
     assert client.get(status).status_code==200
     assert client.post(url,json={**living,'version':4}).json()['state']=='ready' and calls==[1]
-    row['version']=5;row['scene']['items'][0]['width']=700
+    # A room is a separate, explicitly confirmed output, never a project edit.
+    lookup={'version':4,'preview_data_url':'','room_style':'loft'}
+    styled={**lookup,'preview_data_url':encoded}
+    assert client.post(url+'/reuse',json=lookup).json()['state']=='none'
+    assert client.get(url+'?room_style=loft').json()['state']=='none'
+    assert client.post(url,json={**living,'version':4,'room_style':'invalid'}).status_code==422
+    assert client.post(url,json={**payload,**styled}).status_code==400
+    assert calls==[1]
+    first=client.post(url,json={**living,**styled}).json()
+    assert first['state']=='ready' and first['room_style']=='loft'
+    assert '_photo_room' not in row['scene']
+    assert client.get(url+'?room_style=loft').json()==first
+    assert client.get(url).json()['request_id']==payload['request_id']
+    assert client.post(url+'/reuse',json=lookup).json()==first
+    assert client.post(url,json={**living,**styled,'request_id':str(uuid4())}).json()==first
+    assert calls==[1,1]
+    row['version']=5
+    assert client.get(url+'/'+first['request_id']).json()==first
+    row['scene']['items'][0]['width']=700
+    assert client.get(url+'/'+first['request_id']).status_code==409
     assert client.get(url).json()['state']=='none'
     assert client.get(status).status_code==409
     auth['ok']=False;assert client.get(status).status_code==401

@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageEnhance
 import pytest
 
 from backend.v2 import sales_render, sales_render_store
-from backend.v2.photo_direction import direction, STYLES
+from backend.v2.photo_direction import direction, STYLES, ROOMS, photo_scene
 from backend.v2.render_compare import inspect
 from backend.v2.three_d_api import SalesPhotoRender
 
@@ -76,3 +76,25 @@ def test_props_depend_on_subject(name,term):
     scene={'items':[{'name':name,'module_type':'wardrobe'}]}
     assert term in direction(scene,'lived_in','wardrobe')
     assert term not in direction(scene,'catalog','wardrobe')
+
+
+def test_room_styles_are_optional_and_legacy_receipts_stay_in_project(tmp_path):
+    scene={'items':[{'module_type':'wardrobe'}]}
+    base=direction(scene,'lived_in','wardrobe')
+    assert photo_scene(scene,'project') is scene and 'jackets' in base
+    pid,rid=uuid4(),uuid4()
+    sales_render_store.once(tmp_path,'owner',pid,rid,3,'preview',lambda:'photo')
+    assert len(ROOMS)==7
+    for key,description in ROOMS.items():
+        styled=photo_scene(scene,key)
+        assert sales_render_store.current(tmp_path,'owner',pid,styled,3,'preview') is None
+        assert sales_render_store.current(tmp_path,'owner',pid,styled,4,'preview') is None
+        for lighting in STYLES:
+            notes=direction(styled,lighting,'wardrobe')
+            assert description in notes and 'Never apply them to the product' in notes
+            assert 'Room skirting ends' in notes and 'shelf, divider, handle' in notes
+            assert ('low bed' in notes)==(lighting in ('lived_in','premium'))
+            kitchen=sales_render.kitchen_prompt(photo_scene({'items':[{'module_type':'base_cabinet'}]},key),{},lighting)
+            assert description in kitchen and 'low bed' not in kitchen
+    assert sales_render_store.current(tmp_path,'owner',pid,scene,3)['request_id']==str(rid)
+    assert direction(scene,'lived_in','wardrobe')==base

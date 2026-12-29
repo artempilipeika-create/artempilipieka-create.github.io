@@ -43,7 +43,7 @@ export async function albumSurfaceStatus(scene){
 
 // Synchronous capture: no RAF can observe an intermediate export camera/size.
 // The actual WebGL scene is rendered with its existing studio lighting and AO.
-export function captureAlbumViews(scene,{detail=true,savedView=null,wardrobe=false,angle=null,style=null,thumbnail=false,large=false}={}){
+export function captureAlbumViews(scene,{detail=true,savedView=null,wardrobe=false,angle=null,style=null,thumbnail=false,large=false,roomStyle}={}){
   const shot=savedView||(!angle&&!wardrobe&&scene.renderRooms?.room&&scene.mode==='3d'?scene.captureView():null);
   const width=large?3840:thumbnail?512:2048,height=width*45/64;
   if(large){
@@ -53,17 +53,17 @@ export function captureAlbumViews(scene,{detail=true,savedView=null,wardrobe=fal
   }
   // Album references use the same full-size render, independent of the editor
   // viewport. render() also updates cutaway walls after moving the camera.
-  const canvas=capturePresentation(scene,{width,height,view:wardrobe?'wardrobe':!angle&&scene.renderRooms?.room?'room':'threeQuarter',savedView:shot,albumAngle:angle,style});
+  const canvas=capturePresentation(scene,{width,height,view:wardrobe?'wardrobe':!angle&&scene.renderRooms?.room?'room':'threeQuarter',savedView:shot,albumAngle:angle,style,roomStyle});
   if(large)return {canvas};
   return {
     hero:canvas.toDataURL('image/jpeg',.97),
-    ...(detail?{detail:capturePresentation(scene,{width:1536,height:1024,view:'front'}).toDataURL('image/png')}:{})
+    ...(detail?{detail:capturePresentation(scene,{width:1536,height:1024,view:'front',roomStyle}).toDataURL('image/png')}:{})
   };
 }
 
-export function capturePresentation(scene,{width,height,view='threeQuarter',savedView=null,albumAngle=null,style=null,stripMode=null}={}){
+export function capturePresentation(scene,{width,height,view='threeQuarter',savedView=null,albumAngle=null,style=null,stripMode=null,roomStyle=scene.roomStyle}={}){
   if(scene.isFallback||scene.dead||!scene.adapter.items.length)throw Error('Добавьте мебель и дождитесь готовности 3D-сцены.');
-  const r=scene.renderer,previous={view:scene.captureView(),client:scene.client,clientView:scene.clientView,clientFit:scene.clientFit,
+  const r=scene.renderer,previous={roomStyle:scene.roomStyle,view:scene.captureView(),client:scene.client,clientView:scene.clientView,clientFit:scene.clientFit,
     ratio:r.getPixelRatio(),width:scene.width,height:scene.height,limit:scene.studioRender.maxDimension,occlusionSamples:scene.studioRender.occlusionSamples,
     selected:scene.selectedBox.visible,hover:scene.hoverBox.visible,guides:scene.guides.visible};
   const boxes=[...scene.kitchenBoxes.values()].map(box=>[box,box.visible]);
@@ -74,6 +74,7 @@ export function capturePresentation(scene,{width,height,view='threeQuarter',save
     scene.studioRender.occlusionSamples=Math.max(width,height)>=1500?32:16;
     scene.perspective.aspect=width/height;scene.perspective.updateProjectionMatrix();
     scene.setPresentation(true);
+    scene.setRoomStyle?.(roomStyle);
     if(savedView||view==='current')scene.restoreView(viewForAspect(savedView||previous.view,width/height));
     else if(view==='top'){scene.setView('top');}
     else scene.fitKitchenForClient(view,{albumAngle});
@@ -92,6 +93,7 @@ export function capturePresentation(scene,{width,height,view='threeQuarter',save
     return result;
   }finally{
     clearStrips?.();
+    scene.setRoomStyle?.(previous.roomStyle);
     scene.exportSize=null;scene.width=previous.width;scene.height=previous.height;r.setPixelRatio(previous.ratio);
     scene.studioRender.maxDimension=previous.limit;scene.studioRender.occlusionSamples=previous.occlusionSamples;
     scene.setPresentation(previous.client);scene.restoreView(previous.view);

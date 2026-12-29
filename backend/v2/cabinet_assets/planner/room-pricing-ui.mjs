@@ -3,6 +3,7 @@ import {estimateMoney} from './pricing-currency.mjs';
 import {WALLS} from './room-plan.mjs';
 import {wallCoatings,roomById,wallCoating} from './render-rooms/catalogue.mjs';
 import {RenderRoomPicker} from './render-room-picker.mjs';
+import {roomStylePicker} from './room-styles.mjs';
 import {ROOM_PRESETS,FLOOR_OPTIONS,LIGHT_OPTIONS,roomSettings,finishSettings,presetSettings,selectInterior,designedInterior} from './room-state.mjs';
 const el=(tag,text,id)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(id)e.id=id;return e;};
 const select=(id,title,options)=>{const label=el('label',title),s=el('select',undefined,id);s.setAttribute('aria-label',title);for(const [value,text]of Object.entries(options)){const o=el('option',text);o.value=value;s.append(o);}label.append(s);return label;};
@@ -23,6 +24,7 @@ export class RoomPricingUI{
     controls.append(wall,select('room-lighting','Свет',{palette:'По варианту отделки',...LIGHT_OPTIONS}));
     this.applyPreset=el('button','','room-preset-apply');this.applyPreset.type='button';this.applyPreset.hidden=true;
     const apply=next=>app.history.run('Интерьер комнаты',()=>{
+      app.scene?.setRoomStyle?.('project');
       app.adapter.state.displaySettings={...app.adapter.state.displaySettings,...next};
       app.bridge.refresh();
     });
@@ -47,6 +49,12 @@ export class RoomPricingUI{
       apply({wallFinishes});
     };
     this.roomPicker=new RenderRoomPicker(app,apply);controls.prepend(this.roomPicker.element);
+    const styleHost=el('div',undefined,'room-style-preview');controls.prepend(styleHost);
+    this.showRoomStyle=roomStylePicker(styleHost,key=>{
+      app.scene?.setRoomStyle?.(key);
+      this.showRoomStyle(app.scene?.roomStyle);
+      if(matchMedia('(max-width:760px)').matches)d.open=false;
+    },true);
     const finishes=el('div',undefined,'room-detail-options');
     const detailButton=el('button','Потолок, двери и оттенок пола','room-detail-toggle');
     detailButton.type='button';detailButton.setAttribute('aria-controls',finishes.id);
@@ -104,6 +112,7 @@ export class RoomPricingUI{
   }
   sync(){
     const p=this.app,a=p.adapter,display=a.state.displaySettings||{},s=finishSettings(display);
+    this.showRoomStyle(p.scene?.roomStyle,!p.scene?.setRoomStyle);
     this.measureSummary.textContent=`${a.room.width} × ${a.room.depth} × ${a.room.height} мм · `+(a.room.setup_complete===true?'размеры заданы':a.room.setup_complete===false?'требуется замер':'замер не подтверждён');
     for(const [id,key]of [['room-preset','environmentPreset'],['room-wall-color','wallColor'],['room-floor','floorMaterial'],['room-lighting','lightingPreset']])document.getElementById(id).value=s[key];
     const photographic=this.roomPicker.sync({...s,renderRoomId:a.state.displaySettings?.renderRoomId});

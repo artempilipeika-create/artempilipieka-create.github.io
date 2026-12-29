@@ -1,7 +1,37 @@
 """Visual styles for one image edit. The saved model always defines the product."""
 import re
+from typing import Literal
 
 STYLES = ('catalog', 'lived_in', 'premium', 'evening')
+RoomStyle = Literal['project', 'modern', 'japandi', 'loft', 'lux', 'scandi', 'classic', 'minimal']
+
+# Art direction only. Never pass user text as instructions or store this in the model.
+ROOMS = {
+    'modern': ('Contemporary apartment. Muted eucalyptus wall, warm wide oak boards, walnut, '
+               'cream boucle, fine black accents and one geometric print with burnt orange. '),
+    'japandi': ('Japandi. Warm sand limewash, pale oak, flax linen, woven rush, low silhouettes, '
+                'rice paper textures and a single sparse branch in dark stoneware. '),
+    'loft': ('Industrial loft. Weathered russet exposed brick with thin mineral mortar, concrete, '
+             'smoked wood boards, black steel details, indigo linen and cognac leather. '),
+    'lux': ('Luxury suite. Deep emerald marble feature wall with fine cream veins, smoked chevron oak, '
+            'channelled velvet, chocolate silk, alabaster and restrained burnished brass. '),
+    'scandi': ('Scandinavian home. Chalk white walls, white-oiled Nordic pine, natural birch, airy cotton, '
+               'blue and white stripes, small butter-yellow accents and a pale framed graphic print. '),
+    'classic': ('Neoclassical apartment. Pale blue-green walls with refined French panel mouldings, '
+                'ivory trim, honey herringbone parquet, dusty blue textiles, porcelain and antique brass. '),
+    'minimal': ('Architectural minimalism. Seamless warm ivory mineral plaster, pale greige microcement, '
+                'flush reveals, precise lines, ivory cotton and a tiny graphite accent. Preserve broad '
+                'negative space. No accessories, artwork or patterns. '),
+}
+
+
+def photo_scene(scene, room_style):
+    """Keep the saved document and all existing receipt keys intact."""
+    if room_style == 'project':
+        return scene
+    if room_style not in ROOMS:
+        raise ValueError('Неизвестный стиль комнаты')
+    return {**scene, '_photo_room': room_style}
 
 LIGHT = {
     'catalog': ('Clean catalogue photograph. High-key diffused daylight, neutral whites, low contrast '
@@ -62,6 +92,22 @@ def direction(scene,style,default):
     if kind=='mixed':
         kind=default
     result=SURFACES+LIGHT[style]
+    room=scene.get('_photo_room')
+    if room:
+        staging={
+            'kitchen': 'Kitchen. A dining chair at the edge if there is space. Keep worktops, sink and appliances clear. ',
+            'hall': 'Entryway. A low pouf or narrow runner beside the unit. Maintain a clear walkway. ',
+            'dresser': 'Residential interior. A cropped armchair or curtain at the edge. Leave the chest top visible. ',
+            'wardrobe': 'Bedroom. Glimpse a low bed with layered linens, a bedside stool or drapes at the outer edge only. ',
+        }
+        return (result + 'Style the room around the product only. ' + ROOMS[room] +
+                ('Use these architectural finishes only, without adding props. ' if style in ('catalog','evening')
+                 else staging.get(kind, 'Use restrained room furnishings appropriate to the existing space. ')) +
+                'Treat materials and colours above as background styling only. Never apply them to the product. '
+                'Preserve the exact room shell, openings, fixtures, light strips, base and every cabinet. '
+                'No new windows, doors, partitions, built-ins or lighting. Keep all furniture fronts, open '
+                'bays and the silhouette unobstructed. Use only physically free space at the frame edges. '
+                'If tight, show the finishes alone. Never zoom out or move the product to fit decor. ')
     if style!='lived_in':
         return result
     options={

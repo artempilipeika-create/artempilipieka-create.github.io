@@ -1,4 +1,5 @@
 import {InteriorScene} from './interior-scene.mjs';
+import {RoomStyleView} from './room-style-view.mjs';
 import {cabinetId,cabinetEnvelope,cabinetPlacementItems,isInterior} from './cabinet-actions.mjs';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
@@ -72,6 +73,7 @@ export class PlannerScene{
     this.lost=e=>{e.preventDefault();if(!this.dead)this.onLost();};canvas.addEventListener('webglcontextlost',this.lost);
     this.wallFinishes=new WallFinishMesh(this);
     this.renderRooms=new RenderRooms();
+    this.styleView=new RoomStyleView();this.roomStyle='project';
     let qualityMode='auto';try{qualityMode=localStorage.getItem('mf.scene-quality')||'auto';}catch{}
     this.applyQuality(qualityMode);this.sync();this.fit('room');if(!softwareRenderer)this.previews=new CataloguePreviews(this);
     this.factory.onGeometryReady=()=>{if(!this.dead)this.sync();};
@@ -147,7 +149,14 @@ export class PlannerScene{
     return box;
   }
   selectionColor(box,color){box.material.color.set(color);for(const child of box.children)child.material.color.set(color);}
+  setRoomStyle(key){
+    if(key===(this.roomStyle??'project'))return;
+    this.styleView.apply(this.surfaces,key);
+    this.roomStyle=key;this.renderer.shadowMap.needsUpdate=true;
+    if(!this.exportSize)this.invalidate();
+  }
   roomMesh(){
+    this.styleView.reset();
     this.disposeTree(this.roomRoot);
     this.surfaces?.disposeMaps();
     this.floorJoints=null;
@@ -155,6 +164,7 @@ export class PlannerScene{
     const anisotropy=Math.min(12,this.renderer.capabilities.getMaxAnisotropy());
     const surfaces=buildRoomSurfaces(r,settings,this.factory.geometry,anisotropy,()=>this.invalidate());
     this.surfaces=surfaces;this.skirtingKey=null;
+    this.styleView.apply(surfaces,this.roomStyle);
     this.roomRoot=surfaces.root;
     this.scene.add(this.roomRoot);
     this.renderRooms.surfacesReady=surfaces.ready;
@@ -189,6 +199,7 @@ export class PlannerScene{
     this.kitchenBoxes.clear();this.placeLabel();
   }
   resetProject(){
+    this.setRoomStyle('project');
     this.interior?.reset();
     this.wardrobeMotion?.reset();this.previewItems=null;
     this.clearGroupPreview();
@@ -690,5 +701,5 @@ export class PlannerScene{
   }
   clearPreview(){this.previewItems=null;this.clearGroupPreview();this.renderer.shadowMap.needsUpdate=true;this.factory.release(this.preview);this.preview=null;this.disposeTree(this.guides);this.guides=new THREE.Group();this.scene.add(this.guides);this.sync();}
   projectPoint(point){this.camera.updateMatrixWorld();const p=new THREE.Vector3(point.x*S,point.y*S,point.z*S).project(this.camera),r=this.canvas.getBoundingClientRect();return{x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};}
-  dispose(){this.dead=true;this.unbindOrbit?.();this.onInteriorChange=null;this.interior?.dispose();this.wallFinishes?.dispose();this.socketAssets?.dispose();this.roomEquipmentAssets?.dispose();this.previews?.dispose();cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();this.canvas.removeEventListener('webglcontextlost',this.lost);this.controls.dispose();this.disposeTree(this.roomRoot);this.surfaces?.disposeMaps();this.disposeTree(this.guides);this.disposeTree(this.selectedBox);this.disposeTree(this.hoverBox);this.disposeTree(this.wardrobeContact);for(const box of this.kitchenBoxes.values())this.disposeTree(box);this.kitchenBoxes.clear();this.factory.dispose();this.boardRelief.dispose();this.studioEnvironment?.dispose();this.studioRender?.dispose();this.sun.shadow.dispose();this.renderer.dispose();}
+  dispose(){this.dead=true;this.styleView.dispose();this.unbindOrbit?.();this.onInteriorChange=null;this.interior?.dispose();this.wallFinishes?.dispose();this.socketAssets?.dispose();this.roomEquipmentAssets?.dispose();this.previews?.dispose();cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();this.canvas.removeEventListener('webglcontextlost',this.lost);this.controls.dispose();this.disposeTree(this.roomRoot);this.surfaces?.disposeMaps();this.disposeTree(this.guides);this.disposeTree(this.selectedBox);this.disposeTree(this.hoverBox);this.disposeTree(this.wardrobeContact);for(const box of this.kitchenBoxes.values())this.disposeTree(box);this.kitchenBoxes.clear();this.factory.dispose();this.boardRelief.dispose();this.studioEnvironment?.dispose();this.studioRender?.dispose();this.sun.shadow.dispose();this.renderer.dispose();}
 }
