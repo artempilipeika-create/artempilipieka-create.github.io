@@ -1251,7 +1251,7 @@ export function drawerControls(ui,parent,section){
    box.append(el('p','Для крепления направляющих выберите в этой нише перегородки 18 мм.'),
      action('Настроить толщину перегородок',()=>{ui.interior='split';ui.render();}));return;
  }
- if(multi&&(f.coupeMS161||f.bottomFit==='none')){
+ if(multi&&f.bottomFit==='none'){
    box.append(el('p','Выберите нишу обычного шкафа с дном.'),
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }

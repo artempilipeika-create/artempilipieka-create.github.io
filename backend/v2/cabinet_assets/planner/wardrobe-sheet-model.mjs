@@ -1,6 +1,6 @@
 // Converting a case post to a T joint is an edit to the two neighbouring
 // openings. Keep actual heights and part identities while their addresses change.
-import {cellSlot,openingSlot,sectionWidths,columnOpenings,splitAt,nicheSlot,levelOf,sectionOf,bankColumn,dividerKey,supportsNicheDivider} from './wardrobe-layout.mjs';
+import {writeColumnWidths,cellSlot,openingSlot,sectionWidths,columnOpenings,splitAt,nicheSlot,levelOf,sectionOf,bankColumn,dividerKey,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {writeHeights,insertShelves,keysAfterInsertion,shelfAddress,cellGeometry,deleteShelf} from './wardrobe-cells.mjs';
 import {shelfRows,defaultShelf,choice} from './shelf-choices.mjs';
 import {trimBanks,nicheOpenings} from './wardrobe-niches.mjs';
@@ -39,8 +39,8 @@ function finished(f,keys,selection){
  if(built.rodIssues?.length)throw Error(built.rodIssues[0]);
  return {fields:f,keys,...selection};
 }
-function pair(f,s,keys){
- const near=i=>i===s||i===s+1;
+function pair(f,s,keys,count=2){
+ const near=i=>i>=s&&i<s+count;
  const widths=sectionWidths(f),rows=shelfRows(f),joint=f.dividerJoints?.[s];
  if(widths[s+1]==null||![16,18].includes(f.thickness)||f.bottomFit==='none')throw Error('Для Т-образного соединения нужны две соседние секции с дном и стойкой 16 или 18 мм.');
  if(f.widthLocks?.some(n=>n!=null))throw Error('Сначала снимите фиксацию ширины секций.');
@@ -52,13 +52,15 @@ function pair(f,s,keys){
  const zone={kind:'shelves',section:s,level:0,leftWidth:widths[s],
   fixing:joint?.top??f.assembly?.dividerTop??f.assembly?.fixed??'cam_dowel',columns:[]};
  if(f.thickness===16)zone.postStock=16;
- for(const i of [s,s+1]){
+ if(count>2)zone.postFixings=widths.slice(1).map((_,i)=>f.dividerJoints?.[i]?.top??f.assembly?.dividerTop??f.assembly?.fixed??'cam_dowel');
+ for(let i=s;i<s+count;i++){
   const locks=f.gapLocks?.[i]??[],col={choices:rows[i]};
   writeHeights(f,i,col,nicheOpenings(f,i).map(r=>r.top-r.bottom),locks);
   if(locks.length)col.locks=locks;
   zone.columns.push(col);
  }
- const shift=i=>i>s?i-1:i;
+ if(count>2)writeColumnWidths(zone,widths);
+ const shift=i=>near(i)?s:i>s?i-count+1:i;
  for(const item of [...(f.nicheSplits??[]),...(f.nichePanels??[]),...(f.rods??[]),...(f.fittings??[])]){
   if(near(item.section)){item.column=item.section-s;item.opening=item.level;item.level=0;}
   item.section=shift(item.section);
@@ -73,9 +75,9 @@ function pair(f,s,keys){
   }
   slots.set(slot,to);putBank(f,to,b);
  }
- f.sections--;f.sectionShelves.splice(s,2,0);rows.splice(s,2,[]);f.shelfChoices=rows;
- for(const name of ['shelfLevels','gapLocks','topGaps'])f[name]?.splice(s,2,name==='topGaps'?null:[]);
- f.dividerJoints?.splice(s,1);
+ f.sections-=count-1;f.sectionShelves.splice(s,count,0);rows.splice(s,count,[]);f.shelfChoices=rows;
+ for(const name of ['shelfLevels','gapLocks','topGaps'])f[name]?.splice(s,count,name==='topGaps'?null:[]);
+ f.dividerJoints?.splice(s,count-1);
  if(f.sections===1){delete f.dividerPositions;delete f.dividerJoints;}
  else{
   let x=0;
@@ -85,7 +87,7 @@ function pair(f,s,keys){
  (f.nicheSplits??=[]).push(zone);
  const rename=k=>k.replace(/^shelf-(\d+)-(\d+)$/,(_,i,j)=>near(+i)?'shelf-niche-'+s+'-0-'+(i-s)+'-'+j:'shelf-'+shift(+i)+'-'+j)
    .replace(/^((?:shelf-)?niche-)(\d+)-/,(_,p,i)=>p+shift(+i)+'-')
-   .replace(/^divider-(\d+)$/,(_,i)=>+i===s?dividerKey(zone):'divider-'+shift(+i))
+   .replace(/^divider-(\d+)$/,(_,i)=>+i>=s&&+i<s+count-1?dividerKey(zone,+i-s):'divider-'+shift(+i))
    .replace(/^drawer-(\d+)-/,(_,i)=>'drawer-'+(slots.get(+i)??i)+'-');
  return remap(f,keys,rename);
 }
@@ -141,6 +143,14 @@ function restore(f,s,held,keys){
 
 export function editSheetPost(fields,request,sourceKeys=null){
  const f=structuredClone(fields),{section:s,level:l,main}=request;
+ // Convert a plain three- or four-section row together so that the next
+ // upright can still be adjusted without disturbing the preceding one.
+ if(main&&request.end&&f.sections>2&&s>=0&&s<f.sections-1&&!f.nicheSplits?.length&&!f.nichePanels?.length&&
+    f.backDivider==null&&!f.drawerReturns?.length&&!f.dividerJoints?.some(j=>j&&(j.top!==j.bottom||j.top==='none'))){
+  const converted=pair(f,0,sourceKeys,f.sections);
+  const result=editPartition(f,{...request,section:0,level:0,postIndex:s,main:false},converted);
+  return finished(result.fields,result.keys,{section:0,level:0,column:s});
+ }
  const keys=main?pair(f,s,sourceKeys):sourceKeys;
  const held=park(f,s,l,keys);
  // A fitting attached to the top/bottom of this opening follows its

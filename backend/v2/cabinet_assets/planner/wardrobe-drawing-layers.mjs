@@ -15,7 +15,7 @@ export const drawingParts=[
 // and both height handles. A main post can sit beside a divided niche.
 export function postAddress(d){
  const section=Number(d.section),level=Number(d.splitSection??d.niche??0);
- const column=Number(d.postIndex??d.column??0),local=d.splitSection!=null||d.postEnd!=null&&d.mainPost==null;
+ const column=d.nestedIndex!=null?100+Number(d.nestedIndex):Number(d.postIndex??d.column??0),local=d.splitSection!=null||d.postEnd!=null&&d.mainPost==null;
  return {section,level,column,local,key:local?dividerKey({section,level},column):'divider-'+section};
 }
 export function equipmentKey(data){

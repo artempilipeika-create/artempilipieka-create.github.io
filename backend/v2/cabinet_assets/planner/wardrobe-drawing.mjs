@@ -386,7 +386,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              const post=stepped?.posts[c]??{bottom:base,top};
              handles+=dividerHandle(sec,level,l+w+stock/2,post.bottom,post.top,true,c);
              if(actions&&zone.kind==='shelves'){
-               ends+=postGrips(sec,level,X(l+w+stock/2),Y(post.top),Y(post.bottom),true,c,spans.length>2,k);
+               ends+=postGrips(sec,level,X(l+w+stock/2),Y(post.top),Y(post.bottom),true,c,spans.length>2||!!stepped||!!zone.branches?.length,k);
              }else if(zone.kind==='shelves'&&(active||selection.level==null)){
                const x=X(l+w+stock/2),r=Math.max(2,Math.min(4,(post.top-post.bottom)*k/5));
                for(const [end,y] of [['top',post.top],['bottom',post.bottom]]){
@@ -405,6 +405,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
            const tree=branchLayout(zone,{top,bottom:base},s.thickness,width);
            for(const {b,root,axis,bottom,top:upper,widths:branchWidths} of tree.nodes){
              const label='Настроить вложенную нишу '+(b.id+1)+' · высота '+(upper-bottom)+' мм';
+             if(actions)ends+=postGrips(sec,level,X(start+axis),Y(upper),Y(bottom),true,root,false,k,b.id);
              const attrs=' data-section="'+sec+'" data-niche="'+level+'" data-column="'+root+'" data-nested-index="'+b.id+'"';
              handles+='<g role="button" tabindex="0" cursor="ew-resize"'+attrs+' data-branch-move="width" data-scale="'+k+'" data-branch-value="'+branchWidths[0]+'" aria-label="'+label+'"><title>'+label+' · потяните влево или вправо</title>'+
                rect(X(start+axis)-4,Y(upper),8,(upper-bottom)*k,'transparent','none')+

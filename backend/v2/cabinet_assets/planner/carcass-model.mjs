@@ -459,12 +459,12 @@ export function buildCarcass(input={},options={}){
     if(halves.length>2&&isDrawers)throw Error('Для блоков с общей стойкой нужна одна перегородка.');
     const stepped=zone.postRanges?postLayout(zone,room,t):null;
     const tree=branchLayout(zone,room,t,widths[sec]);
-    if(tree.nodes.length&&(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||s.bottomFit==='none'||
+    if(tree.nodes.length&&(s.kitchenModel||s.desk||s.dresser||hasFacadeProfiles(s)||s.bottomFit==='none'||
        (s.nichePanels??[]).some(r=>r.section===sec&&r.level===zone.level)))
       throw Error('Для вложенных перегородок нужна ниша шкафа с дном, без отдельных деталей и профиля Gola.');
     if(stepped){
-      if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||hasFacadeProfiles(s)||room.bottom!==nominalRoom.bottom||room.top!==nominalRoom.top)
-        throw Error('Для разных высот перегородок нужна ниша обычного шкафа без профиля Gola.');
+      if(s.kitchenModel||s.desk||s.dresser||hasFacadeProfiles(s)||room.bottom!==nominalRoom.bottom||room.top!==nominalRoom.top)
+        throw Error('Для разных высот перегородок нужна ниша шкафа без профиля Gola.');
       if(s.nichePanels?.some(r=>r.section===sec&&r.level===zone.level))
         throw Error('Проверьте отдельные детали в этой нише перед изменением высот.');
     }
@@ -481,7 +481,7 @@ export function buildCarcass(input={},options={}){
     if(stepped)for(const cap of stepped.bridges){
       const left=posts[cap.left],right=posts[cap.right],span=right.x-right.width/2-left.x-left.width/2;
       const scheme=zone.postFixings?.[cap.owner]??zone.fixing??s.assembly?.fixed??s.drawerFixing??'cam_dowel';
-      const method=zone.postRanges[cap.owner][cap.end+'Fixing']??(scheme.startsWith('cam')?'cam_dowel':'confirmat');
+      const method=s.partFits?.[cap.key]?.shelfFixing??zone.postRanges[cap.owner][cap.end+'Fixing']??(scheme.startsWith('cam')?'cam_dowel':'confirmat');
       const value='board/'+method;
       add(cap.key,'Опорная полка '+(cap.end==='top'?'над':'под')+' перегородкой '+(cap.owner+1)+' · секция '+(sec+1),'horizontal',
         span,depth,t,openingX(left,right),cap.bottom,z,edge(),binding(left,right,0,z-left.z),value);

@@ -47,7 +47,8 @@ def _validate_post_ranges(roof, zone, by_id):
         panel=shelf(key,[a,b],y)
         if key.endswith(('-top','-bottom')):
             _,owner,end=key.rsplit('-',2)
-            method=getattr(zone.postRanges[int(owner)],end+'Fixing')
+            fit=(spec.partFits or {}).get(key)
+            method=(fit and fit.shelfFixing) or getattr(zone.postRanges[int(owner)],end+'Fixing')
             if method and panel.blank_shelf!='board/'+method:
                 raise ValueError('Крепёж опорной полки отличается от выбранного в анкете.')
         if (panel.height!=spec.thickness or key.endswith(('-top','-bottom')) and (

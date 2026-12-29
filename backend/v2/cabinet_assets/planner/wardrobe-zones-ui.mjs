@@ -193,7 +193,7 @@ export function splitControls(ui,parent,section){
  }else{
    const room=nicheOpenings(f,section)[level],floor=footHeight(f)+(f.elevation??0);
    const edges=element('details');edges.append(element('summary',multi?'Высоты и крепёж перегородок':'Границы и крепёж перегородки · '+(room.top-room.bottom)+' мм'));
-   if(multi){
+   if(multi||zone.postRanges){
     edges.dataset.postRanges='';
     for(let i=0;i<total-1;i++){
      const r=zone.postRanges?.[i],bottom=room.bottom+(r?.bottom??0),top=r?.top!=null?room.bottom+r.top:room.top;
@@ -255,7 +255,7 @@ export function splitControls(ui,parent,section){
    sizes(box,'Колонка полок',total,ui.column??0,i=>{ui.column=i;ui.gapIndex=0;ui.render();});
    box.append(action('Разделить выбранную колонку ещё одной перегородкой',()=>changePartition(ui,{section,level,addColumn:ui.column})));
    const col=zone.columns[ui.column??0];
-   if(!ui.isDresser&&!ui.isDesk&&!f.coupeMS161&&f.bottomFit!=='none'){
+   if(!ui.isDresser&&!ui.isDesk&&f.bottomFit!=='none'){
     try{branchControls(ui,box,zone,room,w);}catch(error){box.append(element('small',error.message));}
    }
    const bank=f.drawerBanks?.[openingSlot(f,section,level,ui.column??0,ui.gapIndex??0)];

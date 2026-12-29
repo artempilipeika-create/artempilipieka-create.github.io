@@ -1,7 +1,8 @@
 import {editSheetPost} from './wardrobe-sheet-model.mjs';
 import {supportPreview} from './wardrobe-sheet-art.mjs';
 import {splitRailBay,editPartition,snapPartition,partitionLevels} from './wardrobe-partition.mjs';
-import {columnOpenings,splitAt,postLayout} from './wardrobe-layout.mjs';
+import {branchShelf,columnOpenings,columnWidths,sectionWidths,splitAt,postLayout,postBridge,dividerKey} from './wardrobe-layout.mjs';
+import {postBounds} from './wardrobe-post-height.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
@@ -43,10 +44,10 @@ export function changePartition(ui,request){
      const panel=ui.current?.items.find(i=>i.item_id===id);
      return panel?[panel.body_variant_id,panel.blank_edge_overrides,panel.production_note]:null;
    };
-   const physical=request.main||request.end&&request.postIndex==null&&zone?.kind==='shelves'&&!zone.postRanges&&!zone.branches?.length;
+   const physical=request.main||request.end&&request.nestedIndex==null&&request.postIndex==null&&zone?.kind==='shelves'&&!zone.postRanges&&!zone.branches?.length;
    result=(request.rodSide!=null?splitRailBay:physical?editSheetPost:editPartition)(ui.fields,{...request,assigned},ui.sourceKeys);
    const spec=wardrobeSpec(result.fields);
-   if(request.branch)for(const property of ['machining','lighting','cutouts','partFits'])
+   if(request.branch||request.end||request.resetHeights)for(const property of ['machining','lighting','cutouts','partFits'])
     for(const [key,setting] of Object.entries(result.fields[property]??{}))
      if(setting&&(!Array.isArray(setting)||setting.length)&&!spec[property]?.[key])
       throw Error('Размер несовместим с настройкой детали «'+key+'». Проверьте её перед изменением ниши.');
@@ -65,7 +66,7 @@ export function changePartition(ui,request){
    }
    return;
  }
- ui.fields=result.fields;ui.sourceKeys=result.keys;ui.activeSection=section;
+ ui.fields=result.fields;ui.sourceKeys=result.keys;ui.activeSection=result.section??section;
   if(request.main){ui.step=2;ui.view='sections';}
  ui.nicheIndex=result.level;ui.gapIndex=request.remove?result.level:0;ui.column=result.column??0;
  ui.shelfScopes={};ui.shelfDrafts={};ui.wholeWidth=false;
@@ -307,14 +308,47 @@ export function wirePartition(ui){
      preciseDrag(ui,drag,preview,finish);return;
    }
    const room=nicheOpenings(ui.fields,section)[level],zone=splitAt(ui.fields,section,level);
-   const postIndex=d.postIndex==null?null:Number(d.postIndex);
+   const postIndex=d.postIndex==null?null:Number(d.postIndex),nestedIndex=d.nestedIndex==null?null:Number(d.nestedIndex);
    const posts=zone?.postRanges?postLayout(zone,room,ui.fields.thickness).posts:null;
    const main=d.mainPost!=null;
    const stops=main?[section,section+1].flatMap(i=>partitionLevels(ui.fields,i,0,end)):null;
-   const y=main?(end==='top'?Math.max(...stops):Math.min(...stops)):posts?.[postIndex]?.[end]??room[end];
+   const bounds=postBounds(ui.fields,{section,level,main,postIndex,nestedIndex}),y=bounds[end];
    target.setPointerCapture(e.pointerId);
-   drag={target,id:e.pointerId,section,level,end,postIndex,room,posts,main,stops,y,mm:y,scale:Number(d.scale)*matrix.d,start:e.clientY};
-   if(!main&&postIndex==null)drag.support=supportPreview(ui,section,end==='top'?level:level-1,target);
+   drag={target,id:e.pointerId,section,level,end,postIndex,nestedIndex,room,posts,main,stops,y,mm:y,bounds,scale:Number(d.scale)*matrix.d,start:e.clientY};
+   if(nestedIndex!=null||postIndex!=null){
+    const stock=zone.postStock??18,span=sectionWidths(ui.fields)[section],k=Number(d.scale);
+    const widths=columnWidths(zone,span),x=Number(target.querySelector('circle').getAttribute('cx'));
+    const start=x-k*(nestedIndex!=null?bounds.axis:widths.slice(0,postIndex+1).reduce((a,w)=>a+w+stock,0)-stock/2);
+    const cap=postIndex==null?null:postBridge(zone,postIndex,end);
+    const boardKey=nestedIndex!=null?branchShelf(zone,bounds.slot,bounds.b.opening-(end==='bottom'?1:0)):cap?.key;
+    const board=boardKey&&root.querySelector('[data-layout-panel="'+boardKey+'"]');
+    const key=dividerKey(zone,nestedIndex!=null?100+nestedIndex:postIndex);
+    const post=root.querySelector('[data-layout-panel="'+key+'"] rect');
+    const origin=Number(post?.getAttribute('y')),h=Number(post?.getAttribute('height'));
+    drag.support=dy=>{
+     if(board){
+      if(dy)board.setAttribute('transform','translate(0 '+dy+')');else board.removeAttribute('transform');
+     }
+     if(post){
+      post.setAttribute('y',origin+(end==='top'?dy:0));
+      post.setAttribute('height',Math.max(0,h+(end==='top'?-dy:dy)));
+     }
+    };
+    drag.span=mm=>{
+     if(nestedIndex!=null)return [start+bounds.x*k,bounds.w*k];
+     const ranges=zone.postRanges?.slice()??zone.columns.slice(1).map(()=>null);
+     ranges[postIndex]={...ranges[postIndex],[end]:mm-room.bottom};
+     const {left,right}=postBridge({...zone,postRanges:ranges},postIndex,end);
+     return [start+widths.slice(0,left).reduce((x,w)=>x+w+stock,0)*k,widths.slice(left,right).reduce((x,w)=>x+w+stock,-stock)*k];
+    };
+    if(nestedIndex!=null){
+     const host=zone.branches.find(n=>n.id===bounds.b.parent);
+     const parent=host?postBounds(ui.fields,{section,level,nestedIndex:host.id}):postLayoutForParent();
+     function postLayoutForParent(){return zone.postRanges?postLayout(zone,room,ui.fields.thickness).columns[bounds.root]:room;}
+     const col=(host??zone).columns[bounds.b.column],bays=columnOpenings(parent.bottom,parent.top,col,ui.fields.thickness);
+     drag.stops=[bays[bounds.b.opening+(end==='top'?1:-1)]?.[end]??parent[end]];
+    }
+   }else if(!main)drag.support=supportPreview(ui,section,end==='top'?level:level-1,target);
    preciseDrag(ui,drag,preview,finish);
  });
  root.addEventListener('pointermove',e=>{
@@ -346,30 +380,35 @@ export function wirePartition(ui){
      guide.setAttribute('stroke','#68796f');guide.setAttribute('stroke-dasharray','4 2');guide.setAttribute('pointer-events','none');target.before(guide);
    }
    const tolerance=Math.min(70,7/scale);
-   if(drag.main||drag.postIndex!=null){
+   if(drag.main||drag.postIndex!=null||drag.nestedIndex!=null){
     const stops=drag.stops??[drag.room[end],...(drag.posts??[]).filter((_,i)=>i!==drag.postIndex).map(p=>p[end])];
     const raw=y+delta,near=stops.reduce((a,b)=>Math.abs(a-raw)<=Math.abs(b-raw)?a:b);
     drag.mm=!free&&Math.abs(raw-near)<=tolerance?near:raw;
    }else drag.mm=free?y+delta:snapPartition(ui.fields,section,level,end,y+delta,tolerance);
    const dy=(y-drag.mm)*Number(target.dataset.scale);
+   if(drag.span){
+    const [left,w]=drag.span(drag.mm);
+    drag.guide.setAttribute('d','M'+left+' '+(target.dataset.bound??target.querySelector('circle').getAttribute('cy'))+'h'+w);
+   }
    drag.support?.(dy);
    target.setAttribute('transform','translate(0 '+dy+')');
    target.classList.add('moving');
    const base=footHeight(ui.fields)+(ui.fields.elevation??0);
-   ui.description.textContent=(end==='top'?'Верх':'Низ')+' перегородки · '+(y+base)+' → '+(drag.mm+base)+' мм от пола';
+   const height=end==='top'?drag.mm-drag.bounds.bottom:drag.bounds.top-drag.mm;
+   ui.description.textContent=(end==='top'?'Верх':'Низ')+' перегородки · '+(y+base)+' → '+(drag.mm+base)+' мм от пола · высота '+height+' мм';
    return drag.mm-y;
  }
  function finish(e,cancel=false){
    if(!drag||e.pointerId!==drag.id)return;
    drag.support?.(0);
-   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex,branch,width,bridgeGap,main}=drag;drag=null;
+   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex,nestedIndex,branch,width,bridgeGap,main}=drag;drag=null;
    stop();guide?.remove();target.removeAttribute('transform');target.classList.remove('moving');
    if(!moved&&(branch||bridgeGap!=null||ui.sheetActions))return;
    if(cancel||invalid||!moved||mm===y){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
    if(bridgeGap!=null)changePartition(ui,{section,level,postIndex,end,bridgeGap,mm});
    else if(branch)changePartition(ui,{section,level,branch:{...branch,[width?'leftWidth':'dragHeight']:mm}});
-   else changePartition(ui,{section,level,end,mm,main,...(postIndex==null?{}:{postIndex})});
+   else changePartition(ui,{section,level,end,mm,main,postIndex,nestedIndex});
  }
  root.addEventListener('pointerup',e=>finish(e));
  root.addEventListener('pointercancel',e=>finish(e,true));

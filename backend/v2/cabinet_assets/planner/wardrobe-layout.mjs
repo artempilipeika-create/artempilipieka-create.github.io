@@ -139,7 +139,7 @@ export function postBridge(zone,i,end){
 }
 export function postLayout(zone,room,t){
  const n=zone.columns.length-1,span=room.top-room.bottom;
- if(n<2||n>19||zone.kind!=='shelves'||zone.postRanges?.length!==n)
+ if(n<1||n>19||zone.kind!=='shelves'||zone.postRanges?.length!==n)
    throw Error('Для отдельных высот укажите границы каждой перегородки.');
  const posts=zone.postRanges.map((range,i)=>{
   const {bottom=0,top=span}=range??{};
@@ -265,7 +265,7 @@ export function branchShelfValue(tree,key,value){
 export function columnRoom(zone,i,room,t){
  return zone.postRanges?postLayout(zone,room,t).columns[i]:room;
 }
-export const fittedPanelKey=key=>/^(?:custom-[a-f0-9]{10}|left|right|top|bottom|divider-\d+|shelf-\d+-\d+|shelf-niche-\d+-\d+-\d+-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key);
+export const fittedPanelKey=key=>/^(?:custom-[a-f0-9]{10}|left|right|top|bottom|divider-\d+|shelf-\d+-\d+|shelf-niche-\d+-\d+-(?:\d+-\d+|cap-\d+-(?:top|bottom))|niche-\d+-\d+(?:-\d+)?-divider)$/.test(key);
 export function panelDepthSpan(option,rear,front){
  const {depth,anchor}=option,space=front-rear;
  if(!Number.isInteger(depth)||depth<100||depth>1200)throw Error('Глубина детали от 100 до 1200 мм.');

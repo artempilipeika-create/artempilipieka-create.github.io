@@ -53,6 +53,9 @@ export function deleteSheetPart(ui,hit,apply){
   changePartition(ui,{section,level,branch});return;
  }
  if(d.postEnd||hit.matches('.divider-handle')){
+  if(d.nestedIndex!=null){
+   changePartition(ui,{section,level,branch:{id:Number(d.nestedIndex),remove:true}});return;
+  }
   const main=d.mainPost!=null||(!d.postEnd&&d.splitSection==null);
   const zone=main?null:splitAt(ui.fields,section,level);
   const multi=zone?.columns?.length>2;

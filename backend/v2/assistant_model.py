@@ -1068,6 +1068,7 @@ class PostRange(StrictModel):
 
 class NestedPost(StrictModel):
     id: int = Field(ge=0,le=9999,strict=True)
+    autoEnds: list[Literal['bottom','top']] | None = Field(default=None,min_length=1,max_length=2,exclude_if=lambda v:v is None)
     parent: int | None = Field(default=None,ge=0,le=9999,strict=True,exclude_if=lambda v:v is None)
     column: ColumnIndex
     opening: LockIndex
@@ -1079,7 +1080,7 @@ class NicheSplit(StrictModel):
     # Old projects deliberately keep an 18 mm local partition on a 16 mm carcass.
     postStock: Literal[16] | None = Field(default=None,exclude_if=lambda v:v is None)
     branches: list[NestedPost] | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
-    postRanges: list[PostRange | None] | None = Field(default=None,min_length=2,max_length=19,exclude_if=lambda v:v is None)
+    postRanges: list[PostRange | None] | None = Field(default=None,min_length=1,max_length=19,exclude_if=lambda v:v is None)
     emptySide: Literal['left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lockedLeft: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     lockedRight: int | None = Field(default=None,ge=100,le=2300,strict=True,exclude_if=lambda v:v is None)
@@ -1122,6 +1123,9 @@ class NicheSplit(StrictModel):
             x,w,col,rooms=cells[slot]
             if j>=len(rooms) or rooms[j][1]-rooms[j][0]<100:
                 raise ValueError('Вложенной перегородке нужен проём высотой от 100 мм.')
+            if branch.autoEnds and (len(set(branch.autoEnds))!=len(branch.autoEnds) or
+                    'bottom' in branch.autoEnds and j==0 or 'top' in branch.autoEnds and j==len(rooms)-1):
+                raise ValueError('Нет полки у указанного края вложенной перегородки.')
             floor,ceiling=rooms[j]
             left,right=column_widths(w,2,None,branch.leftWidth,self.postStock or 18)
             if min(left,right)<100:
@@ -1269,7 +1273,7 @@ class NicheSplit(StrictModel):
         n=len(self.columns or [])
         if self.branches and (self.kind!='shelves' or n<2):
             raise ValueError('Вложенные перегородки устанавливаются в колонки с полками.')
-        if self.postRanges and (n<3 or len(self.postRanges)!=n-1 or
+        if self.postRanges and (self.kind!='shelves' or n<2 or len(self.postRanges)!=n-1 or
                  not any(r and (r.top or r.bottom) for r in self.postRanges)):
             raise ValueError('Укажите границы ряда из нескольких перегородок.')
         if n>2:
@@ -2257,7 +2261,7 @@ class WardrobePartFit(StrictModel):
         return self
 
 
-WardrobeFitKey=Annotated[str,Field(pattern=r'^(custom-[a-f0-9]{10}|left|right|top|bottom|divider-[0-2]|shelf-[0-3]-[0-9]|shelf-niche-[0-3]-([0-9]|10)-[0-9]+-[0-9]|niche-[0-3]-([0-9]|10)(-[0-9]+)?-divider)$',max_length=64)]
+WardrobeFitKey=Annotated[str,Field(pattern=r'^(custom-[a-f0-9]{10}|left|right|top|bottom|divider-[0-2]|shelf-[0-3]-[0-9]|shelf-niche-[0-3]-([0-9]|10)-([0-9]+-[0-9]|cap-([0-9]|1[0-8])-(top|bottom))|niche-[0-3]-([0-9]|10)(-[0-9]+)?-divider)$',max_length=64)]
 
 
 class GlueLayers(StrictModel):
@@ -3789,7 +3793,7 @@ class CarcassDesign(CarcassSpec):
                     raise ValueError('Проверьте полки в разделённой нише.')
                 limits=[(low,high)]*len(zone.columns)
                 if zone.postRanges:
-                    if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or
+                    if (self.kitchenModel or self.desk or self.dresser or
                             self.front and (self.front.topProfile or self.front.division and self.front.division.gola) or
                             any(r.section==zone.section and r.level==zone.level
                                 for r in (self.nichePanels or []))):
@@ -3807,7 +3811,7 @@ class CarcassDesign(CarcassSpec):
                     n=col.gaps.count(None)
                     if free<60*n or not n and free!=0:raise ValueError('Проверьте чистую высоту полок в колонке.')
                 if zone.branches:
-                    if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.bottomFit=='none'
+                    if (self.kitchenModel or self.desk or self.dresser or self.bottomFit=='none'
                             or self.front and (self.front.topProfile or self.front.division and self.front.division.gola)
                             or any(b.parent is None and bank_in_opening(banks,zone.section,zone.level,b.column,b.opening)
                                    for b in zone.branches)
@@ -3863,7 +3867,7 @@ class CarcassDesign(CarcassSpec):
                     on_right=not shared or bool(right_bank)
                     if shared and len(zone.columns or [])>2:
                         if (not nested or int(right_bank)>=len(zone.columns)
-                                or self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.bottomFit=='none'
+                                or self.kitchenModel or self.desk or self.dresser or self.bottomFit=='none'
                                 or bank.kind!='internal' or self.front and (self.front.topProfile or self.front.edgeProfiles
                                 or self.front.division and self.front.division.gola)):
                             raise ValueError('Проверьте колонку для внутренних шуфляд между целыми перегородками.')

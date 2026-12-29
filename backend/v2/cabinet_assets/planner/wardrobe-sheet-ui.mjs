@@ -1,4 +1,4 @@
-import {cellSlot,bankColumn,sectionOf,levelOf,nicheSlot,splitAt} from './wardrobe-layout.mjs';
+import {columnSlots,cellSlot,bankColumn,sectionOf,levelOf,nicheSlot,splitAt} from './wardrobe-layout.mjs';
 import {bankCell,checkedBank,destinations,cellTitle} from './wardrobe-bank-move.mjs';
 import {installBank,swapDrawerFaces,reshapeDrawerBand,resizeDrawerFace} from './wardrobe-interior-ui.mjs';
 import {changePartition,choose,stepDistance} from './wardrobe-partition-ui.mjs';
@@ -15,6 +15,7 @@ import {rodLabel,sameRodCell} from './wardrobe-rods.mjs';
 import rodPhotos from './rod-photos/sources.json' with {type:'json'};
 import {fittingCatalogue,isFittedRod} from './wardrobe-fittings.mjs';
 import {editingCommand} from './wardrobe-commands.mjs';
+import {postBounds} from './wardrobe-post-height.mjs';
 import {deleteSheetPart,selectSheetPart} from './wardrobe-sheet-selection.mjs';
 
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -104,8 +105,13 @@ export function wireSheet(ui){
    if(ui.busy)return;close();select(cell,'cell');fn();
   })));
   action('Перегородка',()=>{
-   const request={section,level,...(column==null?{through:level}:{branch:{add:true,column,opening}})};
-   const f=ui.fields;
+   const f=ui.fields,z=splitAt(f,section,level);
+   // A clear full-height cell can become a peer column with its own end grips.
+   const peer=column!=null&&z?.columns?.[column]?.gaps.length===1&&z.columns.length<20&&!z.postRanges&&
+    !z.columnLocks?.includes(column)&&!z.lockedLeft&&z.lockedRight==null&&!z.branches?.length&&
+    !columnSlots(f,section,level,column).length&&!f.nichePanels?.some(p=>p.section===section&&p.level===level)&&
+    ![...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===column);
+   const request={section,level,...(column==null?{through:level}:peer?{addColumn:column}:{branch:{add:true,column,opening}})};
    if(f.rods?.some(r=>sameRodCell(r,cell))||f.fittings?.some(r=>isFittedRod(r)&&sameRodCell(r,cell)))
     choose(ui,'На какой стороне оставить штанги?',['Слева','Справа'].map((label,rodSide)=>[label,()=>changePartition(ui,{...request,rodSide})]));
    else changePartition(ui,request);
@@ -277,18 +283,32 @@ export function wireSheet(ui){
  }
  function postMenu(hit){
   const {section,level}=address(hit.dataset),main=hit.dataset.mainPost!=null,end=hit.dataset.postEnd;
-  const rooms=nicheOpenings(ui.fields,section),base=footHeight(ui.fields)+(ui.fields.elevation??0);
-  const y=main&&end==='top'?rooms.at(-1).top:rooms[level][end];
-  const box=pop(hit,(end==='top'?'Верх':'Низ')+' перегородки от пола, мм');
-  const list=element('div'),input=element('input');input.type='number';input.step='1';input.value=y+base;input.required=true;
-  const apply=()=>{if(input.reportValidity()){close();changePartition(ui,{section,level,main,end,mm:input.valueAsNumber-base});}};
-  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply();}};
-  list.append(input,button('Применить',apply));box.append(list);
+  const d=hit.dataset,postIndex=d.postIndex==null?null:Number(d.postIndex),nestedIndex=d.nestedIndex==null?null:Number(d.nestedIndex);
+  const request={section,level,main,end,postIndex,nestedIndex},bounds=postBounds(ui.fields,request);
+  const base=footHeight(ui.fields)+(ui.fields.elevation??0),top=end==='top',anchor=base+(top?bounds.bottom:bounds.top);
+  const box=pop(hit,nestedIndex!=null?'Вложенная перегородка '+(nestedIndex+1):'Перегородка '+((postIndex??section)+1));
+  const list=element('div');
+  const field=(title,value,min)=>{
+   const label=element('label',title),input=element('input');
+   input.type='number';input.step='1';input.min=min;input.value=value;input.required=true;
+   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply();}};
+   label.append(input);list.append(label);return input;
+  };
+  const edge=field((top?'Верх':'Низ')+' от пола, мм',bounds[end]+base,0);
+  const height=field('Высота, мм',bounds.top-bounds.bottom,postIndex!=null||nestedIndex!=null?100:60);
+  edge.oninput=()=>{height.value=edge.value===''?'':(edge.valueAsNumber-anchor)*(top?1:-1);};
+  height.oninput=()=>{edge.value=height.value===''?'':anchor+height.valueAsNumber*(top?1:-1);};
+  const apply=()=>{
+   if(!edge.reportValidity()||!height.reportValidity())return;
+   const mm=edge.valueAsNumber-base;close();
+   if(mm!==bounds[end])changePartition(ui,{...request,mm});
+  };
+  list.append(button('Применить',apply));box.append(list);
  }
  function click(e){
   if(ui.busy||!ui.sheetActions||ui.suppressDiagramClick||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
-  if(selectSheetPart(ui,e,pick))return;
-  const hit=e.target.closest?.('[data-sheet-add],[data-sheet-drawer],.shelf-target,[data-post-end]:not([data-post-index])');
+  if(!e.target.closest?.('[data-post-end]')&&selectSheetPart(ui,e,pick))return;
+  const hit=e.target.closest?.('[data-sheet-add],[data-sheet-drawer],.shelf-target,[data-post-end]');
   if(!hit||!hit.closest('[data-view=sections]'))return;
   e.preventDefault();e.stopImmediatePropagation();
   attempt(()=>{

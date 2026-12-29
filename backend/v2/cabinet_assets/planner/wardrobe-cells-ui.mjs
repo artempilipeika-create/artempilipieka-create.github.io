@@ -210,7 +210,7 @@ export function cellControls(ui,parent){
  const divided=zone?.branches?.some(b=>b.parent==null&&b.column===cell.column&&b.opening===index);
  if(column&&divided&&!bank&&!zone.postStock)
    box.append(button('Шуфляды во вложенной нише',()=>{ui.interior='drawer';ui.render();}));
- if(column&&!bank&&!divided&&(zone.columns.length===2||!f.coupeMS161&&f.bottomFit!=='none'))
+ if(column&&!bank&&!divided&&(zone.columns.length===2||f.bottomFit!=='none'))
    box.append(button('Шуфляды в выбранном проёме',()=>{ui.interior='drawer';ui.render();}));
  if(!zone)box.append(button('Разделить нишу перегородкой',()=>{ui.interior='split';ui.render();}));
  if(column&&bank?.columnOpening!==index&&f.bottomFit!=='none'&&!ui.isDresser&&!ui.isDesk&&!f.coupeMS161){

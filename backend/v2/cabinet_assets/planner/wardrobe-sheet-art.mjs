@@ -35,11 +35,13 @@ function arrow(x,y,vertical,r=5){
  return '<circle cx="'+n(x)+'" cy="'+n(y)+'" r="'+n(r)+'" fill="#126348" stroke="white" stroke-width=".85"/>'+
   '<path transform="translate('+n(x)+' '+n(y)+') rotate('+(vertical?90:0)+') scale('+n(r/5)+')" d="M-2.6 0h5.2m-1.6 -1.6 1.6 1.6 -1.6 1.6M-1 -1.6l-1.6 1.6 1.6 1.6" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width=".8"/>';
 }
-export function postGrips(section,level,x,high,low,local,column,multi,k){
+export function postGrips(section,level,x,high,low,local,column,multi,k,nestedIndex=null){
  const r=Math.min(5.35,Math.max(2.4,(low-high)/6.7));
- const extra=!local?' data-main-post=""':multi?' data-post-index="'+column+'"':'';
+ const extra=nestedIndex!=null?' data-nested-index="'+nestedIndex+'" data-column="'+column+'"':
+  !local?' data-main-post=""':multi?' data-post-index="'+column+'"':'';
+ const name=nestedIndex!=null?'вложенной перегородки '+(nestedIndex+1):'перегородки'+(multi?' '+(column+1):'');
  return ['top','bottom'].map((end,i)=>{
-  const y=i?low-r:high+r,title=(i?'Низ':'Верх')+' перегородки · потяните по высоте';
+  const y=i?low-r:high+r,title=(i?'Низ':'Верх')+' '+name+' · высота '+Math.round((low-high)/k)+' мм · потяните или нажмите';
   return '<g role="button" class="mf-partition-end" tabindex="0" aria-label="'+title+'" data-post-end="'+end+'"'+extra+
    ' data-section="'+section+'" data-niche="'+level+'" data-scale="'+k+'" data-bound="'+n(i?low:high)+'"><title>'+title+'</title>'+
    '<circle cx="'+n(x)+'" cy="'+n(y)+'" r="'+n(r+1)+'" fill="transparent"/>'+arrow(x,y,true,r)+'</g>';
