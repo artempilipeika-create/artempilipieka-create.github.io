@@ -61,11 +61,16 @@ function checkPlacement(fields,rod,levels){
    if(warnings.length)throw Error(warnings[0]);
  }
 }
-export function placeSheetRod(f,cell,article,built){
+export function placeSheetRod(f,cell,article,built,source=null){
  const levels=built?.installedLevels,room=rodRoom(f,cell,levels);
  const classic=!!rodCatalogue[article],p=fittingCatalogue[article];
  if(classic&&(f.rods?.length??0)>=128)throw Error('В шкафу уже 128 штанг.');
  const item=classic?{...newRod(cell,room),article}:defaultFitting(article,cell);
+ if(source){
+  // Keep the new id and destination, including nested and bridge openings.
+  const {id,section,level,column,opening,bridge,nested,...settings}=source;
+  Object.assign(item,structuredClone(settings));
+ }
  const limits=classic?rodLimits(room,article,item.anchor):fittingLimits(p,room);
  const axes=[...planRods(f,levels).filter(r=>sameRodCell(r,cell)).map(r=>room.high-r.y),
   ...planFittings(f,levels).filter(r=>sameRodCell(r,cell)&&isFittedRod(r)).map(r=>room.high-r.y+fameAxisDrop(r.p.mount))];
@@ -73,15 +78,25 @@ export function placeSheetRod(f,cell,article,built){
  const edges=[0,...axes.sort((a,b)=>a-b),room.high-room.low];
  const candidates=axes.length?edges.slice(1).map((end,i)=>({gap:end-edges[i],axis:(edges[i]+end)/2}))
    .sort((a,b)=>b.gap-a.gap).map(v=>v.axis):[item.offset+(classic?0:fameAxisDrop(p.mount))];
+ if(source){
+  const wanted=classic&&source.anchor==='bottom'?room.high-room.low-item.offset:item.offset+(classic?0:(fameAxisDrop(p.mount)??0));
+  if(!axes.length||item.lockHeight)candidates.length=0;
+  if(!sameRodCell(source,cell)||!axes.length||item.lockHeight)candidates.unshift(wanted);
+ }
  let error;
  for(const axis of candidates){
   try{
    if(classic){
-    item.offset=Math.max(limits.min,Math.min(limits.max,Math.round(axis)));
+    const offset=Math.round(item.anchor==='bottom'?room.high-room.low-axis:axis);
+    item.offset=Math.max(limits.min,Math.min(limits.max,offset));
+    if(item.lockHeight&&item.offset!==source.offset)throw Error('Для этой фиксации не хватает высоты ниши.');
+    if(item.floorMm!=null)item.floorMm=rodDatums(f,room).floor+item.offset;
+    if(item.roofMm!=null)item.roofMm=rodDatums(f,room).roof+item.offset;
     checkPlacement(f,item,levels);
     (f.rods??=[]).push(item);
    }else{
     if(p.mount==='spanSide')item.offset=snapFameOffset(axis-fameAxisDrop(p.mount),limits);
+    if(item.lockHeight&&item.offset!==source.offset)throw Error('Проверьте зафиксированную высоту механизма.');
     const {fittings}=checkedFitting(f,item,levels,built?.parts,true);
     checkFameMounts(f,planFittings({...f,fittings},levels),planRods(f,levels),built?.parts);
     f.fittings=fittings;
@@ -310,7 +325,7 @@ export function wireRodDrag(ui){
  const root=ui.drawing;let drag=null;
  root.addEventListener('keydown',e=>{
    const hit=e.target.closest('[data-rod-id]');
-   if(!hit||hit.closest('[visibility="hidden"]')||drag||ui.busy||ui.isDesk||ui.isDresser||ui.isCoupe||
+   if(!hit||hit.closest('[visibility="hidden"]')||drag||ui.busy||ui.isDesk||ui.isDresser||
       ui.step!==2||ui.view!=='sections'||ui.pending||e.ctrlKey||e.metaKey||e.defaultPrevented||e.isComposing||
       !['ArrowUp','ArrowDown'].includes(e.key)||ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.drawing-editor'))return;
    const rod=ui.fields.rods?.find(r=>r.id===hit.dataset.rodId);if(!rod)return;

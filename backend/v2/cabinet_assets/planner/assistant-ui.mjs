@@ -1,4 +1,5 @@
 import {wireSheet} from './wardrobe-sheet-ui.mjs';
+import {sheetLabels} from './wardrobe-sheet-keys.mjs';
 import {sheetHint} from './wardrobe-sheet-mouse.mjs';
 import {CabinetPreview} from './cabinet-preview.mjs';
 import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
@@ -152,7 +153,7 @@ export class AssistantUI{
   wireDrawerBand(this);wireSheet(this);
   this.drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();this.pickShelf(e);}};this.dimensions=el('p');this.description=el('p');const figureHead=el('div');figureHead.className='cell-figure-head';
   this.dialog.addEventListener('keydown',e=>{
-   if(this.busy||this.step>2||e.defaultPrevented||e.altKey||this.dialog.querySelector('dialog[open],.partition-choice,.mf-measure')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
+   if(this.busy||this.pending||this.step>2||e.defaultPrevented||e.altKey||this.dialog.querySelector('dialog[open],.partition-choice,.mf-measure')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
    const command=editingCommand(e);
    if(command!=='undo'&&command!=='redo')return;
    e.preventDefault();e.stopPropagation();if(!e.repeat)this.undoLayout(command==='redo');
@@ -165,6 +166,8 @@ export class AssistantUI{
    if(this.step===2&&opening!=null){selectCell(this,{section,level,column,opening});return;}
    this.activeSection=section;this.nicheIndex=level;this.column=column;this.render();
   });
+  this.livePreview.canvas.tabIndex=0;
+  this.livePreview.sheetKeys=this.sheetKeys;
   this.livePreview.onFacade=(key,extend)=>{
    if(this.step!==3||this.busy||this.isCoupe||this.isDesk||this.isDresser)return false;
    this.pickFacade(key,extend);return true;
@@ -296,8 +299,9 @@ export class AssistantUI{
   this.rodId=null;this.rodDraft=null;this.rodFamily=null;this.fameId=undefined;this.fameMount=null;this.fittingCategory=null;
   this.hardwareBridge=null;this.clearanceCell=null;this.freeInFrontMm=null;
   this.fittingStrokes=new Map();this.strokeVariant=null;this.filterStroke=false;
+  this.sheetLabels=null;
   this.wholeWidth=false;this.layoutUndo=[];this.layoutRedo=[];this.layoutAnchor=null;this.zoomDiagram(false);
-  this.shelfClip=null;this.chosenShelf=null;this.resetShelfMaterials=false;
+  this.partClip=this.shelfClip=null;this.chosenShelf=null;this.resetShelfMaterials=false;
   if(c&&s.front&&!s.front.autoHinges&&s.drawerBanks){
    this.fields.drawerBanks.forEach((bank,slot)=>bank?.faces.forEach((face,i)=>{
     const old=c.items.find(it=>it.item_id===c.metadata.group_id+':drawer-'+slot+'-'+i+'-face');
@@ -655,7 +659,7 @@ export class AssistantUI{
   }
  }
  rememberLayout(){
-  return {fields:structuredClone(this.fields),keys:this.sourceKeys,section:this.activeSection,level:this.nicheIndex,column:this.column,gap:this.gapIndex,interior:this.interior,widthAnchor:this.widthAnchor,body:this.materials?.body,bodyChanged:this.materialChanged?.body};
+  return {fields:structuredClone(this.fields),keys:this.sourceKeys,labels:this.sheetLabels,section:this.activeSection,level:this.nicheIndex,column:this.column,gap:this.gapIndex,interior:this.interior,widthAnchor:this.widthAnchor,body:this.materials?.body,bodyChanged:this.materialChanged?.body};
  }
  undoLayout(redo=false){
   const old=(redo?this.layoutRedo:this.layoutUndo)?.pop();if(!old)return;
@@ -667,12 +671,13 @@ export class AssistantUI{
   if(this.fields.thickness!==old.fields.thickness&&this.materials){
    this.serial.body++;this.materials.body=old.body;this.materialChanged.body=!!old.bodyChanged;
   }
-  this.fields=old.fields;this.sourceKeys=old.keys;this.activeSection=old.section;this.nicheIndex=old.level;
+  this.fields=old.fields;this.sourceKeys=old.keys;this.sheetLabels=old.labels;this.activeSection=old.section;this.nicheIndex=old.level;
   this.widthAnchor=old.widthAnchor??'left';
   this.gapIndex=old.gap;this.column=old.column;this.interior=old.interior;this.shelfScopes={};this.shelfDrafts={};
   this.invalidate();this.render();
  }
  changed(rebuild=false){
+  if(this.sheetLabels?.size)this.sheetLabels=sheetLabels(this.sheetLabels,this.sourceKeys);
   if(!this.isDresser&&!this.isDesk){
    updateBodySize(this.fields);
    try{refitFrontWidths(this.fields);}catch{/* The preview reports invalid sizes while typing. */}
@@ -1643,6 +1648,7 @@ export class AssistantUI{
   const selectedMaterials=Object.fromEntries(Object.entries(this.materials||{}).map(([role,m])=>[role,m?.variant_id]));
   selectedMaterials.drawer=drawerDecor(this)?.variant_id;
   const options={cabinetName:this.cabinetName,resetSideEdges:this.resetSideEdges,selectedMaterials,previousPartKeys:this.sourceKeys,resetShelfMaterials:this.resetShelfMaterials};
+  if(this.sheetLabels?.size)options.partLabels=this.sheetLabels;
   if(!this.isDesk&&!this.isDresser&&this.widthAnchor)options.widthAnchor=this.widthAnchor;
   this.library?.configure(options);
   if(this.materials.metal)options.metalMaterialId=this.materials.metal.variant_id;

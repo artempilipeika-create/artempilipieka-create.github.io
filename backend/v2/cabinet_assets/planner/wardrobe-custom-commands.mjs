@@ -60,6 +60,12 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
   !ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure');
  const mark=()=>{for(const n of nodes())n.setAttribute('aria-pressed',String(ids.includes(n.dataset.ownPanel)));};
  const reset=()=>{ids=[];mark();};
+ ui.ownSelection={reset,keys:()=>chosen().map(p=>ownKey(p.id)),pick(id,extend){
+  if(!enabled()||!parts().some(p=>p.id===id))return;
+  clearShelves();
+  ids=extend?(ids.includes(id)?ids.filter(i=>i!==id):[...ids,id]):[id];
+  describe();
+ }};
  new MutationObserver(mark).observe(root,{childList:true});
  ui.dialog.addEventListener('close',()=>{ids=[];drag=null;ui.ownClip=null;});
  const take=e=>{e.preventDefault();e.stopImmediatePropagation();};
@@ -93,7 +99,7 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
   if(!quick)menu.querySelector('button').focus({preventScroll:true});
  };
  function copy(){
-  ui.ownClip=copyPanels(ui.fields,ids);ui.shelfClip=null;
+  ui.ownClip=copyPanels(ui.fields,ids);ui.shelfClip=ui.partClip=null;
   ui.output.textContent='Скопировано деталей · '+ids.length+'. Выберите нишу и нажмите '+commandKey('paste')+'.';
  }
  function duplicate(){

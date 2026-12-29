@@ -3,8 +3,9 @@ import {bankCell,checkedBank,destinations,cellTitle} from './wardrobe-bank-move.
 import {installBank,swapDrawerFaces,reshapeDrawerBand,resizeDrawerFace} from './wardrobe-interior-ui.mjs';
 import {changePartition,choose,stepDistance} from './wardrobe-partition-ui.mjs';
 import {narrowRow} from './wardrobe-sheet-width.mjs';
-import {shelfInfo,setSheetFixing,widenSheetRow,moveSheetRow,drawerDock,dockSheetDrawer,attachedCover,detachSheetDrawer} from './wardrobe-sheet-model.mjs';
-import {insertShelves,keysAfterInsertion,cellGeometry} from './wardrobe-cells.mjs';
+import {copySheetDrawer,pasteSheetDrawer,shelfInfo,setSheetFixing,widenSheetRow,moveSheetRow,drawerDock,dockSheetDrawer,attachedCover,detachSheetDrawer} from './wardrobe-sheet-model.mjs';
+import {wireSheetKeys} from './wardrobe-sheet-keys.mjs';
+import {shelfAddress,insertShelves,keysAfterInsertion,cellGeometry} from './wardrobe-cells.mjs';
 import {joinDrawer,drawerReturn,drawerReturnPlan} from './wardrobe-drawer-return.mjs';
 import {jointPhotos} from './hardware-photos.mjs';
 import {fixedMethod} from './case-fasteners.mjs';
@@ -71,33 +72,54 @@ export function wireSheet(ui){
  function close(){
   panel?.remove();panel=null;selected?.removeAttribute('data-sheet-picked');selected=null;
   if(ui.sheetActions)ui.chosenShelf=null;
+  ui.livePreview?.invalidate();
  }
  ui.dismissSheet=()=>{ui.clearSheetGuide?.();if(selected&&!selected.isConnected)close();};
  ui.dialog.addEventListener('close',close);
- ui.dialog.addEventListener('pointerdown',e=>{if(selected&&!panel?.contains(e.target))close();},true);
+ ui.dialog.addEventListener('pointerdown',e=>{
+  if(!selected||panel?.contains(e.target))return;
+  const shelf=ui.chosenShelf;close();
+  if(e.shiftKey)ui.chosenShelf=shelf;
+ },true);
+ ui.sheetKeys=wireSheetKeys(ui,{current:()=>selected,pick,close,exact,apply,resize,dragging:()=>!!drag,remove});
  root.addEventListener('wheel',close,{passive:true});
  ui.dialog.addEventListener('keydown',e=>{
+  // The fixing popover may cover the adjacent shelf during a Shift pick.
+  if(e.target.closest('dialog')!==ui.dialog)return;
+  if(e.key==='Shift'&&panel&&selected===e.target&&selected.dataset.shelfIndex!=null){
+   panel.remove();panel=null;
+  }
   if(e.key==='Escape'&&(selected||drag)){
    e.preventDefault();e.stopImmediatePropagation();
    if(drag)finish({pointerId:drag.id,type:'pointercancel'});
    close();return;
   }
+  // In the filling step only the focused part may be deleted. In particular
+  // a Tab to another handle must never delete the last pointer selection.
+  if(ui.step===2&&ui.view==='sections')return;
   if(!ui.sheetActions||!selected?.isConnected||!selected.getClientRects().length||ui.pending||ui.busy||drag||
     e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),.mf-niche-popup')||
     ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.drawing-editor,.moving')||
     editingCommand(e)!=='remove'||selected.dataset.sheetAdd!=null)return;
   e.preventDefault();e.stopImmediatePropagation();
   if(e.repeat)return;
-  const hit=selected;close();
-  attempt(()=>deleteSheetPart(ui,hit,apply));
+  remove(selected);
   // The selected SVG node was replaced. Keep keyboard undo in this dialog.
   if(!ui.dialog.querySelector('dialog[open],.partition-choice')){
    root.tabIndex=-1;root.focus({preventScroll:true});
   }
  },true);
- function pick(hit){
+ function remove(hit){
+  close();attempt(()=>deleteSheetPart(ui,hit,apply));
+ }
+ function pick(hit,model=false){
   close();selected=hit;
-  if(hit){hit.dataset.sheetPicked='';hit.focus({preventScroll:true});}
+  if(!hit)return;
+  if(hit.dataset.shelfIndex!=null)ui.chosenShelf=shelfAddress(ui.fields,address(hit.dataset));
+  hit.dataset.sheetPicked='';
+  const label=ui.sheetKeys.label(hit);
+  if(label)ui.description.textContent=label+' · F2 для переименования';
+  (model?ui.livePreview.canvas:hit).focus({preventScroll:true});
  }
  function pop(hit,title){
   pick(hit);
@@ -459,11 +481,12 @@ export function wireSheet(ui){
   const record=drawerReturn(ui.fields,slot,index);
   const oldSide=record&&(bankColumn(record.origin)>0||sectionOf(record.origin)>sectionOf(slot)?-1:1);
   hit.setPointerCapture(e.pointerId);
-  const dock=mode==='bottom'?null:drawerDock(ui.fields,slot,index,mode);
+  const copy=mode==='move'&&(e.ctrlKey||e.metaKey);
+  const dock=copy||mode==='bottom'?null:drawerDock(ui.fields,slot,index,mode);
   const board=dock&&root.querySelector('[data-layout-panel="'+dock.target+'"] rect');
-  const link=mode!=='width'&&mode!=='bottom'&&attachedCover(ui.fields,slot,index);
+  const link=!copy&&mode!=='width'&&mode!=='bottom'&&attachedCover(ui.fields,slot,index);
   const cell=link&&cellGeometry(ui.fields,bankCell(ui.fields,slot));
-  drag={dock,board,link,span:cell&&cell.sizes[cell.index],panelX:Number(hit.querySelector('rect').getAttribute('x')),id:e.pointerId,x:e.clientX,y:e.clientY,slot,index,hit,mode,matrix,scale:Number(d.scale)*matrix.a,
+  drag={copy,dock,board,link,span:cell&&cell.sizes[cell.index],panelX:Number(hit.querySelector('rect').getAttribute('x')),id:e.pointerId,x:e.clientX,y:e.clientY,slot,index,hit,mode,matrix,scale:Number(d.scale)*matrix.a,
    across:handle?.dataset.across==='true',dir:Number(handle?.dataset.rowWidth),rect:hit.firstElementChild.nextElementSibling.getBoundingClientRect(),
    restore:oldSide===Number(handle?.dataset.rowWidth)?record:null,face:ui.previewBuilt.drawerBanks[slot].faces[index],fields:ui.fields};
  });
@@ -520,7 +543,7 @@ export function wireSheet(ui){
   if(mode==='move'){
    if(link)hit.querySelector('[data-row-height]').removeAttribute('transform');
    hit.setAttribute('transform','translate('+dx/matrix.a+' '+dy/matrix.d+')');
-   ui.description.textContent='Отпустите над другой шуфлядой для обмена или над свободной нишей для переноса.';
+   ui.description.textContent=drag.copy?'Отпустите над свободной нишей для копирования шуфляды.':'Отпустите над другой шуфлядой для обмена или над свободной нишей для переноса.';
   }else if(mode==='height'||mode==='bottom'){
    const bottom=mode==='bottom',delta=stepDistance((bottom?dy:-dy)/scale,ui.moveStep);
    drag.height=face.height+delta;
@@ -553,7 +576,7 @@ export function wireSheet(ui){
  });
  function finish(e){
   if(!drag||e.pointerId!==drag.id)return;
-  const {slot,index,hit,mode,moved,width,height,wide,dir,face,fields,snap,restore,board,release,gap,preview}=drag;drag=null;
+  const {copy,slot,index,hit,mode,moved,width,height,wide,dir,face,fields,snap,restore,board,release,gap,preview}=drag;drag=null;
   preview?.remove();
   if(!moved)return;
   const under=document.elementsFromPoint(e.clientX??0,e.clientY??0).filter(v=>root.contains(v)&&!hit.contains(v));
@@ -566,6 +589,11 @@ export function wireSheet(ui){
   ui.draw();
   if(fields!==ui.fields||e.type!=='pointerup'||ui.busy)return;
   attempt(()=>{
+   if(copy){
+    if(!cell||other)throw Error('Для копии выберите свободную нишу.');
+    const clip=copySheetDrawer(fields,slot,index,ui.sourceKeys);
+    return afterDrawer(pasteSheetDrawer(fields,clip,address(cell.dataset),ui.sourceKeys));
+   }
    if(release)return detach(slot,index,gap);
    if(snap){
     const result=dockSheetDrawer(fields,slot,index,mode,ui.sourceKeys,ui.current);

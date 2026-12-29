@@ -156,7 +156,7 @@ export class WardrobePreview{
   }
   sync(built,slot,current=null,changed={}){
     if(this.privateOverlay&&!this.privateOverlay.active())this.privateOverlay.dispose();
-    this.studio?.inspection?.restore();
+    (this.studio?.inspection??this.coupe?.ui?.cabinetPreview?.inspection)?.restore();
     this.tour.stop();
     const owner=this.app.scene;
     if(!built||!owner?.renderer||owner.dead){this.hide();return;}
@@ -291,6 +291,31 @@ export class WardrobePreview{
       this.outline.box.max.set(bank.right*.001,top*.001,front+.0003);
     }
   }
+  // Overlay selection in the live preview only. Do not recolour model
+  // materials, change drawer animation or add geometry to a saved project.
+  highlightSelection(){
+    const keys=this.sheetKeys?.selected()??[];
+    const lines=this.keyLines??=[];
+    lines.forEach(line=>{line.visible=false;});
+    for(const [i,key] of keys.entries()){
+      if(!lines[i]){
+        const line=new THREE.Box3Helper(new THREE.Box3(),0x087bd6);
+        Object.assign(line.material,{depthTest:false,depthWrite:false,transparent:true,opacity:.94,toneMapped:false});
+        line.renderOrder=20;this.scene.add(line);lines.push(line);
+      }
+      const line=lines[i],box=line.box.makeEmpty();
+      if(/^(rod|fitting):/.test(key)){
+        this.model.traverseVisible(node=>{
+          const {rodId,fittingId}=node.userData;
+          if(rodId&&key==='rod:'+rodId||fittingId&&key==='fitting:'+fittingId)box.expandByObject(node);
+        });
+      }else{
+        const group=this.entries.get(groupId+':'+key)?.group;
+        if(group?.visible)box.setFromObject(group);
+      }
+      line.visible=!box.isEmpty();
+    }
+  }
   pick(e,inspect=false){
     if(!this.adapter||this.slot==null&&!this.onPart&&!this.onSide&&!this.onFacade&&!this.onInspect)return;
     const rect=this.canvas.getBoundingClientRect();
@@ -303,6 +328,9 @@ export class WardrobePreview{
     });
     const item=this.adapter.items.find(it=>it.item_id===hit?.object.userData.itemId);
     if(inspect)return item?this.onInspect?.(item.item_id.slice(groupId.length+1),e):false;
+    const info=hit?.object.userData;
+    const picked=info?.rodId?'rod:'+info.rodId:info?.fittingId?'fitting:'+info.fittingId:item?.item_id.slice(groupId.length+1);
+    if(this.sheetKeys&&!drawerKey(item))this.sheetKeys.modelPick(picked,e);
     if(this.onSide&&item){
       const side=/^(?:mezz-)?(left|right)$/.exec(item.item_id.slice(groupId.length+1));
       if(side){this.onSide(side[1]);return;}
@@ -314,12 +342,14 @@ export class WardrobePreview{
       if((/^door-/.test(key)||/^drawer-\d+-\d+-face$/.test(key))&&item.blank_axis==='front'&&this.onFacade(key,e.shiftKey))return;
     }
     const key=hit?.object.userData.innerBasket?.key??drawerKey(item);
-    if(!key&&item&&this.onInspect?.(item.item_id.slice(groupId.length+1),e))return;
+    if(!key&&item&&!info.rodId&&!info.fittingId&&this.onInspect?.(item.item_id.slice(groupId.length+1),e))return;
     if(key?.startsWith('basket-')||key?.startsWith('inner-basket-')){this.showDrawer(this.motion.requested===key?null:key);return;}
-    if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
+    if(!key)return;
+    if(!item.item_id.endsWith('-face')&&!item.drawer_kit){this.sheetKeys?.modelPick(picked,e);return;}
     if(key==='cargo'||key==='hutch'){this.showDrawer(this.motion.requested===key?null:key);return;}
     const slot=Number(key.split('-')[0]);
     this.showDrawer(this.motion.requested===key?null:key);this.onPick(sectionOf(slot),levelOf(slot),bankColumn(slot),slot);
+    this.sheetKeys?.modelPick(picked,e);
   }
   invalidate(){
     if(!this.root.hidden&&!this.frame)this.frame=requestAnimationFrame(t=>this.draw(t));
@@ -337,7 +367,7 @@ export class WardrobePreview{
     const scale=Math.min(Math.max(detailed?1.25:1,devicePixelRatio||1),detailed?2:1.4,limit/Math.max(rect.width,rect.height));
     const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));
     if(this.target.width!==w||this.target.height!==h||!this.image){this.canvas.width=w;this.canvas.height=h;this.target.setSize(w,h);this.pixels=new Uint8Array(w*h*4);this.image=this.ctx.createImageData(w,h);}
-    const inspection=this.studio?.inspection;
+    const inspection=this.studio?.inspection??this.coupe?.ui?.cabinetPreview?.inspection;
     inspection?.restore();
     if(this.privateOverlay&&!this.privateOverlay.active())this.privateOverlay.dispose();
     const trial=this.privateOverlay;
@@ -350,6 +380,7 @@ export class WardrobePreview{
     for(const id of this.frontIds)this.entries.get(id).group.visible=!this.facesHidden;
     if(this.slidingKit)this.slidingKit.visible=this.coupe?this.coupe.mode==='doors'||!!pose.coupeTarget:!this.facesHidden&&(this.slot==null||!!this.motion.coupeTarget);
     inspection?.apply();
+    if(this.sheetKeys)this.highlightSelection();
     if(this.onPart){
       const selected=this.entries.get(groupId+':'+this.selectedPart);
       this.outline.visible=Boolean(selected?.group.visible);
@@ -415,7 +446,9 @@ export class WardrobePreview{
     this.tour.stop();this.root.hidden=true;cancelAnimationFrame(this.frame);this.frame=0;this.nextPaint=0;this.motion.reset();
   }
   release(){
-    this.studio?.inspection?.release();
+    (this.studio?.inspection??this.coupe?.ui?.cabinetPreview?.inspection)?.release();
+    for(const line of this.keyLines??[]){line.geometry.dispose();line.material.dispose();}
+    this.keyLines=[];
     this.hide();this.resetView();this.facesHidden=false;this.pointers.clear();this.dragged=false;
     for(const e of this.entries.values())this.factory.release(e.group);this.entries.clear();
     this.factory?.dispose();this.outline?.geometry.dispose();this.outline?.material.dispose();this.target?.dispose();

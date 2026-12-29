@@ -297,7 +297,7 @@ export function bodyReferenceBoard(current){
  })??left;
 }
 
-export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,resetSideEdges=false,resetShelfMaterials=false,rowPosition,row,finishPanel,widthAnchor='left'}={}){
+export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,partLabels,resetSideEdges=false,resetShelfMaterials=false,rowPosition,row,finishPanel,widthAnchor='left'}={}){
  if(!['create','update'].includes(plan.action)||!plan.spec)throw Error('Нет предложения для применения.');
  const current=plan.action==='update'?selectedCarcass(adapter):null;
  if(plan.action==='update'&&!current)throw Error('Выберите деталь корпуса, созданного помощником.');
@@ -533,6 +533,8 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(chosen?.edges||prior?.edges){item.blank_edge_code=generated.blank_edge_code;delete item.blank_edge_overrides;}
    if(prior?.grain&&!chosen?.grain)delete item.blank_grain;
   }
+  const label=partLabels?.get(generated.item_id.slice(prefix.length+1));
+  if(label&&label.id===previousId)item.name=label.name;
   item.blank_edge_code=blankEdgeCode(item);
   if(spec.kitchenWorktop&&generated.item_id===prefix+(spec.kitchenModel==='base-dishwasher'?':dishwasher-face':':bottom')){
    item.countertopDepthMm=spec.kitchenWorktop.depth;

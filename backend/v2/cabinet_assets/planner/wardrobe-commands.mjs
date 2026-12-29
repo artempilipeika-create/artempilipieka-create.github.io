@@ -9,7 +9,7 @@ const storeKey='mf.wardrobe.niche.shortcuts.v1';
 const keyStore='mf.wardrobe.drawing.keys.v1';
 const editingStore='mf.wardrobe.edit.keys.v1';
 const editDefaults={copy:'Ctrl+KeyC',paste:'Ctrl+KeyV',duplicate:'Ctrl+KeyD',all:'Ctrl+KeyA',remove:'Delete',rename:'F2',undo:'Ctrl+KeyZ',redo:'Ctrl+KeyY'};
-const editNames={copy:'Копировать',paste:'Вставить',duplicate:'Дублировать',all:'Выделить все',remove:'Удалить выделенное',rename:'Переименовать собственную деталь',undo:'Отменить действие',redo:'Повторить действие'};
+const editNames={copy:'Копировать',paste:'Вставить',duplicate:'Дублировать',all:'Выделить все',remove:'Удалить выделенное',rename:'Переименовать деталь',undo:'Отменить действие',redo:'Повторить действие'};
 const editCodes=[...Object.values(editDefaults),'F4','F7','F8','F9','Shift+F2','Shift+F4','Shift+F7','Shift+F8','Shift+F9'];
 let sessionEdit;
 export function editKeys(data){
@@ -33,7 +33,7 @@ export function editingCommand(event,bindings=readEdit()){
 }
 export const commandKey=(key,bindings=readEdit())=>bindings[key]?.replace('Key','')??'';
 const defaults={fit:'KeyF',hide:'KeyH',mirror:'KeyM',lock:'KeyL',view:'Space'};
-const labels={fit:'Показать шкаф целиком',hide:'Скрыть полку · Shift показывает все',mirror:'Отзеркалить обработку полки',lock:'Фиксация высоты ниши',view:'Чертёж или 3D'};
+const labels={fit:'Показать шкаф целиком',hide:'Скрыть деталь · Shift показывает всё',mirror:'Отзеркалить обработку или механизм',lock:'Фиксация размера',view:'Чертёж или 3D'};
 const available=['Space',...Array.from({length:26},(_,i)=>'Key'+String.fromCharCode(i+65))];
 let sessionKeys,sessionNumbers;
 const activeNumbers=ui=>sessionNumbers??ui.nicheKeys??read();

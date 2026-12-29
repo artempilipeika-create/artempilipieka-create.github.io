@@ -5,7 +5,7 @@ import {writeHeights,insertShelves,keysAfterInsertion,shelfAddress,cellGeometry,
 import {shelfRows,defaultShelf,choice} from './shelf-choices.mjs';
 import {trimBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {editPartition} from './wardrobe-partition.mjs';
-import {checkedBank,bankCell,relocateBank,sourceLeaves} from './wardrobe-bank-move.mjs';
+import {checkedBank,bankCell,relocateBank,sourceLeaves,installRowCopy} from './wardrobe-bank-move.mjs';
 
 import {joinDrawer} from './wardrobe-drawer-return.mjs';
 
@@ -176,6 +176,57 @@ export function supportRemoval(f,{section,level,column}){
  const rooms=nicheOpenings(f,section);
  const end=above?'bottom':'top',mm=rooms[above?level:level+1][end];
  return {section,level:above?level+1:level,end,mm,removeSupport:true};
+}
+
+// The clipboard contains one row. A new copy inherits the face, guide and
+// machining options, but cannot take ownership of the source's covers.
+export function copySheetDrawer(f,slot,index,keys){
+ const source=f.drawerBanks?.[slot],face=source?.faces[index];
+ if(!face||!source.layout)throw Error('Выберите шуфляду в нише.');
+ const bank={...source,faces:[{...face,height:null}],layout:'equal'};
+ delete bank.coverTrail;
+ const prefix='drawer-'+slot+'-'+index+'-';
+ const rows=entries=>entries.filter(([key])=>key.startsWith(prefix)).map(([key,v])=>[key.slice(prefix.length),v]);
+ const options=settings.map(name=>[name,rows(Object.entries(f[name]??{}))]);
+ const manual=rows((f.handleGroups?.drawers?.manual??[]).map(k=>[k,true]));
+ const g=cellGeometry(f,bankCell(f,slot));
+ return structuredClone({bank,options,manual,keys:rows([...(keys??[])]),height:g.sizes[g.index]});
+}
+
+export function pasteSheetDrawer(fields,clip,cell,sourceKeys=null,append=false){
+ const f=structuredClone(fields),slot=cellSlot(f,cell);
+ let keys=sourceKeys,index=0;
+ if(append){
+  const b=f.drawerBanks?.[slot];
+  if(!b?.layout||b.faces.length>=24)throw Error('В блоке может быть до 24 шуфляд.');
+  if(f.drawerReturns?.some(r=>r.slot===slot)||b.coverTrail?.length)
+   throw Error('Для копии выберите свободную нишу, чтобы сохранить возврат полки и перегородки.');
+  index=b.faces.length;
+  const row=structuredClone(clip.bank.faces[0]);
+  if(b.layout==='manual'){
+   const faces=checkedBank(structuredClone(f)).drawerBanks[slot].faces;
+   const i=b.faces.findIndex(v=>v.height==null);
+   if(i<0||faces[i].height<200+(b.gap??0))throw Error('Для копии не хватает места в свободной части блока.');
+   row.height=Math.floor(faces[i].height-(b.gap??0))/2;
+  }
+  b.faces.push(row);
+ }else keys=installRowCopy(f,cell,structuredClone(clip.bank),clip.height,keys);
+ const prefix='drawer-'+slot+'-'+index+'-';
+ for(const [name,rows] of clip.options)for(const [key,value] of rows)
+  (f[name]??={})[prefix+key]=structuredClone(value);
+ if(clip.manual.length){
+  const group=((f.handleGroups??={}).drawers??={});
+  (group.manual??=[]).push(...clip.manual.map(([k])=>prefix+k));
+ }
+ if(keys&&clip.keys.length){
+  const copy=new Map(keys);
+  if(keys.returnedPanels)copy.returnedPanels=keys.returnedPanels;
+  for(const [key,id] of clip.keys)copy.set(prefix+key,id);
+  keys=copy;
+ }
+ const result=finished(f,keys,{cell,index});
+ if(!result.fields.drawerBanks[slot]?.faces[index])throw Error('Проверьте размер ниши для новой шуфляды.');
+ return result;
 }
 
 export function removeSheetDrawer(fields,slot,index,sourceKeys=null){

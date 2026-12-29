@@ -253,7 +253,7 @@ function shelfAction(ui,action,cell,source=ui.shelfClip){
  if(action==='copy'){
    try{
     ui.shelfClip=copyShelf(ui.fields,cell,ui.sourceKeys);
-    ui.ownClip=null;
+    ui.ownClip=ui.partClip=null;
     ui.output.textContent='Полка скопирована. Выберите нишу и нажмите '+commandKey('paste')+'.';
     const b=ui.form.querySelector('[data-paste-shelf]');if(b)b.disabled=false;
    }catch(e){ui.output.textContent=e.message;}
@@ -372,7 +372,7 @@ function multiSelection(ui){
    try{
      if(key==='copy'){
        ui.shelfClip=clips();
-       ui.ownClip=null;
+       ui.ownClip=ui.partClip=null;
        ui.output.textContent='Скопировано полок · '+selected.size+'. Выберите нишу и нажмите '+commandKey('paste')+'.';
        const paste=ui.form.querySelector('[data-paste-shelf]');if(paste)paste.disabled=false;
        clear();return;
@@ -394,7 +394,7 @@ function multiSelection(ui){
    }catch(error){ui.output.textContent=error.message;}
  }
  function active(){
-   if(ui.fields!==fields||!toolbar?.isConnected)clear();
+   if(selected.size&&(ui.fields!==fields||!toolbar?.isConnected))clear();
    return selected.size>0;
  }
  function pick(cell){
@@ -459,7 +459,7 @@ export function wireCellDrag(ui){
    run:(key,shelf)=>executeNicheAction(ui,key,shelf)
  });
  const root=ui.drawing,group=multiSelection(ui);let drag=null;
- const ownApply=fn=>change(ui,next=>{fn(next);validateDrawing(next);});
+ const ownApply=ui.changeDrawing=fn=>change(ui,next=>{fn(next);validateDrawing(next);});
  let processing;
  ui.dialog.addEventListener('close',()=>{processing=null;});
  ui.boardProcessingMenu=(key,add)=>{
@@ -483,7 +483,13 @@ export function wireCellDrag(ui){
  });
  let hidden=new Set(),isolated=null,owner;
  function visibility(){
-   if(owner!==ui.fields){hidden.clear();isolated=null;owner=ui.fields;}
+   if(owner!==ui.fields){
+    if(hidden.size||isolated){
+     const ins=ui.cabinetPreview?.inspection;
+     if(ins){ins.suppressed.clear();ins.only=ins.onlyGroup=null;ui.livePreview?.invalidate();}
+    }
+    hidden.clear();isolated=null;owner=ui.fields;
+   }
    if(!owner)return;
    const inspection=ui.cabinetPreview?.inspection;
    applyDrawingLayers(root,{hidden:inspection?.hidden??new Set(),suppressed:hidden,only:isolated},
@@ -519,6 +525,7 @@ export function wireCellDrag(ui){
     if(!group.keys().includes(shelfAddress(ui.fields,cell)))group.pick(cell);
    }
  }
+ ui.shelfGroup={...group,all:()=>mark(targets())};
  let region=null;
  root.addEventListener('pointerdown',e=>{
    if(e.button!==0||ui.step!==2||ui.view!=='sections'||ui.busy||ui.isDresser||ui.isDesk||drag||region||!e.target.closest('.niche-target')||e.target.closest('[data-drag-mm]'))return;
@@ -560,7 +567,7 @@ export function wireCellDrag(ui){
    ui.chosenShelf=hit?shelfAddress(ui.fields,drawingShelf(d)):null;
  },true);
  ui.dialog.addEventListener('keydown',e=>{
-   if(ui.busy||ui.isDesk||ui.isDresser||ui.step!==2||ui.view!=='sections'||e.altKey||e.defaultPrevented||
+   if(ui.sheetActions||ui.busy||ui.isDesk||ui.isDresser||ui.step!==2||ui.view!=='sections'||e.altKey||e.defaultPrevented||
        e.target.closest('.mf-niche-popup'))return;
    const cmd=e.ctrlKey||e.metaKey,edit=editingCommand(e);
    const selected=ui.chosenShelf&&ui.chosenShelf===shelfAddress(ui.fields,activeCell(ui));
@@ -597,7 +604,7 @@ export function wireCellDrag(ui){
        return;
      }
    }
-   if(selected&&edit==='duplicate'&&!ui.isCoupe&&(!typing||typing.dataset.cellSize==='height'&&e.code==='KeyD')){
+   if(selected&&edit==='duplicate'&&!ui.isCoupe&&!typing){
      e.preventDefault();e.stopPropagation();
      if(!e.repeat)executeNicheAction(ui,'duplicate');
      return;
@@ -612,9 +619,8 @@ export function wireCellDrag(ui){
    column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)});
  // Only consume arrow keys on the focused drawing handle. Never borrow a
  // stale selection from another section, an editor, or a hidden layer.
- root.addEventListener('keydown',event=>{
-   const target=event.target.closest('[data-drag-mm]');
-   if(!target||target.closest('[visibility="hidden"]')||drag||ui.busy||ui.isDesk||ui.isDresser||ui.isCoupe||
+ ui.nudgeCell=(target,event,restore=true)=>{
+   if(!target||target.closest('[visibility="hidden"]')||drag||ui.busy||ui.isDesk||ui.isDresser||
       ui.step!==2||ui.view!=='sections'||ui.pending||event.ctrlKey||event.metaKey||event.defaultPrevented||
       event.isComposing||ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.drawing-editor'))return;
    const d=target.dataset,width=d.dragMm==='width',cell=handleCell(d);
@@ -630,10 +636,11 @@ export function wireCellDrag(ui){
     }
     const restored=[...root.querySelectorAll('[data-drag-mm]')].find(n=>
      ['dragMm','section','column','niche','opening','shelfIndex'].every(key=>n.dataset[key]===d[key]));
-    restored?.focus({preventScroll:true});
+    if(restore)restored?.focus({preventScroll:true});
     ui.description.textContent=(width?'Ширина':'Высота')+' в свету · '+(shown+delta)+' мм';
    }catch(error){ui.output.textContent=error.message;}
- });
+ };
+ root.addEventListener('keydown',event=>ui.nudgeCell(event.target.closest('[data-drag-mm]'),event));
  ui.clearSheetGuide=wireSheetMouse(ui,start);
  root.addEventListener('pointerdown',event=>start(event,event.target.closest('[data-drag-mm]')));
  function start(event,target,picked=target){

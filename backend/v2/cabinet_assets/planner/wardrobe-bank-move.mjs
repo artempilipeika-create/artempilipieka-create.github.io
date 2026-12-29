@@ -83,7 +83,7 @@ export const address=cell=>[cell.section,cell.level,cell.column??'',cell.opening
 export const cellTitle=cell=>'Секция '+(cell.section+1)+' · ниша '+(cell.level+1)+(cell.column!=null?
  ' · колонка '+(cell.column+1)+' · проём '+((cell.opening??0)+1):'');
 
-function checkTarget(f,from,to,copy){
+function checkTarget(f,from,to,copy,bank=f.drawerBanks[from]){
  const {section,level,column,opening=0}=to;
  const valid=n=>Number.isInteger(n)&&n>=0;
  if(!valid(section)||section>=f.sections||!valid(level)||level>f.sectionShelves[section])
@@ -94,7 +94,7 @@ function checkTarget(f,from,to,copy){
  if(zone?.postStock)throw Error('Для шуфляд выберите перегородки ниши 18 мм.');
  if(zone?.branches?.some(b=>b.parent==null&&b.column===column&&b.opening===opening))
    throw Error('Проём разделён вложенной перегородкой.');
- if(zone?.columns?.length>2&&(f.bottomFit==='none'||f.drawerBanks[from].kind!=='internal'))
+ if(zone?.columns?.length>2&&(f.bottomFit==='none'||bank.kind!=='internal'))
    throw Error('В ряду с несколькими перегородками доступны внутренние шуфляды шкафа с дном.');
  if(zone?!valid(column)||column>=(zone.columns?.length??2):column!=null)throw Error('Выберите конкретную нишу между стойками.');
  if(!valid(opening)||opening>=(zone?.columns?.[column]?.gaps.length??1))
@@ -102,7 +102,7 @@ function checkTarget(f,from,to,copy){
  if(f.drawerBanks?.[toSlot]&&(copy||toSlot!==from))throw Error('В проёме уже есть блок. Выберите свободную нишу.');
  if(zone?.kind==='drawers'){
   const neighbor=f.drawerBanks[nicheSlot(section,level,1-column)];
-  if(neighbor?.kind!==f.drawerBanks[from].kind)throw Error('У соседних блоков должно совпадать исполнение фасадов.');
+  if(neighbor?.kind!==bank.kind)throw Error('У соседних блоков должно совпадать исполнение фасадов.');
  }
  if(f.bottomFit==='none'&&level===0)throw Error('Сначала предусмотрите нижнюю опорную полку для блока без дна.');
  if([...(f.rods??[]),...(f.fittings??[]),...(f.nichePanels??[])].some(r=>r.section===section&&r.level===level&&
@@ -162,18 +162,9 @@ function neededHeight(bank){
  return Math.ceil(height);
 }
 
-export function relocateBank(fields,from,destination,sourceKeys=null,copy=false,splitRow=false){
- const f=structuredClone(fields),source=bankCell(f,from),to={...destination,opening:destination.opening??0};
- const sameColumn=source.section===to.section&&source.level===to.level&&source.column===to.column;
- const slot=!copy&&!splitRow&&sameColumn?from:cellSlot(f,to),bank=structuredClone(f.drawerBanks[from]);
- if(address(source)===address(to))throw Error('Выберите другую нишу или измените высоту.');
- if(f.bottomFit==='none'&&source.level===0&&!copy)throw Error('Перенос нижнего блока меняет опорную полку шкафа без дна.');
- checkTarget(f,from,to,copy);
- const src=cellGeometry(f,source);
- const previousHeight=src.sizes[src.index];
- if(!copy)sourceLeaves(f,from,source,to);
+function prepareTarget(f,to,bank,previousHeight,keys){
+ let added=false;
  const zone=splitAt(f,to.section,to.level),{index,sizes}=cellGeometry(f,to);
- let keys=sourceKeys,added=false;
  if(zone?.kind==='drawers'){
   if(f.drawerBanks[nicheSlot(to.section,to.level,1-to.column)])delete zone.emptySide;
  }else if(index===sizes.length-1){
@@ -185,6 +176,28 @@ export function relocateBank(fields,from,destination,sourceKeys=null,copy=false,
  if(zone?.kind==='shelves')bank.columnOpening=to.opening;
  else delete bank.columnOpening;
  for(const k of ['height','bottomOffset','shelvesBelow'])delete bank[k];
+ return {keys,added};
+}
+
+export function installRowCopy(f,to,bank,height,keys){
+ f.drawerBanks??=[];
+ checkTarget(f,null,to,true,bank);
+ const result=prepareTarget(f,to,bank,height,keys);
+ f.drawerBanks[cellSlot(f,to)]=bank;
+ return result.keys;
+}
+
+export function relocateBank(fields,from,destination,sourceKeys=null,copy=false,splitRow=false){
+ const f=structuredClone(fields),source=bankCell(f,from),to={...destination,opening:destination.opening??0};
+ const sameColumn=source.section===to.section&&source.level===to.level&&source.column===to.column;
+ const slot=!copy&&!splitRow&&sameColumn?from:cellSlot(f,to),bank=structuredClone(f.drawerBanks[from]);
+ if(address(source)===address(to))throw Error('Выберите другую нишу или измените высоту.');
+ if(f.bottomFit==='none'&&source.level===0&&!copy)throw Error('Перенос нижнего блока меняет опорную полку шкафа без дна.');
+ checkTarget(f,from,to,copy);
+ const src=cellGeometry(f,source);
+ const previousHeight=src.sizes[src.index];
+ if(!copy)sourceLeaves(f,from,source,to);
+ let {keys,added}=prepareTarget(f,to,bank,previousHeight,sourceKeys);
  if(slot!==from)keys=transferDrawerSettings(f,keys,from,slot,!copy);
  f.drawerBanks[slot]=bank;
  return {...result(f,to,keys),added};

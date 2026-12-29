@@ -1,11 +1,11 @@
 import {boardLayer} from './cabinet-inspection.mjs';
-import {dividerKey} from './wardrobe-layout.mjs';
+import {branchPost,branchSlot,branchShelf,dividerKey} from './wardrobe-layout.mjs';
 
 export const drawingParts=[
  '[data-layout-panel]','[data-panel]','[data-shelf-index]','[data-own-panel]','[data-door-id]','[data-cut-part]',
  '[data-post-end]','.divider-handle','[data-rod-id]','[data-fitting-id]','[data-fitted-article]',
  '[data-hinge-article]','[data-hinge]','[data-rod-dimension]','[data-fame-dimension]',
- '[data-drawer-band]','[data-drawer-move]','[data-drawer-dimension]','[data-spacer]',
+ '[data-sheet-drawer]','[data-drawer-band]','[data-drawer-move]','[data-drawer-dimension]','[data-spacer]',
  '[data-light-row]','[data-light-arrow]','[data-measurements]','[data-move-foot]','[data-branch-move]',
  '[data-profile-edge]','[data-front-height-seam]','[data-front-seam]','[data-door-shelf-pick]',
  '[data-assembly-layer]','[data-selected-niche]','.niche-target'
@@ -29,10 +29,15 @@ export function symbolInfo(d,shelf){
  if(d.lightRow!=null||d.lightArrow!=null)return {layer:'light'};
  if(d.hingeArticle!=null||d.hinge!=null)return {layer:'hardware',key:d.hingeKey??d.hinge};
  if(d.fittedArticle!=null)return {layer:'hardware'};
+ if(d.sheetDrawer!=null)return {key:'drawer-'+d.sheetDrawer+'-'+d.row+'-face',layer:'drawer'};
  if(d.drawerBand!=null||d.drawerMove!=null||d.drawerDimension!=null)
   return {layer:'drawer',dimension:d.drawerDimension!=null};
  if(d.moveFoot!=null)return {layer:'feet'};
- if(d.branchMove)return {layer:d.branchMove==='width'?'divider':'shelf'};
+ if(d.branchMove){
+  const zone={section:+d.section,level:+d.niche},id=+d.nestedIndex;
+  return d.branchMove==='width'?{key:branchPost(zone,id),layer:'divider'}:
+   {key:branchShelf(zone,branchSlot(id,+d.branchSide),+d.branchLevel),layer:'shelf'};
+ }
  if(d.frontHeightSeam!=null||d.frontSeam!=null||d.doorShelfPick!=null)return {layer:'front'};
  if(d.assemblyLayer)return {layer:d.assemblyLayer};
  const key=d.ownPanel?'custom-'+d.ownPanel:d.layoutPanel??d.spacer??d.cutPart??d.panel??d.doorId??d.profileEdge??

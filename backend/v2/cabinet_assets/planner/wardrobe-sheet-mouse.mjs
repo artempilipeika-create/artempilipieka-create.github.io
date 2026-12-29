@@ -3,8 +3,8 @@ import {heightLimits,widthLocked} from './wardrobe-cells.mjs';
 import {adjustableHeight,fittingCatalogue,isFittedRod} from './wardrobe-fittings.mjs';
 import {arrow} from './wardrobe-sheet-art.mjs';
 
-const parts='.shelf-target,.divider-handle,[data-post-end],[data-branch-move],[data-bridge-gap],[data-sheet-drawer],[data-rod-id],[data-fitting-id]';
-export const partAt=target=>target?.closest?.(parts);
+export const sheetParts='.shelf-target,.divider-handle,[data-post-end],[data-branch-move],[data-bridge-gap],[data-sheet-drawer],[data-rod-id],[data-fitting-id]';
+export const partAt=target=>target?.closest?.(sheetParts);
 export const sheetCell=d=>({section:Number(d.section),level:Number(d.niche??d.shelfIndex),column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)});
 
 // Selecting a detail can rebuild the entire SVG between the two clicks.
@@ -146,4 +146,4 @@ export function wireSheetMouse(ui,start){
  ui.dialog.addEventListener('close',clear);
  return clear;
 }
-export const sheetHint='+ добавляет деталь. Щелчок выбирает её, двойной открывает размер. Delete удаляет, Ctrl + Z отменяет.';
+export const sheetHint='+ добавить · Двойной щелчок или Enter для размера · Стрелки 1 мм, с Shift 10 мм · Пробел 3D · Delete удалить · Ctrl + Z отменить';

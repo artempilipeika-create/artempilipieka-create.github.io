@@ -219,7 +219,9 @@ export function wirePanelMenu(ui,edit){
   if(!context&&!localOptions().menus)return false;
   if(!context&&(event.detail===0||['machining','lighting'].includes(ui.view)&&!from3d&&event.target.closest('[data-cut-part]')))return false;
   if(!context&&from3d&&item.blank_axis==='front')return false;
-  if(!context&&from3d)show();
+  // A single pick in the filling preview keeps keyboard focus on the
+  // selected part. The context menu and double click still open processing.
+  if(!context&&from3d&&!ui.sheetKeys?.selected().includes(key))show();
   if(!context&&!from3d){
    stage.toggleFields?.(true);
    if(!hardware&&!event.target.closest('[data-door-id],[data-body-part],[data-cut-part]')&&

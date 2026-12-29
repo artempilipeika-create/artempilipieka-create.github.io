@@ -218,7 +218,7 @@ function drawingNavigation(ui){
    const pct=Math.round(scale()*100)+'%';
    if(reset.textContent!==pct)reset.textContent=pct;
  };
- reset.onclick=()=>{if(svg){box=base;paint();}};
+ reset.onclick=ui.fitDrawing=()=>{if(svg){box=base;paint();}};
  function changeScale(x,y,factor){
    const next=Math.max(.5,Math.min(12,scale()*factor));
    box=zoomAt(box,x,y,next/scale());paint();
