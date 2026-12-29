@@ -11,9 +11,9 @@ export const ROOM_STYLES=Object.freeze({
 });
 
 export function roomStylePicker(host,choose,compact=false){
-  const wrap=document.createElement(compact?'details':'section');
+  const wrap=document.createElement('section');
   wrap.className='mf-room-styles';
-  const heading=document.createElement(compact?'summary':'div');
+  const heading=document.createElement(compact?'button':'div');
   heading.className='mf-room-caption';
   const label=document.createElement('strong'),value=document.createElement('span');
   label.textContent='Стиль комнаты';
@@ -40,7 +40,20 @@ export function roomStylePicker(host,choose,compact=false){
   }
   tip.textContent=compact?'Примерка меняет вид комнаты до закрытия проекта. Отделка проекта сохраняется.':
     'В 3D меняется отделка. На карточках показаны примеры. Для обстановки и декора выберите «Живой интерьер».';
-  wrap.append(heading,cards,tip);host.append(wrap);
+  const content=document.createElement('div');
+  content.append(cards,tip);
+  if(compact){
+    heading.type='button';
+    content.id='room-style-options';
+    content.hidden=true;
+    heading.setAttribute('aria-controls',content.id);
+    heading.setAttribute('aria-expanded','false');
+    heading.onclick=()=>{
+      content.hidden=!content.hidden;
+      heading.setAttribute('aria-expanded',String(!content.hidden));
+    };
+  }
+  wrap.append(heading,content);host.append(wrap);
   return (key='project',disabled=false)=>{
     for(const button of buttons){
       button.disabled=disabled;
