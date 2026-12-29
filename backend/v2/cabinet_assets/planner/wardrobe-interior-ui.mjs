@@ -1496,7 +1496,12 @@ export function drawerControls(ui,parent,section){
  bank.faces.forEach((face,i)=>{
    const onFinish=i===0&&bank.faces.length===1&&f.drawerReturns?.some(r=>r.slot===slot);
    const input=millimetres(settings,'Ширина фасада '+(i+1)+', мм',face.width,(n,done)=>{
-     if(done&&onFinish&&ui.returnDrawerWidth?.(slot,i,n))return;
+     if(done&&onFinish&&ui.returnDrawerWidth?.(slot,i,n)){
+      // The drawing may still be waiting for a choice. Keep the saved value
+      // visible when the proposal is cancelled or the input is invalid.
+      if(input.isConnected)input.value=face.width??'';
+      return;
+     }
      const faces=bank.faces.map((p,j)=>{const item={...p};if(i===j){if(n==null)delete item.width;else item.width=n;}return item;});
      set({...bank,faces},done);
    },{min:40,max:1200,step:.5,onFinish});input.placeholder='По проёму';

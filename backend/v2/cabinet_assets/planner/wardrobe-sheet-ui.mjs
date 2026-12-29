@@ -5,7 +5,7 @@ import {changePartition,choose,stepDistance} from './wardrobe-partition-ui.mjs';
 import {narrowRow} from './wardrobe-sheet-width.mjs';
 import {shelfInfo,setSheetFixing,widenSheetRow,moveSheetRow,drawerDock,dockSheetDrawer,attachedCover,detachSheetDrawer} from './wardrobe-sheet-model.mjs';
 import {insertShelves,keysAfterInsertion,cellGeometry} from './wardrobe-cells.mjs';
-import {joinDrawer,drawerReturn,restoreDrawer} from './wardrobe-drawer-return.mjs';
+import {joinDrawer,drawerReturn,drawerReturnPlan} from './wardrobe-drawer-return.mjs';
 import {jointPhotos} from './hardware-photos.mjs';
 import {fixedMethod} from './case-fasteners.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -23,6 +23,44 @@ function button(title,fn){
  const b=element('button',title);b.type='button';b.onclick=fn;return b;
 }
 const address=d=>({section:Number(d.section),level:Number(d.niche??d.shelfIndex),column:d.column==null?null:Number(d.column),opening:Number(d.opening??0)});
+
+// Project only the proposed panels on the existing drawing. A hover or
+// keyboard focus changes the dashed outlines without touching the model.
+function returnPreview(ui,box,slot,options){
+ const root=ui.drawing,old=ui.previewBuilt?.parts;
+ const target='drawer-'+slot+'-0-face';
+ const face=old?.find(p=>p.key===target)?.item;
+ const rect=root.querySelector('[data-layout-panel="'+target+'"] rect');
+ if(!rect||!face?.width)return;
+ const scale=Number(rect.getAttribute('width'))/face.width;
+ if(!(scale>0))return;
+ const x=Number(rect.getAttribute('x'))-(face.x-face.width/2)*scale;
+ const y=Number(rect.getAttribute('y'))+(face.elevation_mm+face.height)*scale;
+ const svg=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag);
+ const group=svg('g');group.dataset.drawerReturnPreview='';
+ group.setAttribute('pointer-events','none');group.setAttribute('aria-hidden','true');
+ rect.parentNode.parentNode.append(group);
+ const samePanel=(a,b)=>a.x===b.x&&a.width===b.width&&a.height===b.height&&a.elevation_mm===b.elevation_mm;
+ function show(option){
+  group.replaceChildren();
+  if(!option)return;
+  for(const {key,item} of option.parts){
+   if(!key.startsWith('shelf-')&&!key.endsWith('-divider')&&!key.startsWith('divider-')&&key!==option.faceKey)continue;
+   if(old.some(p=>samePanel(p.item,item)))continue;
+   const node=svg('rect'),board=key!==option.faceKey;
+   const attrs={x:x+(item.x-item.width/2)*scale,y:y-(item.elevation_mm+item.height)*scale,
+    width:item.width*scale,height:item.height*scale,fill:'#19885c','fill-opacity':board?'.30':'.08',
+    stroke:'#07683f','stroke-width':'1.1','stroke-dasharray':'3 1.8'};
+   for(const [name,value] of Object.entries(attrs))node.setAttribute(name,value);
+   group.append(node);
+  }
+ }
+ for(const [i,button] of [...box.querySelectorAll('button')].entries()){
+  button.onpointerenter=button.onfocus=()=>show(options[i]);
+ }
+ box.addEventListener('click',()=>group.remove(),true);
+ show(options[0]);
+}
 
 export function wireSheet(ui){
  const root=ui.drawing;
@@ -207,13 +245,29 @@ export function wireSheet(ui){
  function narrow(slot,index,width,height){
   const record=drawerReturn(ui.fields,slot,index);
   if(!record||width==null||width>record.width)return false;
-  const result=restoreDrawer(ui.fields,slot,index,ui.sourceKeys,width);
-  if(height!=null){
-   const bank=result.fields.drawerBanks[record.origin];
-   result.fields=resizeDrawerFace(result.fields,record.origin,record.row,height,record.row+1<bank.faces.length?'above':'block');
-   checkedBank(result.fields);
-  }
-  afterDrawer(result,result.index);
+  const plan=drawerReturnPlan(ui.fields,slot,index,ui.sourceKeys,width,result=>{
+   if(height!=null){
+    const bank=result.fields.drawerBanks[record.origin];
+    result.fields=resizeDrawerFace(result.fields,record.origin,record.row,height,record.row+1<bank.faces.length?'above':'block');
+    checkedBank(result.fields);
+   }
+   return result;
+  });
+  if(plan.result){afterDrawer(plan.result,plan.result.index);return true;}
+  close();
+  const stamp=JSON.stringify(ui.fields);
+  const box=choose(ui,plan.title,plan.options.map(({label,result})=>[label,()=>attempt(()=>{
+   if(stamp!==JSON.stringify(ui.fields))throw Error('Размеры изменились. Сузьте шуфляду ещё раз.');
+   afterDrawer(result,result.index);
+  })]));
+  box.dataset.drawerReturnChoice='';
+  box.querySelector('p').after(element('p',plan.note));
+  const cancel=box.lastElementChild;
+  box.onkeydown=e=>{
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel.click();}
+  };
+  returnPreview(ui,box,slot,plan.options);
+  box.scrollIntoView({block:'nearest'});
   return true;
  }
  ui.returnDrawerWidth=(slot,index,width)=>{

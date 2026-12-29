@@ -2,7 +2,9 @@
 // opening data that moved during the join is carried through a saved project.
 import {bankCell,checkedBank} from './wardrobe-bank-move.mjs';
 import {columnOpenings,splitAt,nicheSlot,levelOf,sectionOf} from './wardrobe-layout.mjs';
-import {nicheOpenings} from './wardrobe-niches.mjs';
+import {nicheOpenings,mmText} from './wardrobe-niches.mjs';
+import {returnPositions} from './wardrobe-drawer-positions.mjs';
+import {coupeReport,accessText} from './coupe-access.mjs';
 import {insertShelves,keysAfterInsertion} from './wardrobe-cells.mjs';
 import {shelfRows,defaultShelf} from './shelf-choices.mjs';
 
@@ -175,13 +177,15 @@ function oppositeHalf(f,cell,r,keys){
  return keysAfterInsertion(keys,other,1);
 }
 
-export function restoreDrawer(fields,slot,index,sourceKeys=null,requested=null){
+// Build each option on an independent copy. Neither opening the dialog nor
+// rejecting a candidate consumes the saved return or the user's source keys.
+export function drawerReturnPlan(fields,slot,index,sourceKeys=null,requested=null,finish=result=>result){
  const r=drawerReturn(fields,slot,index);
  if(!r)return null;
  const f=structuredClone(fields),now=checkedBank(f).spec;
- for(const name of geometry)if(!sameLayout(now,r.joined,name))throw changed();
+ const moved=geometry.some(name=>!sameLayout(now,r.joined,name));
  for(const name of names){
-  if(!finishes.includes(name)&&!(name in r.before)&&!(name in r.joined))continue;
+  if(!finishes.includes(name)&&!(name in r.before)&&!(name in r.joined)&&!geometry.includes(name))continue;
   if(['handleGroups','backDivider','dividerJoints'].includes(name)&&!same(now[name],r.joined[name]))throw changed();
   assign(f,name,r.before[name]);
  }
@@ -190,6 +194,44 @@ export function restoreDrawer(fields,slot,index,sourceKeys=null,requested=null){
  restoreBanks(f,now,r);
  for(const name of ['rods','fittings'])restoreHardware(f,now,r,name);
  restoreSettings(f,now,r);
+ let plan=null;
+ if(moved){
+  const joined={...now};
+  for(const name of names)assign(joined,name,r.joined[name]);
+  plan=returnPositions(f,joined,now,r,same);
+ }
+ if(!plan)return {result:finish(completeReturn(f,r,sourceKeys,requested).result)};
+ const options=[],issues=[];
+ for(const variant of plan.variants){
+  try{
+   const draft=structuredClone(f);
+   const widths=variant.apply(draft);
+   const {result,width,built}=completeReturn(draft,r,sourceKeys,requested);
+   const shifted=widths[0]!==plan.originalWidths[0];
+   const hit=coupeReport(built.spec,built.items,built.fittings).find(v=>v.status==='error'&&v.slot===r.origin&&v.index===r.row);
+   // Original drafts remain editable. Do not propose a new post position
+   // that would prevent the restored drawer from passing the sliding door.
+   if(hit&&shifted)throw Error(accessText(hit));
+   if(hit&&!issues.includes(accessText(hit)))issues.push(accessText(hit));
+   const label=variant.label+(shifted?' · '+widths.join(' / ')+' мм · фасад '+mmText(width)+' мм':'');
+   const next=finish(result);
+   const parts=next.fields===draft?built.parts:checkedBank(next.fields).parts;
+   options.push({label,result:next,parts,faceKey:'drawer-'+r.origin+'-'+r.row+'-face'});
+  }catch(error){issues.push(variant.label+' — '+error.message);}
+ }
+ const title='Вернуть перегородку · проёмы слева и справа '+plan.originalWidths.join(' / ')+' мм';
+ const note=plan.changes.join('. ')+'.'+(issues.length?' '+issues.join(' '):'');
+ if(!options.length)throw Error(title+'. '+note);
+ return {title,note,options};
+}
+
+export function restoreDrawer(fields,slot,index,sourceKeys=null,requested=null){
+ const plan=drawerReturnPlan(fields,slot,index,sourceKeys,requested);
+ if(plan?.options)throw Object.assign(Error(plan.title+'. '+plan.note),{returnOptions:plan.options});
+ return plan?.result??null;
+}
+
+function completeReturn(f,r,sourceKeys,requested){
  const cell=bankCell(f,r.origin);
  const saved=f.drawerBanks[r.origin].faces[r.row];
  if(requested!=null&&requested<r.width)saved.width=requested;
@@ -207,5 +249,5 @@ export function restoreDrawer(fields,slot,index,sourceKeys=null,requested=null){
  const built=checkedBank(f);
  if(built.rodIssues?.length)throw Error(built.rodIssues[0]);
  for(const name of finishes)for(const key of Object.keys(f[name]??{}))if(!built.spec[name]?.[key])throw changed();
- return {fields:f,keys:result,cell,index:r.row};
+ return {result:{fields:f,keys:result,cell,index:r.row},width:built.drawerBanks[r.origin].faces[r.row].width,built};
 }
