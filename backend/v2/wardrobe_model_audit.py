@@ -3,7 +3,7 @@
 Only read model data. Do not execute embedded scripts or open fragment paths.
 """
 from collections import Counter, defaultdict
-from math import dist
+from math import atan2, cos, dist, sin, tan
 from statistics import median
 import logging
 import re
@@ -141,8 +141,7 @@ def props(node):
     return {v.values.get('Name'): v.values.get('Value') for v in node.get('Params').get('User').all('Var')}
 
 
-def read_machining(node, part, lines):
-    origin = [min(p[axis] for line in lines for p in line) for axis in (0, 1)]
+def read_machining(node, part, origin):
     ops = []
     for cut in node.get('Cuts').children:
         try:
@@ -164,8 +163,10 @@ def read_model(data):
             owner = None
             part = model.panel(obj, transform, parents, number)
             lines = model.segments(obj.values['Contour'])
+            origin = [min(p[axis] for line in lines for p in line) for axis in (0, 1)]
+            contour = [[subtract(p, origin) for p in line] for line in lines]
             part.update(id=attrs.get('MF.Panel.ID'), mark=attrs.get('Позиция конструктора'),
-                        ops=read_machining(obj, part, lines), contour=lines, kit=kit)
+                        ops=read_machining(obj, part, origin), contour=contour, kit=kit)
             panels.append(part)
         elif attrs.get('MF.191') or (not owner and family(name)):
             owner = dict(key=attrs.get('MF.191'), kind=family(name), name=name[:100],
@@ -255,6 +256,51 @@ def by_edge(line, dim):
     return any(all(abs(p[i]-limit) <= EPS for p in line) for i in (0, 1) for limit in (0, dim[i]))
 
 
+def polygon_matches(op, dim, block):
+    # A fillet removes the vertex, so the finished contour can be smaller than
+    # the original bounding box. Compare tangents and arc midpoints in panel space.
+    x0, y0, x1, y1 = bounds(op, dim)
+    points = [(x1-u if op['fromX'] else x0+u, y1-v if op['fromY'] else y0+v)
+              for u,v in op['vertices']]
+    winding = sum(a[0]*b[1]-a[1]*b[0] for a,b in zip(points, points[1:]+points[:1]))
+    corners, remaining = [], list(block)
+
+    def consume(a, b, mid=None):
+        for i, line in enumerate(remaining):
+            if (mid is None) != (len(line)==2):
+                continue
+            if mid is not None and not near(mid, line[len(line)//2]):
+                continue
+            if (near(a, line[0]) and near(b, line[-1])) or (near(b, line[0]) and near(a, line[-1])):
+                remaining.pop(i)
+                return True
+        return False
+
+    r = op.get('r') or 0
+    for i, p in enumerate(points):
+        a, b = points[i-1], points[(i+1) % len(points)]
+        u, v = [d/dist(a,p) for d in subtract(p,a)]
+        s, t = [d/dist(p,b) for d in subtract(b,p)]
+        turn = atan2(u*t-v*s, u*s+v*t)
+        if not r or turn*winding <= 0:
+            corners.append((p, p))
+            continue
+        length = r*tan(abs(turn)/2)
+        start = (p[0]-u*length, p[1]-v*length)
+        end = (p[0]+s*length, p[1]+t*length)
+        signed = r if turn>0 else -r
+        cx, cy = start[0]-v*signed, start[1]+u*signed
+        angle = atan2(start[1]-cy, start[0]-cx)+turn/2
+        if not consume(start, end, (cx+r*cos(angle), cy+r*sin(angle))):
+            return False
+        corners.append((start, end))
+    for i, (start, _) in enumerate(corners):
+        prev = corners[i-1][1]
+        if dist(prev, start)>1e-8 and not consume(prev, start):
+            return False
+    return not remaining
+
+
 def check_outline(row, part):
     # A recess replaces the perimeter between its endpoints. A hole adds a closed ring.
     if row['special']:
@@ -267,6 +313,10 @@ def check_outline(row, part):
             return False
         for line in block:
             inner.remove(line)
+        if op['kind'] == 'polygon':
+            if not polygon_matches(op, row['dim'], block):
+                return False
+            continue
         u, v = zip(*(p for line in block for p in line))
         if not near([min(u), min(v), max(u), max(v)], [x, y, a, b]):
             return False

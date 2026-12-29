@@ -119,6 +119,29 @@ def test_saved_model_audit_checks_both_panel_contacts_and_actual_bores(coupe):
         assert 'вставок' in str(audit.inspect(model(inserts=1),ref)['issues'])
 
 
+def test_rounded_polygon_matches_tangency_points_not_untrimmed_vertices():
+    # Coordinates from the importer's 7 mm radius trial on an oblique triangle.
+    op = dict(kind='polygon', fromX=False, fromY=False, x=245, y=211, w=140, h=115,
+              vertices=[[0,0],[140,8],[66,115]], r=7)
+    a, b, c = (251.433752,222.210325), (305.479728,316.381344), (317.308204,316.878679)
+    d, e, f = (377.905207,229.258686), (372.547274,218.288416), (257.904294,211.737388)
+    def arc(o, p, q):
+        return struct.pack('<B6dB',18,*o,*p,*q,0)
+    def line(p, q):
+        return struct.pack('<B4d',16,*p,*q)
+    contour = struct.pack('<I',6) + b''.join((
+        line(a,b), arc((311.550922,312.897007),b,c), line(c,d),
+        arc((372.147926,225.277015),d,e), line(e,f), arc((257.504945,218.725988),f,a)))
+    part = dict(dim=[495,602,18], contour=audit.model.segments(contour))
+    row = dict(dim=part['dim'], special=False, openings=[op])
+    assert audit.check_outline(row, part)
+    for change in (dict(r=6.9), dict(x=246), dict(vertices=[[0,0],[140,8],[68,115]])):
+        assert not audit.check_outline(dict(row, openings=[dict(op, **change)]), part)
+    op.update(fromX=True, fromY=True)
+    flipped = [[(495-x,602-y) for x,y in reversed(segment)] for segment in part['contour']]
+    assert audit.check_outline(row, dict(part, contour=flipped))
+
+
 def test_no_cross_panel_pair_or_false_pass_with_missing_input():
     ref = reference()
     ref['fittings'][1]['host']='another'
