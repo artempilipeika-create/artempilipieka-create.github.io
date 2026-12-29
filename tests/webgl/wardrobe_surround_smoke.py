@@ -879,6 +879,14 @@ def ready_layouts(page, projects, project_id):
     form.locator('.wardrobe-figure [data-fitting-id]').press('Enter')
     expect(button(form,'Прямоугольная FAME')).to_have_attribute('aria-pressed','true')
     expect(form.locator('[data-installed-fitting="113750-side"]')).to_be_visible()
+    # Focus + Enter must still select the installed fitting first. A second
+    # Enter opens its exact dimension, and Escape leaves the same article.
+    expect(form.locator('.mf-measure')).to_have_count(0)
+    page.keyboard.press('Enter')
+    expect(form.locator('.mf-measure input')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(form.locator('.mf-measure')).to_have_count(0)
+    expect(form.locator('[data-installed-fitting="113750-side"]')).to_be_visible()
     print('PASS FAME in rods, both holders in purchasing, local drawers below FAME and in a preset top opening, native export and reopen',flush=True)
 
 

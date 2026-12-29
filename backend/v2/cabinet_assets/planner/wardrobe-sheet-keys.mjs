@@ -310,7 +310,9 @@ export function wireSheetKeys(ui,{current,pick,close,remove,exact,apply,resize,d
   const d=usable?hit.dataset:{};
   const multi=group.active();
   if(!action&&e.key==='Escape'&&(usable||multi))action='escape';
-  if(!action&&e.key==='Enter'&&usable&&!e.ctrlKey&&!e.metaKey&&!e.altKey)action='exact';
+  // Tab only moves focus. The first Enter activates the existing card.
+  // A selected handle (mouse or keyboard) is ready for precise input.
+  if(!action&&e.key==='Enter'&&usable&&current()===hit&&!e.ctrlKey&&!e.metaKey&&!e.altKey)action='exact';
   const delta=usable?arrowDelta(e,d.dragMm==='width'||d.branchMove==='width'):undefined;
   if(!action&&delta!=null)action='arrow';
   if(!action)return;
