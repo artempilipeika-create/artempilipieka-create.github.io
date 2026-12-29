@@ -88,6 +88,11 @@ export function prepareMove(ui,drag,geometry){
  const guide=node('line',{x1:width?x:v.x,x2:width?x:v.x+v.width,y1:width?v.y:y,y2:width?v.y+v.height:y,
   stroke:'#14735c','stroke-dasharray':'3 2',visibility:'hidden'});
  layer.append(origin,guide,live);svg.append(layer);
+ // Show the actual member changing length next to the moving support.
+ const span=drag.edge?.querySelector('rect')?.getBBox();
+ const left=span&&x<span.x+span.width/2;
+ const member=span&&node('rect',{x:span.x,y:span.y+span.height/2-thick/2,width:span.width,height:thick,rx:.5,fill:'#c8eadc',stroke:'#11674b'});
+ if(member)layer.append(member);
  let timer;
  const conflict=message=>{
   drag.issue=message;
@@ -104,6 +109,10 @@ export function prepareMove(ui,drag,geometry){
   layer.setAttribute('visibility','visible');guide.setAttribute('visibility',snap?'visible':'hidden');
   for(const n of [live,guide,target])n.setAttribute('transform',translation);
   linked?.(-delta*k);
+  if(member){
+   member.setAttribute('width',Math.max(1,span.width+(left?-1:1)*delta*k));
+   if(left)member.setAttribute('x',span.x+delta*k);
+  }
   target.classList.add('moving');
   const current=drag.shown,other=bounds.other+bounds.current-current;
   const labels=width?['Слева','справа']:['Снизу','сверху'];

@@ -1,3 +1,4 @@
+import {wireSheetMouse} from './wardrobe-sheet-mouse.mjs';
 import {sameRodCell} from './wardrobe-rods.mjs';
 import {cellLockChoices,shelfInsertionChoices,showLockChoice} from './wardrobe-lock-choice.mjs';
 import {applyDrawingLayers} from './wardrobe-drawing-layers.mjs';
@@ -633,8 +634,9 @@ export function wireCellDrag(ui){
     ui.description.textContent=(width?'Ширина':'Высота')+' в свету · '+(shown+delta)+' мм';
    }catch(error){ui.output.textContent=error.message;}
  });
- root.addEventListener('pointerdown',event=>{
-   const target=event.target.closest('[data-drag-mm]');
+ ui.clearSheetGuide=wireSheetMouse(ui,start);
+ root.addEventListener('pointerdown',event=>start(event,event.target.closest('[data-drag-mm]')));
+ function start(event,target,picked=target){
    if(!target||ui.busy||event.button!==0||drag)return;
    const d=target.dataset,svg=target.ownerSVGElement,matrix=svg.getScreenCTM();
    if(!matrix)return;
@@ -646,18 +648,18 @@ export function wireCellDrag(ui){
      if(!width&&g.reason&&!copy&&(!g.locks.some(k=>k===g.index||k===g.other)||ui.isDesk||ui.isDresser))return;
      const value=width?g.widths[g.widthIndex]:g.sizes[g.index];
      const scale=Number(d.scale)*(width?matrix.a:matrix.d);
-     target.setPointerCapture(event.pointerId);
+     picked.setPointerCapture(event.pointerId);
      const shown=width?value:cellGeometry(ui.fields,cell,ui.previewBuilt?.installedLevels).sizes[g.index];
-     drag={cell,width,value,shown,scale,start:width?event.clientX:event.clientY,id:event.pointerId,target,moved:false,delta:0,startX:event.clientX,rect:target.getBoundingClientRect()};
+     drag={cell,width,value,shown,scale,start:width?event.clientX:event.clientY,id:event.pointerId,target,moved:false,delta:0,startX:event.clientX,rect:target.getBoundingClientRect(),edge:picked===target?null:picked};
      if(copy){drag.clip=group.clip(cell);drag.through=true;}
      else prepareMove(ui,drag,g);
      preciseDrag(ui,drag,preview,finish);
    }catch(error){
      drag?.cleanup?.();drag=null;
-     if(target.hasPointerCapture(event.pointerId))target.releasePointerCapture(event.pointerId);
+     if(picked.hasPointerCapture(event.pointerId))picked.releasePointerCapture(event.pointerId);
      ui.output.textContent=error.message;
    }
- });
+ }
  root.addEventListener('pointermove',event=>{
    if(!drag||event.pointerId!==drag.id)return;
    const delta=(drag.width?event.clientX:event.clientY)-drag.start;

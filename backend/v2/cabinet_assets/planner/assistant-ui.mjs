@@ -1,4 +1,5 @@
 import {wireSheet} from './wardrobe-sheet-ui.mjs';
+import {sheetHint} from './wardrobe-sheet-mouse.mjs';
 import {CabinetPreview} from './cabinet-preview.mjs';
 import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {CoupePreview,sample,insertCard} from './coupe-preview.mjs';
@@ -1582,7 +1583,7 @@ export class AssistantUI{
    this.description.textContent=built.rodIssues.length?built.rodIssues.join(' '):built.drawerIssues.length?built.drawerIssues.join(' '):
     hingeWarning?hingeWarning:
     splitAxes?'Оси петель на высоте '+splitAxes.y+' и '+peer.y+' мм от пола. Разница '+Number(Math.abs(splitAxes.y-peer.y).toFixed(3))+' мм из-за шуфляд или встречного крепежа. Проверьте заглубление блока и отступ петель.':
-    view==='sections'&&this.sheetActions?'Нажмите + в нише, чтобы добавить деталь. Delete удаляет выделенную деталь. Ctrl + Z отменяет действие.':
+    view==='sections'&&this.sheetActions?sheetHint:
     view==='sections'?(this.step===0&&!this.isCoupe?'Потяните боковину, крышу или дно. Нажмите на размер для ввода или на деталь для её настройки.':'Нажмите на нишу или размер. Полку, штангу и перегородку можно перетащить.'):caption;
    if(this.interior!=='rod'&&built.rods.length&&this.fields.depth<500)this.description.textContent+=' Глубина корпуса '+this.fields.depth+' мм. Проверьте место для плечиков перед фасадом.';
    updateNicheResult(this,built);

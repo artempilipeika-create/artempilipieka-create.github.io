@@ -1095,10 +1095,17 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
  & [data-sheet-add]:hover circle,& [data-sheet-add]:focus circle{fill:#d7efe5;stroke:#156247}
  & [data-sheet-drawer]{cursor:grab;touch-action:none}
  & [data-sheet-drawer]:is(:focus,:hover,[aria-pressed=true])>rect{stroke:#116749;stroke-width:1}
- & [data-sheet-drawer]:not(:hover,:focus,[aria-pressed=true],.sheet-moving) :is([data-row-width],[data-row-height]){opacity:0}
+ & [data-sheet-drawer]:not(:hover,:focus,[aria-pressed=true],.sheet-moving) :is([data-row-width],[data-row-height],[data-row-bottom]){opacity:0}
  & .sheet-moving{opacity:.68;cursor:grabbing;pointer-events:none}
  & .shelf-target[data-sheet-picked]>rect:last-child{fill:#116749;fill-opacity:.6}
  & [data-main-post]{cursor:ns-resize;touch-action:none}
+ & [data-sheet-cursor=x]{cursor:ew-resize}
+ & [data-sheet-cursor=y]{cursor:ns-resize}
+ & [data-sheet-cursor=move]{cursor:grab}
+ & [data-sheet-cursor=fixed]{cursor:pointer}
+ & [data-sheet-support]>rect:first-child{fill:#12845d;fill-opacity:.46}
+ & [data-sheet-guide]{filter:drop-shadow(0 1px 1px #164a353d)}
+ & [data-sheet-drawer] :is([data-row-height],[data-row-bottom],[data-row-width]):hover rect:last-child{fill:#0a9460}
  & :is(.divider-handle,[data-branch-move],[data-rod-id],[data-fitting-id])[data-sheet-picked] rect,
  & .divider-handle:hover rect{fill:#148058;fill-opacity:.25}
 }

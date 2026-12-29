@@ -273,6 +273,38 @@ export function stepRod(spec,rod,delta,levels){
  return moved;
 }
 
+// The value on the elevation is always the centreline measured from the
+// top of this opening. Keep the rod's original anchor, depth and article.
+export function sheetRodEdit(fields,d,built,commit){
+ const classic=d.rodId!=null,levels=built.installedLevels;
+ const item=classic?fields.rods?.find(r=>r.id===d.rodId):fields.fittings?.find(r=>r.id===d.fittingId);
+ if(!item||!classic&&!isFittedRod(item))return null;
+ const room=rodRoom(fields,item,levels),height=room.high-room.low;
+ const product=!classic&&fittingCatalogue[item.variant],drop=classic?0:fameAxisDrop(product.mount);
+ if(drop==null)return null;
+ const placed=classic?resolvedRod(fields,item,room):planFitting(fields,item,levels);
+ const value=classic&&placed.anchor!=='top'?height-placed.offset:placed.offset+drop;
+ const limits=classic?rodLimits(room,item.article,'top'):fittingLimits(product,room);
+ const fixed=!classic&&product.mount!=='spanSide',locked=!!item.lockHeight||fixed;
+ const min=Math.ceil(limits.min+drop),max=Math.floor(limits.max+drop);
+ const title='От верха ниши до оси '+(classic?'штанги':'FAME')+', мм'+(fixed?' · по держателям':'');
+ return {value,title,locked,tools:false,preview(f,action,mm){
+   if(mm===value)return {message:'Ось · '+value+' мм',commit(){}};
+   if(locked)throw Error('Высота штанги зафиксирована.');
+   if(!Number.isInteger(mm)||mm<min||mm>max)throw Error('Введите целое число от '+min+' до '+max+' мм.');
+   if(classic){
+    const rod=movedRod(f,item,item,room.high-mm,levels);
+    if((rod.anchor==='top'?rod.offset:height-rod.offset)!==mm)throw Error('Проверьте положение держателей.');
+    f.rods=f.rods.map(r=>r.id===item.id?rod:r);
+   }else{
+    const next={...item,offset:mm-drop};
+    f.fittings=checkedFitting(f,next,levels,built.parts).fittings;
+   }
+   if(f.fittings?.length)checkFameMounts(f,planFittings(f,levels),planRods(f,levels),built.parts);
+   return {commit:()=>commit(f),message:'Ось · '+mm+' мм'+(classic?'':' · отступ '+String(mm-drop).replace('.',',')+' мм')};
+ }};
+}
+
 export function wireRodDrag(ui){
  wireFittingDrag(ui);
  const root=ui.drawing;let drag=null;

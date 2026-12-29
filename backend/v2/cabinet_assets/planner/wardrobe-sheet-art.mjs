@@ -31,9 +31,9 @@ export function supportPreview(ui,section,index,target){
 }
 import {footHeight} from './plinth-options.mjs';
 const n=v=>Math.round(v*100)/100;
-function arrow(x,y,vertical,r=5){
+export function arrow(x,y,vertical,r=5,both=false){
  return '<circle cx="'+n(x)+'" cy="'+n(y)+'" r="'+n(r)+'" fill="#126348" stroke="white" stroke-width=".85"/>'+
-  '<path transform="translate('+n(x)+' '+n(y)+') rotate('+(vertical?90:0)+') scale('+n(r/5)+')" d="M-2.6 0h5.2m-1.6 -1.6 1.6 1.6 -1.6 1.6M-1 -1.6l-1.6 1.6 1.6 1.6" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width=".8"/>';
+  '<path transform="translate('+n(x)+' '+n(y)+') rotate('+(vertical?90:0)+') scale('+n(r/5)+')" d="M-2.6 0h5.2m-1.6 -1.6 1.6 1.6 -1.6 1.6M-1 -1.6l-1.6 1.6 1.6 1.6'+(both?'M0 -2.6v5.2m-1.6 -1.6L0 2.6 1.6 1M-1.6 -1 0 -2.6 1.6 -1':'')+'" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width=".8"/>';
 }
 export function postGrips(section,level,x,high,low,local,column,multi,k,nestedIndex=null){
  const r=Math.min(5.35,Math.max(2.4,(low-high)/6.7));
@@ -84,9 +84,15 @@ export function drawerTargets(built,X,Y,k,active){
     out+='<g data-row-width="'+dir+'" data-across="'+across+'" cursor="ew-resize"><title>'+(across?'Потяните через перегородку до боковины':'Изменить ширину шуфляды')+'</title>'+
       '<rect x="'+n(dx-3.5)+'" y="'+n(y)+'" width="7" height="'+n(h)+'" fill="transparent"/>'+arrow(dx,cy,false,Math.min(3.35,h/2))+'</g>';
    }
-   out+='<g data-row-height="" cursor="ns-resize"><title>Изменить высоту</title>'+
-    '<rect x="'+n(m-6)+'" y="'+n(y-1)+'" width="12" height="6" fill="transparent"/>'+
-    '<rect x="'+n(m-3.5)+'" y="'+n(y+.5)+'" width="7" height="1.7" rx=".85" fill="#17664e"/></g></g>';
+   // A lower edge is adjustable only against another face in the same bank.
+   const span=Math.max(4,w-16),grip=Math.min(5.5,h*.28);
+   for(const bottom of i?[false,true]:[false]){
+    const attr=bottom?'data-row-bottom':'data-row-height';
+    out+='<g '+attr+'="" cursor="ns-resize"><title>'+(bottom?'Нижний':'Верхний')+' край · изменить высоту</title>'+
+     '<rect x="'+n(m-span/2)+'" y="'+n(bottom?y+h-grip:y-.5)+'" width="'+n(span)+'" height="'+n(grip+.5)+'" fill="transparent"/>'+
+     '<rect x="'+n(m-3.5)+'" y="'+n(bottom?y+h-2.2:y+.5)+'" width="7" height="1.7" rx=".85" fill="#17664e"/></g>';
+   }
+   out+='</g>';
   }
  }
  return out;
