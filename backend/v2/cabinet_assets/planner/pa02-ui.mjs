@@ -1,6 +1,11 @@
 import {paintFill,fillClick,fillInput,moveLevel,paEscape} from './pa02-fill-ui.mjs';
 import {paPlan,paFreeRun,paLayout,paDepth,paSpan,paShapes,paMounts,paColors,paMetal,paSetClear,paMove,paDistribute} from './pa02-plan.mjs';
 
+export const paPhotos={
+  straight:'dressing-pa02-straight',left:'dressing-pa02-l-left',right:'dressing-pa02-l-right',
+  u:'dressing-pa02-u',parallel:'dressing-pa02-parallel'
+};
+
 export function paPicture(){
   const el=document.createElement('canvas');
   el.width=el.height=420;el.setAttribute('aria-hidden','true');
@@ -173,6 +178,7 @@ export class PA02UI{
     if(this.tab==='fill')paintFill(this,left,right,p,tone);
     else{
     const scroll=right.querySelector('.pa-scroll')?.scrollLeft||0;
+    const focused=left.querySelector('.pa-shapes button:focus')?.value;
     left.innerHTML='<h3>Форма в плане</h3><div class="pa-shapes">'+tabs(paShapes,'shape',r.shape)+'</div>'+
       '<div class="pa-between"><h3>Вдоль стены</h3><button data-pa="fit">По комнате</button></div>'+
       '<div class="pa-choice">'+[0,90,180,270].map((v,i)=>tile('wall',v,this.rotation,'ABCD'[i]+' · '+(v%180?this.room.depth:this.room.width))).join('')+'</div>'+
@@ -183,6 +189,7 @@ export class PA02UI{
       '<p>KPP 01 внизу · '+p.top+(p.wall?' на стене · угол UPA 45°':' вверху')+'</p>'+
       '<h3>Отделка профиля</h3><div class="pa-choice">'+Object.entries(paColors).map(([v,n])=>
         tile('finish',v,r.finish,'<i></i>'+n+'<br>'+v)).join('')+'</div>';
+    globalThis.MF_CHOICE_CARDS.studioOptions(left.querySelector('.pa-shapes'),paPhotos,focused);
     right.innerHTML='<div class="pa-overview">'+footprint(p,row,tone)+'<div><h3>План · '+p.bays+' секц.</h3><p>'+
       w+' × '+d+' мм'+(p.aisle!==null?'<br>Проход '+p.aisle+' мм':'')+'<br>Стоек '+p.posts.length+' · '+fmt(p.metres)+' м PA 02</p></div></div>'+
       '<div class="pa-choice">'+p.runs.map(v=>tile('row',v.i,row,v.name)).join('')+'</div>'+

@@ -302,6 +302,9 @@
 #ts-doors .ts-systems button{display:grid;justify-items:center;align-content:start;gap:6px}
 #ts-doors [data-ts=pull] svg{width:80px;max-width:100%;height:28px;display:block;margin:auto}
 #ts-doors .ts-systems{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row}
+#pa02 .pa-shapes img,#ts-doors .ts-systems img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain;border-radius:5px}
+#ts-doors .ts-systems button:has(img){grid-template-columns:minmax(0,1fr);padding:5px 5px 8px}
+#ts-doors .ts-systems button:focus-visible{outline:2px solid #bf8d3c;outline-offset:1px}
 #ts-doors .ts-systems svg{height:40px;width:100%;max-width:96px}
 #ts-doors .ts-stiles svg{display:block;width:40px;height:38px;fill:currentColor;margin:0 auto 4px}
 #ts-doors .ts-line{overflow-wrap:anywhere}
@@ -351,8 +354,7 @@
 #pa02 section{padding:12px 20px 20px;min-width:0}
 #pa02 section+section{background:#f5f7f4;border-left:1px solid #dfe9e0}
 #pa02 .pa-shapes,#pa02 .pa-mount,#pa02 .pa-dims{display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
-#pa02 .pa-shapes{grid-template-columns:repeat(5,minmax(0,1fr))}
-#pa02 .pa-shapes button{font-size:11px;padding:4px 2px 8px;overflow-wrap:anywhere;hyphens:auto}
+#pa02 .pa-shapes button{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;padding:4px 4px 8px;overflow-wrap:anywhere;hyphens:auto}
 #pa02 button svg{display:block;width:100%;margin:auto auto 4px;max-width:62px}
 #pa02 .pa-choice button{flex:1}
 #pa02 .pa-between{margin:8px 0}
@@ -393,7 +395,7 @@
 @media(max-width:940px){
  #pa02 .pa-body{display:block}
  #pa02 section{padding:8px 12px 14px}
- #pa02 .pa-shapes{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #pa02 .pa-shapes{grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr))}
  #pa02 header,#pa02 footer{padding:10px 12px}
  #pa02 .pa-choice{gap:4px}
  #pa02 .pa-choice button{padding:5px;font-size:11px}

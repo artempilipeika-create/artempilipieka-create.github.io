@@ -10,6 +10,10 @@ const docs=(p,r)=>'https://modusline.by/site/files/1/'+(p.sync?'sistema-sinhronn
   r.system==='AIR'?'modus_2026_tehnicheskij-katalog.pdf#page=97':r.system==='AIR_SOFT'?'podvesnaya-sistema-air-soft-2024.pdf':
   r.system==='TSL'?'modus_2026_tehnicheskoe-opisanie-sistemy-tsl.pdf':'teleskopicheskaya-sistema-t-910n-obnovlennaya.pdf');
 const bases={TS2:'TS · 2 + 1',TS3:'TS · 3 + 1',TSL:'TSL · 3',T911N:'T 911N',AIR:'AIR',AIR_SOFT:'AIR SOFT'};
+export const partitionPhotos={
+  TS2:'partition-ts-2-plus-1',TS3:'partition-ts-3-plus-1',TSL:'partition-tsl-3',
+  T911N:'partition-t-911n',AIR:'partition-air',AIR_SOFT:'partition-air-soft'
+};
 const family=k=>({TS2W:'TS2',TS3W:'TS3',T911W:'T911N'})[k]||k;
 const wallKey=k=>({TS2:'TS2W',TS3:'TS3W',T911N:'T911W'})[family(k)];
 const airTones=(key,id)=>key==='AIR_SOFT'&&id!=='160'?{A00:'Серебро A00',A25:'Чёрный браш A25 · трек A26'}:{A00:'Серебро A00'};
@@ -220,6 +224,7 @@ export class PartitionUI{
   }
   paint(){
     const d=this.dialog,r=this.recipe,L=r.system==='TSL',row=r.leaves[this.active];
+    const focused=d.querySelector('.ts-systems button:focus')?.value;
     const scroll=d.querySelector('main')?.scrollTop||0;
     const base=family(r.system),air=isAir(base),sync=base==='T911N',wall=r.system.endsWith('W');
     const stationary=i=>!wall&&!L&&!air&&(sync?(i===0||i===3):i===(r.park==='left'?0:r.leaves.length-1));
@@ -250,6 +255,7 @@ export class PartitionUI{
       (r.pull==='none'?'':field('До центра от пола, мм','center',r.center)))+'</section>'+
       '<section class="ts-results"><div class="ts-view"></div>'+slider+'<div class="ts-readout"></div></section></main>'+
       '<footer><span role="alert"></span><button type="button" data-ts="apply">'+(this.original?'Применить':'Добавить в 3D')+'</button></footer>';
+    if(r.use==='room')globalThis.MF_CHOICE_CARDS.studioOptions(d.querySelector('.ts-systems'),partitionPhotos,focused);
     d.querySelector('input[type=range]').value=this.slide*100;
     this.preview();d.querySelector('main').scrollTop=scroll;
   }

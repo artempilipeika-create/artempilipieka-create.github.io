@@ -32,12 +32,33 @@ def furniture_menu(page, projects, project_id):
     page.locator('#planner-assistant').click()
     picker=page.get_by_role('dialog',name='Собрать мебель')
     expect(picker.locator('button strong')).to_have_text(['Распашной шкаф','Шкаф-купе','Гардеробная','Межкомнатные перегородки','Комод','Письменный стол'])
-    expect(picker.locator('.furniture-choice-grid > button > img')).to_have_count(4)
-    expect(picker.locator('#planner-pa02 canvas')).to_be_visible()
-    expect(picker.locator('#planner-partitions canvas')).to_be_visible()
+    expect(picker.locator('.furniture-choice-grid > button > img')).to_have_count(6)
+    expect(picker.locator('#planner-pa02 img')).to_have_attribute('src',re.compile(r'/wardrobe-layout-images/studio-dressing-pa02-straight\.webp(?:\?.*)?$'))
+    expect(picker.locator('#planner-partitions img')).to_have_attribute('src',re.compile(r'/wardrobe-layout-images/studio-partition-ts-2-plus-1\.webp(?:\?.*)?$'))
     expect(picker.locator('#planner-coupe img')).to_have_attribute('src',re.compile(r'/wardrobe-layout-images/studio-coupe\.webp(?:\?.*)?$'))
     assert picker.locator('img').evaluate_all(
         'async images => (await Promise.all(images.map(async img => {await img.decode();return img.naturalWidth>0 && img.src.includes("/studio-")}))).every(Boolean)')
+    for opener, dialog, group, photos in [
+        ('#planner-pa02', '#pa02', '.pa-shapes', {
+            'straight':'dressing-pa02-straight', 'left':'dressing-pa02-l-left', 'right':'dressing-pa02-l-right',
+            'u':'dressing-pa02-u', 'parallel':'dressing-pa02-parallel'}),
+        ('#planner-partitions', '#ts-doors', '.ts-systems', {
+            'TS2':'partition-ts-2-plus-1', 'TS3':'partition-ts-3-plus-1', 'TSL':'partition-tsl-3',
+            'T911N':'partition-t-911n', 'AIR':'partition-air', 'AIR_SOFT':'partition-air-soft'}),
+    ]:
+        picker.locator(opener).click()
+        options = page.locator(f'{dialog} {group} button')
+        assert options.evaluate_all('buttons => buttons.map(b => b.value)') == list(photos)
+        for key, photo in photos.items():
+            option = page.locator(f'{dialog} {group} button[value="{key}"]')
+            img = option.locator('img')
+            expect(img).to_have_attribute('src', re.compile(r'/wardrobe-layout-images/studio-'+photo+r'\.webp(?:\?.*)?$'))
+            assert img.evaluate('async i => {await i.decode(); return i.naturalWidth===1024 && i.naturalHeight===1024}')
+            option.press('Enter')
+            expect(option).to_have_attribute('aria-pressed','true')
+            expect(option).to_be_focused()
+        page.locator(f'{dialog} header button').click()
+        page.locator('#planner-assistant').click()
     page.locator('#planner-coupe').click()
     form=page.locator('#planner-assistant-dialog')
     expect(form.locator('[data-coupe-depth]')).to_contain_text('500 мм')
