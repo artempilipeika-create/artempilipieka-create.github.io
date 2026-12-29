@@ -71,6 +71,11 @@ export function changePartition(ui,request){
  ui.nicheIndex=result.level;ui.gapIndex=request.remove?result.level:0;ui.column=result.column??0;
  ui.shelfScopes={};ui.shelfDrafts={};ui.wholeWidth=false;
  ui.interior=request.remove?'cell':'split';ui.output.textContent='';ui.changed(true);
+ // Removing a grip or its numeric popup can leave focus outside the dialog.
+ // Keep keyboard undo on the drawing, unless another control took focus.
+ if(request.end&&ui.sheetActions&&ui.drawing?.isConnected&&document.activeElement===document.body){
+   ui.drawing.tabIndex=-1;ui.drawing.focus({preventScroll:true});
+ }
  if(request.bridgeGap!=null||request.bridgeCount!=null||request.equalBridge){
    const detail=ui.form?.querySelector?.('[data-post-ranges]');
    if(detail)detail.open=true;
