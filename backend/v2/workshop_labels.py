@@ -573,6 +573,32 @@ def router(settings):
                 error(404,'LABEL_UNAVAILABLE')
             conn.execute('DELETE FROM mf_label_links WHERE release_id=%s',(rid,))
 
+    @api.delete(UPLOAD+'/{rid}/project',status_code=204)
+    def delete_project(rid:UUID,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            # Links and the assembly log belong to this release (ON DELETE CASCADE).
+            row=conn.execute("""DELETE FROM mf_label_releases WHERE release_id=%s AND owner_id=%s
+                RETURNING store,(parts->0->'library'->>'requested')::bigint AS requested""",
+                (rid,uid)).fetchone()
+            if not row:
+                error(404,'LABEL_UNAVAILABLE')
+            previous=current_print(conn,uid) if row['requested'] is not None else None
+            if previous and (previous['meta']['requested'],previous['release_id']) < (row['requested'],rid):
+                # Never reactivate an older print order when its successor disappears.
+                conn.execute("""UPDATE mf_label_releases SET parts=parts #- '{0,library,requested}'
+                    WHERE owner_id=%s AND published_at IS NOT NULL
+                    AND ((parts->0->'library'->>'requested')::bigint,release_id)<(%s,%s)""",
+                    (uid,row['requested'],rid))
+            try:
+                if row['store']=='s3':
+                    client,bucket=b3d_archive.storage()
+                    client.delete_object(Bucket=bucket,Key='workshop/v1/'+rid.hex+'.b3d')
+                else:
+                    VolumeStore(settings.storage_root).path('objects/'+rid.hex[:2]+'/'+rid.hex).unlink(missing_ok=True)
+            except Exception as exc:
+                raise HTTPException(503,detail={'code':'LABEL_DELETE_FAILED'}) from exc
+
     @api.get(UPLOAD+'/{rid}/qr/{num}')
     def graphic(rid:UUID,num:int,request:Request):
         with transaction(settings) as conn:

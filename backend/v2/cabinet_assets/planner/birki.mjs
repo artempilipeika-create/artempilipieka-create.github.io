@@ -15,6 +15,7 @@ const messages={
  LABEL_BAD_MODEL:'Не удалось разобрать модель. Проверьте, что это сохранённый .b3d БАЗИС с панелями и поддерживаемыми контурами.',
  LABEL_NAME:'Укажите название до 120 символов.',LABEL_BUSY:'Другая модель обрабатывается. Повторите через минуту.',
  LABEL_ARCHIVE:'Не удалось сохранить модель в закрытом хранилище. Выпуск не создан.',
+ LABEL_DELETE_FAILED:'Не удалось удалить копию модели из хранилища. Повторите попытку позже.',
  LABEL_UNAVAILABLE:'Ссылка недоступна. Возможно, выпуск отозван или ещё не открыт для сборки.'
 };
 function notify(t='',bad=false){
@@ -28,7 +29,7 @@ async function request(path='',options={}){
     const code=detail?.code;
     const err=Error(messages[code]||({401:'Для управления бирками войдите в кабинет.',403:'Выпуски бирок доступны владельцу станции.',404:messages.LABEL_UNAVAILABLE,413:'Превышен размер файла или сложность модели.',429:'Повторите через минуту.'})[response.status]||'Не удалось выполнить операцию. Проверьте связь с сайтом.');
     if(code==='LABEL_CHOOSE_MODEL')err.sizes=detail.sizes;
-    err.status=response.status;throw err;
+    err.code=code;err.status=response.status;throw err;
   }
   return response.status===204?null:response.json();
 }
@@ -85,6 +86,7 @@ function problem(e){
 }
 function clear(){
   closeField();
+  $('delete-project').disabled=true;
   clearTimeout(timer);checkNumber++;$('automatic').hidden=true;
   release=part=table=null;dispose();
   $('current').hidden=$('bindings').hidden=$('item').hidden=true;
@@ -223,6 +225,7 @@ async function openRelease(id,selected=1){
   const r=await request('/'+id);
   if(pass!==generation)return;
   release=r;
+  $('delete-project').disabled=false;
   notify();$('current').hidden=false;
   const live=r.published_at&&!r.revoked_at;
   $('summary').textContent=r.count+' пан. · '+(r.source_bytes/1048576).toFixed(1)+' МБ · SHA-256 '+r.sha256.slice(0,12);
@@ -247,9 +250,53 @@ async function list(id){
     const date=new Date(r.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
     return new Option(r.name+' · '+date+' · '+r.release_id.slice(0,6)+(r.revoked_at?' · отозван':''),r.release_id);
   }));
-  if(id)$('releases').value=id;
+  if(id&&data.releases.some(r=>r.release_id===id))$('releases').value=id;
   if($('releases').value)await openRelease($('releases').value);
-  else notify();
+  else{generation++;clear();notify()}
+}
+function setupDeletion(){
+  const dialog=$('delete-dialog'),pick=$('releases'),remove=$('delete-project');
+  const cancel=$('delete-cancel'),confirm=$('delete-confirm');
+  remove.onclick=()=>{
+    const r=release;
+    if(!r||r.release_id!==pick.value)return;
+    $('delete-name').replaceChildren(r.name,el('small',new Date(r.created_at).toLocaleString('ru-RU')+' · '+r.release_id.slice(0,6)));
+    confirm.onclick=async()=>{
+      if(confirm.disabled||r!==release||pick.value!==r.release_id)return;
+      cancel.disabled=confirm.disabled=true;
+      let missing=false;
+      try{
+        await request('/'+r.release_id+'/project',{method:'DELETE'});
+      }catch(e){
+        if(e.status!==404||e.code!=='LABEL_UNAVAILABLE'){dialog.close();problem(e);return}
+        missing=true;
+      }finally{
+        cancel.disabled=confirm.disabled=false;
+      }
+      dialog.close();
+      if(release!==r)return;
+      const index=pick.selectedIndex;
+      pick.remove(index);
+      generation++;clear();
+      const empty=!pick.options.length;
+      $('list').hidden=empty;
+      if(empty){
+        $('upload').hidden=false;
+        $('model').focus();
+      }else{
+        pick.selectedIndex=Math.min(index,pick.options.length-1);
+        pick.focus();
+        const next=pick.value;
+        try{await openRelease(next)}catch(e){problem(e);return}
+        if(release?.release_id!==next)return;
+      }
+      notify('Проект «'+r.name+'» '+(missing?'уже удалён.':'удалён.'));
+    };
+    dialog.showModal();
+  };
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(confirm.disabled)e.preventDefault()};
+  dialog.onclose=()=>{confirm.onclick=null};
 }
 $('model').onchange=()=>{
   const f=$('model').files[0];
@@ -464,5 +511,6 @@ if(location.pathname==='/b'){
 }else{
   $('back').hidden=false;$('mode').textContent='Мастерская';
   $('preview').append($('viewer'));
+  setupDeletion();
   list().catch(problem);
 }

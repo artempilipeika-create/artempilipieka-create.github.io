@@ -32,6 +32,18 @@ input[type=file]::file-selector-button{border:0;border-radius:5px;font:inherit;c
 .row label{flex:1 1 210px}
 .bar{justify-content:space-between}
 #upload .row{align-items:flex-end}
+#list{align-items:flex-end}
+#releases{width:100%;text-overflow:ellipsis}
+#delete-project{border-color:#dbbcb5;color:#993325}
+#delete-project:hover{background:#fff3ef;border-color:#ad4233}
+#delete-dialog{width:min(460px,94vw);height:fit-content;max-height:92dvh;padding:22px;border-radius:16px}
+#delete-dialog p{margin:14px 0;overflow-wrap:anywhere}
+#delete-name{font-weight:650;background:#f1f5f2;padding:10px 12px;border-radius:9px}
+#delete-name small{display:block;color:var(--muted);font-weight:450;margin-top:3px}
+#delete-dialog .row{justify-content:flex-end;margin-top:20px}
+#delete-confirm{background:#a33326;border-color:#a33326;color:white}
+#delete-confirm:hover{background:#86281c}
+@media(max-width:360px){#delete-dialog .row button{width:100%}}
 .box{padding:20px;background:#fff;border-radius:16px;border:1px solid var(--line);min-width:0}
 #manager,#current,#preview,#viewer,.box,#bindings,#review{display:grid;align-content:start;min-width:0;gap:14px}
 #viewer{width:100%;margin:0 auto;max-width:890px}

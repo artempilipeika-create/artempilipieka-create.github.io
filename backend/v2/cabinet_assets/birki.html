@@ -19,7 +19,17 @@
 <button type="submit" class="green">Проверить модель</button></div>
 <p id="order-help" class="caption" hidden>Сверьте номер с полем «Заказ модели» в БАЗИС. В профиле MF имя библиотеки совпадает с номером заказа. Для разных заказов используйте разные номера.</p>
 </form>
-<label id="list" hidden>Сохранённые выпуски<select id="releases"></select></label>
+<div id="list" class="row" hidden>
+<label>Сохранённые выпуски<select id="releases"></select></label>
+<button id="delete-project" type="button" disabled>Удалить проект</button>
+</div>
+<dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-name delete-warning">
+<h2 id="delete-title">Удалить проект из «Бирок»?</h2>
+<p id="delete-name"></p>
+<p id="delete-warning">Загруженная копия модели и журнал сборки будут удалены безвозвратно. QR-коды и ссылка заказчика перестанут работать. Исходный файл на компьютере сохранится.</p>
+<div class="row"><button id="delete-cancel" type="button" autofocus>Отмена</button>
+<button id="delete-confirm" type="button">Удалить навсегда</button></div>
+</dialog>
 <section id="current" hidden>
 <section class="box" id="preflight" aria-live="polite"></section>
 <section class="box" id="field-owner" hidden></section>
