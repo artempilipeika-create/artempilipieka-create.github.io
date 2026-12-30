@@ -5,7 +5,7 @@ import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {hingeBackClearance,plateSpan,spacerNotchDepth,swingPad,swingReturnWidth} from './wardrobe-hinge-fit.mjs';
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
-import {ovenBottomRecess,facadeOvenDatum,upperOvenFront} from './kitchen-workshop.mjs';
+import {ovenBottomRecess,facadeOvenDatum,upperOvenFront,sharedDrawerGola} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
 import {bankPage,bankLimit,sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness,returnSide,bankColumn,outerBankSide} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
@@ -443,7 +443,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
     f.railY=y+(metal.kit.fragment?.railY??railRadius);
    }
    const step=reveals?(j===heights.length-1?reveals.top+reveals.bottom:reveals.between):
-    s.workshop&&s.front?.topProfile?30:bank.layout?revealAfter(bank,j):3;
+    sharedDrawerGola(s)&&j===1?3:s.workshop&&s.front?.topProfile?30:bank.layout?revealAfter(bank,j):3;
    bottom=mm(bottom+height+step);return f;
   });
   // The exterior front overlaps the roof or shelf, while the box travels beneath it.

@@ -190,6 +190,8 @@ export class PlannerWorkspace {
     // Escape goes to Interaction unchanged, including its one-command rollback.
     on(window,'keydown',e=>{
       if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
+      const chooser=this.app.aiKitchen?.moduleSwitch;
+      if(chooser&&!chooser.menu.hidden){chooser.close(true);e.preventDefault();e.stopImmediatePropagation();return;}
       if(this.app.interaction?.gesture||this.app.interaction?.catalogueDraft||this.app.equipment?.gesture||this.app.equipment?.catalogueDraft)return;
       const menu=this.toolbarMenus?.find(menu=>menu.open);
       if(menu){menu.open=false;menu.firstElementChild.focus({preventScroll:true});e.preventDefault();e.stopImmediatePropagation();return;}

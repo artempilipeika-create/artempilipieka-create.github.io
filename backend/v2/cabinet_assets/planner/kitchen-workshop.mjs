@@ -143,6 +143,10 @@ export function validateWorkshop(s){
  if(id==='tall-cargo')cargoLayout(s);
  if(id==='tall-fridge'&&(o.split<400||o.split>s.height-400))throw Error('Проверьте высоту стыка двух фасадов холодильника.');
 }
+// One C serves the lower and middle fronts. The top front opens under L.
+// Retain the old two-C layout when reading an existing version 3 scene.
+export const sharedDrawerGola=s=>s.kitchenModel==='base-drawer-unit'&&s.kitchenStandard===9&&
+ Boolean(s.front?.topProfile)&&s.workshop?.drawers===3;
 export function workshopDrawerHeights(s,{lowerHeight,bottomOffset=0}={}){
  const o=s.workshop;if(!o)return [];
  const id=s.kitchenModel,n=id==='base-oven'?1:['base-drawer-unit','tall-appliance'].includes(id)?o.drawers:0;
@@ -154,6 +158,13 @@ export function workshopDrawerHeights(s,{lowerHeight,bottomOffset=0}={}){
  }
  if(decorativeOvenGola(s))return ovenDrawerFits(s)?[ovenLevel(s)-3]:[];
  const gola=Boolean(s.front?.topProfile),top=id==='base-drawer-unit'?s.height-bottomOffset:ovenLevel(s);
+ if(sharedDrawerGola(s)){
+  // Keep the bottom front of a two-drawer unit. AKS clearances are 30 mm
+  // for both profiles. Divide the rest on the half-millimetre grid.
+  const bottom=lowerHeight??Math.floor((top-61.5)/2);
+  const rest=top-1.5-30-3-30-bottom,middle=Math.floor(rest)/2;
+  return [bottom,middle,rest-middle];
+ }
  const g=drawerGaps(s),gap=gola?30:g?.between??3;
  // Keep the outside reveals independent of the gaps between faces.
  const available=id==='base-drawer-unit'&&!gola?top-(g?g.bottom+g.top:3)-gap*(n-1):facadeOvenDatum(s)?top-1.5-gap*(n-1):Math.floor(top-(gola?30:3)-1.5-gap*(n-1));
@@ -220,7 +231,11 @@ export function workshopProfiles(s){
  const savedHeights=bank?.faces.map(face=>face.height);
  const heights=savedHeights?.every(Number.isFinite)?savedHeights:workshopDrawerHeights(s,{bottomOffset:bank?.bottomOffset});
  let seam=1.5+(bank?.bottomOffset??0);
- for(const h of heights.slice(0,-1)){seam+=h+15;runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37,sideCutHeight:73});seam+=15;}
+ for(const h of heights.slice(0,sharedDrawerGola(s)?1:-1)){
+  seam+=h+15;
+  runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37,sideCutHeight:73});
+  seam+=15;
+ }
  return runs;
 }
 // The hidden box travels on its own guides. Never insert a third facade into

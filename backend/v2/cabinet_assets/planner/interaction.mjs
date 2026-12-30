@@ -67,6 +67,7 @@ export class Interaction {
     el.textContent=result?(result.error||result.guides.map(g=>g.text).join(' · ')||'Отпустите, чтобы установить модуль'):'';
   }
   down(e){
+    this.scene.hoveredModuleId=null;
     if(!this.editable()||e.button!==0)return;
     if(e.pointerType==='touch'){
       this.touches.add(e.pointerId);
@@ -117,7 +118,7 @@ export class Interaction {
     if(!this.editable())return;
     if(this.equipment?.move(e))return;
     const g=this.gesture;
-    if(!g){if(!e.buttons&&e.pointerType!=='touch'){const hit=this.scene.pick(e.clientX,e.clientY);this.scene.hover(hit?.id);this.canvas.style.cursor=hit?.applianceId?'pointer':hit?'grab':'';}return;}
+    if(!g){if(!e.buttons&&e.pointerType!=='touch'){const hit=this.scene.pick(e.clientX,e.clientY);this.scene.hoveredModuleId=hit?.id;this.scene.hover(hit?.id);this.canvas.style.cursor=hit?.applianceId?'pointer':hit?'grab':'';}return;}
     if(e.pointerId!==g.pointerId)return;this.consume(e);
     if(g.drawer){if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>8)g.moved=true;return;}
     if(!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<(e.pointerType==='touch'?9:4))return;

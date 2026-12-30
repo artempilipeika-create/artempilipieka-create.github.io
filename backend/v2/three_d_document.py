@@ -338,7 +338,8 @@ def hardware_for(it, *, extra_plinth_foot=False):
         spans=[('118124','L',it.get('installed_gola_span_mm',width))] if front.get('topProfile') else []
         own=spec.get('workshop') or {}
         if front.get('topProfile') and spec.get('kitchenModel') in ('tall-appliance','base-drawer-unit') and (own.get('drawers') or 0)>1:
-            spans.extend([('118129','S (C)',width)]*(own['drawers']-1))
+            middle_count=1 if spec.get('kitchenStandard')==9 else own['drawers']-1
+            spans.extend([('118129','S (C)',width)]*middle_count)
         if spec.get('sinkDrawer'):spans.append(('118129','S (C)',width))
         if split.get('gola'):spans.append(('118129','S (C)',width if scope=='all' else half if scope=='left' else width-half))
         if it.get('blank_gola_runs'):

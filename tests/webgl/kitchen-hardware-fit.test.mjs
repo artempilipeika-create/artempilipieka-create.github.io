@@ -113,6 +113,9 @@ test('changing brand only rebalances a factory split, and shorter guides can red
  assert.deepEqual(kitchenSpec({...again,drawerSeries:'aq'}).drawerBanks,kitchenSpec({...f,drawerSeries:'aq'}).drawerBanks);
  const faces=again.drawerUnitReference.bank.faces;
  faces[1].height-=3;faces[0].height+=3;
+ assert.deepEqual(kitchenSpec({...again,drawerSeries:'aq'}).drawerBanks[0].faces.map(f=>f.height),faces.map(f=>f.height));
+ // One shared C leaves more usable space. A larger reduction still hits the lower lip.
+ faces[1].height-=17;faces[0].height+=17;
  assert.throws(()=>kitchenSpec({...again,drawerSeries:'aq'}),/не хватает/);
  const small=bank(fields('legrabox',{drawerLengths:[350]}));
  assert.equal(small.faces[0].metal.system,'legrabox-c');

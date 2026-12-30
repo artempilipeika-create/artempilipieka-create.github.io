@@ -77,7 +77,7 @@ export class SceneDimensions{
   }
   attach(){
     this.close();this.toggle.disabled=Boolean(this.app.scene.isFallback);
-    this.app.scene.onDimensionsRender=()=>this.render();this.render();this.app.scene.invalidate();
+    this.app.scene.onDimensionsRender=()=>{this.render();this.app.aiKitchen?.moduleSwitch?.position();};this.render();this.app.scene.invalidate();
   }
   close(){if(this.dialog.open)this.dialog.close();}
   open(d){
