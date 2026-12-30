@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {PRODUCTION_MODELS,kitchenSettings,productionParts} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenFields} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {workshopProfiles} from '../../backend/v2/cabinet_assets/planner/kitchen-workshop.mjs';
 import {moduleSwitchOptions,canSwitchModule,applyModuleSwitch,rememberModuleSwitch} from '../../backend/v2/cabinet_assets/planner/kitchen-switch-model.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
@@ -23,6 +24,26 @@ function switchTo(a,key){
  rememberModuleSwitch(a,old,next);
  return next;
 }
+
+test('A Gola conversion shares one C between the lower fronts and keeps the top L',()=>{
+ for(const height of [720,722,763,800]){
+  const a=project(),id=place(a,'base-swing',0,{height,handle:'118124'});
+  const opt=moduleSwitchOptions(a,a.selected).find(o=>o.key==='draw3');
+  assert.ok(opt.sharedC,opt.disabled);
+  const spec=switchTo(a,'draw3').assistant_carcass.spec;
+  assert.equal(spec.kitchenStandard,9);
+  const profiles=workshopProfiles(spec);
+  assert.deepEqual(profiles.map(p=>p.article),['118124','118129']);
+  const [low,mid,top]=[0,1,2].map(n=>a.items.find(i=>i.item_id===id+':drawer-0-'+n+'-face'));
+  if(height===720)assert.deepEqual([low.height,mid.height,top.height],[329,163,163.5]);
+  assert.equal(mid.elevation_mm-low.elevation_mm-low.height,30);
+  assert.equal(top.elevation_mm-mid.elevation_mm-mid.height,3);
+  assert.equal(low.elevation_mm-1.5+height-top.elevation_mm-top.height,30);
+  assert.equal(profiles[1].cutTop-37,1.5+low.height+15);
+  switchTo(a,'draw2');
+  assert.deepEqual(switchTo(a,'draw3').assistant_carcass.spec.drawerBanks,spec.drawerBanks);
+ }
+});
 
 test('The middle module changes in place between walls, including undoable previews',()=>{
  const a=project();

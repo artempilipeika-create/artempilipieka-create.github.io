@@ -2403,7 +2403,7 @@ class CarcassDesign(CarcassSpec):
     depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
-    kitchenStandard: Literal[2,3,4,5,6,7,8] | None = Field(default=None, exclude_if=lambda v:v is None)
+    kitchenStandard: Literal[2,3,4,5,6,7,8,9] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenAutoShelves: StrictBool | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenLiftArticle: Literal['115816','115818','115812','115813','115817','118034'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -2890,6 +2890,13 @@ class CarcassDesign(CarcassSpec):
             count = int(platform-3>=75 and self.thickness+13+40+22.5+3<=platform-self.thickness)
         if len(self.drawerBanks or []) != int(count>0) or count and (not self.drawerBanks[0] or len(self.drawerBanks[0].faces)!=count or self.drawerBanks[0].kind!='external'):
             raise ValueError('Число шуфляд должно соответствовать выбранному модулю.')
+        if self.kitchenStandard==9:
+            bank=self.drawerBanks[0]
+            # Bottom reveal, one C profile, an ordinary joint, then the upper L.
+            reserved=(bank.bottomOffset or 0)+1.5+30+3+30
+            if (bank.layout or any(f.height is None for f in bank.faces)
+                    or sum(f.height for f in bank.faces)+reserved!=self.height):
+                raise ValueError('Проверьте высоты трёх фасадов Gola с зазорами 30 и 3 мм.')
         if a:=o.alignment:
             if bool(a.lower)!=bool(a.lowerFaces) or bool(a.upper)!=(a.upperTop is not None) or not (a.lower or a.upper):
                 raise ValueError('Выберите опорные фасады пенала.')
@@ -3645,6 +3652,9 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Это исполнение задано для угловой тумбы.')
         if self.kitchenStandard in (7,8) and self.kitchenModel!='tall-appliance':
             raise ValueError('Это исполнение задано для пенала под технику.')
+        if self.kitchenStandard==9 and (self.kitchenModel!='base-drawer-unit' or not self.front
+                or not self.front.topProfile or not self.workshop or self.workshop.drawers!=3):
+            raise ValueError('Это исполнение задано для нижней тумбы Gola с тремя наружными шуфлядами.')
         blind_corner=blind_corner or (self.kitchenModel=='wall-corner' and self.workshop and self.workshop.cornerFinish=='vmud')
         if self.front and any((h.article in CORNER_HINGES)!=bool(blind_corner) for h in (self.front.hinges or {}).values()):
             raise ValueError('Фальшпетли устанавливаются на фальшпланку угловой тумбы.')

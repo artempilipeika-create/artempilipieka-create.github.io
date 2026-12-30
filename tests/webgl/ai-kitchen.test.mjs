@@ -631,9 +631,9 @@ test('three kitchen drawers keep the two-drawer bottom front and divide the rema
   const [bottomTwo,topTwo]=faces(model(2));
   const three=model(3),[bottom,middle,top]=faces(three);
   assert.deepEqual([bottom.elevation_mm,bottom.height],[bottomTwo.elevation_mm,bottomTwo.height]);
-  assert.equal(top.elevation_mm+top.height,topTwo.elevation_mm+topTwo.height);
+  assert.equal(top.elevation_mm+top.height,handle==='118124'?100+height-30:topTwo.elevation_mm+topTwo.height);
   assert.equal(middle.elevation_mm-bottom.elevation_mm-bottom.height,gap);
-  assert.equal(top.elevation_mm-middle.elevation_mm-middle.height,gap);
+  assert.equal(top.elevation_mm-middle.elevation_mm-middle.height,3);
   assert.ok(Math.abs(middle.height-top.height)<=1);
   assert.deepEqual(three.drawerIssues,[]);
  }
@@ -668,6 +668,7 @@ test('editing a saved drawer unit retains its lower face and manual work when ad
 test('opening a previously saved three-drawer Gola unit keeps its existing fronts',()=>{
  const a=project(),fields={...standardFields(a,'base-drawer-unit'),handle:'118124',workshop:{drawers:3}};
  const spec=kitchenSpec(fields),heights=[209,209,210];
+ spec.kitchenStandard=3;  // A project saved before the shared C was introduced.
  spec.drawerBanks[0].faces.forEach((face,i)=>{face.height=heights[i];});
  applyAssistantPlan(a,prepareAssistantPlan(a,{action:'create',spec},{id:'old-drawers'}));
  const current=selectedCarcass(a),reopened=kitchenFields('base-drawer-unit',current.metadata.spec);

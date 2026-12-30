@@ -132,7 +132,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
      basketKey:s?.kitchenBasket?.variant??({'base-cargo':'114066','base-geo':'122848'})[id],
      basketArticle:s?.kitchenBasket?.article??({'base-cargo':'114066','base-geo':'122848','base-basket':'114062'})[id],
      basketCount:s?.kitchenBasket?.count??1,sinkDrop:s?.kitchenBasket?.sinkDrop}:{} ),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
-    ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?{drawerUnitReference:{height:s.height,gaps:drawerGaps(s),gola:Boolean(s.front?.topProfile),
+    ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?{drawerUnitReference:{height:s.height,gaps:drawerGaps(s),gola:Boolean(s.front?.topProfile),standard:s.kitchenStandard,
       pull:s.front?.topProfile?'118124':s.workshop?.pull??'none',position:s.kitchenHandlePosition??null,bank:structuredClone(s.drawerBanks[0]),
       ...(s.machining?{machining:structuredClone(s.machining)}:{})}}:{}),
    ...(vitrine&&s?.front?.widthMode==='manual'?{vitrineLeftWidth:s.front.leafWidths['door-left']}:{}),
@@ -400,6 +400,8 @@ function setKitchenDrawerBank(s,f,article,position){
  const saved=reference?.bank;
  const sameBody=reference&&JSON.stringify(reference.gaps??null)===JSON.stringify(drawerGaps(s))&&reference.height===s.height&&reference.gola===Boolean(s.front?.topProfile);
  const sameLayout=sameBody&&saved.faces.length===s.workshop.drawers;
+ if(s.kitchenModel==='base-drawer-unit'&&s.workshop.drawers===3&&s.front?.topProfile&&
+    (!sameLayout||reference.standard===9))s.kitchenStandard=9;
  const lowerHeight=sameBody&&saved.faces.length===2?saved.faces[0].height:null;
  const offsets={lowerHeight,bottomOffset:saved?.bottomOffset};
  const heights=sameLayout?saved.faces.map(face=>face.height):workshopDrawerHeights(s,offsets);

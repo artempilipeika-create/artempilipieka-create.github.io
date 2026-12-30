@@ -131,12 +131,12 @@ test('direct Slimbox and AQ donors preserve the actual original depth, board ded
  }
 });
 
-test('Push 500 H116 only clears the middle opening after the obstructing Gola profiles are removed',()=>{
+test('Push 500 H116 clears the middle opening with a single shared Gola C',()=>{
  const f=kitchenFields('base-drawer-unit');
  Object.assign(f,{height:800,depth:540,handle:'118124',drawerSystems:[null,'slimbox-push',null]});
  f.workshop.drawers=3;
  const build=()=>buildCarcass(kitchenSpec(f),{idPrefix:'kit'});
- assert.throws(build,e=>e.pushWithoutGola&&e.message.includes('31.5 мм'));
+ assert.equal(build().drawerBanks[0].faces[1].metal.kit.hardware[0].article,'117356');
  f.handle='none';
  assert.equal(build().drawerBanks[0].faces[1].metal.kit.hardware[0].article,'117356');
  f.drawerSystems[1]='aq-88';f.depth=390;

@@ -53,7 +53,7 @@ export function canSwitchSource(adapter,item){
 
 function detail({key,v,p,execution}){
  const doors=v.door_count===1?(p.doors[0]?.side==='right'?'Петли справа':'Петли слева'):'Две двери';
- const style=execution==='gola'?' · Gola':execution==='push'||v.opening==='push'?' · Нажатие':'';
+ const style=execution==='gola'?(key==='draw3'?' · Gola L + C':' · Gola'):execution==='push'||v.opening==='push'?' · Нажатие':'';
  if(key==='oven')return '600 мм · ниша 595 мм';
  if(key==='vitrine')return doors+' · стекло Z1';
  if(key==='cargo')return v.brand.toUpperCase()+style;
@@ -172,7 +172,7 @@ export function sourceSwitchOptions(adapter,item,prior){
  const all=adapter.bridge.catalogue.bazisModules.filter(t=>t.module_type===item.module_type).map(model).filter(Boolean);
  return group.flatMap(key=>{
   const label=key==='dryer'&&group===lower?'Выдвижная сушка':labels[key];
-  if(key===current.key)return [{key,label,detail:detail(current),current:true,disabled:'',next:item}];
+  if(key===current.key)return [{key,label,detail:detail(current),current:true,disabled:'',next:item,sharedC:key==='draw3'&&current.execution==='gola'}];
   const saved=prior?.(key),original=saved?.item_id===item.item_id&&saved?.module_type===item.module_type&&source(adapter,saved);
   const choices=all.filter(m=>m.key===key).sort((a,b)=>rank(a,current,item)-rank(b,current,item));
   if(original?.key===key)choices.unshift(original);
@@ -181,7 +181,7 @@ export function sourceSwitchOptions(adapter,item,prior){
   for(const target of choices){
    try{
     const next=candidate(adapter,item,current,target,target===original?saved:null);
-    return [{key,label,detail:detail(target),current:false,disabled:'',next}];
+    return [{key,label,detail:detail(target),current:false,disabled:'',next,sharedC:key==='draw3'&&target.execution==='gola'}];
    }catch(error){reason||=error.message||'Нет подходящего исходника для этих размеров.';}
   }
   return [{key,label,detail:detail(choices[0]),current:false,disabled:reason,next:null}];

@@ -15,7 +15,7 @@ function dimensions(item){
   const s=item.assistant_carcass?.spec??item;
   return [s.width,s.height,s.depth].join(' × ')+' мм';
 }
-function icon(key){
+function icon(key,sharedC){
   const isTall=key.startsWith('tall'),door=key==='vitrine'||key==='baseVitrine'||key==='tallVitrine';
   const art={
     swing:'M20 6V34M14 11H17M23 11H26',wall:'M20 6V34M14 29H17M23 29H26',
@@ -27,7 +27,8 @@ function icon(key){
     tall:'M13 24H27M16 19V21M16 27V29',tallOpen:'M13 10H27M13 17H27M13 24H27M13 31H27',
     tallAppliance:'M13 12H27M13 25H27M16 15H24V22H16Z'
   };
-  const path=door?(isTall?'M16 7H24V33H16ZM16 16H24M16 25H24':'M10 10H30V30H10ZM10 20H30M15 17L20 12M18 18L21 15'):art[key]??art.swing;
+  const path=sharedC?'M6 8H34M6 14H34M6 20H34M6 22H34':
+    door?(isTall?'M16 7H24V33H16ZM16 16H24M16 25H24':'M10 10H30V30H10ZM10 20H30M15 17L20 12M18 18L21 15'):art[key]??art.swing;
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 40 40');svg.setAttribute('aria-hidden','true');
   const line=document.createElementNS(svg.namespaceURI,'path');
@@ -186,7 +187,7 @@ export class KitchenModuleSwitch {
       for(const opt of this.options){
         const b=button(list,'mf-switch-option','',()=>this.commit(opt));
         b.dataset.switchKey=opt.key;b.disabled=Boolean(opt.disabled);b.setAttribute('aria-pressed',String(!!opt.current));
-        b.append(icon(opt.key));const label=node('span',b);
+        b.append(icon(opt.key,opt.sharedC));const label=node('span',b);
         node('strong',label,'',opt.label);node('small',label,'',opt.disabled||opt.detail);
         if(opt.current)node('b',b,'','✓');
         b.onpointerenter=e=>{if(e.pointerType==='mouse')this.tryOption(opt);};

@@ -7,6 +7,7 @@ import {StateAdapter} from './state-adapter.mjs';
 import {setBasketWidth} from './kitchen-baskets.mjs';
 import {selectDryerKit} from './wall-dryer.mjs';
 import {canSwitchSource,sourceSwitchOptions} from './kitchen-switch-source.mjs';
+import {sharedDrawerGola} from './kitchen-workshop.mjs';
 
 const tiers=[
  [
@@ -145,8 +146,11 @@ export function moduleSwitchOptions(adapter,item){
   options=tier.map(target=>{
    const [key,id,label,detail,count]=target,current=id===s.kitchenModel&&(!count||count===drawers);
    const option={key,label,detail,current,disabled:'',next:null};
-   if(current)return {...option,next:item};
-   try{return {...option,...prepareCarcass(adapter,cabinet,convertedFields(adapter,from,target,prior))};}
+   try{
+    const plan=current?{next:item}:prepareCarcass(adapter,cabinet,convertedFields(adapter,from,target,prior));
+    const sharedC=sharedDrawerGola(plan.next.assistant_carcass.spec);
+    return {...option,...plan,sharedC,detail:sharedC?'Сверху Gola L, между нижними — C':detail};
+   }
    catch(e){return {...option,disabled:e.message};}
   });
  }else{
