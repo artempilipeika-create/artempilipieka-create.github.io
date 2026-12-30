@@ -5,6 +5,7 @@ from io import BytesIO
 from math import isclose
 from pathlib import Path
 
+import pytest
 from pypdf import PdfReader
 from pypdf.generic import ContentStream
 from reportlab.lib.units import mm
@@ -107,7 +108,8 @@ def test_detail_drawings_include_cutouts_and_keep_native_drilling_out_of_the_fil
     assert 'Координаты входа' in full.pages[-1].extract_text()
 
 
-def test_assisted_kitchen_gola_cuts_are_73_mm_and_centered_between_the_drawer_fronts():
+@pytest.mark.parametrize("layout", ["shared", "legacy"])
+def test_assisted_kitchen_gola_cuts_are_73_mm_and_centered_between_the_drawer_fronts(layout):
     source="""
 import {kitchenFields,kitchenSpec} from './backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {StateAdapter} from './backend/v2/cabinet_assets/planner/state-adapter.mjs';
@@ -118,21 +120,28 @@ const adapter=new StateAdapter({supportsElevation:true,state:()=>state,projectId
   selected:()=>null,select(){},refresh(){},material:()=>null});
 const fields=kitchenFields('base-drawer-unit');
 const spec=kitchenSpec({...fields,handle:'118124',workshop:{...fields.workshop,drawers:3}});
+if(process.argv[1]==='legacy'){
+  spec.kitchenStandard=3;
+  spec.drawerBanks[0].faces.forEach((face,i)=>{face.height=[329,149,150][i];});
+}
 const plan=prepareAssistantPlan(adapter,{action:'create',spec},{id:'qa-gola',cabinetName:'Шкаф с GOLA'});
 console.log(JSON.stringify({items:plan.items,room}));
 """
-    scene=json.loads(subprocess.check_output(['node','--input-type=module','-e',source],cwd=ROOT))
+    scene=json.loads(subprocess.check_output(['node','--input-type=module','-e',source,layout],cwd=ROOT))
     jobs={job['part']['id']:job for job in workshop_jobs(scene)}
     parts={item['item_id']:item for item in scene['items']}
     fronts=sorted((item for item in scene['items'] if item['item_id'].endswith('-face')),
                   key=lambda item:item['elevation_mm'])
     assert len(fronts)==3
+    expected=1 if layout=='shared' else 2
+    assert fronts[2]['elevation_mm']-(fronts[1]['elevation_mm']+fronts[1]['height'])==(3 if layout=='shared' else 30)
     for side in ('left','right'):
         key='qa-gola:'+side
         floor=parts[key]['elevation_mm']
         cuts=sorted((cut for cut in jobs[key]['operations'] if cut.get('profile')=='C'),
                     key=lambda cut:cut['bounds'][1])
-        for cut,lower,upper in zip(cuts,fronts[:-1],fronts[1:],strict=True):
+        assert len(cuts)==expected
+        for cut,lower,upper in zip(cuts,fronts[:expected],fronts[1:expected+1],strict=True):
             left,low,right,high=cut['bounds']
             center=floor+(high+low)/2
             assert (right-left,high-low)==(27,73)
@@ -140,5 +149,5 @@ console.log(JSON.stringify({items:plan.items,room}));
             assert upper['elevation_mm']-center==15
             assert [r['radius'] for r in cut['radii']]==[5,5]
             assert sum('arc' in segment for segment in cut['outline'])==2
-        top=next(cut for cut in jobs[key]['operations'] if cut.get('profile')=='L')
+        top,=[cut for cut in jobs[key]['operations'] if cut.get('profile')=='L']
         assert top['bounds'][3]-top['bounds'][1]==57
