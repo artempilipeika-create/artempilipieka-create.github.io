@@ -99,9 +99,9 @@ export class CabinetPreview extends PreviewStage{
       }
     }else if(mode!=='drawing'&&!this.ui.isDesk){
       p.toggleFaces.hidden=mode!=='inside'||!p.frontIds.size;
-      if(mode==='front')p.facesHidden=false;
+      if(mode==='front'||mode==='both'&&this.frontJoint)p.facesHidden=false;
       const m=p.motion;
-      if(mode==='inside'||mode==='both'){
+      if(mode==='inside'||mode==='both'&&!this.frontJoint){
         if(!m.open)m.show(id);
         if(manual&&!this.hasLeaves&&this.rows?.length&&!m.requested)p.showDrawer(this.rows[0].key);
       }else if(m.open)m.close();
@@ -153,9 +153,15 @@ export class CabinetPreview extends PreviewStage{
       ui.step===0&&ui.view==='body'&&!hasFront&&!built.spec.sectionShelves?.some(Boolean)&&localOptions().drawing;
     // Keep the drawing visible while going from the case or shelves to the interior.
     const keepSheet=!dresser&&ui.step===2&&this.mode==='drawing';
-    const initial=technical||empty||keepSheet||ui.sheetActions&&ui.step<=2&&localOptions().drawing?'drawing':hasFront&&!ui.inspectInternalFronts&&
+    // Expose the joint immediately. Keep a user-selected view on subsequent
+    // edits, including when a door is picked in the 3D preview.
+    const hadJoint=this.frontJoint;
+    this.frontJoint=ui.step===3&&ui.view==='fronts'&&!dresser&&!ui.isCoupe&&!ui.inspectInternalFronts&&
+      !!ui.drawing?.querySelector?.('[data-front-height-seam],[data-front-seam]');
+    const initial=this.frontJoint?'both':technical||empty||keepSheet||ui.sheetActions&&ui.step<=2&&localOptions().drawing?'drawing':hasFront&&!ui.inspectInternalFronts&&
       (ui.step===3||ui.step===4&&ui.view==='fronts'||dresser&&ui.step!==2)?'front':'inside';
-    if(this.context!==context||this.mode==='front'&&!hasFront||this.mode!=='drawing'&&!this.hadFront&&hasFront&&ui.step===3)this.mode=initial;
+    if(this.context!==context||this.mode==='front'&&!hasFront||this.mode!=='drawing'&&!this.hadFront&&hasFront&&ui.step===3||
+       this.frontJoint&&!hadJoint&&this.mode!=='drawing'||hadJoint&&!this.frontJoint&&this.mode==='both')this.mode=initial;
     this.hadFront=hasFront;
     this.context=context;
     this.choose(this.mode);

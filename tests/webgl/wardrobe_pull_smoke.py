@@ -40,6 +40,10 @@ def pulls(page, projects, project_id):
     field(form, 'Ширина, мм').fill('1000')
     button(form, '3. Фасады').click()
     field(form, 'Исполнение фасада').select_option('pair')
+    expect(form.locator('[data-front-seam]')).to_be_visible()
+    field(form,'Выбранный фасад').select_option('door-left')
+    button(form,'Текстура горизонтально').click()
+    expect(button(form,'Текстура горизонтально')).to_have_attribute('aria-pressed','true')
     group = form.locator('[data-pull-group="doors"]')
     group.locator(':scope > summary').click()
     brand = field(group, 'Производитель ручки')
@@ -83,11 +87,14 @@ def pulls(page, projects, project_id):
     finish(page, form)
     installed(page, 'scene', 'door-left', '89080', 0)
     installed(page, 'scene', 'door-right', '52188', 90)
-    group, spec, _ = panels(projects, project_id)
+    group, spec, boards = panels(projects, project_id)
+    assert boards['door-left']['blank_grain']['axis']=='width'
+    assert not boards['door-right'].get('blank_grain')
     assert {k:v['article'] for k,v in spec['front']['handles'].items()} == {'door-left':'89080', 'door-right':'52188'}
     form = reopen(page, project_id)
     button(form, '3. Фасады').click()
     field(form, 'Выбранный фасад').select_option('door-left')
+    expect(button(form,'Текстура горизонтально')).to_have_attribute('aria-pressed','true')
     expect(form.locator('[data-pull-article="89080"]')).to_have_attribute('aria-pressed', 'true')
     expect(button(form, 'Горизонтально')).to_have_attribute('aria-pressed', 'true')
     button(form, 'Вертикально').click()
@@ -95,6 +102,7 @@ def pulls(page, projects, project_id):
     installed(page, 'scene', 'door-left', '89080', 90)
     edited_group, spec, _ = panels(projects, project_id)
     assert edited_group == group
+    assert spec['front']['leafGrain']=={'door-left':'width'}
     assert spec['front']['handles']['door-right']['article'] == '52188'
     with page.expect_download() as event:
         click_bazis_export(page)
