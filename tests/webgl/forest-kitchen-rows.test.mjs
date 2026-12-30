@@ -17,3 +17,15 @@ test('Kitchen tiers retain independent banding, adhesive and custom edges',()=>{
  assert.deepEqual(rowEdging({edging},'upper'),edging);
  assert.equal(rowEdging({},'lower'),undefined);
 });
+import {strips} from '../../backend/v2/cabinet_assets/planner/forest-light.mjs';
+
+test('Light follows contiguous top cabinets without spanning a gap or mezzanine',()=>{
+ const box={width:600,depth:320,z:180,module_type:'wall_cabinet',rotation:0};
+ const segments=strips([{...box,x:300},{...box,x:900},{...box,x:2100},
+  {...box,x:1500,assistant_carcass:{spec:{kitchenModel:'wall-loft'}}},
+  {...box,x:2700,module_type:'base_cabinet'}],()=>1460);
+ assert.deepEqual(segments.map(r=>[r.start,r.end,r.z]),[[0,1200,285],[1800,2400,285]]);
+ const custom={...box,x:2400,z:500,rotation:90,module_type:'blank',assistant_carcass:{spec:{kitchenModel:'wall-swing'}}};
+ assert.equal(strips([custom],()=>1500)[0].start,200);
+ assert.equal(strips([custom],()=>700).length,0);
+});

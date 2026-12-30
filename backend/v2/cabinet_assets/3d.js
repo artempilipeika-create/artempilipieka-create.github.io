@@ -667,7 +667,7 @@ function renderModuleCatalogue(){
 }
 
 async function loadProjects(){
-  const d=await api('/3d-projects?summary=true');
+  const d=await api('/3d-projects?summary=true&desk=true');
   projects=d.items;
   globalThis.MF_CASE_DEFAULTS=structuredClone(d.constructorDefaults??[]);
   renderProjects();
@@ -685,8 +685,14 @@ function renderProjects(){
     b.className='mf3d-project'+(project?.project_id===p.project_id?' active':'');
     const strong=document.createElement('strong'),span=document.createElement('span');
     strong.textContent=p.name;
-    span.textContent='v'+p.version+' · '+new Date(p.updated_at).toLocaleString('ru-RU');
-    b.append(strong,span);
+    const stamp=v=>v?new Date(v).toLocaleDateString('ru-BY',{timeZone:'Europe/Minsk'}):'—';
+    if(p.sales_card){
+      const team=document.createElement('span');
+      team.textContent='Клиент · '+(p.sales_card.client_name||'Не указан')+' / Менеджер · '+(p.sales_card.responsible||'Не назначен');
+      b.append(strong,team);
+    }
+    span.textContent='Создан '+stamp(p.created_at)+' · Обновлён '+stamp(p.updated_at)+' · v'+p.version;
+    if(!p.sales_card)b.append(strong);b.append(span);
     b.onclick=()=>openProject(p.project_id);
     $('projects').append(b);
   }
@@ -741,7 +747,7 @@ async function saveProject(){
 }
 async function newProject(){
   project=null;
-  state={schema_version:2,displaySettings:{renderRoomId:1,usePaletteFloor:true,usePaletteLight:true},room:{width:4200,depth:3200,height:2700,setup_complete:document.body.dataset.plannerRequested==='webgl'?false:null,survey:null,features:[]},items:[],selected_item_id:null,view_mode:'3d',production_note:''};
+  state={schema_version:2,displaySettings:{renderRoomId:1,usePaletteFloor:true,usePaletteLight:true,forestLight:{mode:'day',shadow:54,power:0,kelvin:3500,exposure:100}},room:{width:4200,depth:3200,height:2700,setup_complete:document.body.dataset.plannerRequested==='webgl'?false:null,survey:null,features:[]},items:[],selected_item_id:null,view_mode:'3d',production_note:''};
   selectedId=null;
   $('project-name').value='Новый 3D-проект';
   syncRoom();

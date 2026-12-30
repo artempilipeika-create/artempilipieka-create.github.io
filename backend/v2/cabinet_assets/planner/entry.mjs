@@ -1,3 +1,4 @@
+import {lightPanel} from './forest-light.mjs';
 import {ModusUI} from './modus-ui.mjs';
 import {PlannerWorkspace} from './workspace.mjs?v=20261220-interior-modus';
 import {StateAdapter} from './state-adapter.mjs?v=20261211-corner-plinth';
@@ -56,7 +57,7 @@ class PlannerApplication {
     this.wallFinishes=new WallFinishUI(this);this.finishCatalogue=new FinishCatalogue(this);this.mobility=new MobilityUI(this);this.materialAppearance=new MaterialAppearanceUI(this);
     this.equipment=new EquipmentControls(this);
     await this.startRenderer();
-    this.presentation=new PresentationUI(this);this.executions=new ExecutionUI(this);
+    this.presentation=new PresentationUI(this);this.lightPanel=lightPanel(this);this.executions=new ExecutionUI(this);
     this.dimensions=new SceneDimensions(this);
     this.partRegister=new PartRegister(this);
     this.roomSetup=new RoomSetup(this);
@@ -88,11 +89,17 @@ class PlannerApplication {
     this.workspace.installToolbarMenus();
     await this.quickEstimate.openHomepageDraft();
     const params=new URLSearchParams(location.search);
-    if(!params.has('project')&&!params.has('quick')&&!document.querySelector('dialog[open]')){
-      const product=params.get('product');
-      if(product==='kitchen')get('kitchen-row-open')?.click();
-      if(product==='wardrobe'||product==='coupe')await this.assistant.open('create','wardrobe',product==='coupe'?'ms161':null);
-      if(product==='dressing')this.modus.pa02.open(null);
+    const product=params.get('product');
+    if(!params.has('project')&&!params.has('quick')&&['kitchen','wardrobe','coupe','dressing'].includes(product)){
+      const launch=()=>{
+        if(this.uiAbort.signal.aborted||this.bridge.projectMeta()?.project_id||!this.adapter.room.setup_complete||
+           document.querySelector('dialog[open]')||this.adapter.items.length)return;
+        if(product==='kitchen')get('kitchen-row-open')?.click();
+        if(product==='wardrobe'||product==='coupe')this.assistant.open('create','wardrobe',product==='coupe'?'ms161':null);
+        if(product==='dressing')this.modus.pa02.open(null);
+      };
+      if(this.roomSetup.dialog.open)this.roomSetup.dialog.addEventListener('close',launch,{once:true,signal:this.uiAbort.signal});
+      else launch();
     }
     return this;
   }
@@ -571,6 +578,7 @@ class PlannerApplication {
     const selectedId=this.adapter.state?.selected_item_id;
     if(selectedId&&!this.adapter.items.some(it=>it.item_id===selectedId)){this.adapter.select(null);return;}
     this.kitchenTrims?.sync();this.aiKitchen?.loadIfUsed?.();this.aiKitchen?.syncDuct?.();this.aiKitchen?.row?.updateOpenings?.();
+    this.lightPanel?.sync();
     this.quickEstimate?.sync();
     this.voiceKitchen?.sync();
     this.projectSales?.sync();
@@ -585,7 +593,7 @@ class PlannerApplication {
     if(selected)this.scene.highlight(placementError(selected,this.adapter.items,this.adapter.room));
     get('studio-empty-scene').hidden=Boolean(count||this.adapter.room.features?.some(f=>f.kind==='window'||ROOM_APPLIANCES.includes(f.kind)));this.paintMode();this.equipment?.sync();this.executions?.sync();
   }
-  dispose(){this.voiceKitchen?.dispose();this.readySolutions?.dispose();this.quickEstimate?.dispose();this.projectSales?.dispose();this.estimate?.dispose();this.aiKitchen?.dispose();this.assistant?.dispose();this.blanks?.dispose();this.modus?.dispose();this.executions?.dispose();this.equipment?.dispose();this.kitchenTrims?.dispose();this.presentation?.dispose();this.dimensions?.dispose();this.safety?.dispose();this.roomSetup?.dispose();this.workspace?.dispose();this.unsubscribe?.();this.uiAbort?.abort();this.interaction?.dispose();this.scene?.dispose();this.ready=false;document.body.dataset.plannerReady='false';}
+  dispose(){this.lightPanel?.dispose();this.voiceKitchen?.dispose();this.readySolutions?.dispose();this.quickEstimate?.dispose();this.projectSales?.dispose();this.estimate?.dispose();this.aiKitchen?.dispose();this.assistant?.dispose();this.blanks?.dispose();this.modus?.dispose();this.executions?.dispose();this.equipment?.dispose();this.kitchenTrims?.dispose();this.presentation?.dispose();this.dimensions?.dispose();this.safety?.dispose();this.roomSetup?.dispose();this.workspace?.dispose();this.unsubscribe?.();this.uiAbort?.abort();this.interaction?.dispose();this.scene?.dispose();this.ready=false;document.body.dataset.plannerReady='false';}
 }
 export const planner=new PlannerApplication();
 import {PartRegister} from './part-register-ui.mjs';

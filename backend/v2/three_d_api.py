@@ -1370,7 +1370,16 @@ class PresentationFinish(StrictModel):
     color: str=Field(pattern=r'^#[0-9a-fA-F]{6}$')
 
 
+class ForestLight(StrictModel):
+    mode: Literal['day','studio','dusk']
+    shadow: int = Field(ge=0,le=100,strict=True)
+    power: int = Field(ge=0,le=100,strict=True)
+    kelvin: Literal[2700,3500,4000]
+    exposure: int = Field(ge=70,le=140,strict=True)
+
+
 class DisplaySettings(StrictModel):
+    forestLight: ForestLight | None=Field(default=None,exclude_if=lambda v:v is None)
     floorTint: str | None=Field(default=None,pattern=r'^#[0-9a-fA-F]{6}$',exclude_if=lambda v:v is None)
     ceilingFinish: PresentationFinish | None=Field(default=None,exclude_if=lambda v:v is None)
     doorFinish: PresentationFinish | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -1941,6 +1950,10 @@ def projection(row):
         result['scene']=row['scene']
     else:
         result['has_items']=row['has_items']
+    if 'product_kind' in row:
+        result['product_kind']=row['product_kind']
+    if 'sales_card' in row:
+        result['sales_card']=row['sales_card'] or {}
     if row.get('project_prices') is not None:
         result['project_prices']=row['project_prices']
     if row.get('production_order') is not None:
@@ -1969,12 +1982,33 @@ def router(settings):
         return Response(status_code=204)
 
     @api.get('/3d-projects')
-    def list_projects(request:Request,summary:bool=False):
+    def list_projects(request:Request,summary:bool=False,desk:bool=False):
         # Only the list views opt in. Keep full scenes for existing integrations.
         columns = ("p.project_id,p.name,p.module_type,p.version,p.created_at,p.updated_at,"
                    " (p.scene->'items'->0 IS NOT NULL) AS has_items") if summary else "p.*"
         with transaction(settings) as conn:
             user=identity(conn,request);require_design(conn,user)
+            if summary and desk:
+                # The legacy module_type on the project is always chest. Project only
+                # the dominant product, never the full scene or a customer's contact data.
+                columns += """,COALESCE((SELECT CASE MIN(CASE
+                    WHEN i->>'module_type' IN ('base_cabinet','wall_cabinet','tall_cabinet')
+                        OR i#>>'{assistant_carcass,spec,kitchenModel}' IS NOT NULL THEN 1
+                    WHEN i->>'module_type'='modus_pa02' OR i#>>'{modus_partition,use}'='dressing' THEN 2
+                    WHEN i->>'module_type'='modus_ms161' OR i#>>'{assistant_carcass,spec,coupeMS161}' IS NOT NULL THEN 3
+                    WHEN i->>'module_type'='wardrobe' OR (i#>>'{assistant_carcass,spec,recipe}' IN ('shelves','divided')
+                        AND i#>>'{assistant_carcass,spec,desk}' IS NULL AND i#>>'{assistant_carcass,spec,dresser}' IS NULL) THEN 4
+                    ELSE 5 END)
+                    WHEN 1 THEN 'kitchen' WHEN 2 THEN 'dressing' WHEN 3 THEN 'coupe'
+                    WHEN 4 THEN 'wardrobe' END FROM jsonb_array_elements(p.scene->'items') AS x(i)), 'other') AS product_kind"""
+                # Same authorization and ownership boundary as managed_project().
+                if set(user['roles']) & {'manager','admin'} and wardrobe_estimate_api.can_price(user):
+                    columns += """,(SELECT jsonb_build_object(
+                        'client_name',w.document#>>'{card,client_name}', 'responsible',w.document#>>'{card,responsible}',
+                        'order_reference',w.document#>>'{card,order_reference}', 'project_stage',w.document#>>'{card,project_stage}',
+                        'contact_at',w.document#>>'{card,contact_at}', 'contact_done',w.document#>'{card,contact_done}',
+                        'contact_note',w.document#>>'{card,contact_note}')
+                        FROM mf_3d_sales_workspace w WHERE w.project_id=p.project_id) AS sales_card"""
             rows=conn.execute(f'''SELECT {columns}, pricing.selling_snapshot->'project_prices' AS project_prices,
                 production.order_summary AS production_order
                 FROM mf_3d_projects p LEFT JOIN LATERAL (
