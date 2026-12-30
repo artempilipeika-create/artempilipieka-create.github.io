@@ -12,6 +12,7 @@ import {brandOf} from './pull-catalogue.mjs';
 import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,selectablePulls as kitchenPulls} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {projectBackMount} from './panel-machining.mjs';
+import {workshop} from './forest-workshop.mjs';
 import {edgingControls} from './edging.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 import {gapControls} from './facade-gaps.mjs';
@@ -55,12 +56,14 @@ export function kitchenChoices(construction,initial,request,account=false){
    return field(parent,title,control);
   };
   const open=(title,parent=construction)=>{const details=node('details');details.append(node('summary',title));parent.append(details);return details;};
+  const bodies={};
   const backRows=[['module','По карточке корпуса'],['overlay','Накладная ХДФ'],['sides','В паз боковин'],['perimeter','В паз по кругу'],['quarter','В четверть обеих боковин']];
   const body=(title,value,row)=>{
    const isLower=row==='lower',penal=['penal','tall'].includes(row),supportsGola=row!=='upper'&&row!=='tall';
    const container=open(title),box=fieldset(container,penal?'Ручка и её положение':'Задняя стенка и положение ручки');
    const back=penal?null:select(box,isLower?'Задняя стенка нижнего ряда':'Задняя стенка верхнего ряда',backRows,value.back);
    const inset=penal?null:mm(box,'От заднего торца до начала паза, мм',value.backOffset??projectBackMount(value.back)?.offset??0,0,1195,.5);
+   if(!penal)bodies[row]={back,inset,box};
    const handles=kitchenPulls.filter(([,p])=>supportsGola||kitchenHandleCategory(p)!=='gola');
    const categories=Object.entries(kitchenHandleCategories).filter(([id])=>supportsGola||id!=='gola');
    if(penal)categories.unshift(['module','По карточке пенала']);
@@ -184,6 +187,7 @@ export function kitchenChoices(construction,initial,request,account=false){
     kb:handle.value==='kb'?kb.read():undefined,
     pull:handle.value==='kb'?{...KITCHEN_HANDLE_DEFAULT,article:isLower?'118124':'none',edge:isLower?'top':'bottom'}:handle.value==='module'?null:{...fitting.read(),article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})}});
   };
+  const entry=node('div');entry.className='forest-entry';construction.append(entry);
   const standards=standardsEditor(construction,initial.standards,request,account);
   const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},'lower');
   const hardware=fieldset(open('Нижний ряд · фурнитура'),'Петли и направляющие');
@@ -210,11 +214,13 @@ export function kitchenChoices(construction,initial,request,account=false){
   const tall=body('Пеналы · ручки',{pull:initial.tallHandle},'tall');
   const penal=body('Пенал под технику · нижняя ручка',{pull:initial.penalLowerHandle},'penal');
   const edging=edgingControls(construction,initial.edging);
+  construction.lastElementChild.querySelector('summary').textContent='Кромление · общее правило и пеналы';
   const cabinetOffsets=fieldset(open('Цоколь и отступы фасадов'),'Отступы от переднего края столешницы и фасада');
   const offsets=[
    ['profile','От столешницы до фасада с Gola, мм',200],['surface','От столешницы до фасада с ручкой, мм',200],
    ['plinth','От фасада до цоколя, мм',300]
   ].map(([key,title,max])=>[key,mm(cabinetOffsets,title,initial[key],0,max,.5)]);
+  const readRows=workshop(entry,initial,edging,bodies,cabinetOffsets,offsets);
   const builds=[['lower','Нижние тумбы'],['upper','Верхние шкафы'],['tall','Пеналы']].map(([tier,title])=>{
    const read=assemblyOptions(construction,initial.builds?.[tier],{
     title:title+' · конструктив и крепёж',fit:{bottom:true,top:tier!=='lower'},
@@ -232,7 +238,7 @@ export function kitchenChoices(construction,initial,request,account=false){
     if(tier?.body&&selection.kb&&tier.body.thickness!==(selection.kb.sku==='KB 94'?16:18))throw Error('Толщина корпуса несовместима с '+selection.kb.sku+'.');
    }
    return {standards:rules,builds:Object.fromEntries(builds.map(([tier,read])=>[tier,read()])),
-    back:low.back,upperBack:high.back,upperHanger:high.hanger,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
+    back:low.back,upperBack:high.back,upperHanger:high.hanger,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),...readRows(),
     lowerHinge:hinge.value||undefined,lowerDrawers:runners.value||undefined,
     lowerHandle:low.pull,upperHandle:high.pull,upperKB:high.kb,lowerKB:low.kb,tallKB:tall().kb,tallHandle:tall().pull,penalLowerHandle:penal().pull,
     facadeGaps:Object.fromEntries(gaps.map(([key,read])=>[key,read()])),

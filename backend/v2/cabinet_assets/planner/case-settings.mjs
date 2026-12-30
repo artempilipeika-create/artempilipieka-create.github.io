@@ -5,7 +5,7 @@ import {standardBuild} from './case-fasteners.mjs';
 import {applySizes} from './workshop-rules.mjs';
 const caseKeys=['workRules','thickness','back','backThickness','backMount','edging','edgePolicy','edgeThickness','topFit','bottomFit','braceOffset'];
 const kitchenKeys={
- case:['profile','surface','plinth','back','upperBack','backOffset','upperBackOffset','edging'],
+ case:['profile','surface','plinth','back','upperBack','backOffset','upperBackOffset','edging','lowerEdging','upperEdging'],
  hardware:['lowerHinge','lowerDrawers','upperHanger','lowerHandle','upperHandle','upperKB','lowerKB','tallKB','tallHandle','penalLowerHandle'],
  joints:[]
 };

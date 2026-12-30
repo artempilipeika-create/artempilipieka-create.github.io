@@ -356,6 +356,7 @@ def router(*,track_usage=False,planner_build=None):
     planner_files.update(estimate_photos.names())
 
     planner_files.update({'wardrobe-library.mjs', 'wardrobe-library-ui.mjs', 'wardrobe-library.css'})
+    planner_files.update({'forest-workshop.mjs','forest.css'})
     planner_files.update({'library-products.mjs','library-mirror.mjs'})
 
     @api.get('/account/planner/{asset:path}')

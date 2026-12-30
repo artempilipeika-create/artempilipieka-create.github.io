@@ -1,0 +1,50 @@
+
+@font-face{font-family:Forest;src:url(/ui/forest/text.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Forest;src:url(/ui/forest/bold.woff2) format('woff2');font-weight:600 900;font-display:swap}
+@font-face{font-family:ForestDisplay;src:url(/ui/forest/display.woff2) format('woff2');font-display:swap}
+#mf-production .forest-entry,.forest-entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;padding:18px;border-radius:12px;background:#1a3b30;color:#f8f6eb;grid-column:1/-1}
+.forest-entry>strong,.forest-entry>small{grid-column:1/-1}
+#mf-production .forest-entry>small,.forest-entry>small{color:#e1dccb}
+#mf-production .forest-entry button,.forest-entry button{border:1px solid #d5dacd;text-align:left;background:#fffdf6;color:#193e30;cursor:pointer;padding:12px;border-radius:8px;font-weight:bold}
+.forest-entry button:hover{box-shadow:0 0 0 2px #d8b98a}
+.forest-entry button small{display:block;color:#54685f;font-weight:400}
+dialog.forest-workshop{position:fixed;inset:0;width:min(1100px,96vw);max-width:96vw;max-height:94dvh;padding:0;margin:auto;overflow:auto;background:#faf9f4;color:#183a2d;border:0;border-radius:17px;font:15px/1.5 Forest,Arial,sans-serif;box-shadow:0 24px 80px #102e2545}
+.forest-workshop::backdrop{background:#0f24209c;backdrop-filter:blur(4px)}
+.forest-workshop *{box-sizing:border-box;min-width:0}
+.forest-workshop [hidden]{display:none!important}
+.forest-workshop :is(.fw-title,.fw-tools,.fw-tabs,.fw-tiers,.fw-foot){display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.forest-workshop .fw-title,.forest-workshop .fw-foot{justify-content:space-between;padding:18px 24px;background:#193b30;color:#fffdf6;position:static;max-width:none;margin:0}
+.forest-workshop .fw-title b{font:27px ForestDisplay,Georgia,serif}
+.forest-workshop button{background:transparent;color:inherit;cursor:pointer;border:1px solid #ced5c9;padding:9px 13px;width:auto;min-height:38px;border-radius:9px;font:600 14px/1.35 Forest,Arial,sans-serif;margin:0}
+.forest-workshop button:hover{box-shadow:inset 0 0 0 1px #b5a078}
+.forest-workshop button[aria-pressed=true],.forest-workshop .fw-foot button{background:#1b493a;color:white;border-color:#1b493a}
+.forest-workshop .fw-title button{border-color:#ffffff40}
+.forest-workshop .fw-title [aria-pressed=true]{color:#173a2f;background:#f5ebd7}
+.forest-workshop .fw-tabs{padding:14px 22px;background:#fffef9;border-bottom:1px solid #dfe1d7}
+.forest-workshop .fw-tabs button{border:0}
+.forest-workshop .fw-body{display:grid;grid-template-columns:minmax(320px,.82fr) minmax(0,1.3fr);gap:22px;padding:22px}
+.forest-workshop .fw-panel{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:10px}
+.forest-workshop .fw-panel>*:not(label),.forest-workshop .fw-wide,.forest-workshop .fw-panel>label:has(input){grid-column:1/-1}
+.forest-workshop :is(label,small){display:block;font:14px/1.5 Forest,Arial,sans-serif;color:#465e51}
+.forest-workshop :is(input:not([type=checkbox]),select){display:block;max-width:100%;width:100%;font:15px Forest,Arial,sans-serif;color:#1c3e32;background:white;padding:10px 8px;border:1px solid #d2d6ca;border-radius:7px;margin:4px 0}
+.forest-workshop input[type=checkbox]{width:17px;height:17px;vertical-align:middle;accent-color:#194636}
+.forest-workshop fieldset{margin:0;border:1px solid #d8d8ca;border-radius:10px;padding:12px}
+.forest-workshop fieldset fieldset{border:none;padding:6px 0}
+.forest-workshop :is(canvas,img){max-width:100%;height:auto;max-height:180px;object-fit:contain}
+.forest-workshop .fw-wide>fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px}
+.forest-workshop .fw-parts{display:grid;gap:5px}
+.forest-workshop .fw-parts button{display:flex;gap:10px;text-align:left;align-items:center;padding:5px 10px}
+.forest-workshop .fw-parts button[aria-pressed=true]{background:#e8efe7;color:#153e30}
+.forest-workshop .fw-parts small{margin-left:auto}
+.forest-workshop .fw-preview{align-self:start;border-radius:14px;padding:18px;background:radial-gradient(ellipse at center,#fbfaf6,#efede4);position:sticky;top:0}
+.forest-workshop .fw-preview small{margin-top:14px}
+.forest-workshop .fw-tools{justify-content:center}
+.forest-workshop .blueprint{display:block;width:100%;height:auto;max-height:47vh}
+.forest-workshop .blueprint :is(.w-iso,.pickEdge[aria-disabled=false]){cursor:pointer}
+.forest-workshop .blueprint [role=button]:hover{filter:brightness(.92)}
+.forest-workshop .blueprint text{font:600 14px Forest,Arial,sans-serif;fill:#224a3e;pointer-events:none}
+.forest-workshop .blueprint .bright{fill:white}
+.forest-workshop .dimline{stroke:#305848;fill:none}
+.forest-workshop .fw-foot{background:#fffef9;border-top:1px solid #e7e5dc;gap:12px}
+@media(max-width:800px){.forest-workshop .fw-body{grid-template-columns:1fr;padding:12px;gap:12px}.forest-workshop .fw-preview{position:static;grid-row:1;padding:10px}.forest-workshop .fw-parts{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.forest-workshop .fw-parts small{display:none}.forest-workshop .fw-title,.forest-workshop .fw-tabs{padding:12px}.forest-workshop .fw-tiers{order:3}.forest-workshop button{font-size:13px;padding:8px}.forest-workshop .fw-title b{font-size:22px}}
+

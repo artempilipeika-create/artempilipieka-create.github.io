@@ -7,6 +7,12 @@ export const edgingAdhesives=Object.freeze({
 export const standardEdging=Object.freeze({mode:'standard',adhesive:'eva'});
 export const edgeSideNames=Object.freeze(['Перед','Зад','Лево','Право']);
 
+// A missing tier inherits the legacy profile. Never mutate shared groups.
+export function rowEdging(prefs,tier){
+ const override=tier==='lower'?prefs.lowerEdging:tier==='upper'?prefs.upperEdging:null;
+ return structuredClone(override??prefs.edging);
+}
+
 export function checkEdging(edging){
  if(edging&&(!Object.hasOwn(edgingModes,edging.mode)||!Object.hasOwn(edgingAdhesives,edging.adhesive)))
   throw Error('Выберите режим кромления и тип клея.');

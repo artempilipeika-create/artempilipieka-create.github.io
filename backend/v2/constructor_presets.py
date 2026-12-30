@@ -74,6 +74,8 @@ class KitchenCase(KitchenCabinetOffsets):
     upperBack: Rear
     backOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=.5)
     upperBackOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=.5)
+    lowerEdging: EdgingSettings | None = Field(default=None, exclude_if=lambda v:v is None)
+    upperEdging: EdgingSettings | None = Field(default=None, exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = None
     builds: dict[Row,FitSettings]
 

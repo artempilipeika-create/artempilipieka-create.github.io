@@ -12,7 +12,7 @@ import {kitchenHandleFamily} from './kitchen-handles.mjs?v=20261211-constructive
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {drawerSeriesOptions} from './kitchen-drawer-fit.mjs';
 import {hingeCatalogue,lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
-import {checkEdging} from './edging.mjs';
+import {checkEdging,rowEdging} from './edging.mjs';
 import {corniceHeight,topTrimSettings} from './kitchen-top-trims.mjs';
 
 import {applyTier,fetchBoards} from './workshop-rules.mjs';
@@ -82,7 +82,7 @@ export function normalizeKitchenPlanning(parameters){
   throw Error('Проверьте размеры и материал фасадов в параметрах кухни.');
  if(prefs.plinthHeight!=null&&!mm('plinthHeight',60,300)||prefs.worktopThickness!=null&&!mm('worktopThickness',12,100))
   throw Error('Высота опор под цоколь — 60–300 мм. Толщина столешницы — 12–100 мм.');
- checkEdging(prefs.edging);
+ checkEdging(prefs.edging);checkEdging(prefs.lowerEdging);checkEdging(prefs.upperEdging);
  if(prefs.upperTop==='trim'||prefs.upperTrim)prefs.upperTrim=topTrimSettings(prefs.upperTrim);
  if(prefs.upperLevelMode&&!['ceiling','height'].includes(prefs.upperLevelMode)||
     prefs.upperLevelMode==='height'&&!mm('upperLine',500,5000)||
@@ -124,7 +124,8 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38,
   if(g)result.facadeGaps=g;else delete result.facadeGaps;
  }
  if(build&&inherited('construction'))result.build=structuredClone(build);
- if(preferences.edging&&inherited('edging'))result.edging={...preferences.edging};
+ const edgeRule=rowEdging(preferences,tier);
+ if(edgeRule&&inherited('edging'))result.edging=edgeRule;
  const leg=plinthFeet.find(p=>p.article===fields.feet);
  let floor=feet;
  if((lower||tall)&&leg&&inherited('feet')&&preferences.plinthHeight!=null){
@@ -245,7 +246,8 @@ export function projectStockKitchen(item,prefs,room,lookup,previous=null){
  const nextBody=newBody?.thickness===18?newBody.id:DEFAULT_MATERIALS.body_variant_id;
  let next={...item,body_variant_id:inheritedBody?nextBody:item.body_variant_id,
   front_variant_id:item.front_variant_id&&inheritedFront?(prefs.frontMaterialId??KITCHEN_OAK_FRONT):item.front_variant_id??null};
- if(prefs.edging)next.edging={...prefs.edging};
+ const edgeRule=rowEdging(prefs,tier);
+ if(edgeRule)next.edging=edgeRule;
  const back=lower?prefs.back:upper?prefs.upperBack:'module';
  if(!fixed&&back!=='module'&&sourceHasBack(item)){
   const mount=projectBackMount(back,lower?prefs.backOffset:prefs.upperBackOffset);

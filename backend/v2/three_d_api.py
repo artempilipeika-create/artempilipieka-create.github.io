@@ -242,6 +242,8 @@ class KitchenParameters(KitchenCabinetOffsets):
     back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
     backOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
     upperBackOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
+    lowerEdging: EdgingSettings | None = Field(default=None, exclude_if=lambda v:v is None)
+    upperEdging: EdgingSettings | None = Field(default=None, exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHeight: int | None = Field(default=None,ge=600,le=1200,exclude_if=lambda v:v is None)
     plinthHeight: int | None = Field(default=None,ge=60,le=300,strict=True,exclude_if=lambda v:v is None)

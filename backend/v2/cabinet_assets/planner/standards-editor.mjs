@@ -126,6 +126,7 @@ export function shelfEditor(parent,initial){
 }
 export function rearEditor(parent,initial,request,tier){
  const [b,on]=optional(parent,'Своя задняя стенка и выборка',initial);
+ b.parentElement.dataset.rearTier=tier;
  const p=initial??defaultHdf,row=['lower','upper','wardrobe'].includes(tier);
  const mode=select(b,'Установка задней стенки',row?[['row','Из настроек корпуса']]:
   [['overlay','Накладная'],['sides','Паз в боковинах'],['perimeter','Паз по кругу'],['quarter','Четверть'],...(tier==='tall'?[['board','Вкладная ЛДСП · пенал с полками']]:[])],p.layout);
