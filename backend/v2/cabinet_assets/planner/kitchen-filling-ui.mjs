@@ -81,6 +81,7 @@ export class KitchenFillingUI{
   if(!it?.kitchenFilling||!fillingFamily(it))return;
   this.app.workspace?.panel('right',false);this.original=structuredClone(it);this.draft=structuredClone(it);this.stamp=assistantStamp(this.app.adapter);
   this.tab='inside';this.inside=true;this.title.textContent=it.name;this.dialog.showModal();this.render();
+  this.kitchen.moduleSwitch?.bindEditor(this,true);
  }
  variant(patch){
   try{

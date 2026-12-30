@@ -119,6 +119,7 @@ function cardFacts(model){
  return facts;
 }
 
+import {KitchenModuleSwitch} from './kitchen-switch-ui.mjs';
 export class AIKitchenUI{
  constructor(app){
   this.app=app;this.row=new KitchenRowUI(this);this.filling=new KitchenFillingUI(this);this.events=new AbortController();
@@ -154,8 +155,10 @@ export class AIKitchenUI{
   foot.append(messages,this.saveButton);this.dialog.append(head,this.tabs,content,foot);document.body.append(this.dialog);
   this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.preview.release();});
   const linked=new URLSearchParams(location.search).get('catalog')==='ai';
+  this.moduleSwitch=new KitchenModuleSwitch(this);
   const openLinkedCatalogue=()=>{if(linked)app.workspace?.panel('left',true);};
   this.unsubscribe=app.bridge.subscribe(reason=>{
+   this.moduleSwitch.changed(reason);
    if(reason==='before-project'||reason==='project'){this.row.reportDialog?.close();this.row.dialog.close();this.dialog.close();this.filling.dialog.close();}
    if(reason==='project')queueMicrotask(openLinkedCatalogue);
    if(reason==='state'||reason==='project')this.updateCatalogParameters();
@@ -358,6 +361,7 @@ export class AIKitchenUI{
   this.dialog.querySelector('.ai-remove-cabinet').hidden=!current;
   this.trims.hidden=!current;
   this.saveButton.textContent=current||replaceSource?'Применить изменения':'Добавить в проект';if(!this.dialog.open)this.dialog.showModal();this.render();
+  this.moduleSwitch.bindEditor(this,Boolean(current));
   this.form.parentElement.scrollTop=0;
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
  }
@@ -2217,5 +2221,5 @@ export class AIKitchenUI{
   }catch(error){this.status.textContent=error.message;}
   finally{if(this.fields===original&&this.dialog.open)this.saveButton.disabled=false;}
  }
- dispose(){this.row.dispose();this.filling.dispose();this.events.abort();this.unsubscribe?.();this.preview.dispose();this.dialog.remove();}
+ dispose(){this.moduleSwitch.dispose();this.row.dispose();this.filling.dispose();this.events.abort();this.unsubscribe?.();this.preview.dispose();this.dialog.remove();}
 }
