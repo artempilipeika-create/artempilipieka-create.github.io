@@ -87,6 +87,13 @@ class PlannerApplication {
     this.projectSales=new ProjectSalesUI(this);this.projectSales.sync();
     this.workspace.installToolbarMenus();
     await this.quickEstimate.openHomepageDraft();
+    const params=new URLSearchParams(location.search);
+    if(!params.has('project')&&!params.has('quick')&&!document.querySelector('dialog[open]')){
+      const product=params.get('product');
+      if(product==='kitchen')get('kitchen-row-open')?.click();
+      if(product==='wardrobe'||product==='coupe')await this.assistant.open('create','wardrobe',product==='coupe'?'ms161':null);
+      if(product==='dressing')this.modus.pa02.open(null);
+    }
     return this;
   }
   listen(el,event,fn,capture=false){el?.addEventListener(event,fn,{capture,signal:this.uiAbort.signal});}

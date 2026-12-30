@@ -40,6 +40,11 @@ async function start(){
   showAdminMfa();
   return;
  }
+ const product=new URLSearchParams(location.search).get('product');
+ if(location.pathname==='/login'&&['kitchen','wardrobe','coupe','dressing'].includes(product)&&
+    (currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create)&&currentUser.account_status==='active'){
+  location.replace('/constructor?product='+product);return;
+ }
  if(location.pathname==='/login'&&new URLSearchParams(location.search).get('from')==='tools'){location.replace('/#prepare');return;}
  if(['/login','/login.html'].includes(location.pathname)&&new URLSearchParams(location.search).has('quick')){
   const {readQuickIntake,quickIntakeQuery}=await import('/account/planner/quick-intake.mjs');
