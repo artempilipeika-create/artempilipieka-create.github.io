@@ -60,7 +60,7 @@ def scenario(page, projects, pid):
         doors = [key for key in ids if key in (middle + ':door-left', middle + ':door-right')]
         assert len(faces) == count and len(doors) == (0 if count else 2), (faces, doors)
 
-    def select_middle():
+    def select_cabinet(group_id):
         page.evaluate("""id => {
             const app = MF_PLANNER;
             app.workspace.closePanels();
@@ -69,19 +69,38 @@ def scenario(page, projects, pid):
             app.setView('front');
             app.scene.fit('all');
             app.sync();
-        }""", middle)
+        }""", group_id)
         expect(page.locator('#kitchen-module-plus')).to_be_visible(timeout=15000)
 
     menu = page.locator('#kitchen-switch')
     keys = {0: 'swing', 2: 'draw2', 3: 'draw3'}
 
     def switch(before, after):
-        page.locator('#kitchen-module-plus').click()
+        plus = page.locator('#kitchen-module-plus')
+        if before == 0:
+            # The right cabinet is selected. Enter the centre one, then keep
+            # the pointer on its original coordinates even if the button moves.
+            point = page.wait_for_function("""id => {
+                const {adapter, scene} = MF_PLANNER;
+                const m = adapter.items.find(i => i.assistant_carcass?.group_id === id).assistant_carcass;
+                const p = scene.projectPoint({x: m.position.x - m.spec.width / 4,
+                    y: m.position.elevation_mm + m.spec.height * .4, z: m.position.z + m.spec.depth / 2});
+                if (scene.pick(p.x, p.y)?.id?.startsWith(id + ':')) return [p.x, p.y];
+            }""", arg=middle).json_value()
+            page.mouse.move(*point)
+            page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+            rect = plus.bounding_box()
+            x, y = rect['x'] + rect['width']/2, rect['y'] + rect['height']/2
+            page.mouse.move(x, y, steps=6)
+            page.mouse.click(x, y)
+        else:
+            plus.click()
         expect(menu).to_be_visible()
+        assert page.evaluate('() => MF_PLANNER.adapter.selected.assistant_carcass.group_id') == middle
         expect(menu.locator(f'[data-switch-key="{keys[before]}"]')).to_have_attribute('aria-pressed', 'true')
         card = menu.locator(f'[data-switch-key="{keys[after]}"]')
         assert card.is_enabled(), card.inner_text()
-        if before == 0 and (path := os.getenv('MF_SWITCH_SCREENSHOT')):
+        if before == 0:
             card.hover()
             page.wait_for_function("""id => {
                 const app = MF_PLANNER;
@@ -90,7 +109,8 @@ def scenario(page, projects, pid):
             }""", arg=middle, timeout=6000)
             page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
             check(items(), before)
-            page.screenshot(path=path)
+            if path := os.getenv('MF_SWITCH_SCREENSHOT'):
+                page.screenshot(path=path)
         card.click()
         expect(menu).to_be_hidden()
         check(items(), after)
@@ -104,10 +124,10 @@ def scenario(page, projects, pid):
         check(saved['scene']['items'], count)
         page.evaluate('id => MF_PLANNER.bridge.open(id)', pid)
         check(items(), count)
-        select_middle()
+        select_cabinet(middle)
 
     check(items(), 0)
-    select_middle()
+    select_cabinet(right)
     switch(0, 2)
     page.locator('#planner-undo').click()
     check(items(), 0)

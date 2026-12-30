@@ -67,6 +67,7 @@ export class Interaction {
     el.textContent=result?(result.error||result.guides.map(g=>g.text).join(' · ')||'Отпустите, чтобы установить модуль'):'';
   }
   down(e){
+    this.scene.hoveredModuleId=null;
     if(!this.editable()||e.button!==0)return;
     if(e.pointerType==='touch'){
       this.touches.add(e.pointerId);

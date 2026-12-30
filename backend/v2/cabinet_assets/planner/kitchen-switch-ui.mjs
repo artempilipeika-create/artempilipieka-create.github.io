@@ -78,13 +78,17 @@ export class KitchenModuleSwitch {
     },opts);
     window.addEventListener('resize',()=>this.position(),opts);
     wrap.addEventListener('wheel',e=>{if(!this.menu.contains(e.target))this.close();},opts);
-    wrap.addEventListener('pointerleave',()=>{if(this.menu.hidden){this.app.scene.hoveredModuleId=null;this.position();}},opts);
+    // Listen only for leaving the whole scene. The canvas itself also fires
+    // pointerleave as soon as the pointer reaches the floating plus.
+    wrap.addEventListener('pointerleave',()=>{if(this.menu.hidden){this.app.scene.hoveredModuleId=null;this.position();}},{signal:editor.events.signal});
     this.menu.addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey)e.stopPropagation();},{signal:editor.events.signal});
     this.position();
   }
   changed(reason){
     this.lastItem=null;
-    this.app.scene.hoveredModuleId=null;
+    // Saving and price refreshes must not move the button to a different
+    // cabinet while the pointer is travelling from the door to the button.
+    if(reason==='before-project'||reason==='project')this.app.scene.hoveredModuleId=null;
     if(!this.menu.hidden&&(reason==='before-project'||reason==='project'||
       owner(this.app.adapter.selected)!==this.id||this.stamp!==assistantStamp(this.app.adapter)))this.close();
     this.position();
@@ -169,7 +173,8 @@ export class KitchenModuleSwitch {
     const head=node('header',menu,'mf-switch-header');
     const caption=node('div',head);
     node('strong',caption,'',tab==='type'?'Тип модуля':'Наполнение');
-    node('small',caption,'',(it.assistant_carcass?'Корпус · ':'')+dimensions(it)+' · Ш × В × Г');
+    const sizeLabel=it.assistant_carcass?'Корпус · ':it.module_type==='base_cabinet'?'Без столешницы · ':'';
+    node('small',caption,'',sizeLabel+dimensions(it)+' · Ш × В × Г');
     const close=button(head,'mf-switch-close','×',()=>this.close(true));close.setAttribute('aria-label','Закрыть выбор типа');
     const tabs=node('div',menu,'mf-switch-tabs');
     for(const [key,text] of [['fill','Наполнение'],['type','Тип модуля']]){
