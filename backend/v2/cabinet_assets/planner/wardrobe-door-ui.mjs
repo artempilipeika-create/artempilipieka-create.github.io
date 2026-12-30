@@ -878,6 +878,7 @@ function faceGrainControls(ui,picker,selected){
    ui.form.querySelector('[data-face-grain="'+axis+'"]')?.focus({preventScroll:true});
   });
   const icon=el('span',axis==='length'?'↕ ':'↔ ');icon.setAttribute('aria-hidden','true');b.prepend(icon);
+  b.setAttribute('aria-label','Текстура '+text.toLowerCase());
   b.dataset.faceGrain=axis;b.setAttribute('aria-pressed',String(boards.every(p=>p.axis===axis)));controls.append(b);
  }
  panel.append(controls);

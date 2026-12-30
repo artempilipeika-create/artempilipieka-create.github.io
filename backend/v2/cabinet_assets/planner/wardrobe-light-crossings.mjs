@@ -76,11 +76,17 @@ export function shelfClearance(fields,built,crossings){
  return {fields:next,changes};
 }
 
-export function askShelfClearance(ui,key,index){
+export function askShelfClearance(ui,key,index,mirror=false){
  const built=ui.previewBuilt,fields=ui.fields,line=fields.lighting?.[key]?.[index];
  if(!built?.spec?.lighting||!line||ui.standalone||ui.isDresser||ui.isDesk||ui.isCoupe||fields.kitchenModel)return;
- const hits=lightCrossings(built.parts,fields.lighting).filter(c=>
+ let hits=lightCrossings(built.parts,fields.lighting).filter(c=>
   c.part.key===key&&c.index===index||line.pairId&&c.line.pairId===line.pairId);
+ if(mirror){
+  // A mirrored run can touch the very same shelves. Respect the earlier
+  // decision, asking only about shelves in another bay.
+  const known=new Set(hits.filter(c=>c.part.key===key).flatMap(c=>c.hits.map(h=>h.shelf.key)));
+  hits=hits.map(c=>({...c,hits:c.hits.filter(h=>!known.has(h.shelf.key))})).filter(c=>c.hits.length);
+ }
  if(!hits.length)return;
  const dialog=el('dialog'),title='Уменьшить глубину полок под подсветку?';
  dialog.className='light-depth-choice';dialog.setAttribute('aria-label',title);

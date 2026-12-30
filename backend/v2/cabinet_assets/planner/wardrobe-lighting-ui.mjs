@@ -103,7 +103,7 @@ export function lightControls(ui){
   if(item.blank_axis==='side'&&(!current||row.system!==current.system||row.pairId&&!current.pairId||
      row.face!==current.face||row.anchor!==current.anchor||row.offset!==current.offset||
      row.start!==current.start||row.end!==current.end||current.niche&&!row.niche))
-    askShelfClearance(ui,key,index);
+    askShelfClearance(ui,key,index,Boolean(row.pairId&&!current?.pairId));
   return true;
  }
  const grid=el('div');grid.className='wardrobe-handle-cards';grid.setAttribute('role','group');grid.setAttribute('aria-label','Модель подсветки');
