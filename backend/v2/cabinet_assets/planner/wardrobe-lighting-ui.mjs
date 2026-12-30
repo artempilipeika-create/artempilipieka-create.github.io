@@ -4,6 +4,7 @@ import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {hardwareArtwork} from './hardware-photos.mjs';
 import {applyLighting,canLight,lightFaces,lightSpans,lightingCut,lightingSystems} from './wardrobe-lighting.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
+import {askShelfClearance} from './wardrobe-light-crossings.mjs';
 
 const mm=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:3});
 function el(tag,text){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;}
@@ -98,7 +99,12 @@ export function lightControls(ui){
   if(validate)try{if(ui.standalone)ui.draft();else wardrobeSpec(ui.fields);}catch(e){
    ui.fields.lighting=saved;ui.render();ui.output.textContent=e.message;return false;
   }
-  ui.changed(true);return true;
+  ui.changed(true);
+  if(item.blank_axis==='side'&&(!current||row.system!==current.system||row.pairId&&!current.pairId||
+     row.face!==current.face||row.anchor!==current.anchor||row.offset!==current.offset||
+     row.start!==current.start||row.end!==current.end||current.niche&&!row.niche))
+    askShelfClearance(ui,key,index);
+  return true;
  }
  const grid=el('div');grid.className='wardrobe-handle-cards';grid.setAttribute('role','group');grid.setAttribute('aria-label','Модель подсветки');
  for(const [system,model] of Object.entries(lightingSystems)){
@@ -170,7 +176,9 @@ export function lightControls(ui){
   const wrap=el('label',label),input=el('input');input.type='number';input.min=0;input.max=3000;input.step='any';input.required=true;input.value=current[field]??0;
   input.setAttribute('aria-label',label);input.oninput=()=>{
    current[field]=input.valueAsNumber;mirrorRow(current);ui.changed();lightDiagram(figure,part,parts,current);drawRun();
-  };wrap.append(input);return wrap;
+  };
+  if(side)input.onchange=()=>{if(input.validity.valid)askShelfClearance(ui,key,index);};
+  wrap.append(input);return wrap;
  }
  if(current.anchor!=='center')box.append(dimension('До ближнего края паза, мм','offset'));
  lightDiagram(figure,part,parts,current);drawRun();box.append(figure,plan);

@@ -1,5 +1,7 @@
 import {floorControls} from './wardrobe-floor-ui.mjs';
-import {freeFrontAllowed,frontAxis,frontSplitOptions,positionedFront,splitSelectedFront,sizedFrontDivision,supportedRowPlan,rekeyBand,frontRegions,coveredFront,mirrorBankPads} from './wardrobe-front-edit.mjs';
+import {canGrain} from './part-grain.mjs';
+import {doorLeaves} from './door-swing.mjs';
+import {freeFrontAllowed,frontAxis,frontTarget,adjustedFront,frontSplitOptions,splitSelectedFront,sizedFrontDivision,supportedRowPlan,rekeyBand,frontRegions,coveredFront,mirrorBankPads} from './wardrobe-front-edit.mjs';
 import {preferredFrame,fitSample} from './modus-templates.mjs';
 import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {flagPullOverride,groupControls,handleAxes,pairFor,selectFace,selectedFaces,selectedPullDraft} from './handle-groups.mjs';
@@ -191,10 +193,10 @@ export function setRowFront(fields,mode){
  for(const [source,target] of [['door-left',keys[0]],['door-right',keys.at(-1)]]){
   const hinge=f.hinges?.[source];
   if(hinge&&!hinge.central&&hingeProduct(f,source).kind!=='half')f.hinges[target]??=hinge;
-  for(const map of [f.handles,f.edgeProfiles,f.leafMaterials,fields.doorFittings])if(map?.[source])map[target]??=map[source];
+  for(const map of [f.handles,f.edgeProfiles,f.leafMaterials,f.leafGrain,fields.doorFittings])if(map?.[source])map[target]??=map[source];
  }
  fitRowHinges(fields);
- for(const map of [f.handles,f.edgeProfiles,f.leafMaterials,fields.doorFittings])if(map)for(const key of Object.keys(map))if(!keys.includes(key))delete map[key];
+ for(const map of [f.handles,f.edgeProfiles,f.leafMaterials,f.leafGrain,fields.doorFittings])if(map)for(const key of Object.keys(map))if(!keys.includes(key))delete map[key];
 }
 function updateRow(ui,edit){
  const draft=structuredClone(ui.fields);
@@ -288,9 +290,10 @@ export function doorSettings(ui,f,box){
  if(d.axisMm!=null||freeFrontAllowed(ui.fields))options.push(['free','Свободный стык без привязки']);
  const select=ui.select(box,'Перегородка на стыке',options,d.axisMm!=null?'free':d.section+':'+d.shelf,value=>{
   if(value!=='free')return setDoorShelf(ui,value);
-  try{commitFrontAxis(ui,frontAxis(formSpec(ui)));}catch(e){ui.render();ui.output.textContent=e.message;}
+  try{commitFrontAxis(ui,frontAxis(formSpec(ui)),{free:true});}catch(e){ui.render();ui.output.textContent=e.message;}
  });select.dataset.doorShelf='';
- if(d.axisMm!=null)frontAxisControls(ui,box,d.axisMm);
+ if(d.axisMm!=null||freeFrontAllowed(ui.fields)&&ui.previewBuilt?.spec?.front?.division)
+  frontAxisControls(ui,box,d.axisMm??frontAxis(ui.previewBuilt.spec));
  for(const [key,title] of [['below','Под перегородкой'],['above','Над перегородкой']]){
   ui.select(box,title,swings.filter(([v])=>d.scope==='all'||[d.scope,'open'].includes(v)),d[key],value=>{
    if(d[key]!==value&&[value,d[key]].every(v=>v==='left'||v==='right')){
@@ -435,7 +438,7 @@ export function mountedFront(fields,side,region,keys,width){
   throw Error('Для области выберите глухую накладную дверь.');
  if(hand!==side&&f.handles?.[from])f.handles[from]=reversedPull(f.handles[from],width);
  if(from!==to){
-  for(const map of [f.hinges,f.handles,f.edgeProfiles,f.reveals,f.leafMaterials,draft.doorFittings,draft.machining,draft.lighting,draft.cutouts,draft.partFits]){
+  for(const map of [f.hinges,f.handles,f.edgeProfiles,f.reveals,f.leafMaterials,f.leafGrain,draft.doorFittings,draft.machining,draft.lighting,draft.cutouts,draft.partFits]){
    if(map?.[from]==null)continue;
    map[to]=map[from];delete map[from];
   }
@@ -561,9 +564,10 @@ export function doorControls(ui){
   ui.fields=validateAlignment(fields);ui.selectedDoor=null;ui.changed(true);
  });
  if(rowFrontMode(f?.swing))rowControls(ui,f,box);
- if(d)box.append(el('p',d.axisMm!=null?'Потяните стык по высоте. Для привязки укажите полку из ЛДСП на схеме или в списке.':
-  'Выберите полку на схеме или в списке. На стыке нужна закреплённая полка из ЛДСП во всех секциях на одной высоте.'+
-  (freeFrontAllowed(ui.fields)?' Перетащите стрелку на стыке для свободной высоты.':'')));
+ if(d)box.append(el('p',freeFrontAllowed(ui.fields)?
+  (d.axisMm!=null?'Потяните ↕ или введите высоту. Стык притянется к ближайшей полке из ЛДСП.':
+  'Потяните ↕ или введите высоту. Полка сдвинется вместе со стыком.')+' Alt при перетаскивании — без привязки.':
+  'Выберите полку на схеме или в списке. На стыке нужна закреплённая полка из ЛДСП во всех секциях на одной высоте.'));
  if(d?.scope==='all'&&ui.fields.width>603&&[d.above,d.below].some(m=>countOf(m)===1))
   box.append(el('small','Одна накладная створка получится шириной '+(ui.fields.width-3)+' мм при пределе 600 мм. Выберите две двери в этом ряду или уменьшите ширину шкафа.'));
  if(d)doorSettings(ui,f,box);
@@ -594,7 +598,7 @@ export function reverseSingleLeaf(fields,side,width){
  if(!f||f.division||!['left','right'].includes(f.swing)||!['left','right'].includes(side)||side===f.swing)
   throw Error('Выберите отдельную распашную дверь.');
  const from='door-'+f.swing,to='door-'+side;
- for(const map of [f.hinges,f.handles,f.edgeProfiles,f.reveals,f.leafMaterials,fields.doorFittings,fields.machining,fields.lighting,fields.cutouts,fields.partFits]){
+ for(const map of [f.hinges,f.handles,f.edgeProfiles,f.reveals,f.leafMaterials,f.leafGrain,fields.doorFittings,fields.machining,fields.lighting,fields.cutouts,fields.partFits]){
   if(map?.[from]==null)continue;
   map[to]=map===f.handles?reversedPull(map[from],width):map[from];
   delete map[from];
@@ -843,6 +847,44 @@ function sizedDivisionControls(ui,picker,leaf){
  picker.append(box);
 }
 
+function faceGrainControls(ui,picker,selected){
+ if(ui.step!==3||ui.view!=='fronts'||ui.fields.kitchenModel)return;
+ const boards=[];
+ for(const leaf of selected){
+  const part=ui.previewBuilt?.parts?.find(p=>p.key===leaf.key)?.item;
+  if(part?.blank_axis!=='front'||!canGrain(part))continue;
+  const previous=ui.sourceKeys?.get(leaf.key);
+  const old=previous&&ui.current?.items.find(i=>i.item_id===previous);
+  if(old?.blank_grain?.grid)continue;
+  boards.push({leaf,axis:part.blank_grain?.axis??old?.blank_grain?.axis??'length'});
+ }
+ if(!boards.length){
+  if(selected.some(p=>ui.current?.items.some(i=>i.item_id===ui.sourceKeys?.get(p.key)&&i.blank_grain?.grid)))
+   picker.append(el('small','Для общего рисунка измените направление всей группы в списке деталей.'));
+  return;
+ }
+ const panel=el('fieldset');panel.className='wardrobe-door-editor';
+ panel.append(el('legend','Направление текстуры'));
+ const controls=el('div');controls.className='wardrobe-subsections';
+ for(const [axis,text] of [['length','Вертикально'],['width','Горизонтально']]){
+  const b=btn(text,()=>{
+   if(ui.busy)return;
+   if(ui.form.querySelector('[data-pending-widths]')){ui.output.textContent='Сначала примените введённые ширины фасадов.';return;}
+   for(const {leaf} of boards){
+    if(leaf.slot==null)(ui.fields.front.leafGrain??={})[leaf.key]=axis;
+    else ui.fields.drawerBanks[leaf.slot].faces[leaf.index].grain=axis;
+   }
+   ui.changed(true);
+   ui.form.querySelector('[data-face-grain="'+axis+'"]')?.focus({preventScroll:true});
+  });
+  const icon=el('span',axis==='length'?'↕ ':'↔ ');icon.setAttribute('aria-hidden','true');b.prepend(icon);
+  b.dataset.faceGrain=axis;b.setAttribute('aria-pressed',String(boards.every(p=>p.axis===axis)));controls.append(b);
+ }
+ panel.append(controls);
+ if(boards.length!==selected.length)panel.append(el('small','Изменятся только отдельные фасады из плиты · '+boards.length+' из '+selected.length+'.'));
+ else if(boards.some(p=>p.axis!==boards[0].axis))panel.append(el('small','У выбранных фасадов разное направление.'));
+ picker.append(panel);
+}
 function faceSelectionControls(ui,picker,choices,leaf){
  if(ui.isDesk||ui.isDresser||ui.isCoupe)return;
  const visible=choices.filter(q=>!!q.internal===!!leaf.internal),selected=selectedFaces(ui,visible,leaf);
@@ -856,6 +898,7 @@ function faceSelectionControls(ui,picker,choices,leaf){
   if(selected.length>1)row.append(btn('Оставить один фасад',()=>applyKeys([leaf])));
   picker.append(row,el('small','Выбрано '+selected.length+' из '+visible.length+'. Shift и щелчок по фасаду меняют выделение. Последний выбранный фасад задаёт ось.'));
  }
+ faceGrainControls(ui,picker,selected);
  revealControls(ui,picker,selected,leaf);
  if(leaf.slot==null&&selected.length===1){
   const actions=el('div');actions.className='wardrobe-subsections';
@@ -1230,21 +1273,24 @@ function splitAction(ui,key,direction,anchor){
   applyFrontEdit(ui,splitSelectedFront(ui.fields,ui.previewBuilt,key,direction,ui.sourceKeys,anchor));
  }catch(e){ui.output.textContent=e.message;}
 }
-function commitFrontAxis(ui,mm){
+const editingFronts=ui=>ui.step===3&&ui.view==='fronts'&&!ui.busy;
+function commitFrontAxis(ui,mm,options){
+ if(!editingFronts(ui))return;
  if(ui.form.querySelector('[data-pending-widths]'))throw Error('Сначала примените введённые ширины фасадов.');
- ui.fields=positionedFront(ui.fields,ui.previewBuilt,mm);
+ ui.fields=adjustedFront(ui.fields,ui.previewBuilt,mm,options);
  ui.changed(true);
 }
 function frontAxisControls(ui,box,axis){
  const panel=el('div');panel.className='wardrobe-width-row';panel.dataset.frontHeight='';
  const leaves=ui.previewBuilt?.spec?.front?.division?ui.previewBuilt.doors:[];
+ const linked=ui.fields.front.division.axisMm==null;
  const input=(title,current,sign)=>{
-  const label=el('label',title),i=el('input');i.type='number';i.min='0.5';i.max='5000';i.step='0.5';i.value=current;
+  const label=el('label',title),i=el('input');i.type='number';i.min=linked?(current%1||1):0.5;i.max='5000';i.step=linked?1:0.5;i.value=current;
   i.setAttribute('aria-label',title);
   const commit=()=>{
    if(i.valueAsNumber===current)return;
    try{
-    if(!i.value||!i.reportValidity())throw Error('Укажите высоту с шагом 0,5 мм.');
+    if(!i.value||!i.reportValidity())throw Error('Укажите высоту с шагом '+(linked?'1':'0,5')+' мм.');
     commitFrontAxis(ui,axis+(i.valueAsNumber-current)*sign);
    }catch(error){i.value=current;ui.output.textContent=error.message;}
   };
@@ -1259,11 +1305,36 @@ function frontAxisControls(ui,box,axis){
  }
  box.append(panel);
 }
+// Draw a disposable outline in the same coordinate system as the real doors.
+// Only commit the validated sizes on release, so cancelling leaves no changes.
+function seamPreview(ui,joint,leaves){
+ const root=joint.ownerSVGElement,scale=Number(joint.dataset.scale),s=ui.previewBuilt.spec;
+ const targets=leaves.map(leaf=>{
+  const node=root.querySelector('g[data-hinge][data-door-id="'+leaf.key+'"]');
+  if(!node||node.hasAttribute('data-layer-hidden'))return null;
+  const pivot=node.transform.baseVal.getItem(0).matrix;
+  const left=pivot.e-(leaf.left+(leaf.side==='right'?leaf.width:0))*scale;
+  const bottom=pivot.f+leaf.bottom*scale;
+  const preview=document.createElementNS(root.namespaceURI,'g');
+  preview.setAttribute('pointer-events','none');
+  return {node,preview,leaf,left,bottom};
+ }).filter(Boolean);
+ return resize=>{
+  for(const {node,preview,leaf,left,bottom} of targets){
+   if(!resize){preview.remove();node.removeAttribute('visibility');continue;}
+   const next=resize(leaf);
+   if(next.height<=0||next.width<=0)continue;
+   preview.innerHTML=doorLeaves(s,s.front.swing,left,bottom,scale,s.front.division?11:40,[next],{door:ui.selectedDoor,doors:ui.selectedDoors});
+   node.setAttribute('visibility','hidden');
+   if(!preview.parentNode)node.after(preview);
+  }
+ };
+}
 function wireFrontHeight(ui){
  const host=ui.drawing;
  const action=e=>{
   const split=e.target.closest?.('[data-front-cut]');
-  if(!split||ui.busy)return;
+  if(!split||!editingFronts(ui))return;
   e.preventDefault();e.stopPropagation();
   if(split.dataset.frontCut==='sizes'){
    const detail=ui.form.querySelector('[data-sized-division]');
@@ -1279,27 +1350,39 @@ function wireFrontHeight(ui){
  host.addEventListener('keydown',e=>{
   if(e.key==='Enter'||e.key===' '){action(e);return;}
   const joint=e.target.closest?.('[data-front-height-seam]');
-  if(!joint||ui.busy||!['ArrowUp','ArrowDown'].includes(e.key))return;
+  if(!joint||!editingFronts(ui)||!['ArrowUp','ArrowDown'].includes(e.key))return;
   e.preventDefault();e.stopPropagation();
   const axis=Number(joint.dataset.frontHeightSeam)+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:e.altKey?.5:1);
-  try{commitFrontAxis(ui,axis);}catch(err){ui.output.textContent=err.message;}
+  try{commitFrontAxis(ui,axis,{free:e.altKey});}catch(err){ui.output.textContent=err.message;}
   host.querySelector('[data-front-height-seam]')?.focus({preventScroll:true});
  });
  host.addEventListener('pointerdown',e=>{
   const joint=e.target.closest?.('[data-front-height-seam]');
-  if(!joint||ui.busy||e.button!==0||!ui.previewBuilt)return;
+  if(!joint||!editingFronts(ui)||e.button!==0||!ui.previewBuilt)return;
   const inverse=joint.ownerSVGElement.getScreenCTM().inverse();
   const y=p=>new DOMPoint(p.clientX,p.clientY).matrixTransform(inverse).y;
   const start=y(e),scale=Number(joint.dataset.scale),axis=Number(joint.dataset.frontHeightSeam);
   const leaves=ui.previewBuilt.doors,a=leaves.find(p=>p.key.startsWith('door-lower-')),
         b=leaves.find(p=>p.key.startsWith('door-upper-')&&(!a||p.left<a.left+a.width&&a.left<p.left+p.width));
-  let delta=0;
+  const built=ui.previewBuilt,fields=ui.fields;
+  const preview=seamPreview(ui,joint,leaves.filter(l=>/^door-(lower|upper)-/.test(l.key)));
+  const support=host.querySelector('.wardrobe-seam-pick[aria-pressed="true"]');
+  const tolerance=Math.min(50,9*Math.hypot(inverse.b,inverse.d)/scale);
+  let delta=0,request,options;
   e.preventDefault();e.stopPropagation();host.setPointerCapture(e.pointerId);
   const move=p=>{
    if(p.pointerId!==e.pointerId)return;
-   delta=Math.round(2*(start-y(p))/scale)/2;
+   request=axis+Math.round(2*(start-y(p))/scale)/2;
+   options={drag:true,free:p.altKey,tolerance};
+   let target;
+   try{target=frontTarget(fields,built.spec,request,options);}
+   catch(err){request=null;preview();joint.removeAttribute('transform');support?.removeAttribute('transform');ui.output.textContent=err.message;return;}
+   delta=target.axis-axis;
+   preview(l=>l.key.startsWith('door-upper-')?{...l,bottom:l.bottom+delta,height:l.height-delta}:{...l,height:l.height+delta});
+   if(target.moves)support?.setAttribute('transform','translate(0 '+(-delta*scale)+')');
+   else support?.removeAttribute('transform');
    joint.setAttribute('transform','translate(0 '+(-delta*scale)+')');
-   ui.output.textContent='Стык от низа корпуса '+(axis+delta)+' мм'+
+   ui.output.textContent=(target.row?'Полка '+(target.row.matches[0].shelf+1)+' · ':'Свободный стык · ')+(axis+delta)+' мм от низа корпуса'+
     (a?' · низ '+(a.height+delta)+' мм':'')+(b?' · верх '+(b.height-delta)+' мм':'')+
     (a&&b?' · зазор '+Number((b.bottom-a.bottom-a.height).toFixed(3))+' мм':'');
   };
@@ -1307,9 +1390,11 @@ function wireFrontHeight(ui){
    if(p.pointerId!==e.pointerId)return;
    host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',end);
    host.removeEventListener('pointercancel',end);host.removeEventListener('lostpointercapture',end);
-   joint.removeAttribute('transform');ui.output.textContent='';
-   if(p.type!=='pointerup'||!delta)return;
-   try{commitFrontAxis(ui,axis+delta);}catch(err){ui.output.textContent=err.message;}
+   preview();support?.removeAttribute('transform');joint.removeAttribute('transform');
+   if(request==null)return;
+   ui.output.textContent='';
+   if(p.type!=='pointerup'||request===axis||fields!==ui.fields||built!==ui.previewBuilt)return;
+   try{commitFrontAxis(ui,request,options);}catch(err){ui.output.textContent=err.message;}
   };
   host.addEventListener('pointermove',move);host.addEventListener('pointerup',end);
   host.addEventListener('pointercancel',end);host.addEventListener('lostpointercapture',end);
@@ -1345,7 +1430,7 @@ export function shiftedFrontSeam(fields,built,key,delta){
 function wireFrontSeam(ui){
  const host=ui.drawing;
  function apply(key,delta){
-  if(!delta)return;
+  if(!delta||!editingFronts(ui))return;
   try{
    if(ui.form.querySelector('[data-pending-widths]'))throw Error('Сначала примените введённые ширины фасадов.');
    ui.fields=shiftedFrontSeam(ui.fields,ui.previewBuilt,key,delta);
@@ -1354,7 +1439,7 @@ function wireFrontSeam(ui){
  }
  host.addEventListener('keydown',e=>{
   const joint=e.target.closest?.('[data-front-seam]');
-  if(!joint||ui.busy||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  if(!joint||!editingFronts(ui)||!['ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();e.stopPropagation();
   const key=joint.dataset.frontSeam;
   apply(key,(e.key==='ArrowRight'?1:-1)*(e.shiftKey?10:1));
@@ -1362,7 +1447,7 @@ function wireFrontSeam(ui){
  });
  host.addEventListener('pointerdown',e=>{
   const joint=e.target.closest?.('[data-front-seam]');
-  if(!joint||ui.busy||e.button!==0||!ui.previewBuilt)return;
+  if(!joint||!editingFronts(ui)||e.button!==0||!ui.previewBuilt)return;
   const {frontSeam:key,scale}=joint.dataset;
   const inverse=joint.ownerSVGElement.getScreenCTM().inverse();
   const x=p=>new DOMPoint(p.clientX,p.clientY).matrixTransform(inverse).x;
@@ -1372,21 +1457,25 @@ function wireFrontSeam(ui){
   const [a,b]=row.keys.slice(at,at+2).map(k=>ui.previewBuilt.doors.find(d=>d.key===k));
   if(!a||!b)return;
   const step=widthPlan(ui.fields,row.keys,'equal').pivot===at+1?1:.5;
+  const preview=seamPreview(ui,joint,[a,b]);
   let delta=0;
   e.preventDefault();e.stopPropagation();host.setPointerCapture(e.pointerId);
   const move=p=>{
    if(e.pointerId!==p.pointerId)return;
    delta=Math.round((x(p)-start)/Number(scale)/step)*step;
+   preview(l=>l===a?{...l,width:l.width+delta}:{...l,left:l.left+delta,width:l.width-delta});
    joint.setAttribute('transform','translate('+(delta*Number(scale))+' 0)');
    ui.output.textContent='Ширина фасадов · '+(a.width+delta)+' и '+(b.width-delta)+' мм · зазор '+Number((b.left-a.left-a.width).toFixed(3))+' мм';
   };
   const end=p=>{
    if(e.pointerId!==p.pointerId)return;
    host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',end);host.removeEventListener('pointercancel',end);
-   joint.removeAttribute('transform');ui.output.textContent='';
-   if(p.type!=='pointercancel')apply(key,delta);
+   host.removeEventListener('lostpointercapture',end);
+   preview();joint.removeAttribute('transform');ui.output.textContent='';
+   if(p.type==='pointerup'&&joint.isConnected)apply(key,delta);
   };
   host.addEventListener('pointermove',move);host.addEventListener('pointerup',end);host.addEventListener('pointercancel',end);
+  host.addEventListener('lostpointercapture',end);
  });
 }
 // Dragging writes the same edge offsets used by the numeric controls and the native export.

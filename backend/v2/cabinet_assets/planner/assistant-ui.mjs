@@ -295,6 +295,21 @@ export class AssistantUI{
   this.photoBodyDimensions=photo?{width:this.fields.width,height:this.fields.overallHeight??this.fields.height,depth:this.fields.depth}:null;
   this.dresserRoute=null;this.dresserAnswers=null;this.dresserPick=null;this.dresserClosed=true;this.dresserElevation=null;this.dresserFeet=null;
   this.sourceKeys=c?new Map(c.items.map(it=>[it.item_id.slice(c.metadata.group_id.length+1),it.item_id])):null;
+  // The parts register can rotate or group a panel after the wardrobe was saved.
+  if(c&&!this.isDesk&&!this.isDresser&&!this.isCoupe&&!s.kitchenModel){
+   for(const item of c.items){
+    if(item.blank_axis!=='front'||item.blank_front_material||item.blank_front_frame)continue;
+    const key=item.item_id.slice(c.metadata.group_id.length+1),drawer=drawerFacadeKey(key);
+    const axis=item.blank_grain?.grid?null:item.blank_grain?.axis;
+    if(drawer){
+     const face=this.fields.drawerBanks?.[drawer.slot]?.faces[drawer.index];
+     if(face){if(axis)face.grain=axis;else delete face.grain;}
+    }else if(key.startsWith('door-')&&this.fields.front){
+     if(axis)(this.fields.front.leafGrain??={})[key]=axis;
+     else if(this.fields.front.leafGrain)delete this.fields.front.leafGrain[key];
+    }
+   }
+  }
   this.wardrobeRoute=null;this.wardrobeAnswers=null;this.readyPick=null;this.refreshReady=null;this.railSnapshot=null;this.railUpdates=new Map();this.railNotice.replaceChildren();this.railNotice.hidden=true;
   this.rodId=null;this.rodDraft=null;this.rodFamily=null;this.fameId=undefined;this.fameMount=null;this.fittingCategory=null;
   this.hardwareBridge=null;this.clearanceCell=null;this.freeInFrontMm=null;
@@ -1570,6 +1585,7 @@ export class AssistantUI{
    const selected=this.step===2;
    const {svg,caption}=wardrobeDrawing(built,view,this.activeSection,this.fields.front,selected&&this.interior==='shelf'?this.levelIndex:null,
      {editFeet:view==='feet'&&this.step===0&&!issue,footKey:this.footKey,lighting:view==='lighting',lightIndex:this.lightIndex,partKey:this.partKey,showFronts:this.showMachiningFronts,rodId:this.interior==='rod'?this.rodId:null,editor:view==='sections',level:selected?cell.level:null,column:cell.column,opening:cell.opening,door:this.selectedDoor,internalFronts:!!this.inspectInternalFronts,
+       editFronts:this.step===3&&view==='fronts',
        fameId:selected&&this.interior==='rod'&&this.rodFamily!=='classic'?this.fameId:null,
        hardwareBridge:selected&&['rod','fitting'].includes(this.interior)?this.hardwareBridge:null,
        hardwareMode:selected&&['rod','fitting'].includes(this.interior),

@@ -644,6 +644,7 @@ class FacadeCoverage(StrictModel):
 
 
 class OverlayFront(StrictModel):
+    leafGrain: dict[LeafKey,Literal['length','width']] | None = Field(default=None,min_length=1,max_length=8,exclude_if=lambda v:v is None)
     leafMaterials: dict[LeafKey,UUID] | None = Field(default=None,min_length=1,max_length=8,exclude_if=lambda v:v is None)
     coverage: FacadeCoverage | None = Field(default=None, exclude_if=lambda v:v is None)
     reveals: dict[LeafKey,LeafReveal] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
@@ -784,6 +785,7 @@ class WoodenDrawerGuide(StrictModel):
 
 
 class DrawerFace(StrictModel):
+    grain: Literal['length','width'] | None = Field(default=None,exclude_if=lambda v:v is None)
     guide: WoodenDrawerGuide | None = Field(default=None, exclude_if=lambda v:v is None)
     panels: dict[Literal['sides','side-left','side-right','front','rear','bottom'],DrawerPanelFinish] | None = Field(default=None,max_length=6,exclude_if=lambda v:v is None)
     rearStock: Literal[16] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -3030,6 +3032,10 @@ class CarcassDesign(CarcassSpec):
             if key not in {p[0] for p in leaves} or key in configured and (configured[key].modusFrame or configured[key].article in Z1_HINGES):
                 raise ValueError('Выравниватель FLAT требует глухую створку.')
         if configured.keys()-{p[0] for p in leaves}:raise ValueError('Петля относится к отсутствующей створке.')
+        if f.leafGrain and (self.kitchenModel or self.dresser or self.desk or self.coupeMS161 or
+                f.leafGrain.keys()-{p[0] for p in leaves} or
+                any(h.modusFrame or h.article in Z1_HINGES or h.special for k,h in configured.items() if k in f.leafGrain)):
+            raise ValueError('Направление текстуры можно задать для глухой створки шкафа.')
         if f.leafMaterials and (self.kitchenModel or self.dresser or self.desk or self.coupeMS161 or
                 f.leafMaterials.keys()-{p[0] for p in leaves} or
                 any(h.modusFrame or h.article in Z1_HINGES or h.special for k,h in configured.items() if k in f.leafMaterials)):
@@ -4086,7 +4092,7 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Материал фасадов для цоколя должен совпадать по толщине с корпусом.')
         if attached or own or self.kitchenModel=='wall-loft':
             pass  # These modules define the front geometry independently of the standard swing doors.
-        elif self.front and (floor_gap is not None or self.front.coverage or self.front.leafMaterials or self.front.reveals or self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls or
+        elif self.front and (floor_gap is not None or self.front.coverage or self.front.leafMaterials or self.front.leafGrain or self.front.reveals or self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls or
                              self.surround and self.surround.upper and self.surround.upper.sharedFront):
             self.validate_door_layout(zones,drawer_pulls)
         elif self.front and not any(b and b.kind=='external' for b in self.drawerBanks or []):

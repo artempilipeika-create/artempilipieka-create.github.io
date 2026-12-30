@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
-import {lightCrossings,resolveLightCrossing} from '../../backend/v2/cabinet_assets/planner/wardrobe-light-crossings.mjs';
+import {lightCrossings,resolveLightCrossing,shelfClearance} from '../../backend/v2/cabinet_assets/planner/wardrobe-light-crossings.mjs';
 import {rodLightRuns} from '../../backend/v2/cabinet_assets/planner/wardrobe-lighting.mjs';
 import {wireBore} from '../../backend/v2/cabinet_assets/planner/wardrobe-light-kit-ui.mjs';
 import {movedRod} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods-ui.mjs';
@@ -10,6 +10,24 @@ import {planFitting,supportedFame} from '../../backend/v2/cabinet_assets/planner
 const cabinet=()=>({...newWardrobe(),sectionShelves:[2],depth:600});
 const build=f=>buildCarcass(wardrobeSpec(f),{idPrefix:'light-test'});
 const row={system:'lira-1708',anchor:'front',offset:70,face:0,circuit:'g1',start:40,end:50};
+test('Paired LIRA profiles reduce a shelf once, clearing the rim and retaining its existing finish',()=>{
+ const left={system:'lira-17.5x6.5',anchor:'front',offset:50,face:0,pairId:crypto.randomUUID()};
+ const f={...cabinet(),partFits:{'shelf-0-0':{depth:570,anchor:'back',grain:'width'}},lighting:{left:[left],right:[{...left,face:1}]}};
+ const built=build(f),hits=lightCrossings(built.parts,f.lighting);
+ const {fields,changes}=shelfClearance(f,built,hits);
+ assert.deepEqual(changes.map(c=>[c.before,c.depth]),[[570,529],[595,529]]);
+ assert.equal(fields.partFits['shelf-0-0'].grain,'width');
+ assert.equal(f.partFits['shelf-0-0'].depth,570);
+ assert.deepEqual(lightCrossings(build(fields).parts,fields.lighting),[]);
+});
+test('Partial lighting leaves unrelated shelves untouched, including the next bay',()=>{
+ const f={...cabinet(),width:900,sections:2,sectionShelves:[2,2],lighting:{left:[{...row,end:900}]}};
+ const built=build(f),hits=lightCrossings(built.parts,f.lighting);
+ const {fields}=shelfClearance(f,built,hits);
+ assert.deepEqual(Object.keys(fields.partFits),['shelf-0-0']);
+ assert.deepEqual(lightCrossings(build(fields).parts,fields.lighting),[]);
+ assert.equal(f.partFits,undefined);
+});
 test('paired split respects original wiring, bounds, matching rooms and unrelated rows',()=>{
  const pairId=crypto.randomUUID();
  const f={...cabinet(),lighting:{left:[{...row,pairId}],right:[{...row,face:1,pairId,circuit:'g2'}]}};

@@ -2,6 +2,7 @@ import {lightingCut,lightSpans,lightingSystems} from './wardrobe-lighting.mjs';
 import {lightPlacement} from './wardrobe-lira-native.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
+import {requireFit} from './hardware-fit.mjs';
 
 const mm=n=>Math.round(n*1000)/1000;
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -42,6 +43,67 @@ export function lightCrossings(parts,lighting){
  }
  return result;
 }
+// Measure the profile edge in each shelf's own coordinates. The panel may
+// already have a setback, a recessed back, or a narrower supporting post.
+export function shelfClearance(fields,built,crossings){
+ const next=structuredClone(fields),limits=new Map();
+ for(const {hits,width,line} of crossings)for(const {shelf,axis} of hits){
+  const {key,item}=shelf,span=built.depthBounds.get(key);
+  if(!span)throw Error(shelf.label+' · для этой полки недоступна индивидуальная глубина.');
+  const bounds=limits.get(key)??{shelf,span,lo:0,hi:item.depth};
+  if(line.anchor==='back')bounds.lo=Math.max(bounds.lo,mm(axis+width/2));
+  else bounds.hi=Math.min(bounds.hi,mm(axis-width/2));
+  limits.set(key,bounds);
+ }
+ const changes=[];
+ for(const [key,{shelf,span,lo,hi}] of limits){
+  const {item,label}=shelf,before=item.depth,rear=item.z-before/2;
+  // Whole millimetres for panel depth, half-millimetres for the front offset.
+  const offset=Math.ceil(mm(span.front-rear-hi)*2)/2;
+  const depth=Math.floor(mm(span.front-offset-rear-lo));
+  if(depth<100)throw Error(label+' · останется меньше 100 мм. Сместите подсветку ближе к торцу.');
+  const fit=((next.partFits??={})[key]??={});
+  fit.depth=depth;delete fit.offset;
+  if(mm(span.front-offset-depth-span.rear)===0)fit.anchor='back';
+  else if(!offset)fit.anchor='front';
+  else{fit.anchor='offset';fit.offset=offset;}
+  changes.push({key,label,before,depth,offset});
+ }
+ const result=requireFit(buildCarcass(wardrobeSpec(next),{idPrefix:'light-clearance'}));
+ const remaining=lightCrossings(result.parts,next.lighting);
+ if(remaining.some(r=>crossings.some(c=>c.part.key===r.part.key&&c.index===r.index)))
+  throw Error('Профиль всё ещё пересекает полку. Проверьте отступ подсветки.');
+ return {fields:next,changes};
+}
+
+export function askShelfClearance(ui,key,index){
+ const built=ui.previewBuilt,fields=ui.fields,line=fields.lighting?.[key]?.[index];
+ if(!built?.spec?.lighting||!line||ui.standalone||ui.isDresser||ui.isDesk||ui.isCoupe||fields.kitchenModel)return;
+ const hits=lightCrossings(built.parts,fields.lighting).filter(c=>
+  c.part.key===key&&c.index===index||line.pairId&&c.line.pairId===line.pairId);
+ if(!hits.length)return;
+ const dialog=el('dialog'),title='Уменьшить глубину полок под подсветку?';
+ dialog.className='light-depth-choice';dialog.setAttribute('aria-label',title);
+ const count=new Set(hits.flatMap(c=>c.hits.map(h=>h.shelf.key))).size;
+ dialog.append(el('strong',title),el('p',lightingSystems[line.system].label+' · полок на пути профиля — '+count));
+ let plan;
+ try{
+  plan=shelfClearance(fields,built,hits);
+  for(const {label,before,depth} of plan.changes)
+   dialog.append(el('p',label+' · '+before+' → '+depth+' мм'));
+ }catch(error){dialog.append(el('p',error.message));}
+ const shorten=action('Уменьшить глубину',()=>{
+  if(!plan||ui.busy||fields!==ui.fields)return;
+  dialog.close();ui.fields=plan.fields;ui.changed(true);
+ });
+ shorten.disabled=!plan;
+ const keep=action('Оставить как есть',()=>dialog.close());
+ dialog.append(shorten,keep);
+ dialog.onclose=()=>dialog.remove();
+ dialog.onkeydown=e=>e.stopPropagation();
+ ui.form.append(dialog);dialog.showModal();
+}
+
 function sections(parts,part,line){
  const p=part.item,cut=lightingCut(part,parts,line);
  const low=cut.start??0,high=p.blank_length_mm-(cut.end??0);

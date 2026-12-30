@@ -1,8 +1,8 @@
-import {anchoredShelf,isFacadeProfile} from './wardrobe-door-layout.mjs';
+import {anchoredShelf,doorShelfOptions,isFacadeProfile} from './wardrobe-door-layout.mjs';
 import {activeLeafKeys,nominalSide,hingeProduct,chooseHinge,settingFor} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,setFrontWidths,rowLeafKeys,rowInnerHinge,rowDividerAxes} from './wardrobe-row-fronts.mjs';
-import {panelThickness,sectionOf,levelOf,splitAt} from './wardrobe-layout.mjs';
-import {resizeSections} from './wardrobe-cells.mjs';
+import {panelThickness,sectionOf,levelOf,splitAt,nicheSlot} from './wardrobe-layout.mjs';
+import {resizeSections,heightLimits,setClearHeight} from './wardrobe-cells.mjs';
 import {nicheOpenings,coverageAnchor} from './wardrobe-niches.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -22,8 +22,60 @@ export function frontAxis(s){
  const d=s.front.division;
  // At an open niche, the shelf-bound leaf overlaps half the shelf.
  // Keep the finished edge in place when detaching it.
- return d.axisMm??(anchoredShelf(s).y+s.thickness/2+
-  (d.above==='open'?s.thickness/2:d.below==='open'?-s.thickness/2:0));
+ return d.axisMm??shelfAxis(s,anchoredShelf(s));
+}
+function shelfAxis(s,row){
+ const d=s.front.division;
+ return row.y+(d.above==='open'?s.thickness:d.below==='open'?0:s.thickness/2);
+}
+function closestSupport(s,mm,tolerance){
+ const rows=doorShelfOptions(s,s.front.division.scope);
+ let best;
+ for(const row of rows){
+  const axis=shelfAxis(s,row),distance=Math.abs(mm-axis);
+  if(distance<=tolerance&&(!best||distance<best.distance))best={axis,distance,row};
+ }
+ return best;
+}
+function attach(d,row){
+ const {section,shelf}=row.matches[0];
+ delete d.axisMm;Object.assign(d,{section,shelf});
+}
+// The pointer preview and the dimension fields resolve the same physical seam.
+// Only free seams can jump to another board. A locked opening must never be
+// silently released when a linked seam reaches its travel limit.
+export function frontTarget(fields,s,mm,{free=false,drag=false,tolerance=8}={}){
+ if(!Number.isFinite(mm)||!Number.isInteger(2*mm))throw Error('Задайте высоту стыка с шагом 0,5 мм.');
+ if(free)return {axis:mm};
+ if(s.front.division.axisMm!=null)return closestSupport(s,mm,tolerance)??{axis:mm};
+ const row=anchoredShelf(s),origin=frontAxis(s),moves=[];
+ let delta=mm-origin,lo=-Infinity,hi=Infinity;
+ if(drag)delta=Math.round(delta);
+ if(!Number.isInteger(delta))throw Error('Для стыка с полкой меняйте высоту с шагом 1 мм.');
+ for(const {section,shelf:level} of row.matches){
+  const cell={section,level},limits=heightLimits(fields,cell);
+  if(limits.reason)throw Error(limits.reason);
+  if(fields.drawerBanks?.[nicheSlot(section,level)])throw Error('Эта полка ограничивает блок шуфляд.');
+  const size=limits.sizes[limits.index];
+  lo=Math.max(lo,limits.min-size);hi=Math.min(hi,limits.max-size);
+  moves.push({cell,size});
+ }
+ if(drag)delta=Math.max(lo,Math.min(hi,delta));
+ return {axis:origin+delta,row,moves,delta};
+}
+export function adjustedFront(fields,built,mm,options){
+ if(!fields.front?.division||!freeFrontAllowed(fields)||!built?.spec?.front?.division)
+  throw Error('Для этой схемы нужен стык по полке.');
+ const target=frontTarget(fields,built.spec,mm,options);
+ if(!target.row)return positionedFront(fields,built,target.axis);
+ const draft=structuredClone(fields);
+ if(target.moves){
+  for(const {cell,size} of target.moves)setClearHeight(draft,cell,size+target.delta);
+ }else attach(draft.front.division,target.row);
+ const next=build(draft);
+ if(!near(frontAxis(next.spec),target.axis))throw Error('Не удалось совместить полку со стыком. Проверьте высоты ниш.');
+ checkFrontEdges(built,next,target.axis);
+ return draft;
 }
 export function frontRegions(s,side,supportDivider){
  const {edges,i,x,step}=coverageAnchor(s,side,supportDivider),left=step===1;
@@ -59,6 +111,10 @@ export function positionedFront(fields,built,mm){
  const draft=structuredClone(fields),d=draft.front.division;
  delete d.shelf;delete d.section;d.axisMm=mm;
  const next=build(draft);
+ checkFrontEdges(built,next,mm);
+ return draft;
+}
+function checkFrontEdges(built,next,mm){
  if(built?.spec?.front?.division){
   const delta=mm-frontAxis(built.spec);
   for(const a of built.doors){
@@ -69,7 +125,6 @@ export function positionedFront(fields,built,mm){
     throw Error('При этой высоте меняются другие границы фасада. Проверьте шуфляды, зазоры и петли.');
   }
  }
- return draft;
 }
 
 export function frontSplitOptions(s,key){
@@ -83,7 +138,7 @@ function splitCopies(draft,from,to,vertical,sourceKeys){
  if([draft.machining,draft.lighting,draft.cutouts,draft.partFits,draft.doorFittings].some(map=>map?.[from]!=null))
   throw Error('На выбранной двери есть индивидуальная обработка или выравниватель. Проверьте их перед делением.');
  const oldReveal=f.reveals?.[from];
- for(const map of [f.hinges,f.handles,f.reveals,f.leafMaterials]){
+ for(const map of [f.hinges,f.handles,f.reveals,f.leafMaterials,f.leafGrain]){
   if(map?.[from]==null)continue;
   const original=map[from];delete map[from];
   for(const key of to){
@@ -189,7 +244,7 @@ function splitSupportedRow(fields,key,{columns,rows,pairSide='left',divider=0,se
  if(columns===3)f.pairSide=pairSide;
  f.hingeDivider=divider;
  const targets=rowLeafKeys(f),outer=source=>source.endsWith('left')?targets[0]:targets.at(-1);
- for(const name of ['hinges','leafMaterials','handles','reveals'])delete f[name];
+ for(const name of ['hinges','leafMaterials','leafGrain','handles','reveals'])delete f[name];
  for(const [i,target] of targets.entries()){
   const from=original.length===1?key:original[Number(i>=plan.pivot)],keep=outer(from)===target;
   const inner=rowInnerHinge(f,target),kind=inner?'half':'overlay',old=settingFor(current,from);
@@ -199,6 +254,7 @@ function splitSupportedRow(fields,key,{columns,rows,pairSide='left',divider=0,se
   const hinge={...old,article:product.article};delete hinge.central;
   (f.hinges??={})[target]=hinge;
   if(current.leafMaterials?.[from])(f.leafMaterials??={})[target]=current.leafMaterials[from];
+  if(current.leafGrain?.[from])(f.leafGrain??={})[target]=current.leafGrain[from];
   if(current.handles?.[from]&&keep)(f.handles??={})[target]=structuredClone(current.handles[from]);
   const reveal={...current.reveals?.[from]};
   if(i)delete reveal.left;
@@ -243,6 +299,8 @@ export function sizedFrontDivision(fields,built,key,options,keys){
   for(const hand of columns===2?['left','right']:[side])
    splitCopies(draft,'door-'+hand,['door-lower-'+hand,'door-upper-'+hand],false,sourceKeys);
   next.division={scope:'all',above:next.swing,below:next.swing,axisMm:y};
+  const snap=closestSupport({...built.spec,front:next},y,8);
+  if(snap)attach(next.division,snap.row);
  }
  if(columns===2)setFrontWidths(draft,'manual',rows===2?
   {'door-lower-left':x-3,'door-upper-left':x-3}:{'door-left':x-3});
@@ -278,7 +336,7 @@ export function rekeyBand(fields,mode,value,width,mirror,keys){
   const spec=build(fields).spec,cut=anchoredShelf(spec);
   mirrorBankPads(draft,0,slot=>(spec.thickness+(spec.drawerBanks[slot].bottomOffset??0)>=cut.y)===(mode==='above'));
  }
- for(const map of [f.hinges,f.handles,f.reveals,f.edgeProfiles,f.leafMaterials,draft.doorFittings,draft.machining,draft.cutouts,draft.lighting,draft.partFits]){
+ for(const map of [f.hinges,f.handles,f.reveals,f.edgeProfiles,f.leafMaterials,f.leafGrain,draft.doorFittings,draft.machining,draft.cutouts,draft.lighting,draft.partFits]){
   if(map?.[from]==null)continue;
   map[to]=map===f.handles?mirror(map[from],width):map[from];
   delete map[from];

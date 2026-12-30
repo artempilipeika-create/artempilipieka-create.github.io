@@ -240,6 +240,11 @@
 #planner-assistant-dialog .light-shelf-choice :is(small,label){display:block}
 #planner-assistant-dialog .light-shelf-choice input{width:95px;margin-left:6px}
 #planner-assistant-dialog .light-shelf-choice p{margin:5px 0;line-height:1.35}
+#planner-assistant-dialog .light-depth-choice{max-width:min(420px,90vw);max-height:80vh;padding:20px;border:1px solid #adc1b4;border-radius:12px;background:#fff;color:#203e34;box-shadow:0 12px 40px #162c2636}
+#planner-assistant-dialog .light-depth-choice::backdrop{background:#122c254a}
+#planner-assistant-dialog .light-depth-choice p{margin:8px 0}
+#planner-assistant-dialog .light-depth-choice button{margin:10px 6px 0 0}
+#planner-assistant-dialog .light-depth-choice button:first-of-type:enabled{background:#225944;color:white}
 #planner-assistant-dialog .panel-line-editor{margin:8px 0 12px;min-width:0;display:grid;gap:6px;color:#294a40}
 #planner-assistant-dialog .panel-line-editor svg{display:block;width:100%;max-height:230px;user-select:none}
 #planner-assistant-dialog [data-edit-line]{cursor:ew-resize;touch-action:none}
@@ -943,7 +948,8 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 #planner-assistant-dialog [data-installed-fitting] > small{display:block;margin:6px 0;line-height:1.45}
 #planner-assistant-dialog .wardrobe-figure [data-front-height-seam]{cursor:ns-resize;touch-action:none}
 #planner-assistant-dialog .wardrobe-figure [data-front-cut]{cursor:pointer}
-#planner-assistant-dialog .wardrobe-figure :is([data-front-height-seam],[data-front-cut]):is(:focus,:hover) rect{fill:#d6eafa;stroke-width:1.3}
+#planner-assistant-dialog .wardrobe-figure [data-front-cut]:is(:focus,:hover) rect{fill:#d6eafa;stroke-width:1.3}
+#planner-assistant-dialog .wardrobe-figure :is([data-front-seam],[data-front-height-seam]):is(:focus,:hover) rect{stroke:#173f34;stroke-width:1.3}
 #planner-assistant-dialog [data-front-height] label{flex:1;min-width:0}
 #planner-assistant-dialog [data-front-height] input{width:100%;min-width:0}
 #planner-assistant-dialog .mf-toe-editor svg{display:block;width:100%;max-height:300px;overflow:visible}

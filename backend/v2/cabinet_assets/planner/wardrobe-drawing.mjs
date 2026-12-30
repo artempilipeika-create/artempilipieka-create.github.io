@@ -222,7 +222,8 @@ function elevationView(built,view,section,front,selectedShelf,selection){
     }
     drawing+=handleDrawing(leaf,front.handles?.[leaf.key],leaf.label??doorLabel(leaf.key));
    }
-   if(legal&&selection&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161){
+   const editFronts=selection&&selection.editFronts!==false&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161;
+   if(legal&&editFronts){
     for(const {keys} of widthBands(front))for(let i=1;i<keys.length;i++){
      const a=leaves.find(p=>p.key===keys[i-1]),b=leaves.find(p=>p.key===keys[i]);
      if(!a||!b)continue;
@@ -231,12 +232,12 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      const x=X((a.left+a.width+b.left-W)/2),y=Y(footHeight(s)+hi-(hi-lo)*.23);
      drawing+='<g data-front-seam="'+a.key+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="Переместить стык фасадов '+i+' и '+(i+1)+'">'+
       '<title>Перетащите стык · ширины '+mmText(a.width)+' и '+mmText(b.width)+' мм</title>'+
-      '<rect x="'+num(x-8)+'" y="'+num(y-5)+'" width="16" height="10" rx="3" fill="#f3f8fe" stroke="#1b5286" stroke-width=".65"/>'+
-      '<path d="M'+num(x-5)+' '+num(y)+'h10m-3 -2 3 2 -3 2m-4 -4 -3 2 3 2" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
+      '<rect x="'+num(x-11)+'" y="'+num(y-7)+'" width="22" height="14" rx="6" fill="#24689c" stroke="white" stroke-width="1"/>'+
+      '<path d="M'+num(x-6)+' '+num(y)+'h12m-3 -3 3 3 -3 3m-6 -6 -3 3 3 3" fill="none" stroke="white" stroke-width="1.5"/></g>';
     }
    }
    const d=front.division;
-   if(d){
+   if(d&&selection?.editFronts!==false){
     for(const opt of doorShelfOptions(s,d.scope)){
      const selected=opt.matches.some(a=>a.section===d.section&&a.shelf===d.shelf),p=opt.matches[0],bottom=built.installedLevels?.get('shelf-'+p.section+'-'+p.shelf)?.bottom??opt.y,y=Y(footHeight(s)+bottom+s.thickness/2);
      const ax=X(opt.right-W/2),ink=selected?'#22604c':'#597182';
@@ -245,17 +246,17 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      drawing+='<g data-door-shelf-pick="'+p.section+':'+p.shelf+'" role="button" tabindex="0" aria-label="Стык на высоте '+(bottom+footHeight(s)+s.elevation)+' мм от пола"><title>До низа перегородки от пола</title><path d="M'+num(ax)+' '+num(y)+'h7" stroke="'+ink+'"/><rect x="'+num(ax+6)+'" y="'+num(y-8)+'" width="34" height="15" rx="3" fill="'+(selected?'#deece5':'#f6f8f7')+'"/><text x="'+num(ax+23)+'" y="'+num(y+3)+'" fill="'+ink+'" text-anchor="middle" font-size="9">'+(bottom+footHeight(s)+s.elevation)+'</text></g>';
     }
    }
-   if(legal&&selection&&freeFrontAllowed(s)&&leaves.length){
+   if(legal&&editFronts&&freeFrontAllowed(s)&&leaves.length){
     if(d){
      const parts=leaves.filter(p=>/^door-(lower|upper)-/.test(p.key));
      if(parts.length){
       const axis=frontAxis(s),left=Math.min(...parts.map(p=>p.left)),right=Math.max(...parts.map(p=>p.left+p.width));
       const x=X((left+right-W)/2),y=Y(footHeight(s)+axis);
       drawing+='<g data-front-height-seam="'+axis+'" data-scale="'+k+'" tabindex="0" role="slider" aria-orientation="vertical" aria-label="Высота стыка фасадов от низа корпуса" aria-valuenow="'+axis+'" aria-valuemin="30" aria-valuemax="'+(s.height-30)+'">'+
-       '<title>Стык '+mmText(axis)+' мм от низа корпуса · перетащите для свободной высоты</title>'+
-       '<path d="M'+num(X(left-W/2))+' '+num(y)+'H'+num(X(right-W/2))+'" fill="none" stroke="#1b5286" stroke-width=".8" pointer-events="none"/>'+
-       '<rect x="'+num(x-6)+'" y="'+num(y-9)+'" width="12" height="18" rx="3" fill="#f3f8fe" stroke="#1b5286" stroke-width=".65"/>'+
-       '<path d="M'+num(x)+' '+num(y-6)+'v12m-2 -3 2 3 2 -3m-4 -6 2 -3 2 3" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
+       '<title>Стык '+mmText(axis)+' мм от низа корпуса · '+(d.axisMm==null?'переместить вместе с полкой':'притянуть к полке')+' · Alt — без привязки</title>'+
+       '<path d="M'+num(X(left-W/2))+' '+num(y)+'H'+num(X(right-W/2))+'" fill="none" stroke="'+(d.axisMm==null?'#22604c':'#bc5615')+'" stroke-width="1.6" pointer-events="none"/>'+
+       '<rect x="'+num(x-7)+'" y="'+num(y-12)+'" width="14" height="24" rx="6" fill="#bc5615" stroke="white" stroke-width="1"/>'+
+       '<path d="M'+num(x)+' '+num(y-7)+'v14m-3 -3 3 3 3 -3m-6 -8 3 -3 3 3" fill="none" stroke="white" stroke-width="1.5"/></g>';
      }
     }
     if(selected&&!(selection.doors?.length>1)&&selected.height*k>=42&&selected.width*k>=21){

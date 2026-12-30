@@ -32,7 +32,7 @@ import {doorHinges,doorPush,fitBoredPushShelves} from './wardrobe-hinges.mjs';
 import {planLoftHardware} from './kitchen-loft-hardware.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
 import {fittedPull,trimFace,validateEdgePull} from './wardrobe-edge-pulls.mjs';
-import {facadeLayout,hasFacadeProfiles,doorSide,usesProfileEdge,handlePlacement,drawerFacades,checkDrawerHandle} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
+import {facadeLayout,hasFacadeProfiles,doorSide,usesProfileEdge,handlePlacement,drawerFacades,drawerFacadeKey,checkDrawerHandle} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {clearProfileShelves,verifyProfileSupports} from './wardrobe-door-hardware.mjs';
 import {hingeLoad} from './wardrobe-fronts.mjs';
 import {individualStock,checkFrameStock} from './wardrobe-layout.mjs';
@@ -297,6 +297,11 @@ export function buildCarcass(input={},options={}){
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
     if(finish?.material)item.body_variant_id=finish.material;
     if(individual?.material)item.body_variant_id=individual.material;
+    if(axis==='front'&&!framed&&!raw&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161){
+      const drawer=drawerFacadeKey(key);
+      const grain=drawer?s.drawerBanks?.[drawer.slot]?.faces[drawer.index]?.grain:s.front?.leafGrain?.[key];
+      if(grain)item.blank_grain={axis:grain};
+    }
     if(individual?.edges||individual?.grain){
       if(thin||item.blank_lamination)throw Error(name+' · индивидуальная отделка доступна на одинарной плите.');
       if(individual.edges)item.blank_edge_code=blankEdgeCode(item,individual.edges);

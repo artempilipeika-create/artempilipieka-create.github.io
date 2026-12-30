@@ -360,6 +360,13 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   const previousId=previousPartKeys?previousPartKeys.get(generated.item_id.slice(prefix.length+1)):generated.item_id;
   const old=current?.items.find(i=>i.item_id===previousId);
   const item={...old,...generated,blank_binding:generated.blank_binding??null,assistant_carcass:metadata};
+  if(old?.blank_grain&&generated.blank_axis==='front'&&!spec.kitchenModel&&!spec.dresser&&!spec.desk&&!spec.coupeMS161){
+   if(old.blank_grain.grid){
+    if(generated.blank_front_frame||generated.blank_front_material)
+     throw Error('Разъедините общий рисунок перед заменой фасада на рамку или стекло.');
+    item.blank_grain=old.blank_grain;
+   }else if(generated.blank_front_frame||generated.blank_front_material)delete item.blank_grain;
+  }
   if(old){
    retained.add(previousId);
    const original=originalItems.find(i=>i.item_id===previousId);

@@ -5,7 +5,8 @@ import {wardrobeSpec,newWardrobe} from '../../backend/v2/cabinet_assets/planner/
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {resizeSections,setSectionShelfCount} from '../../backend/v2/cabinet_assets/planner/wardrobe-cells.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
-import {frontAxis,positionedFront,splitSelectedFront,frontSplitOptions,coveredFront,frontRegions} from '../../backend/v2/cabinet_assets/planner/wardrobe-front-edit.mjs';
+import {frontAxis,adjustedFront,positionedFront,splitSelectedFront,frontSplitOptions,coveredFront,frontRegions} from '../../backend/v2/cabinet_assets/planner/wardrobe-front-edit.mjs';
+import {grainAxis} from '../../backend/v2/cabinet_assets/planner/part-grain.mjs';
 import {shiftedFrontSeam,setDoorShelf,profileMargins} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-ui.mjs';
 import {doorAnchorIndex} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-layout.mjs';
 import {prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
@@ -19,6 +20,40 @@ const move=(f,y)=>positionedFront(f,build(f),y);
 const svg=(f,door)=>wardrobeDrawing(build(f),'fronts',0,f.front,null,{editor:true,door}).svg;
 const pair=()=>({...basic(),width:900,front:{swing:'pair',offset:90,
  reveals:{'door-left':{right:4,top:2,bottom:3}},handles:{'door-left':{edge:'right',from:'center',offset:0,article:'116550',inset:50}}}});
+test('A free seam snaps to all aligned supports, moving only their neighbouring openings',()=>{
+ const f={...basic(),width:800,height:2190,sections:2,sectionShelves:[3,3],front:{swing:'pair',offset:90}};
+ const free=split(f,'door-left','rows'),base=build(free);
+ const linked=adjustedFront(free,base,1090),before=build(linked);
+ assert.equal(linked.front.division.axisMm,undefined);
+ assert.equal(linked.front.division.shelf,1);
+ assert.equal(before.doors[0].height,1092);
+ const next=adjustedFront(linked,before,903),after=build(next);
+ assert.deepEqual(after.doors.map(d=>d.height),[900,900,1284,1284]);
+ for(const {key,item} of before.parts.filter(p=>p.key.startsWith('shelf-'))){
+  const updated=after.parts.find(p=>p.key===key).item;
+  assert.equal(updated.elevation_mm,item.elevation_mm-(key.endsWith('-1')?192:0));
+ }
+ assert.equal(adjustedFront(linked,before,1091,{free:true}).front.division.axisMm,1091);
+ assert.equal(adjustedFront(free,base,1082).front.division.axisMm,1082);
+ assert.equal(adjustedFront(free,base,1082,{drag:true,tolerance:20}).front.division.shelf,1);
+ assert.throws(()=>adjustedFront({...linked,gapLocks:[[],[1]]},before,903),/фиксацию/);
+ assert.equal(linked.shelfLevels,undefined);
+ assert.doesNotMatch(wardrobeDrawing(after,'fronts',0,next.front,null,{editFronts:false}).svg,/data-front-(height-)?seam|data-door-shelf-pick/);
+ assert.match(svg(next,'door-lower-left'),/data-front-height-seam="903"/);
+});
+test('Board orientation follows a split, does not rotate dimensions, and applies to selected drawer fronts',()=>{
+ const f=basic();f.front.leafGrain={'door-left':'width'};
+ const divided=split(f,'door-left','horizontal');
+ const before=build(divided);
+ assert.deepEqual(before.parts.filter(p=>p.key.startsWith('door-')).map(p=>grainAxis(p.item)),['x','x']);
+ divided.front.leafGrain['door-upper-left']='length';
+ const after=build(divided);
+ assert.deepEqual(after.parts.filter(p=>p.key.startsWith('door-')).map(p=>grainAxis(p.item)),['x','y']);
+ assert.deepEqual(before.doors,after.doors);
+ const drawers=build({...newWardrobe(),width:600,sectionShelves:[1],drawerBanks:[
+  {kind:'external',layout:'equal',gap:3,faces:[{height:null,grain:'width'},{height:null},{height:null}]}]});
+ assert.deepEqual(drawers.parts.filter(p=>p.key.endsWith('-face')).map(p=>grainAxis(p.item)),['x','y','y']);
+});
 test('Select, split twice and independently move the horizontal and vertical joints',()=>{
  const f=basic(),original=structuredClone(f);
  assert.match(svg(f,'door-left'),/data-front-cut="horizontal"/);
@@ -118,6 +153,7 @@ for(const rotation of [0,90,180,270])test('Save, reopen and edit a split front a
  let f=move(split(basic(),'door-left','horizontal'),1070.5);
  f=split(f,'door-upper-left','vertical');
  f=shiftedFrontSeam(f,build(f),'door-upper-left',20);
+ f.front.leafGrain={'door-lower-left':'width','door-upper-left':'length'};
  const spec=wardrobeSpec(f);
  const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
  const adapter=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),
@@ -131,5 +167,7 @@ for(const rotation of [0,90,180,270])test('Save, reopen and edit a split front a
  if(process.env.MF_FRONT_TEST_OUTPUT&&rotation===90)writeFileSync(process.env.MF_FRONT_TEST_OUTPUT,JSON.stringify({schema_version:2,room:state.room,items:state.items}));
  state.items=prepareAssistantPlan(adapter,{action:'update',spec:wardrobeSpec(move({...f,front:current.metadata.spec.front},970.5))},{}).next;
  assert.equal(get('door-lower-left').height,967.5);
+ assert.equal(get('door-lower-left').blank_grain.axis,'width');
+ assert.equal(get('door-upper-left').blank_grain.axis,'length');
  assert.equal(get('door-upper-right').height,1126.5);
 });

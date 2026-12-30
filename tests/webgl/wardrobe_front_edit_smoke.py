@@ -44,7 +44,7 @@ def exercise():
           ui.draw=()=>{
            ui.previewBuilt=buildCarcass(wardrobeSpec(ui.fields),{idPrefix:'precision'});
            ui.drawing.innerHTML=wardrobeDrawing(ui.previewBuilt,'fronts',0,ui.fields.front,null,
-            {door:ui.selectedDoor,doors:ui.selectedDoors,editor:true}).svg;
+            {door:ui.selectedDoor,doors:ui.selectedDoors,editor:true,editFronts:ui.step===3}).svg;
           };
           ui.drawing.onclick=e=>{
            const pick=e.target.closest('[data-door-shelf-pick]');if(pick)setDoorShelf(ui,pick.dataset.doorShelfPick);
@@ -89,6 +89,44 @@ def exercise():
         assert page.evaluate('ui.fields.front.division.axisMm') is None
         page.locator('[data-door-shelf]').select_option('free')
         assert page.evaluate('ui.fields.front.division.axisMm') == 1050
+        field.fill('1042')
+        field.press('Enter')
+        assert page.evaluate('ui.fields.front.division.shelf') == 0
+        field.fill('900')
+        field.press('Enter')
+        assert page.evaluate('ui.previewBuilt.doors[0].height') == 900
+        assert page.evaluate('ui.previewBuilt.parts.find(p=>p.key==="shelf-0-0").item.elevation_mm') == 894
+        drag(slider.locator('rect'),0,-14)
+        assert page.evaluate('ui.previewBuilt.doors[0].height') > 900
+        assert page.evaluate('ui.fields.front.division.shelf') == 0
+        page.locator('[data-face-grain="width"]').click()
+        assert page.evaluate('Object.keys(ui.fields.front.leafGrain).length') == 1
+        page.get_by_text('Выделить все фасады',exact=True).click()
+        page.locator('[data-face-grain="length"]').click()
+        assert page.evaluate('Object.values(ui.fields.front.leafGrain)') == ['length']*3
+        page.evaluate('ui.step=4;ui.draw()')
+        assert page.locator('[data-front-height-seam],[data-front-seam]').count() == 0
+        page.evaluate("""async ()=>{
+          const {lightControls}=await import('/wardrobe-lighting-ui.mjs');
+          ui.step=0;ui.view='lighting';ui.partKey='left';
+          ui.render=()=>{ui.form.replaceChildren();ui.draw();lightControls(ui);};
+          ui.render();
+        }""")
+        page.locator('[data-lighting-system="lira-17.5x6.5"]').click()
+        choice=page.locator('dialog.light-depth-choice')
+        assert choice.is_visible() and '595 → 529' in choice.inner_text(),choice.inner_text()
+        choice.get_by_text('Оставить как есть',exact=True).click()
+        assert page.evaluate('ui.fields.partFits') is None
+        page.evaluate('ui.render()')
+        assert not choice.is_visible()
+        page.locator('[data-lighting-system="lira-1708"]').click()
+        choice.get_by_text('Уменьшить глубину',exact=True).click()
+        assert page.evaluate('ui.fields.partFits["shelf-0-0"].depth') == 531
+        assert not choice.is_visible()
+        page.evaluate("""()=>{delete ui.fields.front;delete ui.fields.lighting;delete ui.fields.partFits;
+           delete ui.fields.shelfLevels;delete ui.fields.topGaps;ui.fields.sectionShelves=[0];ui.render()}""")
+        page.locator('[data-lighting-system="lira-1708"]').click()
+        assert not choice.is_visible()
         assert not errors, errors
         print('Facade split, mouse, keyboard, exact dimensions, hand and shelf reattachment verified')
         browser.close()

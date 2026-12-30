@@ -292,12 +292,12 @@ export function wardrobeSpec(f){
    spec.front={...f.front,autoHinges:true};
    if(f.front.hinges)spec.front.hinges=Object.fromEntries(Object.keys(f.front.hinges).map(key=>[key,settingFor(f.front,key)]));
    assignHinges({front:spec.front,savedHinges:f.savedHinges});
-   if(spec.front.leafMaterials){
+   for(const name of ['leafMaterials','leafGrain'])if(spec.front[name]){
     const active=activeLeafKeys(spec.front);
-    const entries=Object.entries(spec.front.leafMaterials).filter(([key])=>active.includes(key)&&
+    const entries=Object.entries(spec.front[name]).filter(([key])=>active.includes(key)&&
       !hingeProduct(spec.front,key).frame&&!spec.front.hinges?.[key]?.special);
-    if(entries.length)spec.front.leafMaterials=Object.fromEntries(entries);
-    else delete spec.front.leafMaterials;
+    if(entries.length)spec.front[name]=Object.fromEntries(entries);
+    else delete spec.front[name];
    }
    delete spec.front.fitInternalHinges;
    if(!rowFrontMode(f.front.swing)&&f.drawerBanks?.some(bank=>bank?.kind==='internal')&&usesDivider(f.front))spec.front.fitInternalHinges=true;
