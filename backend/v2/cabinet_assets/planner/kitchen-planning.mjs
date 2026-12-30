@@ -15,7 +15,7 @@ import {hingeCatalogue,lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
 import {checkEdging,rowEdging} from './edging.mjs';
 import {corniceHeight,topTrimSettings} from './kitchen-top-trims.mjs';
 
-import {applyTier,fetchBoards} from './workshop-rules.mjs';
+import {applyTier,fetchBoards,mountFromRule} from './workshop-rules.mjs';
 import {newKitchenSettings} from './case-settings.mjs';
 export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
@@ -232,6 +232,15 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38,
  return applyTier(result,preferences,fields,previous);
 }
 
+export function stockMount(prefs,tier){
+ const upper=tier==='upper',rear=prefs.standards?.[tier]?.rear;
+ const mount=projectBackMount(upper?prefs.upperBack:prefs.back,upper?prefs.upperBackOffset:prefs.backOffset);
+ if(!mount||!rear)return mount;
+ // The BAZIS donor carries a fixed 3 mm sheet. Never substitute another stock thickness.
+ if(rear.thickness!==3)throw Error('Для этого библиотечного модуля нужна ХДФ 3 мм. Для другой толщины выберите сборный модуль.');
+ return mountFromRule(rear,mount);
+}
+
 // Native library fragments retain their exact source and its supported dimensions.
 export function projectStockKitchen(item,prefs,room,lookup,previous=null){
  if(prefs?.lowerHeight==null)return item;
@@ -247,10 +256,20 @@ export function projectStockKitchen(item,prefs,room,lookup,previous=null){
  let next={...item,body_variant_id:inheritedBody?nextBody:item.body_variant_id,
   front_variant_id:item.front_variant_id&&inheritedFront?(prefs.frontMaterialId??KITCHEN_OAK_FRONT):item.front_variant_id??null};
  const edgeRule=rowEdging(prefs,tier);
- if(edgeRule)next.edging=edgeRule;
+ const oldRule=previous&&rowEdging(previous,tier);
+ const inheritedEdges=!item.edging||!previous||item.kitchenRowBands||
+   JSON.stringify(item.edging)===JSON.stringify(oldRule);
+ if(inheritedEdges){
+  if(edgeRule)next.edging=edgeRule;
+  else if(item.kitchenRowBands)delete next.edging;
+  if((lower&&prefs.lowerEdging)||(upper&&prefs.upperEdging))next.kitchenRowBands=true;
+  else delete next.kitchenRowBands;
+ }
  const back=lower?prefs.back:upper?prefs.upperBack:'module';
- if(!fixed&&back!=='module'&&sourceHasBack(item)){
-  const mount=projectBackMount(back,lower?prefs.backOffset:prefs.upperBackOffset);
+ const source=sourceProduction(item);
+ const wallBack=upper&&source?.upper?.filling==='shelves'&&source.source_sha256===item.bazis_sha256&&source.back?.thickness===3;
+ if(!fixed&&back!=='module'&&!item.kitchenFilling&&(sourceHasBack(item)||wallBack)){
+  const mount=stockMount(prefs,tier);
   if(mount)next.kitchenBackMount=mount;else delete next.kitchenBackMount;
  }
  if(lower){

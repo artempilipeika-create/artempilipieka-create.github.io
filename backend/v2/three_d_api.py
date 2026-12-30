@@ -508,6 +508,8 @@ class AssemblyDistribution(StrictModel):
 
 
 class FurnitureItem(StrictModel):
+    # Opt in only when the user has applied the row editor to a native kitchen.
+    kitchenRowBands: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
     assembly_distribution: AssemblyDistribution | None = Field(default=None,exclude_if=lambda v:v is None)
     modus_pa02: PA02Frame | None = Field(default=None, exclude_if=lambda v:v is None)
     modus_partition: ModusPartition | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -641,11 +643,13 @@ class FurnitureItem(StrictModel):
             has_back=(self.bazis_id in D1 or self.bazis_id in D2 or self.bazis_id in DRAWERS or
                       cargo_variant(donor) or dryer_variant(donor) or drawer_variant(donor) or
                       variant and variant.get('purpose')!='sink')
-            if self.module_type!='base_cabinet' or not self.bazis_sha256 or self.kitchenFilling or not has_back:
-                raise ValueError('Исполнение ХДФ доступно для нижнего корпуса с задней стенкой.')
+            upper_back=upper_variant(donor) if self.module_type=='wall_cabinet' else None
+            supported=(self.module_type=='base_cabinet' and has_back) or (upper_back and upper_back['filling']=='shelves')
+            if not self.bazis_sha256 or self.kitchenFilling or not supported:
+                raise ValueError('Исполнение ХДФ доступно для нижнего корпуса с задней стенкой и верхнего шкафа с полками.')
         if b:=(self.kitchenFilling.backMount if self.kitchenFilling else self.kitchenBackMount):
-            if b.layout not in (('sides','perimeter') if b.kind=='groove' else ('left','both','right')) or b.depth>=18 or b.width<3 or (b.offset or 0)+b.width>=self.depth or (b.kind=='groove' and b.offset is None) or (b.kind=='rabbet' and b.offset) or (b.layout=='perimeter' and b.offset+b.width>=80):
-                raise ValueError('Проверьте посадку задней стенки нижнего модуля.')
+            if b.layout not in (('sides','perimeter') if b.kind=='groove' else ('left','both','right')) or b.depth>=18 or b.width<3 or (b.offset or 0)+b.width>=self.depth or (b.kind=='groove' and b.offset is None) or (b.kind=='rabbet' and b.offset) or (self.module_type=='base_cabinet' and b.layout=='perimeter' and b.offset+b.width>=80):
+                raise ValueError('Проверьте посадку задней стенки модуля.')
         group=self.assistant_carcass
         key=self.item_id.removeprefix(str(group.group_id)+':') if group else ''
         if step:=self.blank_ceiling_step:

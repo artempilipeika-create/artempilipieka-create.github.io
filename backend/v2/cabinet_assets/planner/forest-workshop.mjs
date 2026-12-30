@@ -234,7 +234,7 @@ function plinth(){
   }else if(tab===1){
    take(bodies[type].back.parentElement,panel);take(bodies[type].inset.parentElement,panel);take(rearFields[type],panel);
    toolbar.append(node('strong','','Разрез боковины'));
-   hint.textContent='Ширина и глубина выборки задаются отдельно для каждого ряда. Размеры в миллиметрах, схема условная.';
+   hint.textContent='У каждого ряда своя ширина и глубина выборки. В библиотечных модулях с ХДФ 3 мм толщина стенки фиксирована. Схема условная.';
   }else if(tab===2){
    take(cabinetOffsets,panel);
    for(const [key,label] of [['surface','С ручкой'],['profile','Gola']])toolbar.append(button(label,()=>{drawingMode=key;render();},drawingMode===key));
@@ -252,6 +252,9 @@ function plinth(){
    if(!rows[t])continue;
    const rule=structuredClone(rows[t]),shown=config(t);
    for(const k of group(t))if(rule.groups?.[keys[k]])rule.groups[keys[k]]=shown.edging.groups[k];
+   if(rule.mode==='economy'){
+    rule.groups??={};rule.groups.shelf??={edges:'1111',thickness:1};
+   }
    result[t+'Edging']=rule;
   }
   return result;

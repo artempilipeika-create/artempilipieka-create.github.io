@@ -902,6 +902,23 @@
     return v.profiles.map(s=>({name:s.name,article:s.article,x:-it.width/2,length:it.width,
       contour_yz:s.contour_yz.map(([y,z])=>[y,z+it.depth-600-it.depth/2])}));
   }
+  // Local cabinet axes, before rotating into room space. Do not reinterpret
+  // donor geometry, curved components, thin sheets or a saved legacy project.
+  function rowPanelPlan(part,edging,axis,backCut){
+    const {role,key=''}=part;
+    if(part.native_polygon||part.blank_edge_pull||part.edge_plan)return null;
+    const k=role==='front'?'front':role==='shelf'?'shelf':role==='plinth'?'plinth':
+      role==='drawer'?(key.endsWith('-bottom')?'bottom':'drawer'):
+      role!=='body'?null:key.includes('divider')?'partition':key.startsWith('rail-')?'rail':
+      /^(side[-_]|left$|right$)/.test(key)?'side':/^(top|bottom|base|roof)$/.test(key)?'base':null;
+    const protectedPanel=['front','shelf','plinth'].includes(k);
+    const rule=k&&edging.groups?.[k];
+    if(!rule&&!protectedPanel)return null;
+    const axes={x:['z+','z-','y-','y+'],y:['z+','z-','x-','x+'],z:['y-','y+','x-','x+']}[axis];
+    if(!axes)return null;
+    const sides=axes.filter((side,i)=>protectedPanel||rule.edges[i]==='1'||(backCut&&side==='z-'));
+    return {sides,replace:true,thickness:rule?.thickness??(role==='front'?2:1)};
+  }
   function productionParts(it,template,materialLookup=()=>null){
     const parts=sourceParts(it,template,materialLookup);
     const fitted=(it.kitchenFilling?.backMount||it.kitchenBackMount)?root.MF_KITCHEN_FILLINGS.fittedParts(it,parts,depth=>sourceParts({...it,depth},template,materialLookup)):parts;
@@ -913,6 +930,10 @@
       const all=['x','y','z'].filter(dir=>dir!==axis).flatMap(dir=>[dir+'-',dir+'+']);
       const stock=role==='front'?2:1;
       const backCut=part.panel_machining?.some(c=>c.edge==='x0'&&(c.kind==='rabbet'||c.kind==='groove'&&mode!=='economy'));
+      if(it.kitchenRowBands&&['base_cabinet','wall_cabinet'].includes(it.module_type)){
+        const plan=rowPanelPlan(part,it.edging,axis,backCut);
+        if(plan)return {...part,edge_plan:plan};
+      }
       let sides,replace=true;
       if(mode==='premium'||role==='front'||role==='plinth'||mode==='standard'&&role==='shelf')sides=all;
       else if(mode==='standard'){if(!backCut)return part;sides=['z-'];replace=false;}
