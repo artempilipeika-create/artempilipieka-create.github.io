@@ -1,6 +1,6 @@
 import {assistantStamp} from './assistant-model.mjs';
 import {rotateXZ} from './furniture-core.mjs';
-import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch,kitchenKitDragWidth} from './kitchen-stretch-model.mjs';
+import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch,kitchenKitDragWidth,planKitchenShift} from './kitchen-stretch-model.mjs';
 
 const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -127,6 +127,7 @@ export class KitchenStretchUI {
   get busy(){return !!(this.drag||this.typing);}
   arrow(parent,dir,title){
     const b=btn(parent,'ks-arrow',title);b.dataset.stretch=dir;
+    b.dataset.resizeTitle=title;
     icon(b,'M3 12H21M15 6L21 12L15 18'+(dir==='both'?'M9 6L3 12L9 18':''));
     b.onpointerdown=e=>this.start(e,b,dir);
     b.onpointermove=e=>this.dragTo(e);
@@ -137,6 +138,10 @@ export class KitchenStretchUI {
       if(!['ArrowLeft','ArrowRight'].includes(e.key)||this.busy)return;
       e.preventDefault();
       const direction=(this.vector.x<0?-1:1)*(e.key==='ArrowRight'?1:-1)*(dir==='left'?-1:1);
+      if(this.info.fixed){
+        this.submit(this.target,{shift:direction*(dir==='left'?-1:1)*(e.shiftKey?1:5),locks:this.locks,keep:this.keep});
+        return;
+      }
       const {steps,width:current}=this.info;
       const width=steps?(direction>0?steps.find(n=>n>current):steps.findLast(n=>n<current)):current+direction*(e.shiftKey?1:5);
       if(width==null)return;
@@ -189,9 +194,9 @@ export class KitchenStretchUI {
     this.app.scene?.invalidate?.();
   }
   start(e,btn,dir){
-    if(e.button!==0||!e.isPrimary||this.busy||this.info?.fixed||!this.vector)return;
+    if(e.button!==0||!e.isPrimary||this.busy||!this.info||!this.vector)return;
     e.preventDefault();e.stopPropagation();this.toggleSettings(false);
-    const {app,info}=this,orientation=dir==='left'?-1:1;
+    const {app,info}=this,orientation=!info.fixed&&dir==='left'?-1:1;
     this.drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,dir,btn,stamp:assistantStamp(app.adapter),
       item:this.target,width:info.width,vector:this.vector,orientation};
     if(info.steps){
@@ -211,9 +216,12 @@ export class KitchenStretchUI {
     const step=e.shiftKey?1:5,delta=Math.round(change/unit/step)*step;
     const width=this.info.steps?kitchenKitDragWidth(this.info.steps,d.width,change,unit):
       clamp(d.width+delta,this.info.min,this.info.max);
-    if(width===d.last)return;d.last=width;
+    const value=this.info.fixed?delta:width;
+    if(value===d.last)return;d.last=value;
     try{
-      d.plan=planKitchenStretch(this.app.adapter,d.item,{...this.params(width,d.dir,true),autoEdge:this.keepPreference==null});
+      d.plan=this.info.fixed?
+        planKitchenShift(this.app.adapter,d.item,{shift:delta,locks:this.locks,keep:this.keep,partial:true}):
+        planKitchenStretch(this.app.adapter,d.item,{...this.params(width,d.dir,true),autoEdge:this.keepPreference==null});
       d.error=!d.plan.exact?d.plan.reason||'Достигнут предел ширины ряда':'';
     }catch(error){d.plan=null;d.error=error.message;}
     d.preview.show(d.plan);this.position();
@@ -221,9 +229,10 @@ export class KitchenStretchUI {
   finish(e){
     const d=this.drag;if(!d||e.pointerId!==d.pointer)return;
     this.dragTo(e);this.endDrag();
-    if(!d.preview){this.input.focus();return;}
+    if(!d.preview){if(this.info.fixed)this.toggleSettings(true);else this.input.focus();return;}
     if(d.stamp!==assistantStamp(this.app.adapter)){this.app.adapter.status('Проект изменился. Повторите действие.');return;}
-    if(d.plan&&d.plan.width!==d.width)this.submit(d.item,{...this.params(d.plan.width,d.plan.dir,false),keep:d.plan.keep});
+    if(d.plan?.shift)this.submit(d.item,{shift:d.plan.shift,locks:this.locks,keep:d.plan.keep});
+    else if(d.plan&&d.plan.width!==d.width)this.submit(d.item,{...this.params(d.plan.width,d.plan.dir,false),keep:d.plan.keep});
     else if(d.error)this.app.adapter.status(d.error);
     this.app.scene.invalidate();
   }
@@ -242,18 +251,19 @@ export class KitchenStretchUI {
     const {app}=this,a=app.adapter,id=owner(item);
     if(!app.interaction.editable()||app.workspace?.isReadOnlyClient())return;
     try{
-      const plan=planKitchenStretch(a,item,params);
+      const shift=params.shift!=null;
+      const plan=shift?planKitchenShift(a,item,params):planKitchenStretch(a,item,params);
       if(!plan.exact)throw Error(plan.reason||'Не хватает ширины соседних шкафов.');
       const result=buildKitchenStretch(a,plan);
       const selected=result.find(it=>it.item_id===item.item_id)??result.find(it=>owner(it)===id);
       if(!selected)throw Error('Не удалось восстановить выбор тумбы.');
       app.scene.hoveredModuleId=null;
-      const ok=app.interaction.change('Изменение ширины кухонного ряда',()=>{
+      const ok=app.interaction.change(shift?'Перемещение кухонного модуля':'Изменение ширины кухонного ряда',()=>{
         a.state.items=result;a.select(selected.item_id);a.notify();
       });
       if(!ok)return;
       app.scene.cabinetSelection=selected.assistant_carcass?.group_id??null;app.scene.pickedInterior=null;
-      this.cache=null;app.sync();a.status('Ширина '+plan.width+' мм · Ctrl+Z для отмены');
+      this.cache=null;app.sync();a.status((shift?'Сдвиг '+plan.shift:'Ширина '+plan.width)+' мм · Ctrl+Z для отмены');
     }catch(error){a.status(error.message);}
   }
   // Follow the narrowing strip between the projected cabinet edge and a
@@ -265,7 +275,7 @@ export class KitchenStretchUI {
     const {x,y}=this.pointer,m=this.info,scene=this.app.scene,top=scene.mode==='top';
     // On a narrow kit the side arrows sit outside the door. Keep the
     // target while travelling across the short gap to either arrow.
-    if(m.steps)for(const button of [this.left,this.right]){
+    if(m.steps||m.fixed)for(const button of [this.left,this.right]){
       if(button.hidden)continue;
       const r=button.getBoundingClientRect();
       if(x>=r.left-10&&x<=r.right+10&&y>=r.top-8&&y<=r.bottom+8)return true;
@@ -308,8 +318,12 @@ export class KitchenStretchUI {
     this.input.readOnly=m.fixed;
     if(!this.typing)this.input.value=String(m.width);
     this.input.title=m.reason||(m.steps?'Допустимая ширина · '+m.steps.join(' / ')+' мм':'Введите ширину в мм и нажмите Enter');
-    for(const n of [this.left,this.right,this.center])n.disabled=m.fixed;
-    this.left.hidden=this.right.hidden=m.fixed;
+    for(const n of [this.left,this.right]){
+      n.title=m.fixed?'Переместить шкаф, ширина '+m.width+' мм · '+m.reason:n.dataset.resizeTitle;
+      n.setAttribute('aria-label',n.title);
+      n.dataset.action=m.fixed?'move':'resize';
+      n.querySelector('path').setAttribute('d','M3 12H21M15 6L21 12L15 18'+(m.fixed?'M9 6L3 12L9 18':''));
+    }
     this.center.hidden=m.fixed;
     this.bar.classList.toggle('ks-fixed',m.fixed);this.root.dataset.stretchId=m.id;
     this.updateSettings();
@@ -372,7 +386,7 @@ export class KitchenStretchUI {
     const v=this.vector={x:(r.x-l.x)/(len||1),y:(r.y-l.y)/(len||1),unit:Math.max(.02,len/width)};
     const vertical=Math.abs(v.y)>.76;
     this.bodyY=mid.y+rect.top;
-    if(!this.drag&&!top&&!info.fixed){
+    if(!this.drag&&!top){
       const labels=ui.wrap.querySelectorAll('.scene-dimensions:not([hidden]) .dimension-label[data-axis="height"]:not([hidden])');
       this.avoidHeight=Array.from(labels).some(node=>{
         const box=node.getBoundingClientRect();
@@ -386,7 +400,7 @@ export class KitchenStretchUI {
       move(b,{x,y});
       b.style.transform='translate(-50%,-50%) rotate('+Math.atan2(v.y*side,v.x*side)+'rad)';
       b.style.cursor=vertical?'ns-resize':'ew-resize';
-      b.hidden=info.fixed||b.dataset.stretch===info.cornerSide||!this.drag&&(x<14||y<14||x>rect.width-14||y>rect.height-14);
+      b.hidden=b.dataset.stretch===info.cornerSide||!this.drag&&(x<14||y<14||x>rect.width-14||y>rect.height-14);
     }
     this.center.style.cursor=vertical?'ns-resize':'ew-resize';
     this.center.firstChild.style.transform='rotate('+Math.atan2(v.y,v.x)+'rad)';

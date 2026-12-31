@@ -82,12 +82,16 @@ function limits(adapter,it,parts,lock,active){
    return {cornerSide,min,max,fixed:min>=max,reason:'',positionLocked:!!lock?.position};
   }
  }
- const fixedKit=unknownSource||parts.some(t=>t.draft_execution)||it.bazis_resize===false||template?.resize===false||
+ const pantry=model==='tall-storage'&&s?.kitchenSample==='pantry'&&active;
+ const microwave=s?.kitchenSample==='microwave';
+ if(pantry){min=Math.max(450,min);max=Math.min(max,600);}
+ if(s?.kitchenSample==='drawer-doors')min=Math.max(min,450);
+ const fixedKit=microwave||unknownSource||parts.some(t=>t.draft_execution)||it.bazis_resize===false||template?.resize===false||
    p?.constraints?.fixed_width_mm||p?.dishwasher||p?.cargo||p?.pullout_dryer||p?.carcass?.type==='oven_fixed_niche'||
    p?.modern?.filling==='dryer'||p?.upper?.filling==='dryer'||p?.dryer||p?.wall_special?.fixed_native||
    ['dryer','cargo'].includes(it.kitchenFilling?.kind)||s?.kitchenHood||s?.kitchenVent||s?.kitchenBasket||
-   s?.kitchenDryer||s?.drawerBanks?.some(b=>b.faces?.some(f=>f.dryer))||
-   model&&!['base-swing','base-sink','base-vitrine','base-drawer-unit','wall-swing','wall-vitrine','wall-loft'].includes(model);
+   s?.kitchenDryer||s?.drawerBanks?.some(b=>b?.faces?.some(f=>f?.dryer))||
+   model&&!pantry&&!['base-swing','base-sink','base-vitrine','base-drawer-unit','wall-swing','wall-vitrine','wall-loft'].includes(model);
  const fixture=parts.find(t=>t.worktop_fixture)?.worktop_fixture;
  if(fixture)min=Math.max(min,fixture.width+2*Math.abs(fixture.offset_x??0));
  if(model==='base-sink')min=Math.max(min,s?.sinkDrawer?600:500);
@@ -96,7 +100,8 @@ function limits(adapter,it,parts,lock,active){
  if(p?.doors?.length===1||template?.front?.kind==='doors'&&template.front.count===1)max=Math.min(max,600);
  const reason=lock?.width?'Ширина закреплена. Снимите замок.':
    corner?'Для угла задайте размеры в карточке шкафа.':
-   layer(it)==='tall'?'Пенал сохраняет ширину.':
+   microwave?'Ширина шкафа под СВЧ 600 мм. Стрелки перемещают шкаф.':
+   layer(it)==='tall'&&!pantry?'Пенал сохраняет ширину.':
    unknownSource?'Проверьте исходный модуль БАЗИС.':
    fixedKit||min>=max?'Ширину задаёт комплект. Измените его в карточке модуля.':'';
  // Existing compatible non-standard widths can always be retained.
@@ -127,7 +132,8 @@ function discover(adapter,item,locks){
  }
  const seed=member(adapter,unit,byId.get(id),locks,true);
  const candidates=all.filter(it=>it!==unit&&(it.rotation||0)===seed.rotation&&
-   (layer(it)===tier||tier==='lower'&&layer(it)==='tall'))
+   (layer(it)===tier||tier==='lower'&&layer(it)==='tall'||
+    seed.item.assistant_carcass?.spec.kitchenSample==='pantry'&&layer(it)==='lower'))
  .map(it=>member(adapter,it,byId.get(it.item_id),locks))
  .filter(m=>Math.abs(seed.elevation-m.elevation)<1&&
    (Math.abs(seed.back-m.back)<=2||Math.abs(seed.front-m.front)<=2||Math.abs(seed.axis-m.axis)<=2));
@@ -148,6 +154,28 @@ export function kitchenStretchInfo(adapter,item,locks=new Map()){
  if(!row)return null;
  const {seed,members}=row;
  return {...seed,members,keep:members.length>1};
+}
+
+// For a fixed kit, translate the intact cabinet only within its free interval.
+// Never relax source identity, a position lock or an attached corner to gain space.
+export function planKitchenShift(adapter,item,{shift,locks=new Map(),partial=false,keep}={}){
+ const row=discover(adapter,item,locks);
+ if(!row||!row.seed.fixed||!Number.isFinite(shift)||!Number.isInteger(shift))throw Error('Выберите модуль фиксированной ширины.');
+ const {seed,members,all}=row;
+ if(seed.positionLocked||locks.get(seed.id)?.width)throw Error('Модуль закреплён. Проверьте замки и стык угла.');
+ if(members.length>1&&(keep??true))throw Error('Длина ряда закреплена. Отключите «Сохранять длину» для перемещения.');
+ if(layoutJoints(all,adapter.room).some(j=>j.kind==='corner'&&(j.a===seed.id||j.b===seed.id))||
+    adapter.items.some(t=>t.kitchen_trim?.cabinet_id===seed.id&&t.kitchen_trim.mount==='wall'))
+  throw Error('Перемещение нарушит примыкание к углу или стене.');
+ const space=kitchenGapValues(adapter.room,seed.item,all,adapter.state.kitchenRowMargins);
+ const free=shift<0?space.left:space.right;
+ if(!Number.isFinite(free))throw Error('Не удалось определить свободное место.');
+ const amount=Math.sign(shift)*Math.min(Math.abs(shift),Math.max(0,Math.floor(free)));
+ const reason=amount===shift?'':'Дальше нет свободного места для перемещения.';
+ if(reason&&!partial)throw Error(reason);
+ const delta=worldPoint({x:amount,z:0},seed.rotation);
+ const placements=members.map(m=>({...m,newWidth:m.width,...(m===seed?{x:m.x+delta.x,z:m.z+delta.z}:{})}));
+ return {id:seed.id,width:seed.width,shift:amount,exact:amount===shift,reason,placements,keep,locks,original:adapter.items};
 }
 
 // Each side contributes the nearest usable width first. No fractional
