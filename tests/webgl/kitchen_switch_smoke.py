@@ -7,6 +7,17 @@ from playwright.sync_api import expect
 from wardrobe_niche_smoke import exercise
 
 
+def wait_scene(page, expression, arg, timeout=30000):
+    from time import monotonic
+    until = monotonic() + timeout / 1000
+    while monotonic() < until:
+        result = page.evaluate(expression, arg)
+        if result:
+            return result
+        page.wait_for_timeout(120)
+    raise AssertionError("scene did not reach expected state")
+
+
 def scenario(page, projects, pid):
     from backend.v2.three_d_api import Scene, normalized_project_scene
 
@@ -58,6 +69,10 @@ def scenario(page, projects, pid):
             assert meta['spec']['kitchenModel'] == expected, (p['item_id'], expected)
         faces = [key for key in ids if key.startswith(middle + ':drawer-0-') and key.endswith('-face')]
         doors = [key for key in ids if key in (middle + ':door-left', middle + ':door-right')]
+        if count == 3:
+            ordered = sorted((p for p in parts if p['item_id'] in faces), key=lambda p:p['elevation_mm'])
+            assert ordered[0]['assistant_carcass']['spec']['kitchenStandard'] == 9
+            assert [b['elevation_mm'] - a['elevation_mm'] - a['height'] for a,b in zip(ordered, ordered[1:])] == [30, 3]
         assert len(faces) == count and len(doors) == (0 if count else 2), (faces, doors)
 
     def select_cabinet(group_id):
@@ -80,13 +95,13 @@ def scenario(page, projects, pid):
         if before == 0:
             # The right cabinet is selected. Enter the centre one, then keep
             # the pointer on its original coordinates even if the button moves.
-            point = page.wait_for_function("""id => {
+            point = wait_scene(page, """id => {
                 const {adapter, scene} = MF_PLANNER;
                 const m = adapter.items.find(i => i.assistant_carcass?.group_id === id).assistant_carcass;
                 const p = scene.projectPoint({x: m.position.x - m.spec.width / 4,
                     y: m.position.elevation_mm + m.spec.height * .4, z: m.position.z + m.spec.depth / 2});
                 if (scene.pick(p.x, p.y)?.id?.startsWith(id + ':')) return [p.x, p.y];
-            }""", arg=middle).json_value()
+            }""", arg=middle)
             page.mouse.move(*point)
             page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
             rect = plus.bounding_box()
@@ -102,7 +117,7 @@ def scenario(page, projects, pid):
         assert card.is_enabled(), card.inner_text()
         if before == 0:
             card.hover()
-            page.wait_for_function("""id => {
+            wait_scene(page, """id => {
                 const app = MF_PLANNER;
                 return app.adapter.items.some(p => p.assistant_carcass?.group_id === id &&
                     app.scene.entries.get(p.item_id)?.group.visible === false);

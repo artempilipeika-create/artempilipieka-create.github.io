@@ -1108,6 +1108,16 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--live',action='store_true')
     a=p.parse_args()
+    if a.live:
+        import wardrobe_niche_smoke as browser_check
+        from kitchen_switch_smoke import scenario as switch_in_place
+        previous_origin = browser_check.ORIGIN
+        try:
+            browser_check.ORIGIN = "https://www.martinforest.by"
+            browser_check.exercise(live=True, scenario=switch_in_place)
+            print("PASS martinforest.by kitchen switch, save, reopen, edit and Gola L + C", flush=True)
+        finally:
+            browser_check.ORIGIN = previous_origin
     def check(page,projects,pid):
         if a.live:
             for name in ['ai-kitchen.mjs','ai-kitchen-project.mjs','ai-kitchen-ui.mjs','ai-kitchen.css','wall-dryer.mjs','wall-dryer-mesh.mjs','wall-dryers.json','module-card-images/studio-wall-dryer.webp','furniture-core.js','module-mesh.mjs','materials/egger-f243-st76.webp']+['module-card-images/ai-'+key+'.webp' for key in MODELS]:
