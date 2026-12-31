@@ -7,7 +7,7 @@ import {resizeSections,setSectionShelfCount} from '../../backend/v2/cabinet_asse
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
 import {frontAxis,adjustedFront,positionedFront,splitSelectedFront,frontSplitOptions,coveredFront,frontRegions} from '../../backend/v2/cabinet_assets/planner/wardrobe-front-edit.mjs';
 import {grainAxis} from '../../backend/v2/cabinet_assets/planner/part-grain.mjs';
-import {shiftedFrontSeam,setDoorShelf,profileMargins} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-ui.mjs';
+import {shiftedFrontSeam,setDoorShelf,profileMargins,facadeSequence,facadeLabels} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-ui.mjs';
 import {doorAnchorIndex} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-layout.mjs';
 import {prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
@@ -15,6 +15,23 @@ import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furnitu
 
 const build=f=>buildCarcass(wardrobeSpec(f),{idPrefix:'p'});
 const basic=()=>({...newWardrobe(),width:580,height:2100,depth:600,front:{swing:'left',offset:90}});
+test('front steps follow the layout, keep drawer handles and skip only unnecessary pages',()=>{
+ const f=basic();
+ assert.deepEqual(facadeSequence({}),['layout']);
+ assert.deepEqual(facadeSequence(f).map(p=>facadeLabels[p]),['Схема','Размеры','Тип фасада','Петли и открывание','Ручки']);
+ const front={swing:'pair',offset:90,hinges:{'door-left':{push:true}}};
+ assert.ok(facadeSequence({front}).includes('handles'));
+ front.hinges['door-right']={push:{kind:'aks'}};
+ assert.deepEqual(facadeSequence({front}),['layout','sizes','type','opening']);
+ const drawerBanks=[{faces:[{}]}];
+ assert.ok(facadeSequence({front,drawerBanks}).includes('handles'));
+ assert.deepEqual(facadeSequence({drawerBanks}),['layout','type','handles']);
+ const division={above:'pair',below:'pair',scope:'all',shelf:0,section:0};
+ const hinges=Object.fromEntries(['lower-left','lower-right','upper-left','upper-right'].map(k=>['door-'+k,{push:true}]));
+ assert.equal(facadeSequence({front:{...front,division,hinges}}).at(-1),'opening');
+ delete hinges['door-upper-right'];
+ assert.equal(facadeSequence({front:{...front,division,hinges}}).at(-1),'handles');
+});
 const split=(f,key,axis)=>splitSelectedFront(f,build(f),key,axis).fields;
 const move=(f,y)=>positionedFront(f,build(f),y);
 const svg=(f,door)=>wardrobeDrawing(build(f),'fronts',0,f.front,null,{editor:true,door}).svg;
