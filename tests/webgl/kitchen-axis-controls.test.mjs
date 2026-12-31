@@ -5,6 +5,7 @@ import {buildKitchenAxis} from '../../backend/v2/cabinet_assets/planner/kitchen-
 import {saveKitchen,standardFields} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenStretchInfo} from '../../backend/v2/cabinet_assets/planner/kitchen-stretch-model.mjs';
+import {insertCornerPair,cornerMate} from '../../backend/v2/cabinet_assets/planner/kitchen-corner-pair.mjs';
 
 function scene(){
  const state={room:{width:4200,height:2700,depth:3600,setup_complete:true},items:[]};
@@ -45,4 +46,23 @@ test('Depth editing preserves the face line and the worktop depth',()=>{
   assert.equal(kitchenStretchInfo(a,panel).front,line);
  }
  assert.throws(()=>buildKitchenAxis(a,bottom(a,middle),'depth',1100));
+});
+
+test('Depth arrows on either corner change only their own leg and keep the link after reopening',()=>{
+ for(const type of ['wall-corner','base-corner'])for(const swing of ['left','right']){
+  const a=scene(),{cornerId,mateId}=insertCornerPair(a,type,{swing});
+  assert.ok(mateId);
+  const part=id=>a.items.find(p=>p.assistant_carcass?.group_id===id);
+  const depths=()=>[cornerId,mateId].map(id=>part(id).assistant_carcass.spec.depth);
+  const expected=depths();
+  for(const [i,axis] of ['depth','returnDepth','depth'].entries()){
+   expected[i%2]+=10;
+   const next=buildKitchenAxis(a,part(cornerId),axis,expected[i%2]);
+   a.state.items=JSON.parse(JSON.stringify(next));
+   assert.deepEqual(depths(),expected);
+   assert.equal(cornerMate(a,cornerId),mateId);
+   const w=part(cornerId).assistant_carcass.spec.workshop;
+   if(type==='wall-corner')assert.equal(w.returnReference,mateId);
+  }
+ }
 });

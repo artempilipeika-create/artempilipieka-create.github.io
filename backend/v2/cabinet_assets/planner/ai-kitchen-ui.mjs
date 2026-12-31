@@ -120,6 +120,7 @@ function cardFacts(model){
 }
 
 import {KitchenModuleSwitch} from './kitchen-switch-ui.mjs';
+import {insertCornerPair} from './kitchen-corner-pair.mjs';
 export class AIKitchenUI{
  constructor(app){
   this.app=app;this.row=new KitchenRowUI(this);this.filling=new KitchenFillingUI(this);this.events=new AbortController();
@@ -187,7 +188,8 @@ export class AIKitchenUI{
   const separateFillingCards=fillingCards.filter(card=>!['drawers-two','drawers-three','cargo','dryer'].includes(card.id));
   for(const m of [...visibleKitchenModels(),...separateFillingCards]){
    const tier=m.id==='wall-loft'?'mezzanine':m.id.startsWith('wall-')?'wall':isTall(m.id)?'tall':'base';
-   const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';
+   const b=button('',e=>m.width?this.filling.add(m.id):this.add(m.id,{pair:!e.shiftKey}));b.className='mf3d-module';
+   if(['base-corner','wall-corner'].includes(m.id))b.title='Добавить угол со вторым шкафом · Shift + щелчок — только угол';
    b.dataset.category=tier;b.dataset.tags='ai '+tier;b.dataset.catalogueScope='kitchen';b.dataset.aiKitchen=m.id;
    b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
    if(m.id==='base-drawer-unit')b.dataset.search+=' скрытая внутренняя шуфляда Blum Legrabox AQ LineBox нижняя выдвижная сушка '+lowerDryers.map(p=>p.article).join(' ');
@@ -244,7 +246,7 @@ export class AIKitchenUI{
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   document.body.append(dialog);dialog.showModal();
  }
- async add(id){
+ async add(id,{pair=true,swing}={}){
   const a=this.app.adapter,state=a.state;
   try{
    if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
@@ -252,6 +254,22 @@ export class AIKitchenUI{
    await fetchKitchenFinishes(this.app.bridge,planned?.frontMaterialId,planned?.lowerDrawers||id==='base-drawer-unit',planned?.upperKB);
    if(a.state!==state)return;
    if(id==='wall-hood'||id==='wall-dryer'||pulloutModels.includes(id)){this.open(null,'inside',false,id);return;}
+   if(pair&&['base-corner','wall-corner'].includes(id)){
+    const result=this.change('Добавить угловой шкаф и примыкание',()=>{
+     startKitchenPlanning(a);return insertCornerPair(a,id,{swing});
+    });
+    if(!result)return;
+    const {cornerId,mateId,reused,reason}=result;
+    this.moduleSwitch.close();
+    this.app.scene.cabinetSelection=mateId??cornerId;this.app.scene.hoveredModuleId=null;
+    this.app.workspace?.panel('right',false);this.app.sync();this.app.scene.fit(mateId?'kitchen':'selected');
+    this.moduleSwitch.autoPair=mateId&&!reused?{cornerId,mateId}:null;
+    if(mateId){
+     a.status(reused?'Угол состыкован с существующим шкафом.':'Угол и второй шкаф добавлены. Выберите тип через «+».');
+     if(a.selected?.assistant_carcass)this.moduleSwitch.open(a.selected);
+    }else a.status('Добавлен только угол. '+reason);
+    return;
+   }
    if(['tall-appliance','tall-cargo','wall-loft','wall-corner'].includes(id)){this.open(null,'size',false,id);return;}
    const gid=this.change('Добавить кухонный шкаф',()=>{
     startKitchenPlanning(a);return saveKitchen(a,{fields:standardFields(a,id)});

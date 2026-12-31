@@ -4,10 +4,10 @@ import {cabinetPlacementItems} from './wardrobe-surround.mjs';
 import {localPoint,worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
 import {dimensionPatch,elevation,kitchenGroup,kitchenSettings,sourceProduction} from './furniture-core.mjs';
 import {kitchenFields,kitchenSpec} from './ai-kitchen.mjs';
-import {detachedAdapter,placeGroupPart} from './ai-kitchen-project.mjs';
+import {detachedAdapter,placeGroupPart,refitJoinedCorner} from './ai-kitchen-project.mjs';
 import {prepareAssistantPlan} from './assistant-model.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
-import {fitKitchenTrims} from './kitchen-trims.mjs';
+import {fitKitchenTrims,kitchenTrimDatums} from './kitchen-trims.mjs';
 import {fixturePlans} from './worktop-fixtures.mjs';
 import {kitchenGapValues} from './kitchen-row-space.mjs';
 import {layoutJoints} from './corner-layout.mjs';
@@ -136,10 +136,19 @@ function freeRoom(adapter,row,sign,left,right){
          freeSide(right,space.right,sign,pinned(members.at(-1),'right'))];
 }
 
-export function planKitchenStretch(adapter,item,{width,dir='both',keep,locks=new Map(),partial=false}={}){
+export function planKitchenStretch(adapter,item,settings={}){
+ return planWidth(adapter,item,settings,false);
+}
+function planWidth(adapter,item,{width,dir='both',keep,locks=new Map(),partial=false},replacing){
  const row=discover(adapter,item,locks);
  if(!row)throw Error('Выберите кухонный модуль.');
  const {seed,members}=row;
+ // A replacement body has already passed its own kit checks. Only the old
+ // body's hardware restriction goes away. User locks still take precedence.
+ if(replacing&&width!==seed.width){
+  if(locks.get(seed.id)?.width)throw Error('Ширина закреплена. Снимите замок.');
+  seed.min=seed.max=width;
+ }
  if(!Number.isFinite(width)||!partial&&!Number.isInteger(width)||!['left','right','both'].includes(dir))
   throw Error('Введите ширину в целых миллиметрах.');
  keep??=members.length>1;
@@ -202,11 +211,52 @@ function rebuild(adapter,parts,p){
 }
 
 export function buildKitchenStretch(adapter,plan){
+ return assembleRow(adapter,plan);
+}
+
+// Fit a fully built replacement at the original closed front. Building
+// independently avoids creating a temporary 150 mm drawer or 400 mm PMM.
+export function fitKitchenReplacement(adapter,item,parts,settings={}){
+ const box=cabinetPlacementItems(parts)[0];
+ if(!item.assistant_carcass||box?.item_id!==owner(item))throw Error('Не удалось подобрать корпус.');
+ // At a wall reserve space for a dishwasher's outside panel, not taken
+ // from the clear appliance opening. Give it back when the PMM is removed.
+ const isMachine=box.assistant_carcass.spec.kitchenModel==='base-dishwasher';
+ const wasMachine=item.assistant_carcass.spec.kitchenModel==='base-dishwasher';
+ const extra=side=>{
+  if(isMachine===wasMachine)return 0;
+  const end=adapter.items.find(i=>i.kitchen_trim?.cabinet_id===box.item_id&&i.kitchen_trim.side===side);
+  const {gap}=kitchenTrimDatums(item,side,adapter.items,adapter.room);
+  if(wasMachine)return end?.kitchen_trim.appliance&&Math.abs(gap-end.blank_thickness_mm)<.01?-end.blank_thickness_mm:0;
+  return end?0:Math.max(0,Math.ceil(box.assistant_carcass.spec.thickness-gap));
+ };
+ const left=extra('left'),right=extra('right');
+ const plan=planWidth(adapter,item,{width:box.width+left+right,keep:settings.keep,locks:settings.locks},true);
+ const target=plan.placements.find(p=>p.id===plan.id);
+ if(box.height!==target.height||box.rotation!==target.rotation||box.elevation_mm!==target.item.elevation_mm)
+  throw Error('Для этого типа нужно изменить высоту или расположение модуля.');
+ const upper=box.assistant_carcass.spec.kitchenModel.startsWith('wall-');
+ const delta=worldPoint({x:(left-right)/2,z:(target.depth-box.depth)/2*(upper?-1:1)},target.rotation);
+ target.newWidth=box.width;
+ const position={...box,x:target.x+delta.x,z:target.z+delta.z};
+ const replacement=parts.map(p=>placeGroupPart(p,box,position));
+ const items=assembleRow(adapter,plan,replacement);
+ const changedIds=plan.placements.filter(p=>p.id===plan.id||p.item.x!==p.x||p.item.z!==p.z||p.width!==p.newWidth).map(p=>p.id);
+ const corner=layoutJoints(cabinetPlacementItems(items),adapter.room).find(j=>j.kind==='corner'&&j.b===plan.id);
+ if(corner)changedIds.push(corner.a);
+ const changed=plan.placements.filter(p=>p.width!==p.newWidth)
+  .map(p=>p.width+' → '+p.newWidth);
+ const end=left+right;
+ const reserve=end?(end>0?'Боковина ПММ +':'Снята боковина ПММ −')+Math.abs(end)+' мм':'';
+ return {items,changedIds,impact:[changed.length?'Ряд, мм · '+changed.join(' / '):'',reserve].filter(Boolean).join(' · ')};
+}
+
+function assembleRow(adapter,plan,replacement=null){
  if(plan.original!==adapter.items)throw Error('Проект изменился. Выберите модуль заново.');
- const changed=plan.placements.filter(p=>p.newWidth!==p.width||p.item.x!==p.x||p.item.z!==p.z);
+ const changed=plan.placements.filter(p=>replacement&&p.id===plan.id||p.newWidth!==p.width||p.item.x!==p.x||p.item.z!==p.z);
  if(!changed.length)return adapter.items;
  const parts=splitPlinths(adapter.items),replacements=new Map();
- for(const p of changed)replacements.set(p.id,rebuild(adapter,parts.filter(it=>owner(it)===p.id),p));
+ for(const p of changed)replacements.set(p.id,replacement&&p.id===plan.id?replacement:rebuild(adapter,parts.filter(it=>owner(it)===p.id),p));
  // Replace each cabinet at its old list position, then rejoin the continuous
  // plinths, fitted fillers and any shelves supported by both neighbours.
  const emitted=new Set();
@@ -216,7 +266,8 @@ export function buildKitchenStretch(adapter,plan){
   if(emitted.has(id))return [];
   emitted.add(id);return replacements.get(id);
  });
- const result=fitKitchenTrims(resolveBlankBindings(joinPlinths(next)),adapter.room);
+ let result=fitKitchenTrims(resolveBlankBindings(joinPlinths(next)),adapter.room);
+ if(replacement)result=refitJoinedCorner(adapter,result,plan.id);
  if(!sceneCapacity(result))throw Error('Достигнут предел деталей и модулей проекта.');
  if(adapter.items.some(t=>t.assistant_carcass?.spec.kitchenModel?.endsWith('-corner')||sourceProduction(t)?.corner)){
   const joins=items=>layoutJoints(cabinetPlacementItems(items),adapter.room).filter(j=>j.kind==='corner');

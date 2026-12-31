@@ -102,6 +102,23 @@ def check_one_card(page, attr, code):
     dom_click(card)
     page.wait_for_function('() => document.getElementById("ai-kitchen-dialog").open || MF_PLANNER.adapter.items.length>0')
     ai=page.locator('#ai-kitchen-dialog')
+    if attr=='ai-kitchen' and code in ('base-corner','wall-corner'):
+        # A regular click creates a complete turn and selects its new cabinet.
+        pair=page.evaluate("""() => {
+            const {adapter:a,aiKitchen}=MF_PLANNER;
+            const groups=new Map(a.items.map(i=>[i.assistant_carcass.group_id,i.assistant_carcass]));
+            const selected=a.selected.assistant_carcass;
+            const root=[...groups.values()].find(m=>m.spec.kitchenModel.endsWith('-corner'));
+            aiKitchen.moduleSwitch.close();
+            return [groups.size,root.spec.kitchenModel,selected.spec.kitchenModel,selected.spec.width,
+                    Math.abs(root.position.rotation-selected.position.rotation)%180];
+        }""")
+        assert pair==[2,code,code.replace('-corner','-swing'),600,90],pair
+        # Shift-click retains the standalone form, including explicit VMUD depth
+        # and per-cabinet material and foot edits below.
+        reset(page)
+        card.evaluate("""b=>b.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true}))""")
+        page.wait_for_function('() => document.getElementById("ai-kitchen-dialog").open || MF_PLANNER.adapter.items.length>0')
     save=ai.locator('footer .primary')
     def apply_card():
         dom_click(save)

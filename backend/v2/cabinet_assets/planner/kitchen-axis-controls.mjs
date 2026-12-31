@@ -1,5 +1,6 @@
 import {kitchenFields,isBase} from './ai-kitchen.mjs';
-import {cornerReturnFields,kitchenMaterials,saveKitchen,lowerMembers,kitchenRow,detachedAdapter} from './ai-kitchen-project.mjs';
+import {kitchenMaterials,saveKitchen,lowerMembers,kitchenRow,detachedAdapter,refitJoinedCorner} from './ai-kitchen-project.mjs';
+import {cornerMate,cornerParent} from './kitchen-corner-pair.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs';
 import {rotateXZ} from './furniture-core.mjs';
 
@@ -25,10 +26,11 @@ export function buildKitchenAxis(adapter,it,key,value){
  const high=axis==='height'?(row?1200:2400):1200;
  if(!Number.isInteger(value)||value<low||value>high)throw Error('Укажите целый размер от '+low+' до '+high+' мм.');
  const draft=detachedAdapter(adapter,structuredClone(adapter.items),it.item_id);
- const active=key==='returnDepth'?cornerReturnFields(draft,meta.group_id)?.id:meta.group_id;
+ const active=key==='returnDepth'?cornerMate(draft,meta.group_id):meta.group_id;
  const source=draft.items.find(p=>owner(p)===active);
  if(!source||!canEdit(source,axis))throw Error('Измените глубину примыкающей тумбы в её карточке.');
  const original=specOf(source),lower=isBase(original.kitchenModel);
+ const parent=cornerParent(draft,active),mate=cornerMate(draft,active);
  const ids=[active];
  // Only propagate to connected base bodies sharing this datum on this wall.
  // Leave intentionally different depths, tall, upper and appliance units alone.
@@ -50,6 +52,9 @@ export function buildKitchenAxis(adapter,it,key,value){
   const fields=kitchenFields(s.kitchenModel,s,draft.state.kitchenShelfFixing,carrier?.countertopDepthMm);
   fields.materials=kitchenMaterials(current);
   fields[axis]=value;
+  // The return moves with the main cabinet. Keep the known depth while
+  // the placement solver still sees the mate at its previous coordinates.
+  if(mate&&s.kitchenModel==='wall-corner'&&axis==='depth')delete fields.workshop.returnReference;
   if(fields.sinkDrawer)fields.sinkDrawer.measured=false;
   fields.kitchenOverrides=[...new Set([...(fields.kitchenOverrides??[]),axis])];
   // Retain the front datum and overhang as depth changes under a fixed top.
@@ -58,11 +63,14 @@ export function buildKitchenAxis(adapter,it,key,value){
    if(fields.rearGap<0||fields.rearGap>300)throw Error('Недостаточно места под столешницей. Проверьте её глубину и задний отступ.');
   }
   saveKitchen(draft,{current,fields,fixture:current.items.find(p=>p.worktop_fixture)?.worktop_fixture});
+  if(mate&&s.kitchenModel==='wall-corner'&&axis==='depth')draft.state.items=refitJoinedCorner(draft,draft.items,mate);
  }
  for(const id of ids){
   const next=specOf(draft.items.find(p=>owner(p)===id));
   if(!next||(axis==='height'?heightOf(next):next.depth)!==value)throw Error('Проверьте размер и привязки модуля.');
  }
+ if(parent&&cornerMate(draft,parent)!==active||mate&&cornerMate(draft,active)!==mate)
+  throw Error('Размер разрывает угловой стык. Проверьте примыкание в карточке шкафа.');
  return draft.items;
 }
 
@@ -161,11 +169,11 @@ export class KitchenAxisControls {
   if(!Number.isFinite(l.x+r.x+c.y+base.y)||Math.hypot(l.x-r.x,l.y-r.y)<52||
      s.mode!=='top'&&Math.abs(c.y-base.y)<70)return hide();
   this.target=it;this.unit=clamp(Math.hypot(l.x-r.x,l.y-r.y)/width,.12,3);
-  const id=owner(it),corner=spec.kitchenModel==='base-corner';
+  const id=owner(it),corner=['base-corner','wall-corner'].includes(spec.kitchenModel);
   if(corner&&this.corner?.item!==it){
-   const mate=cornerReturnFields(a,id)?.id;
+   const mate=cornerMate(a,id);
    const panel=mate&&a.items.find(p=>owner(p)===mate);
-   this.corner={item:it,depth:canEdit(panel,'depth')?specOf(panel).depth:null};
+   this.corner={item:it,depth:specOf(panel)?.depth,locked:!canEdit(panel,'depth')};
   }
   const controls=[];
   if(s.mode!=='top'&&canEdit(it,'height'))controls.push(['height',heightOf(spec)]);
@@ -188,8 +196,10 @@ export class KitchenAxisControls {
   for(const [key,n] of Object.entries(this.nodes))n.box.hidden=!controls.some(([k])=>k===key);
   for(const [i,[key,value]] of controls.entries()){
    const n=this.nodes[key];n.input.value=String(value);n.box.dataset.stretchOwner=id;
+   const locked=key==='returnDepth'&&this.corner?.locked;
+   n.b.disabled=n.input.readOnly=!!locked;
    if(key==='depth')n.short.textContent=corner?'Г1':'Г';
-   n.box.title=label[key]+(isBase(spec.kitchenModel)?' · связанные тумбы этого ряда':'')+' · мм';
+   n.box.title=label[key]+(locked?' · глубина задана комплектом':isBase(spec.kitchenModel)?' · связанные тумбы этого ряда':'')+' · мм';
    n.box.style.left=(cx+gap*(i-(controls.length-1)/2))+'px';n.box.style.top=top+'px';
   }
  }

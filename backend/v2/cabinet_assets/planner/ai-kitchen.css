@@ -392,6 +392,27 @@ dialog.kitchen-parameters{
 #kitchen-switch button:not(:disabled):hover{border-color:#648d74}
 #kitchen-switch .mf-switch-option:not(:disabled):hover{background:#f0f8ed}
 #kitchen-switch .mf-switch-hint{margin:8px 3px 0;font:400 12px/1.4 'Segoe UI',Arial,sans-serif;color:#476355}
+#kitchen-switch .mf-switch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#kitchen-switch .mf-switch-grid .mf-switch-option{display:grid;grid-template-columns:25px minmax(0,1fr);gap:6px;min-height:64px;position:relative;padding:7px}
+#kitchen-switch .mf-switch-grid .mf-switch-option svg{width:25px;height:25px}
+#kitchen-switch .mf-switch-grid .mf-switch-option b{position:absolute;top:3px;right:5px;font-size:12px}
+#kitchen-switch .mf-switch-grid strong{font-size:12px;overflow-wrap:anywhere}
+#kitchen-switch .mf-switch-grid small{font-size:11px;overflow-wrap:anywhere}
+#kitchen-switch button.mf-switch-single{width:100%;margin-top:8px;padding:8px;background:#edf3ed;color:#244934;border:1px solid #d5e0d6;border-radius:8px}
+#kitchen-switch .mf-fit{display:grid;gap:12px;font:400 13px/1.4 'Segoe UI',Arial,sans-serif}
+#kitchen-switch .mf-fit-widths,#kitchen-switch .mf-fit-actions{display:flex;flex-wrap:wrap;gap:5px}
+#kitchen-switch .mf-fit button{flex:1;background:white;border-color:#cddacf;padding:8px;border-radius:8px;min-height:36px;white-space:nowrap;transition:none}
+#kitchen-switch .mf-fit-widths button{min-width:60px}
+#kitchen-switch .mf-fit-widths button[aria-pressed=true],#kitchen-switch .mf-fit button[data-switch-apply]{background:#205a43;color:#fff;border-color:#205a43}
+#kitchen-switch .mf-fit button[aria-pressed=true]:hover,#kitchen-switch .mf-fit button[data-switch-apply]:enabled:hover{background:#154c36;color:#fff}
+.mf-fit-preview .scene-dimensions{visibility:hidden}
+#kitchen-switch .mf-fit-label{display:grid;gap:6px}
+#kitchen-switch .mf-fit-label input{width:100%;padding:8px 9px;border-radius:8px;border:1px solid #9db8a8;box-sizing:border-box;font:500 16px 'Segoe UI',Arial,sans-serif;background:#fff;color:#1c422f}
+#kitchen-switch .mf-fit button[data-switch-apply]:disabled{cursor:default;background:#e6e9e4;color:#536556;border-color:transparent}
+#kitchen-switch .mf-fit-info{display:grid;gap:4px;padding:10px;background:#eef5ed;border-radius:9px;color:#24513a;overflow-wrap:anywhere}
+#kitchen-switch .mf-fit-info.is-error{background:#fff3e1;color:#744011}
+#kitchen-switch .mf-fit-actions [data-switch-apply]{flex:1.55}
+.mf-stretch-upper button:disabled{opacity:.55;cursor:default}
 @media(max-width:700px){#kitchen-switch{width:calc(100% - 20px);max-height:55%;padding:9px}#kitchen-switch button.mf-switch-option{min-height:44px;padding:4px 8px}#kitchen-switch .mf-switch-option svg{width:30px;height:30px}}
 
 /* Direct kitchen sizing. Only the handles capture the pointer. */

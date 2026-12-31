@@ -3,8 +3,12 @@ import {elevation,rotateXZ} from './furniture-core.mjs';
 import {applyModuleSwitch,canSwitchModule,moduleSwitchOptions,rememberModuleSwitch} from './kitchen-switch-model.mjs';
 import {KitchenStretchUI} from './kitchen-stretch-ui.mjs';
 import {KitchenAxisControls} from './kitchen-axis-controls.mjs';
+import {cornerMate,cornerParent,addCornerMate,removeCornerMate} from './kitchen-corner-pair.mjs';
 
 const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
+const model=it=>it?.assistant_carcass?.spec?.kitchenModel;
+const corner=it=>!it?.draft_execution&&['base-corner','wall-corner'].includes(model(it));
+const hasMenu=(a,it)=>corner(it)||canSwitchModule(a,it);
 function node(tag,parent,cls,value) {
   const n=document.createElement(tag);if(cls)n.className=cls;
   if(value!==undefined)n.textContent=value;
@@ -26,6 +30,10 @@ function icon(key,sharedC){
     oven:'M8 12H32V29H8ZM11 9H13M27 9H29M13 16H27M6 31H34',
     dryer:'M8 18H32M8 29H32M11 15L14 10M16 15L19 10M21 15L24 10M26 15L29 10M12 22H18V26H12ZM22 22H28V26H22Z',
     cargo:'M12 6V34M28 6V34M12 16H28M12 28H28M16 10H24',
+    dishwasher:'M6 13H34M10 9H12M15 9H17M24 9H30M10 19L13 28H27L30 19M15 19L17 25M20 19V25M25 19L23 25',
+    geo:'M8 14H32M9 17L11 30H18L19 17ZM21 17L22 30H29L31 17ZM14 9H26',
+    sinkGeo:'M7 10H33M11 10Q11 18 20 18T29 10M9 21H31M10 23L12 31H18L19 23M21 23L22 31H28L30 23',
+    hood:'M16 6V17L8 25H32L24 17V6M8 25V29H32V25M15 27H17',
     tall:'M13 24H27M16 19V21M16 27V29',tallOpen:'M13 10H27M13 17H27M13 24H27M13 31H27',
     tallAppliance:'M13 12H27M13 25H27M16 15H24V22H16Z'
   };
@@ -41,23 +49,50 @@ function icon(key,sharedC){
 // A preview lives only in the renderer. The catalogue, history, exports and
 // autosave always see the current project until a card is explicitly chosen.
 class SwitchPreview {
-  constructor(scene){this.scene=scene;this.hidden=[];this.temp=[];}
+  constructor(scene,wrap){this.scene=scene;this.wrap=wrap;this.hidden=[];this.temp=[];this.boxes=[];}
   show(item,option){
-    const s=this.scene,id=owner(item);
-    const candidates=(option.previewItems??[option.next]).filter(it=>it&&owner(it)===id);
+    const s=this.scene,ids=new Set([owner(item),...option.changedIds??[]]);
+    const affected=it=>it&&(ids.has(owner(it))||ids.has(it.kitchen_trim?.cabinet_id));
+    const candidates=(option.previewItems??[option.next]).filter(affected);
     if(!candidates.length||s.dead||s.preview||s.exportSize)return;
     for(const it of candidates){
       const g=s.factory.build(it);this.temp.push(g);s.factory.position(g,it);
       s.factory.updateAppearance(g,it,'normal');s.root.add(g);
     }
-    for(const it of s.adapter.items)if(owner(it)===id){
+    for(const it of s.adapter.items)if(affected(it)){
       const g=s.entries.get(it.item_id)?.group;
       if(g?.visible){this.hidden.push(g);g.visible=false;}
+    }
+    if(option.changedIds?.length&&option.previewItems&&s.dressing?.visible){
+      // Rebuild the continuous worktop, plinth and end panels in the
+      // preview as well. The original dressing stays in the scene graph.
+      const dressing=s.factory.dress(option.previewItems);
+      this.temp.push(dressing);
+      for(const g of dressing.children){
+        const {tier,tiers,members}=g.userData;
+        g.visible=(s.layer==='all'||tier===s.layer||tiers?.includes(s.layer)===true)&&
+          (!s.partMask?.size||!members?.length||members.some(id=>!s.partMask.has(id)));
+      }
+      dressing.traverse(m=>{if(m.userData.role==='countertop-outline')m.visible=s.mode==='top';});
+      const merged=new Set(dressing.userData.mergedPlinthIds||[]);
+      for(const [i,it] of candidates.entries()){
+        if(merged.has(it.item_id))this.temp[i].traverse(m=>{if(m.userData.role==='plinth')m.visible=false;});
+      }
+      s.scene.add(dressing);this.dressing=s.dressing;this.dressing.visible=false;
+    }
+    if(option.impact){
+      this.wrap.classList.add('mf-fit-preview');
+      for(const b of [s.selectedBox,s.hoverBox,...s.kitchenBoxes?.values()??[]]){
+        if(b?.visible){this.boxes.push(b);b.visible=false;}
+      }
     }
     s.renderer.shadowMap.needsUpdate=true;s.invalidate();
   }
   clear(){
+    this.wrap.classList.remove('mf-fit-preview');
     const s=this.scene;if(s.dead)return;
+    if(this.dressing===s.dressing&&this.dressing)this.dressing.visible=true;
+    for(const b of this.boxes)if(b.parent)b.visible=true;
     for(const g of this.temp)s.factory.release(g);
     for(const g of this.hidden)if(g.parent===s.root)g.visible=true;
     s.renderer.shadowMap.needsUpdate=true;s.invalidate();
@@ -95,7 +130,7 @@ export class KitchenModuleSwitch {
     this.stretch.changed(reason);
     // Saving and price refreshes must not move the button to a different
     // cabinet while the pointer is travelling from the door to the button.
-    if(reason==='before-project'||reason==='project')this.app.scene.hoveredModuleId=null;
+    if(reason==='before-project'||reason==='project'){this.app.scene.hoveredModuleId=null;this.autoPair=null;}
     if(!this.menu.hidden&&(reason==='before-project'||reason==='project'||
       owner(this.app.adapter.selected)!==this.id||this.stamp!==assistantStamp(this.app.adapter)))this.close();
     this.position();
@@ -104,7 +139,8 @@ export class KitchenModuleSwitch {
     const header=form.dialog.querySelector('header'),item=this.app.adapter.selected;
     let action=header.querySelector('.mf-switch-dialog');
     if(!action)action=button(header,'mf-switch-dialog','+ Тип модуля',null);
-    action.hidden=!existing||!canSwitchModule(this.app.adapter,item);if(action.hidden)return;
+    action.hidden=!existing||!hasMenu(this.app.adapter,item);if(action.hidden)return;
+    action.textContent=corner(item)?'+ Вторая стена':'+ Тип модуля';
     const signature=()=>JSON.stringify(form===this.editor?[form.fields,form.fixture]:form.draft),start=signature();
     action.onclick=()=>{
       if(signature()!==start){form.status.textContent='Сначала примените изменения или закройте окно без сохранения.';return;}
@@ -114,6 +150,7 @@ export class KitchenModuleSwitch {
   }
   close(focus=false){
     this.clearPreview();this.id=null;this.options=null;this.stamp=null;
+    this.fit=null;this.mate=null;this.parent=null;
     this.menu.hidden=true;this.menu.replaceChildren();this.plus.setAttribute('aria-expanded','false');
     if(focus)this.plus.focus({preventScroll:true});
   }
@@ -131,7 +168,7 @@ export class KitchenModuleSwitch {
       s.selectionScope==='module'&&!interaction?.gesture&&interaction?.editable()&&!this.app.workspace?.isReadOnlyClient();
     const hover=this.menu.hidden&&s?.hoveredModuleId;
     let it=available&&(hover&&a.items.find(x=>x.item_id===hover)||a.selected);
-    if(it!==this.lastItem){this.lastItem=it;this.possible=!!it&&canSwitchModule(a,it);}
+    if(it!==this.lastItem){this.lastItem=it;this.possible=!!it&&hasMenu(a,it);}
     const entry=it&&s.entries?.get(it.item_id);
     if(!this.possible||!it||(!entry?.group.visible&&!this.preview)||(!this.menu.hidden&&this.id!==owner(it))){
       this.plus.hidden=true;if(!this.menu.hidden)this.close();return;
@@ -151,11 +188,16 @@ export class KitchenModuleSwitch {
       const span=rotateXZ(body.width/2,0,p.rotation||0);
       const edges=[-1,1].map(dir=>s.projectPoint({x:p.x+relative.x+dir*span.x,y:mid,z:p.z+relative.z+dir*span.z}).x-rect.left);
       const right=Math.max(x+40,...edges)+14,left=Math.min(x-40,...edges)-14-w;
-      const side=right+w<=rect.width-pad?right:left>=pad?left:
+      const peer=this.parent??this.mate,cornerItem=peer&&a.items.find(p=>owner(p)===peer);
+      const ref=cornerItem?.assistant_carcass?.position??cornerItem;
+      const near=ref&&s.projectPoint({x:ref.x,y:mid,z:ref.z}).x-rect.left;
+      const side=ref&&near>x&&left>=pad?pad:ref&&near<=x&&right+w+60<=rect.width?rect.width-60-w:
+        right+w<=rect.width-pad?right:left>=pad?left:
         rect.width-x>=Math.max(x,w+35)?rect.width-w-pad:x>w+35?pad:null;
       const l=side??Math.max(pad,(rect.width-w)/2);
       const top=side===null?(y>rect.height*.5&&y>h+32?y-h-25:rect.height-h-pad):y-h*.49;
-      this.menu.style.left=l+'px';this.menu.style.top=Math.max(pad,Math.min(top,rect.height-h-pad))+'px';
+      const lowerLimit=rect.width<=760?66:pad,upperLimit=rect.height>h+130?70:pad;
+      this.menu.style.left=l+'px';this.menu.style.top=Math.max(upperLimit,Math.min(top,rect.height-h-lowerLimit))+'px';
     }
   }
   open(it=this.target){
@@ -169,9 +211,14 @@ export class KitchenModuleSwitch {
     app.scene.hoveredModuleId=null;
     if(!a.selected||owner(a.selected)!==owner(it))return;
     try{
-      this.options=moduleSwitchOptions(a,a.selected);
-      if(!this.options.length){a.status('Для этой модели нет подходящей замены.');return;}
+      this.fit={widths:{},locks:this.stretch.locks,keep:this.stretch.keepPreference};
+      this.fit.sinkDrop=it.assistant_carcass?.spec?.kitchenBasket?.sinkDrop;
+      this.mate=corner(it)?cornerMate(a,owner(it)):null;
+      this.parent=model(it)&&!corner(it)?cornerParent(a,owner(it)):null;
+      this.options=corner(it)?[]:moduleSwitchOptions(a,a.selected,this.fit);
+      if(!corner(it)&&!this.options.length){a.status('Для этой модели нет подходящей замены.');return;}
       this.id=owner(it);this.stamp=assistantStamp(a);
+      if(this.autoPair?.mateId===this.id&&this.parent===this.autoPair.cornerId)this.autoPair.stamp??=this.stamp;
       this.menu.hidden=false;this.plus.setAttribute('aria-expanded','true');
       this.renderCards('type');
     }catch(error){this.close();a.status(error.message);}
@@ -182,31 +229,54 @@ export class KitchenModuleSwitch {
     menu.replaceChildren();
     const head=node('header',menu,'mf-switch-header');
     const caption=node('div',head);
-    node('strong',caption,'',tab==='type'?'Тип модуля':'Наполнение');
+    const upper=model(it)?.startsWith('wall-');
+    const title=corner(it)?(upper?'Верхний угол':'Нижний угол'):this.parent?(upper?'Второй шкаф':'Вторая тумба'):'Тип модуля';
+    node('strong',caption,'',tab==='type'?title:'Наполнение');
     const sizeLabel=it.assistant_carcass?'Корпус · ':it.module_type==='base_cabinet'?'Без столешницы · ':'';
     node('small',caption,'',sizeLabel+dimensions(it)+' · Ш × В × Г');
     const close=button(head,'mf-switch-close','×',()=>this.close(true));close.setAttribute('aria-label','Закрыть выбор типа');
     const tabs=node('div',menu,'mf-switch-tabs');
-    for(const [key,text] of [['fill','Наполнение'],['type','Тип модуля']]){
+    for(const [key,text] of [['fill','Наполнение'],['type',corner(it)?'Вторая стена':'Тип модуля']]){
       const b=button(tabs,'',text,()=>this.renderCards(key));
       b.setAttribute('aria-pressed',String(tab===key));b.dataset.switchTab=key;
     }
     const list=node('div',menu,'mf-switch-options');
-    if(tab==='type'){
-      for(const opt of this.options){
-        const b=button(list,'mf-switch-option','',()=>this.commit(opt));
-        b.dataset.switchKey=opt.key;b.disabled=Boolean(opt.disabled);b.setAttribute('aria-pressed',String(!!opt.current));
+    if(tab==='type'&&corner(it)){
+      const mate=app.adapter.items.find(t=>owner(t)===this.mate);
+      const action=button(list,'mf-switch-option','',()=>this.openPair());
+      action.dataset.pairOpen='';
+      const label=node('span',action);
+      node('strong',label,'',mate?'Изменить второй модуль':upper?'Добавить второй шкаф':'Добавить вторую тумбу');
+      node('small',label,'',mate?dimensions(mate):'На второй стене · поворот 90°');
+      node('b',action,'',mate?'›':'+');
+      button(list,'mf-switch-option','Размеры и сторона угла',()=>{this.close();this.editor.edit('size');});
+      if(mate)this.onlyCorner(menu,this.mate,this.id);
+    }else if(tab==='type'){
+      const types=this.options.filter(opt=>opt.key!=='sinkGeo');
+      if(types.length>5&&model(it))list.classList.add('mf-switch-grid');
+      for(const opt of types){
+        const choose=opt.widths?.length>0;
+        const b=button(list,'mf-switch-option','',()=>choose?this.renderFit(opt):this.commit(opt));
+        b.dataset.switchKey=opt.key;b.disabled=Boolean(opt.disabled&&!choose);b.setAttribute('aria-pressed',String(!!opt.current));
         b.append(icon(opt.key,opt.sharedC));const label=node('span',b);
-        node('strong',label,'',opt.label);node('small',label,'',opt.disabled||opt.detail);
+        node('strong',label,'',opt.label);
+        node('small',label,'',choose?opt.widths.join(' / ')+' мм':opt.disabled||opt.detail);
         if(opt.current)node('b',b,'','✓');
         b.onpointerenter=e=>{if(e.pointerType==='mouse')this.tryOption(opt);};
         b.onfocus=()=>{if(b.matches(':focus-visible'))this.tryOption(opt);};
       }
       list.onpointerleave=()=>this.clearPreview();
       list.onfocusout=()=>this.clearPreview();
-      node('p',menu,'mf-switch-hint','Размеры и положение сохранятся. Отмена — Ctrl+Z.');
+      if(this.parent)this.onlyCorner(menu,this.id,this.parent);
+      node('p',menu,'mf-switch-hint',types.some(o=>o.widths?.length)?'Для комплектов выберите ширину и проверьте ряд. Отмена — Ctrl+Z.':'Размеры и положение сохранятся. Отмена — Ctrl+Z.');
     }else{
       const group=it.assistant_carcass?.spec?.kitchenModel;
+      const waste=this.options.find(opt=>opt.key==='sinkGeo');
+      if(waste){
+        const b=button(list,'mf-switch-option','',()=>this.renderFit(waste));
+        b.dataset.switchKey='sinkGeo';b.append(icon(waste.key));const label=node('span',b);
+        node('strong',label,'','Контейнеры под мойкой');node('small',label,'','GEO X · с учётом чаши и сифона');
+      }
       const options=group?[['inside','Наполнение и полки'],['handles','Ручки'],['hardware','Фурнитура'],['materials','Материалы']]:
         it.kitchenFilling?[['inside','Наполнение'],['handles','Ручки'],['body','Корпус'],['materials','Материалы']]:[['settings','Параметры модуля']];
       for(const [key,title] of options){
@@ -223,17 +293,122 @@ export class KitchenModuleSwitch {
     }
     this.position();menu.scrollTop=0;tabs.querySelector('[aria-pressed=true]').focus({preventScroll:true});
   }
+  validSelection(){
+    const {app}=this,a=app.adapter;
+    if(!this.menu.hidden&&this.id&&owner(a.selected)===this.id&&assistantStamp(a)===this.stamp&&
+       app.interaction.editable()&&!app.workspace?.isReadOnlyClient())return true;
+    this.close();a.status('Проект изменился. Откройте меню заново.');return false;
+  }
+  openPair(){
+    if(!this.validSelection())return;
+    const {app}=this,a=app.adapter,id=this.id,existing=this.mate;
+    this.close();
+    try{
+      const mateId=existing||this.editor.change('Добавить второй модуль угла',()=>addCornerMate(a,id));
+      if(!mateId)return;
+      if(!existing)this.autoPair={cornerId:id,mateId};
+      const panel=a.items.find(p=>owner(p)===mateId);
+      if(!panel)throw Error('Проверьте стык со второй стеной.');
+      app.scene.cabinetSelection=panel.assistant_carcass?.group_id??null;
+      app.scene.hoveredModuleId=null;app.scene.pickedInterior=null;
+      a.select(panel.item_id);app.sync();
+      if(!existing)app.scene.fit('selected');
+      if(hasMenu(a,panel))this.open(panel);
+      else a.status('Второй модуль уже стоит. Его параметры доступны в карточке.');
+    }catch(error){a.status(error.message);}
+  }
+  onlyCorner(menu,mate,cornerId){
+    // The shortcut belongs only to the untouched mate we just created.
+    // Never use it to remove an existing or subsequently edited cabinet.
+    const mark=this.autoPair;
+    if(!mark||mark.mateId!==mate||mark.cornerId!==cornerId||mark.stamp!==this.stamp)return;
+    const b=button(menu,'mf-switch-single','Оставить только угол',()=>{
+      if(!this.validSelection())return;
+      const {app}=this,a=app.adapter;
+      this.close();
+      try{
+        if(!this.editor.change('Оставить только угол',()=>removeCornerMate(a,cornerId,mate)))return;
+        this.autoPair=null;
+        app.scene.cabinetSelection=cornerId;app.scene.hoveredModuleId=null;app.scene.pickedInterior=null;
+        app.sync();a.status('Угол без второго модуля · добавить его можно через «+».');
+      }catch(error){a.status(error.message);}
+    });
+    b.dataset.pairOnly='';
+  }
+  renderFit(option){
+    if(!this.validSelection())return;
+    this.clearPreview();
+    const {app,menu}=this,a=app.adapter,it=a.selected,key=option.key;
+    const back=key==='sinkGeo'?'fill':'type';
+    const current=it.assistant_carcass.spec;
+    menu.replaceChildren();
+    const head=node('header',menu,'mf-switch-header');
+    const title=node('div',head);
+    node('strong',title,'',option.label);node('small',title,'','Сейчас · '+dimensions(it)+' · Ш × В × Г');
+    button(head,'mf-switch-close','×',()=>this.close(true)).setAttribute('aria-label','Отменить выбор');
+    const form=node('div',menu,'mf-fit');
+    const sizes=node('div',form,'mf-fit-widths');
+    sizes.setAttribute('role','group');sizes.setAttribute('aria-label','Ширина модуля, мм');
+    this.fit.widths[key]=option.width??current.width;
+    for(const n of option.widths){
+      const pick=button(sizes,'',n+' мм',()=>{this.fit.widths[key]=n;compute();});
+      pick.dataset.switchWidth=String(n);
+    }
+    let drop;
+    if(key==='sinkGeo'){
+      const label=node('label',form,'mf-fit-label','От низа столешницы до нижней точки чаши с сифоном, мм');
+      drop=node('input',label);drop.type='number';drop.name='sinkDrop';drop.min='1';drop.max='3000';drop.step='1';
+      drop.value=this.fit.sinkDrop??option.sinkDrop??'';
+      drop.oninput=()=>{this.fit.sinkDrop=drop.valueAsNumber;compute();};
+    }
+    const note=node('div',form,'mf-fit-info');note.setAttribute('aria-live','polite');
+    const controls=node('div',form,'mf-fit-actions');
+    button(controls,'','‹ Назад',()=>this.renderCards(back));
+    const confirm=button(controls,'','Применить',()=>this.commit(option));confirm.dataset.switchApply='';
+    const update=()=>{
+      this.clearPreview();
+      const w=option.width??this.fit.widths[key];
+      for(const b of sizes.children)b.setAttribute('aria-pressed',String(+b.dataset.switchWidth===w));
+      const unavailable=!!option.disabled||!option.next;
+      confirm.disabled=unavailable||option.current;
+      note.replaceChildren();note.classList.toggle('is-error',unavailable);
+      if(option.current)node('strong',note,'','Этот вариант уже установлен');
+      if(!unavailable&&!option.current)node('strong',note,'','После замены · '+dimensions(option.next));
+      if(option.disabled)node('span',note,'',option.disabled);
+      else if(option.impact)node('span',note,'',option.impact);
+      else if(!option.current)node('span',note,'','Положение соседей сохранится.');
+      if(!unavailable&&['cargo','geo','sinkGeo'].includes(key)){
+        const product=option.next.assistant_carcass?.spec?.kitchenBasket;
+        if(product?.article)node('small',note,'','Артикул '+product.article+(key==='cargo'?'':' · GEO X · '+({350:'10 + 18 л',400:'2 × 18 л',450:'2 × 30 л'})[w]));
+      }
+      if(!unavailable&&key==='dishwasher'&&this.parent)node('small',note,'','Перед заказом проверьте открывание фасада ПММ у бленды.');
+      this.position();
+      if(!unavailable&&!option.current)this.tryOption(option);
+    };
+    const compute=()=>{
+      if(!this.validSelection())return;
+      try{
+        const next=moduleSwitchOptions(a,it,{...this.fit,onlyKey:key}).find(o=>o.key===key);
+        if(!next)throw Error('Не удалось подобрать комплект.');
+        option=next;
+      }catch(e){option={key,disabled:e.message};}
+      update();
+    };
+    menu.scrollTop=0;update();
+    (drop||sizes.querySelector('[aria-pressed=true]')||sizes.firstElementChild)?.focus({preventScroll:true});
+  }
   tryOption(option){
     this.clearPreview();
     if(option.disabled||option.current||!option.next)return;
     this.timer=setTimeout(()=>{
       if(this.menu.hidden||this.id!==owner(this.app.adapter.selected))return;
-      this.preview=new SwitchPreview(this.app.scene);
+      this.preview=new SwitchPreview(this.app.scene,this.wrap);
       try{this.preview.show(this.app.adapter.selected,option);}
       catch(error){this.clearPreview();this.app.adapter.status('Предпросмотр недоступен. '+error.message);}
     },110);
   }
   commit(option){
+    if(!this.validSelection())return;
     if(option.disabled||option.current){this.close(true);return;}
     const {app}=this,a=app.adapter,old=a.selected;
     if(!old||owner(old)!==this.id||assistantStamp(a)!==this.stamp){
@@ -242,6 +417,7 @@ export class KitchenModuleSwitch {
     this.close();let next;
     const ok=app.interaction.change('Смена типа кухонного модуля',()=>{next=applyModuleSwitch(a,old,option);});
     if(!ok||!next)return;
+    this.autoPair=null;
     rememberModuleSwitch(a,old,next);
     app.scene.cabinetSelection=next.assistant_carcass?.group_id??null;
     app.scene.hoveredModuleId=null;app.scene.pickedInterior=null;

@@ -1037,7 +1037,7 @@ def corner_joint(page, projects, pid):
       const {adapter,bridge,aiKitchen}=MF_PLANNER,s=bridge.snapshot();
       s.scene.items=[];s.scene.selected_item_id=null;s.selectedId=null;
       await bridge.loadSnapshot(s,bridge.projectMeta());
-      await aiKitchen.add('base-corner');
+      await aiKitchen.add('base-corner',{pair:false});
       return adapter.selected.assistant_carcass.group_id;
     }""")
     edit('size')

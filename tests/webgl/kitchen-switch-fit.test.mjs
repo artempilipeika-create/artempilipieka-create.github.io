@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {insertCornerPair,cornerMate} from '../../backend/v2/cabinet_assets/planner/kitchen-corner-pair.mjs';
+import {cabinetPlacementItems} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
+import {startKitchenPlanning} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
+import {moduleSwitchOptions,applyModuleSwitch,rememberModuleSwitch} from '../../backend/v2/cabinet_assets/planner/kitchen-switch-model.mjs';
+import {kitchenStretchInfo} from '../../backend/v2/cabinet_assets/planner/kitchen-stretch-model.mjs';
+import {localPoint,worldPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
+
+function project(span=5000){
+ const state={room:{width:span,height:2700,depth:span,setup_complete:true},items:[]};
+ return new StateAdapter({supportsElevation:true,state:()=>state,projectId:()=>null,
+  selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),
+  select:id=>{state.selected_item_id=id;},refresh(){},material:()=>null});
+}
+function row(index=1,rotation=0){
+ const a=project(1800);
+ const ids=[-600,0,600].map(x=>saveKitchen(a,{fields:standardFields(a,'base-swing'),
+  rowPosition:{...worldPoint({x,z:0},rotation),elevation_mm:0,rotation}}));
+ a.select(ids[index]+':left');
+ return {a,ids};
+}
+const widths=a=>cabinetPlacementItems(a.items).map(p=>[p.width,localPoint(p,p.rotation).x]).sort((l,r)=>l[1]-r[1]).map(p=>p[0]);
+const option=(a,key,width,params={})=>moduleSwitchOptions(a,a.selected,{onlyKey:key,widths:{[key]:width},...params})[0];
+function apply(a,key,width,params){
+ const before=structuredClone(a.items),old=a.selected;
+ const o=option(a,key,width,params);
+ assert.deepEqual(a.items,before);
+ assert.equal(o.disabled,'',key+' · '+o.disabled);
+ assert.ok(!o.current);
+ const next=applyModuleSwitch(a,old,o);
+ rememberModuleSwitch(a,old,next);
+ assert.equal(next.assistant_carcass.group_id,old.assistant_carcass.group_id);
+ assert.equal(new Set(a.items.map(i=>i.item_id)).size,a.items.length);
+ return next.assistant_carcass.spec;
+}
+
+test('A replacement PMM keeps the clear opening, front plane and worktop, then reverses',()=>{
+ for(const rotation of [0,90,180,270]){
+  const {a,ids}=row(1,rotation);
+  const original=kitchenStretchInfo(a,a.selected);
+  const carrier=a.items.find(i=>i.item_id===ids[1]+':bottom');
+  carrier.countertopStockLengthMm=3100;
+  const s=apply(a,'dishwasher',450);
+  assert.deepEqual(widths(a),[675,450,675]);
+  assert.equal(s.kitchenModel,'base-dishwasher');
+  assert.equal(s.depth,550);
+  assert.equal(a.items.find(i=>i.item_id===ids[1]+':dishwasher-face').countertopStockLengthMm,3100);
+  const changed=kitchenStretchInfo(a,a.selected);
+  assert.equal(changed.front,original.front);
+  assert.equal(changed.back,original.back);
+  assert.ok(changed.fixed);
+  assert.equal(apply(a,'swing',600).depth,510);
+  assert.deepEqual(widths(a),[600,600,600]);
+  assert.equal(a.items.find(i=>i.item_id===ids[1]+':bottom').countertopStockLengthMm,3100);
+ }
+});
+
+test('A PMM at the wall takes its 18 mm end panel out of the neighbouring body only',()=>{
+ for(const index of [0,2]){
+  const {a}=row(index);
+  apply(a,'dishwasher',450);
+  assert.deepEqual(widths(a),index?[600,732,450]:[450,732,600]);
+  const sides=a.items.filter(i=>i.kitchen_trim?.appliance);
+  assert.equal(sides.length,1);
+  assert.equal(sides[0].blank_thickness_mm,18);
+  apply(a,'swing',600);
+  assert.deepEqual(widths(a),[600,600,600]);
+  assert.ok(!a.items.some(i=>i.kitchen_trim?.appliance));
+ }
+});
+
+test('Exact kit widths respect user locks and the original row stays untouched on failure',()=>{
+ const {a,ids}=row(),locks=new Map([[ids[0],{width:true}],[ids[2],{width:true}]]);
+ const original=structuredClone(a.items);
+ assert.ok(option(a,'dishwasher',450,{locks}).disabled);
+ assert.ok(option(a,'cargo',250).disabled);
+ assert.ok(option(a,'geo',600).disabled);
+ assert.deepEqual(a.items,original);
+ locks.delete(ids[2]);
+ const cargo=apply(a,'cargo',151,{locks});
+ assert.equal(cargo.width,151);
+ assert.deepEqual(widths(a),[600,151,1049]);
+ assert.ok(cargo.kitchenBasket);
+ const geo=apply(a,'geo',400,{locks});
+ assert.equal(geo.kitchenBasket.article,'122848');
+ assert.deepEqual(widths(a),[600,400,800]);
+});
+
+test('Both corners keep the original joint when switching their perpendicular cabinet',()=>{
+ for(const id of ['base-corner','wall-corner']){
+  const a=project();startKitchenPlanning(a);
+  const {cornerId,mateId}=insertCornerPair(a,id);
+  const root=()=>cabinetPlacementItems(a.items).find(i=>i.item_id===cornerId);
+  const position=root().assistant_carcass.position;
+  const targets=id==='base-corner'?[['dishwasher',450],['cargo',150],['geo',350],['geo',450],['swing',600],['sink',600]]:
+   [['dryer',800],['hood',900],['wall',600],['vitrine',600]];
+  for(const [key,w] of targets){
+   const spec=apply(a,key,w);
+   assert.equal(spec.width,w);
+   assert.equal(cornerMate(a,cornerId),mateId);
+   assert.deepEqual(root().assistant_carcass.position,position);
+   if(key==='hood')assert.ok(spec.kitchenHood);
+   if(key==='dishwasher')assert.equal(root().assistant_carcass.spec.workshop.returnDepth,550);
+  }
+ }
+});
+
+test('GEO X under the sink requires measured clearance and never silently replaces the bowl',()=>{
+ const a=project(),f=standardFields(a,'base-sink');
+ saveKitchen(a,{fields:f});
+ const before=structuredClone(a.items);
+ assert.match(option(a,'sinkGeo',400,{sinkDrop:180}).disabled,/мойка/);
+ assert.deepEqual(a.items,before);
+ const b=project();
+ saveKitchen(b,{fields:{...f,width:400},fixture:null});
+ assert.match(option(b,'sinkGeo',400).disabled,/сифоном/);
+ assert.match(option(b,'sinkGeo',400,{sinkDrop:490}).disabled,/высоте/);
+ const next=apply(b,'sinkGeo',400,{sinkDrop:180});
+ assert.equal(next.kitchenModel,'base-sink');
+ assert.equal(next.kitchenBasket.sinkDrop,180);
+ assert.ok(!apply(b,'sink',400).kitchenBasket);
+});
