@@ -13,7 +13,8 @@ export function startSample(fields,key){
  if(!card||card.model!==fields.id)throw Error('Для образца выбран другой тип корпуса.');
  return {...fields,kitchenSample:key,width:600,depth:micro?317:510,height:pantry?2000:720,bodyThickness:18,
   swing:key==='drawer-doors'?'pair':'left',hinge:pantry?'71B7550':'112595',hingeSettings:null,
-  handle:'79080',handlePosition:null,pullMap:null,autoShelves:false,shelves:pantry?3:1,
+  handle:'79080',orientation:'vertical',pullMap:null,autoShelves:false,shelves:pantry?3:1,
+  handlePosition:pantry?{edge:'free',from:'center',offset:0,inset:50}:null,
   shelfChoices:pantry?['board/confirmat','board/95388','board/95388']:['board/confirmat'],
   shelfLayout:null,backMount:null,backThickness:null,
   kitchenOverrides:[...new Set([...(fields.kitchenOverrides??[]),'depth','height','handle','hinge','shelf','back','construction','gaps','drawers'])]};

@@ -106,6 +106,25 @@ for(const [key,card] of Object.entries(kitchenSamples))test(key+' rebuilds after
   }
  }
 });
+test('New pantry centres the grip on the free edge for both hands and retains manual placement',async()=>{
+ for(const swing of ['left','right']){
+  const {a,scene}=sample();
+  const fields=startSample({...P.standardFields(a,'tall-storage'),orientation:'horizontal'},'pantry');
+  fields.swing=swing;
+  fields.materials.drawer=KITCHEN_DRAWER_BOARD;
+  P.saveKitchen(a,{fields,rowPosition:{x:0,z:-1350,rotation:0,elevation_mm:0}});
+  const readPull=async()=> (await exportScene(scene())).items.find(i=>i.article==='79080');
+  const grip=await readPull();
+  assert.equal(grip.position.y,1100);
+  assert.equal(grip.position.x,swing==='left'?248.5:-248.5);
+  assert.equal(grip.handle_roll_deg,90);
+  const current=selectedCarcass(a),edited=kitchenFields(fields.id,current.metadata.spec);
+  edited.materials=P.kitchenMaterials(current);
+  edited.handlePosition={edge:'free',from:'start',offset:800,inset:50};
+  P.saveKitchen(a,{current,fields:edited});
+  assert.equal((await readPull()).position.y,965.5);
+ }
+});
 test('An adjacent pantry keeps its tested 510 case and applied back while matching the row plane',()=>{
  const {a}=sample();startKitchenPlanning(a);
  for(const [key,card] of Object.entries(kitchenSamples)){
