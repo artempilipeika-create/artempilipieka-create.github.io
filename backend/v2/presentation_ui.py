@@ -30,6 +30,16 @@ ASSETS.update({'studio/'+name+'.webp':'image/webp' for name in (
     'dressing', 'kitchen', 'storage', 'cashmere', 'oak', 'warmia', 'green', 'black',
 )})
 ASSETS.update({
+    'studio/coupe.webp':'image/webp',
+    'studio/rack.png':'image/png',
+    'studio/green.png':'image/png',
+    'studio/cashmere.png':'image/png',
+    'studio/black.jpg':'image/jpeg',
+    'studio/oak.jpg':'image/jpeg',
+    'studio/warmia.jpg':'image/jpeg',
+    'studio/geometry.js':'application/javascript',
+    'studio/glb.js':'application/javascript',
+    'studio/projects.js':'application/javascript',
     'studio/studio.css':'text/css',
     'studio/design.js':'application/javascript',
     'studio/scene.js':'application/javascript',

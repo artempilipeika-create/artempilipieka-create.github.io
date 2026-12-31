@@ -447,8 +447,43 @@ def compare_upload(settings, request, scope, data, model):
     return inspect(model, reference)
 
 
+def studio_document(data):
+    """Build a bounded Studio design on the server. No client-supplied native operations."""
+    import subprocess
+    from .constructor_document import _renderer_env
+
+    require(set(data) == {'studio'} and isinstance(data['studio'], dict), 422)
+    try:
+        raw = json.dumps(data['studio'], ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+    except (ValueError, RecursionError):
+        require(False, 422)
+    require(0 < len(raw) <= 16_384, 413)
+    node = shutil.which('node')
+    require(node, 503)
+    require(RENDER.acquire(blocking=False), 429)
+    try:
+        entry = Path(__file__).with_name('studio_native.mjs')
+        run = subprocess.run([node, str(entry)], input=raw, env=_renderer_env(),
+                             capture_output=True, timeout=15, check=False)
+        require(not run.returncode and 0 < len(run.stdout) <= 2_000_000, 422)
+        model = json.loads(run.stdout)
+        require(model.get('editable_b3d') is True, 422)
+        project(model)
+        return model
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        require(False, 503)
+    finally:
+        RENDER.release()
+
+
 def enqueue(settings, request, uid, scope, data):
-    data, reference = prepared_job(settings, request, scope, data)
+    if 'studio' in data:
+        # Same per-user grants, worker and spool limits as the constructor.
+        if scope:
+            require(scope in permitted_scopes(settings, {scope}), 403)
+        data, reference = studio_document(data), None
+    else:
+        data, reference = prepared_job(settings, request, scope, data)
     editable = data.get('editable_b3d') is True
     notes = editable_input(data) if editable else []
     raw = project(data)
@@ -536,6 +571,16 @@ def router(settings):
         uid, scope = browser(settings, request)
         data = await body(request, 24_000_000)
         return await asyncio.to_thread(enqueue, settings, request, uid, scope, data)
+
+    @api.post('/studio-import')
+    async def download_studio_import(request: Request):
+        # The editable JSON is restricted to native export account holders.
+        with transaction(settings) as conn:
+            require(can_export(conn, identity(conn, request)), 403)
+        data = await body(request, 16_384)
+        model = await asyncio.to_thread(studio_document, data)
+        return Response(json.dumps(model, ensure_ascii=False).encode(), media_type='application/json',
+                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
     @api.post('/inspect')
     async def compare(request: Request):

@@ -2,15 +2,22 @@
 const StudioScene=(()=>{
  const {presets,tex,clamp}=StudioDesign;
  const WARD={x:270,r:1408,y:75,b:838,edges:[270,650,1023,1408],slice:[180,1450,55,856]};
+ const RACK={x:267,r:1406,y:81,b:852,edges:[267,650,1024,1406],slice:[180,1450,55,864]};
  const KIT={x:395,r:1598,y:552,b:789,edges:[395,751,1150,1598],slice:[163,1610,49,819]};
  const images={};
  function asset(key,url){
-  const img=new Image();images[key]=img;
-  img.src='/ui/studio/'+url;return img.decode();
+  if(images[key]?.naturalWidth)return Promise.resolve();
+  const img=new Image();
+  img.src='/ui/studio/'+url;return img.decode().then(()=>{images[key]=img});
  }
- async function load(){
-  const files=[['room','dressing.webp'],['kit','kitchen.webp'],['storage','storage.webp'],...tex.map(([url],i)=>[i,url])];
-  await Promise.all(files.map(([k,url])=>asset(k,url)));
+ async function load(type){
+  // A missing unrelated room must never block the current product.
+  const room=type==='rack'?[['rack','rack.png']]:type==='kit'?[['kit','kitchen.webp'],['storage','storage.webp']]:[['room','dressing.webp']];
+  const files=[...room,...tex.slice(0,type==='slide'?6:5).map(([url],i)=>[i,url])];
+  await Promise.all(files.map(async ([key,url])=>{
+   try{await asset(key,url)}
+   catch{await asset(key,url)}
+  }));
  }
  function gradient(c,x,y,xx,yy,colors){const g=c.createLinearGradient(x,y,xx,yy);colors.forEach(v=>g.addColorStop(v[0],v[1]));return g}
  function poly(c,p){c.beginPath();c.moveTo(...p[0]);for(const pt of p.slice(1))c.lineTo(...pt);c.closePath()}
@@ -43,16 +50,17 @@ const StudioScene=(()=>{
    c.drawImage(img,xs[i],ys[j],xs[i+1]-xs[i],ys[j+1]-ys[j],x0-.35,y0-.35,x1-x0+.7,y1-y0+.7);
   }
  }
- function panels(c,q,sec,isKitchen,show,night){
+ function panels(c,q,sec,isKitchen,show,night,h){
   const mat=sec.mat<0?3:sec.mat;
   if(show<0.005)return;
-  const w=sec.w,h=isKitchen?720:2160;
+  const w=sec.w;
   map(c,q,w,h,(c,w,h)=>{
    c.globalAlpha*=show;
    c.fillStyle='#271f16';c.fillRect(0,0,w,h);
    const img=images[mat];
    const drawer=isKitchen&&sec.id===1;
-   let rects=drawer?[[0,0,w,197],[0,197,w,220],[0,417,w,h-417]]:[[0,0,w*.5,h],[w*.5,0,w*.5,h]];
+   const upper=Math.round(h*197/720),joint=Math.round(h*417/720);
+   let rects=drawer?[[0,0,w,upper],[0,upper,w,joint-upper],[0,joint,w,h-joint]]:[[0,0,w*.5,h],[w*.5,0,w*.5,h]];
    for(let i=0;i<rects.length;i++){
     const [x,y,ww,hh]=rects[i];let gap=2.3;
     c.save();c.translate(x+gap,y+gap);
@@ -67,7 +75,7 @@ const StudioScene=(()=>{
     c.lineWidth=2;c.strokeStyle='#ffead445';c.strokeRect(1,1,pw-2,ph-2);
     c.fillStyle=gradient(c,0,0,0,Math.min(90,ph),[[0,'#271b1245'],[1,'#24190c00']]);c.fillRect(0,0,pw,Math.min(90,ph));
     if(!isKitchen){
-     const hx=i===0?pw-42:28,hy=ph*.49,th=12,hh=ph*.39;
+     const hx=i===0?pw-42:28,hy=ph-1060,th=12,hh=800;
      c.shadowColor='#20140877';c.shadowBlur=6;c.shadowOffsetX=4;c.shadowOffsetY=3;
      c.fillStyle=gradient(c,hx,0,hx+th,0,[[0,'#6a482b'],[.19,'#ecd3a2'],[.65,'#bf9361'],[1,'#63442a']]);
      c.fillRect(hx,hy,th,hh);
@@ -79,6 +87,126 @@ const StudioScene=(()=>{
    if(night){c.fillStyle='#2c1e2144';c.fillRect(0,0,w,h)}
   });
  }
+ // The room photograph is context. Fronts, profiles, leaves and the orbit view
+ // are driven by the dimensions in the furniture design.
+ function decor(c,quad,m,shade='',slot=0){
+  const img=images[m];
+  if(m===5){
+   const a=666+slot*8;
+   cut(c,quad,img,a,98,352,754);
+   paint(c,quad,'#8e774330');
+  }else if(m<5){
+   const u=img.naturalWidth,v=img.naturalHeight,x=(slot*29%10)*.012*u;
+   cut(c,quad,img,x,0,u*.87,v)
+  }else paint(c,quad,Furniture.colors[m]);
+  if(shade)paint(c,quad,shade)
+ }
+ function wardrobeDoors(c,s,x,y,k,h,guides){
+  const frame=(x0,y0,w,d,side=false)=>{
+   const dx=side?w:0,dy=side?0:d;
+   c.fillStyle=gradient(c,x0,y0,x0+dx,y0+dy,[[0,'#1c130d'],[.11,'#805e3b'],[.27,'#c7a582'],[.36,'#755638'],[.65,'#352418'],[.93,'#48372b'],[1,'#100d0b']]);
+   c.fillRect(x0,y0,w,d)
+  };
+  const full=StudioDesign.total(s)*k,w=StudioDesign.tracks(s).leaf*k,r=22*k,th=h/StudioDesign.dimensions(s).height;
+  c.fillStyle='#140f09';c.fillRect(x,y,full,22*th);c.fillRect(x,y+h-22*th,full,22*th);
+  frame(x,y,full,12*th);frame(x,y+h-17*th,full,17*th);
+  for(let id of [0,2,1]){
+   const left=x+k*s.offset[id],top=y+22*th,tall=h-44*th,m=s.doors[id];
+   c.save();
+   c.shadowColor='#160e06b0';c.shadowBlur=(id===1?52:24)*k;c.shadowOffsetX=16*k;
+   c.fillStyle='#302317';c.fillRect(left,top,w,tall);c.restore();
+   const lx=left+r,rx=left+w-r,ty=top+27*th,by=top+tall-27*th;
+   const q=[[lx,ty],[rx,ty],[rx,by],[lx,by]];
+   decor(c,q,m,'',id);
+   if(m!==5){
+    paint(c,q,gradient(c,lx,ty,rx-.12*w,by,[[0,'#3b251354'],[.12,'#fad89e26'],[.53,'#bf88402e'],[.9,'#30190640'],[1,'#331e1366']]));
+    paint(c,q,gradient(c,lx,ty,rx,ty,[[0,'#2a190d57'],[.04,'#45280310'],[.7,'#150c0000'],[1,'#2a1a0e30']]));
+    c.save();poly(c,q);c.clip();c.filter='blur('+Math.max(3,k*27)+'px)';
+    for(let i=0;i<4;i++){
+     let a=left+(i*.29-.1)*w,t=top+(.52-i*.08)*tall;
+     paint(c,[[a,t],[a+w*.23,t-tall*.066],[a+w*.23,t+tall*.23],[a,t+tall*.296]],id===2?'#fff4d950':'#ffedd91e')
+    }
+    c.restore()
+   }
+   frame(lx,top,w-2*r,27*th);frame(lx,by,w-2*r,27*th);
+   frame(left,top,r,tall,true);frame(left+w-r,top,r,tall,true);
+   if(guides&&id===s.pick)stroke(c,[[left+1,top+1],[left+w-1,top+1],[left+w-1,top+tall-1],[left+1,top+tall-1]],'#ffefccde',1.45);
+  }
+ }
+ function rackFront(c,sec,x,y,w,h){
+  if(sec.mat===1)return;
+  const lines=[[94,217,788],[94,217,337,462,579],[94,217,516]][sec.id];
+  const rect=(t,hh,draw=false)=>{
+   const dx=x+w*.016,rx=x+w*.984,ty=y+(t-81)*h/771,by=ty+hh*h/771;
+   const q=[[dx,ty],[rx,ty],[rx,by],[dx,by]];
+   decor(c,q,sec.mat,draw?'#70563920':'#60422539',sec.id);
+   paint(c,q,gradient(c,dx,ty,dx,by,[[0,'#1f110746'],[.09,'#24130013'],[.85,'#ffc08513'],[1,'#180d0344']]));
+   stroke(c,q,'#4425068c',.55)
+  };
+  for(let t of lines)rect(t,10);
+  if(sec.id===1)for(let t of [596,663,731])rect(t,65,true)
+ }
+ function drawModel(c,s,opts,p,scale,boxes,sectionRect,sx,W,H){
+  const L=StudioDesign.dimensions(s),kit=s.type==='kit',rack=s.type==='rack';
+  const {height,depth}=L, {yaw,pitch,drag,offsets}=opts;
+  const left=yaw<0,dist=opts.separate*168, width=StudioDesign.total(s)+dist*2;
+  const prep=Furniture.build(s).filter(a=>!opts.inside||!['sliding','track','frame'].includes(a.kind));
+  const parts=[],trans=[],pieces=[];
+  let x=0;
+  for(let i=0;i<3;i++){
+   const a=s.sections[i],active=drag?.id===a.id;
+   let dx=i*dist+offsets[a.id],dy=0,dz=0;
+   if(active){
+    dx+=clamp((drag.cx-p(x+dx+a.w/2,height/2,0)[0])/sx,-x-dx,width-x-dx-a.w);dy=35;dz=90
+   }
+   trans.push({dx,dy,dz});let start=x+dx;
+   const q=[p(start,-dy,-dz),p(start+a.w,-dy,-dz),p(start+a.w,height-dy,-dz),p(start,height-dy,-dz)];
+   pieces.push([q,a,i,null,a.id===s.selected&&opts.guides&&(s.type!=='slide'||opts.inside),true]);
+   x+=a.w
+  }
+  for(const a of prep){
+   const t=trans[a.group]||{dx:dist,dy:0,dz:0};
+   parts.push({...a,x:a.x+t.dx,y:a.y+t.dy,z:a.z+t.dz});
+  }
+  // Painter order from separating axes. A/B boxes separated in conflicting
+  // directions can't occlude each other in this orthographic view.
+  const sorted=[],deps=parts.map(()=>[]),seen=new Set();
+  for(let i=0;i<parts.length;i++){
+   const a=parts[i];for(let j=i+1;j<parts.length;j++){
+    const b=parts[j];
+    const ax=(a.x+a.w<=b.x?1:b.x+b.w<=a.x?-1:0)*(left?-1:1);
+    const ay=a.y+a.h<=b.y?1:b.y+b.h<=a.y?-1:0;
+    const az=a.z+a.d<=b.z?1:b.z+b.d<=a.z?-1:0;
+    if(Math.max(ax,ay,az)===1&&Math.min(ax,ay,az)>=0)deps[j].push(i);
+    if(Math.min(ax,ay,az)===-1&&Math.max(ax,ay,az)<=0)deps[i].push(j)
+   }
+  }
+  const visit=i=>{if(seen.has(i))return;seen.add(i);deps[i].forEach(visit);sorted.push(parts[i])};parts.forEach((v,i)=>visit(i));
+  for(let a of sorted){
+   const v=(xx,yy,zz)=>p(a.x+xx*a.w,height-a.y-(1-yy)*a.h,depth-a.z-zz*a.d);
+   const surf=(q,shade)=>{
+    decor(c,q,a.m,shade,a.group);
+    stroke(c,q,'#2919094f',Math.max(.38,scale*1.6))
+   };
+   const end=left?0:1;
+   if(Math.abs(yaw)>.2)surf([v(end,0,1),v(end,0,0),v(end,1,0),v(end,1,1)],left?'#e7cda32b':'#23180f5b');
+   if(pitch>.1)surf([v(0,0,0),v(1,0,0),v(1,0,1),v(0,0,1)],'#ffedbc2a');
+   const f=[v(0,0,1),v(1,0,1),v(1,1,1),v(0,1,1)];
+   surf(f,({back:'#21110684',frame:'#bd8c5534',post:'#25160511',rail:'#eecc8f55'})[a.kind]||'#2a170911');
+   if(a.h>90){
+    const g=gradient(c,...f[0],...f[3],[[0,'#130d064a'],[.09,'#1d150b0a'],[.85,'#f8eaca08'],[1,'#30170026']]);
+    paint(c,f,g);
+    if(a.kind==='sliding'&&a.door===s.pick&&opts.guides)stroke(c,f,'#f6dfb4dc',1.5)
+   }
+   if(a.h<=30&&a.d>300&&!kit){
+    c.save();c.shadowColor='#ffad45';c.shadowBlur=opts.night?10:4;
+    c.lineWidth=opts.night?2:1;c.strokeStyle=opts.night?'#ffdda0':'#ffefce99';
+    c.beginPath();c.moveTo(...f[3]);c.lineTo(...f[2]);c.stroke();c.restore()
+   }
+  }
+  pieces.forEach(params=>sectionRect(...params))
+ }
+
  function create(canvas){
   const c=canvas.getContext('2d',{alpha:false});
   let W=0,H=0,dpr=1,boxes=[],edges=[],sx=0,shadowBg=null;
@@ -101,8 +229,8 @@ const StudioScene=(()=>{
    return box;
   }
   function render(s,opts){
-   if(!W||!H||!images.room?.naturalWidth)return;
-   const kit=s.type==='kit',area=kit?KIT:WARD,P=presets[s.type];
+   if(!W||!H)return;
+   const kit=s.type==='kit',rack=s.type==='rack',doors=s.type==='slide'&&!opts.inside,area=kit?KIT:rack?RACK:WARD,P=StudioDesign.dimensions(s);
    const {model,night,pitch,yaw,separate,drag,phase,offsets}=opts;
    let curr=0;boxes=[];edges=[];
    const offsetsById=offsets||[0,0,0];
@@ -113,21 +241,38 @@ const StudioScene=(()=>{
    if(!model){
     const small=W<600;
     let scale=Math.min(kit?W/1516:W/(small?1230:1425),H/(kit?850:935));
-    let sy=scale*clamp(H/(941*scale),.98,kit?1.1:1.04);
+    // Keep the side walls outside the opening while the furniture changes width.
+    // The photo is a frontal view. Project the new front plane relative
+    // to the original photo, while preserving the appliance/door proportions.
+    const reference=presets[s.type];
+    const perspective=4000/(4000+reference.depth-P.depth);
+    let sy=scale*clamp(H/(941*scale),.98,kit?1.1:1.04)*P.height/reference.height*perspective;
+    scale*=curr/3000*perspective;
+    const reduce=Math.min(1,W/((kit?1516:small?1230:1425)*scale),kit?H/(825*sy):1);
+    scale*=reduce;sy*=reduce;
     let X=(W-1672*scale)/2+(kit?-35*scale:0),Y=(H-941*sy)/2;
     if(kit) X=Math.min(X,W-1598*scale-13);
+    // Keep the full top rail below both floating toolbars, also on short screens.
+    if(!kit){
+     const topRoom=Math.min(H*.20,W<=680?55:65),floorRoom=small?38:47;
+     const fit=Math.min(1,(H-topRoom-floorRoom)/((area.b-area.y)*sy));
+     if(fit>0){
+      sy*=fit;scale*=fit;X=(W-1672*scale)/2;
+      Y=Math.max(topRoom-area.y*sy,(H-941*sy)/2);
+     }
+    }
     const t={s:scale,sY:sy,X,Y};
-    if(!shadowBg||shadowBg.type!==s.type){
+    if(!shadowBg||shadowBg.type!==s.type||shadowBg.width!==curr||shadowBg.height!==P.height||shadowBg.depth!==P.depth){
      const bg=document.createElement('canvas');bg.width=canvas.width;bg.height=canvas.height;
      const bc=bg.getContext('2d',{alpha:false});bc.setTransform(dpr,0,0,dpr,0,0);
-     bc.imageSmoothingQuality='high';background(bc,kit?images.kit:images.room,area,t,W,H);
-     shadowBg={type:s.type,canvas:bg};
+     bc.imageSmoothingQuality='high';background(bc,kit?images.kit:rack?images.rack:images.room,area,t,W,H);
+     shadowBg={type:s.type,width:curr,height:P.height,depth:P.depth,canvas:bg};
     }
     c.drawImage(shadowBg.canvas,0,0,W,H);
-    sx=(area.r-area.x)*scale/3000;
+    sx=(area.r-area.x)*scale/curr;
     const origin=X+area.x*scale,top=Y+area.y*sy,boxH=(area.b-area.y)*sy;
     const bottom=top+boxH;
-    c.fillStyle='#352216';c.fillRect(origin,top,sx*3000,boxH);
+    c.fillStyle='#352216';c.fillRect(origin,top,sx*curr,boxH);
     const targetPos=drag?cells.find(a=>a.grab):null;
     if(targetPos){
      c.fillStyle='#f0ddba2f';c.fillRect(origin+targetPos.x*sx+3,top+3,targetPos.sec.w*sx-6,boxH-6);
@@ -137,21 +282,23 @@ const StudioScene=(()=>{
      let xx=origin+(x+inc)*sx,yy=top,ww=sec.w*sx,hh=boxH;
      if(grab){xx=clamp(drag.cx-ww*.5,2,W-ww-2);yy-=Math.min(10,hh*.055);c.save();c.shadowColor='#18140899';c.shadowBlur=26;c.shadowOffsetY=12;c.fillStyle='#372815';c.fillRect(xx,yy,ww,hh);c.restore()}
      const q=[[xx,yy],[xx+ww,yy],[xx+ww,yy+hh],[xx,yy+hh]];
-     const source=kit?images.storage:images.room;
+     const source=kit?images.storage:rack?images.rack:images.room;
      const a=kit?[395,750,1190,1598]:area.edges;
      c.drawImage(source,a[id],area.y,a[id+1]-a[id],area.b-area.y,xx-.25,yy-.2,ww+.5,hh+.4);
-     const f=phase[id];
+     if(rack)rackFront(c,sec,xx,yy,ww,hh);
+     const f=rack||s.type==='slide'?0:phase[id];
      if(f>.002){
       if(kit&&sec.mat===-1){
        c.save();c.globalAlpha=f;c.drawImage(images.kit,area.edges[id],area.y,area.edges[id+1]-area.edges[id],area.b-area.y,xx-.15,yy,ww+.3,hh);c.restore()
       }else{
-       const fq=kit?q:[[xx+1,yy+2],[xx+ww-1,yy+2],[xx+ww-1,yy+hh*.964],[xx+1,yy+hh*.964]];
-       panels(c,fq,sec,kit,f,night);
+       const fq=kit?q:[[xx+1,yy+2],[xx+ww-1,yy+2],[xx+ww-1,yy+hh*(1-82/P.height)],[xx+1,yy+hh*(1-82/P.height)]];
+       panels(c,fq,sec,kit,f,night,P.height-(kit?138:82));
       }
      }
      if(grab)stroke(c,q,'#fff6dc',2);
      sectionRect(q,sec,i,null,false,false);
     }
+    if(doors)wardrobeDoors(c,s,origin,top,sx,boxH,opts.guides);
     if(night){
      c.save();c.fillStyle=gradient(c,0,0,0,H,[[0,'#16203494'],[.45,'#2d233182'],[1,'#141b2a95']]);c.fillRect(0,0,W,H);
      c.globalCompositeOperation='screen';
@@ -161,19 +308,32 @@ const StudioScene=(()=>{
       c.fillStyle='#ffdb8e';c.fillRect(x0,y-.8,x1-x0,2);
      }else{
       for(const b of boxes){
-       const lines=[[98,230],[98,230,349,472],[98,230,520]][b.sec.id];
+       const lines=(rack?[[106,231],[106,231,350,474],[106,231,524]]:[[98,230],[98,230,349,472],[98,230,520]])[b.sec.id];
+       c.save();
+       if(doors){
+        // Only light the exposed portion between the leaves.
+        c.beginPath();c.rect(origin,top,sx*curr,boxH);
+        const spans=s.offset.map(a=>[a,a+StudioDesign.tracks(s).leaf]).sort((a,b)=>a[0]-b[0]);
+        let end=0;
+        for(const [a,b] of spans){
+         if(b>end)c.rect(origin+Math.max(a,end)*sx,top,(b-Math.max(a,end))*sx,boxH);
+         end=Math.max(end,b);
+        }
+        c.clip('evenodd');
+       }
        c.globalAlpha=1-phase[b.sec.id];for(let y of lines){
         let t=b.q[0][1]+(y-75)*sy;
         const x=b.x0[0]+8*scale,w=b.x1[0]-b.x0[0]-16*scale;
         c.fillStyle=gradient(c,0,t,0,t+106*sy,[[0,'#ffb34e8f'],[1,'#d17d2b00']]);c.fillRect(x,t,w,105*sy);
         c.shadowBlur=9;c.shadowColor='#ffad45';c.fillStyle='#ffeab8';c.fillRect(x,t,w,1.35);c.shadowBlur=0;
        }
+       c.restore();
       }
      }
      c.restore();
     }
     for(const b of boxes){
-     if(b.sec.id===s.selected&&opts.guides){
+     if(!doors&&b.sec.id===s.selected&&opts.guides){
       c.save();c.shadowColor='#26190fc7';c.shadowBlur=4;stroke(c,b.q,'#fff2cbec',W<600?1.5:2);c.restore()
      }
     }
@@ -181,12 +341,12 @@ const StudioScene=(()=>{
     // Orbit a dimensioned assembly using an orthographic projection.
     // Surfaces remain in millimetres. This also runs without a GPU or WebGL.
     const rad=Math.PI/180,cos=Math.cos(yaw*rad),sin=Math.sin(yaw*rad),sp=Math.sin(pitch*rad),cp=Math.cos(pitch*rad);
-    const gap=separate*168, width=3000+2*gap,height=P.height,depth=P.depth;
+    const gap=separate*168, width=curr+2*gap,height=P.height,depth=P.depth;
     const narrow=W<600,freeW=W*(kit?.91:narrow?.92:.84);
     const marginTop=(narrow?53:71),marginBottom=(narrow?87:113);
     const freeH=Math.max(80,H-marginTop-marginBottom);
     const projection=(width*Math.abs(sin)+depth*cos)*sp+height*cp;
-    const faucet=kit?Math.max(0,395*cp-(sin>0?Math.abs(sin)*width*.8:0)*sp):0;
+    const faucet=0;
     const scale=Math.min(freeW/Math.max(2520,width*cos+depth*Math.abs(sin)),freeH/(projection+faucet));
     const ox=W/2,oy=marginTop+(freeH+faucet*scale)/2;
     function p(x,y,z=0){
@@ -204,73 +364,7 @@ const StudioScene=(()=>{
      const foot=[p(a,height,0),p(b,height,0),p(b,height,depth),p(a,height,depth)];
      shade(foot,26,'#30261d3b',10,8);shade(foot,6,'#29191363',0,2);
     }
-    const sorted=cells.slice().sort((a,b)=>(a.grab-b.grab)||((sin>=0?1:-1)*(a.i-b.i)));
-    for(const {sec,i,x,inc,grab} of sorted){
-     const id=sec.id;
-     let a=x+i*gap+inc,b=a+sec.w,D=depth;
-     const cy=grab?-30:0;
-     if(grab){
-      const middle=p(a+sec.w/2,height/2,0)[0];a+=clamp((drag.cx-middle)/sx,-a,width-b);b=a+sec.w;
-     }
-     const v=(xx,yy,zz)=>p(xx,yy+cy,zz-(grab?100:0));
-     const side=sin>=0?b:a;
-     const useMat=kit?1:2;
-     const top=[v(a,0,D),v(b,0,D),v(b,0,0),v(a,0,0)];
-     const wall=[v(side,0,0),v(side,0,D),v(side,height,D),v(side,height,0)];
-     timber(c,wall,useMat,sin>0?'#28190757':'#fde0b42b');
-     stroke(c,wall,'#2e1f145e',.7);
-     timber(c,top,useMat,'#fceaac33');stroke(c,top,'#40271378',.65);
-     const face=qf(v,a,0,sec.w,height,0);
-     timber(c,face,useMat,'#2b1d1525');
-     const m=18,kick=kit?100:82,doorH=height-kick;
-     const edgeX=sin>0?a+m:b-m;
-     const recess=clamp(72+Math.abs(sin)*110,52,180);
-     const inner=qf(v,a+m,18,sec.w-36,doorH-36,recess);
-     c.save();poly(c,qf(v,a+m,18,sec.w-36,doorH-36,0));c.clip();
-     const src=kit?images.storage:images.room,edgesA=kit?[395,750,1190,1598]:area.edges;
-     paint(c,face,'#402711');
-     cut(c,inner,src,edgesA[id]+6,area.y+(kit?2:11),edgesA[id+1]-edgesA[id]-12,area.b-area.y-(kit?4:48));
-     const jamb=[v(edgeX,18,0),v(edgeX,18,recess),v(edgeX,doorH-18,recess),v(edgeX,doorH-18,0)];
-     timber(c,jamb,useMat,'#28130970');
-     const base=[v(a+m,doorH-18,recess),v(b-m,doorH-18,recess),v(b-m,doorH-18,0),v(a+m,doorH-18,0)];
-     timber(c,base,useMat,'#230f0e2b');
-     const grids=kit?[[.523],[.34,.66],[]]:[[.18,.848],[.18,.355,.52,.684],[.18,.59]];
-     for(const yy of grids[id]){
-      const shelf=18+(doorH-36)*yy;
-      const shelfTop=[v(a+m,shelf,recess),v(b-m,shelf,recess),v(b-m,shelf,0),v(a+m,shelf,0)];
-      timber(c,shelfTop,useMat,'#4526174f');
-      let lip=qf(v,a+m,shelf,sec.w-36,15,0);timber(c,lip,useMat,'#e8c69a2b');
-      if(!kit&&yy!==.848){c.save();c.shadowColor='#ffb550';c.shadowBlur=night?9:5;paint(c,qf(v,a+24,shelf+15,sec.w-48,4.5,4),'#ffe3ab');c.restore()}
-     }
-     c.restore();
-     const plinth=qf(v,a+3,doorH,sec.w-6,kick,0);
-     timber(c,plinth,useMat,'#24140d82');
-     const front=qf(v,a,1,sec.w,doorH-2,-2);
-     if(phase[id]>.002){
-      if(kit&&sec.mat===-1)cut(c,front,images.kit,KIT.edges[id],KIT.y,KIT.edges[id+1]-KIT.edges[id],KIT.b-KIT.y,phase[id]);
-      else panels(c,front,sec,kit,phase[id],false);
-     }
-     stroke(c,face,'#2b1d1494',.85);
-     if(kit){
-      const plate=[v(a,-38,D),v(b,-38,D),v(b,-38,-55),v(a,-38,-55)];
-      paint(c,[v(side,-38,D),v(side,0,D),v(side,0,-55),v(side,-38,-55)],'#99836d');
-      paint(c,plate,'#e4d1ad');cut(c,plate,images.kit,790,355,380,150,.52);stroke(c,plate,'#8e775334',.5);
-      paint(c,qf(v,a,-38,sec.w,38,-55),gradient(c,...plate[3],...v(a,0,-55),[[0,'#e1cfb5'],[1,'#b19a7e']]));
-      if((separate&&id===1)||(!separate&&i===1)){
-       const hob=[v(a+sec.w*.19,-40,445),v(b-sec.w*.19,-40,445),v(b-sec.w*.19,-40,44),v(a+sec.w*.19,-40,44)];
-       paint(c,hob,gradient(c,...hob[0],...hob[2],[[0,'#362f29'],[.47,'#5d5750'],[1,'#2c2823']]));
-       stroke(c,hob,'#b8a896',.85);
-      }
-      const qTop=(x1,y1,w1,d1)=>[v(x1,-41,y1+d1),v(x1+w1,-41,y1+d1),v(x1+w1,-41,y1),v(x1,-41,y1)];
-      if(id===2){
-       const sink=qTop(a+sec.w*.19,40,sec.w*.62,352);paint(c,sink,'#635646');stroke(c,sink,'#85765c',2);
-       paint(c,qTop(a+sec.w*.215,54,sec.w*.57,301),'#3c3226');
-       let t=v(a+sec.w*.5,-45,433),l=v(a+sec.w*.5,-297,435),end=v(a+sec.w*.5,-250,264);
-       c.save();c.lineWidth=Math.max(1.7,scale*20);c.strokeStyle='#392d24';c.beginPath();c.moveTo(...t);c.lineTo(...l);c.bezierCurveTo(l[0],l[1]-scale*170,end[0],end[1]-scale*162,...end);c.stroke();c.translate(-scale*4,0);c.lineWidth=Math.max(.65,scale*5);c.strokeStyle='#ac8b65';c.stroke();c.restore();
-      }
-     }
-     sectionRect(face,sec,i,null,sec.id===s.selected&&opts.guides,true)
-    }
+    drawModel(c,s,opts,p,scale,boxes,sectionRect,sx,W,H);
    }
    boxes.sort((a,b)=>a.slot-b.slot);
    for(let j=0;j<2;j++)edges.push(boxes[j].x1.map((v,i)=>(v+boxes[j+1].x0[i])/2));
