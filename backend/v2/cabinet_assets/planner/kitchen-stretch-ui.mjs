@@ -111,7 +111,9 @@ export class KitchenStretchUI {
     },options);
     switchUI.wrap.addEventListener('pointermove',e=>{this.pointer={x:e.clientX,y:e.clientY};},options);
     switchUI.wrap.addEventListener('pointerleave',()=>{this.pointer=null;},options);
-    window.addEventListener('blur',()=>this.cancel(),options);
+    // Hiding a focused + or another control also fires an element blur.
+    // Cancel only when the browser window itself loses focus.
+    window.addEventListener('blur',()=>this.cancel(),{signal:options.signal});
     window.addEventListener('keydown',e=>{
       if(e.key==='Escape'&&(this.busy||!this.panel.hidden)){
         e.preventDefault();e.stopPropagation();this.cancel();

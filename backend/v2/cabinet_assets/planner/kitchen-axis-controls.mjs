@@ -112,7 +112,9 @@ export class KitchenAxisControls {
    if(!this.busy||e.key!=='Escape')return;
    e.stopImmediatePropagation();e.preventDefault();this.finish(false);
   },opts);
-  window.addEventListener('blur',()=>this.finish(false),opts);
+  // Hiding a focused + or another control also fires an element blur.
+  // Cancel only when the browser window itself loses focus.
+  window.addEventListener('blur',()=>this.finish(false),{signal:opts.signal});
  }
  get busy(){return !!this.edit;}
  start(key){

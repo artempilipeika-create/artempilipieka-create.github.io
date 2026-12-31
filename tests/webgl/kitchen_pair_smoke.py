@@ -189,6 +189,9 @@ def drag_side(page, gid, side, delta):
     v = page.evaluate('() => MF_PLANNER.aiKitchen.moduleSwitch.stretch.vector')
     px = v['unit'] * delta * (-1 if side == 'left' else 1)
     before = items(page)
+    # A just-closed popup restores focus to +. The drag hides that button,
+    # and its blur event must not be mistaken for leaving the browser.
+    page.locator('#kitchen-module-plus').focus()
     page.mouse.move(x, y)
     page.mouse.down()
     try:
@@ -328,6 +331,7 @@ def row(page, projects, pid):
     focus_cabinet(page, ids[1])
     height = page.locator('#kitchen-axis-height')
     expect(height).to_be_visible()
+    page.locator('#kitchen-module-plus').focus()
     height.fill('740')
     height.press('Enter')
     assert all(spec(page, gid)['height'] == 740 for gid in ids)
