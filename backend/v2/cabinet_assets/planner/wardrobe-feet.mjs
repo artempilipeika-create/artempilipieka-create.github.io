@@ -233,7 +233,10 @@ function planAtDepth(spec,depth){
  if(!fitting)throw Error('Неизвестная модель опоры.');
  const {width,thickness:t}=spec,{front,rear}=spec.feet;
  if(![front,rear].every(n=>Number.isInteger(n*2)&&n>=10)||depth-front-rear<20)throw Error('Проверьте отступы опор: от края минимум 10 мм, между осями минимум 20 мм.');
- const sideInset=spec.kitchenModel?.startsWith('base-')?KITCHEN_FOOT_SIDE_MM:null;
+ // The 86502 pilots sit 22 mm from the foot axis. The wardrobe inset
+ // of 29 mm puts the outer pilot into the pantry bottom joint at (9,70).
+ const pantryFoot=spec.kitchenModel==='tall-storage'&&spec.kitchenSample==='pantry'&&fitting.article==='86502';
+ const sideInset=spec.kitchenModel?.startsWith('base-')||pantryFoot?KITCHEN_FOOT_SIDE_MM:null;
  if(fitting.category==='decor')return decorativePlan({...spec,depth},fitting,sideInset);
  if(fitting.plinth){
    const bottomInset=footInset(spec,'left');

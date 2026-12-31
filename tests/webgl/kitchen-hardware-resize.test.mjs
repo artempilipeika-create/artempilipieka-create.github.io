@@ -71,3 +71,20 @@ test('Microwave hanger cuts follow the shortened HDF, including after reload and
   }
  }
 });
+
+test('Pantry 86502 pilots clear bottom confirmats on both sides and follow width',async()=>{
+ for(const width of [450,500,600]){
+  const {a,scene}=sample();
+  const fields={...startSample(standardFields(a,'tall-storage'),'pantry'),width,feet:'86502'};
+  fields.materials.drawer='1f064ff4-4b40-5af6-8d6e-3fa92083c6b0';
+  saveKitchen(a,{fields,rowPosition:{x:0,z:0,elevation_mm:0,rotation:0}});
+  const out=await exportScene(scene());
+  const feet=out.items.filter(x=>x.source_file?.includes('86502'));
+  assert.equal(feet.length,4);
+  for(const foot of feet){
+   const inset=width/2-Math.abs(foot.position.x);
+   assert.equal(inset,50);
+   assert.ok(inset-22-9>4+1.5);
+  }
+ }
+});
