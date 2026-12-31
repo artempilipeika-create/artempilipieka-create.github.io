@@ -2,6 +2,12 @@
 const board=[16,18,25], glass=[4,6,8];
 const chrome='хром', nickel='никель', black='чёрный матовый';
 export const fittings=[
+ ['1 61210 10 YA','Italiana Ferramenta GRACE',nickel,'glass',[8],'под саморез · Ø3 × 1'],
+ ['1 61210 10 KB','Italiana Ferramenta GRACE',chrome,'glass',[8],'под саморез · Ø3 × 1'],
+ ['1 61210 10 YQ','Italiana Ferramenta GRACE','чёрный никель','glass',[8],'под саморез · Ø3 × 1'],
+ ['16121030YA','Italiana Ferramenta GRACE',nickel,'glass',[8],'со штоком · Ø5 × 8,2'],
+ ['1 61210 30 KB','Italiana Ferramenta GRACE',chrome,'glass',[8],'со штоком · Ø5 × 8,2'],
+ ['1 61210 30 YQ','Italiana Ferramenta GRACE','чёрный никель','glass',[8],'со штоком · Ø5 × 8,2'],
  ['95388','SEKURA 2',nickel,'board',board],
  ['70245','SEKURA 6',nickel,'board',board,'50 шт./уп.'],
  ['60714','SEKURA 6',nickel,'board',board,'1000 шт./уп.'],
@@ -72,6 +78,7 @@ export function shelfRows(fields){
  return fields.sectionShelves.map((count,section)=>Array.from({length:count},(_,i)=>fields.shelfChoices?.[section]?.[i]||(fields.workRules?.shelf?.fixing&&fields.workRules.shelf.fixing!=='module'?'board/'+fields.workRules.shelf.fixing:defaultShelf)));
 }
 export function fittingGap(article){
+ if(article.replaceAll(' ','').startsWith('161210'))return 4;
  // Minimum whole-mm clearance to the back of the slot, measured in each FR3D.
  if(['80936','103819'].includes(article))return 8;
  if(['103814','103816','103817','64145','103818'].includes(article))return 3;

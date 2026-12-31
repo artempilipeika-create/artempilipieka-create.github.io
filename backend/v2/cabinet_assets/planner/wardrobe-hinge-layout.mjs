@@ -56,7 +56,7 @@ export const hingeKinds={overlay:'Накладная',half:'Полунаклад
 export function hingeName(article){
  const p=hingeCatalogue[article];
  if(p?.kind==='blind')return 'Фальшпетля '+p.label+' · '+p.article;
- return p?'Петля '+(p.brand==='Blum'?'Blum ':'')+p.series+(p.angle?' '+p.angle+'° ':' ')+hingeKinds[p.kind].toLowerCase()+' '+closingNames[p.closing]+' · '+(p.fixing==='euro'?'еврошурупы':'саморезы'):'';
+ return p?'Петля '+(p.brand?p.brand+' ':'')+p.series+(p.angle?' '+p.angle+'° ':' ')+hingeKinds[p.kind].toLowerCase()+' '+closingNames[p.closing]+' · '+(p.fixing==='press'?'запрессовка':p.fixing==='euro'?'еврошурупы':'саморезы'):'';
 }
 export const frameDepth=20.5;
 export function productionFront(f,key){

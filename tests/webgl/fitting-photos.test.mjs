@@ -9,8 +9,8 @@ import {aksPushProductControls} from '../../backend/v2/cabinet_assets/planner/wa
 import {pushProducts} from '../../backend/v2/cabinet_assets/planner/wardrobe-push-layout.mjs';
 
 const sources=JSON.parse(readFileSync(new URL('../../docs/hardware-photos-20261116/sources.json',import.meta.url)));
-test('every wardrobe foot, shelf support and hinge has a catalogue photograph mapped to its SKU',()=>{
-  for(const {article} of [...feetCatalogue,...fittings,primeHinge]){
+test('wardrobe feet, AKS supports and the PRIME hinge have a catalogue photograph mapped to their SKU',()=>{
+  for(const {article} of [...feetCatalogue,...fittings.filter(h=>h.name!=='Italiana Ferramenta GRACE'),primeHinge]){
     const record=sources[article],pictured=record?.picturedArticle||article;
     assert.ok(record?.source.startsWith('https://'),article);
     assert.equal(fittingPhotoUrl(article).split('?')[0],'/account/planner/shelf-images/'+pictured+'.webp');

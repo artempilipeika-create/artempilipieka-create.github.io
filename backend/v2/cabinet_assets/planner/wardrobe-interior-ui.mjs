@@ -863,9 +863,9 @@ function copyControls(ui,box,section,level){
 import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
 import {fitMetalDrawer,drawerLengthLabel,metalDrawerSystems} from './workshop-drawer-kits.mjs';
 
-function nicheDrawerFit(bank,system){
+function nicheDrawerFit(bank,system,guideLength){
  if(!bank)throw Error('Проверьте размеры ниши.');
- return fitMetalDrawer(system,{clearDepth:bank.clearDepth,mountWidth:bank.mountWidth,
+ return fitMetalDrawer(system,{clearDepth:bank.clearDepth,mountWidth:bank.mountWidth,guideLength,
   facadeHeight:Math.min(...bank.faces.map(face=>face.height)),inside:bank.internal});
 }
 
@@ -1377,11 +1377,12 @@ export function drawerControls(ui,parent,section){
  });
  if(execution)execution.dataset.drawerKind='';
  if(!bank.faces.every(face=>face.system))railControls(ui,box,bank,set,slot);
- drawerSystemCards(box,{inside:bank.kind==='internal',fit:system=>nicheDrawerFit(built,system),selected:bank.faces[0]?.system,apply:system=>{
+ drawerSystemCards(box,{inside:bank.kind==='internal',byLength:canReturn&&!!bank.layout&&!customGuides(bank),
+  fit:(system,length)=>nicheDrawerFit(built,system,length??bank.faces[0]?.guideLength),selected:bank.faces[0]?.system,apply:(system,length)=>{
   if(system&&customGuides(bank)){
    ui.output.textContent='Есть индивидуальные направляющие. Для общей смены системы сначала выберите «Как у блока» или меняйте короб каждой шуфляды отдельно.';return;
   }
-  const next={...bank,faces:bank.faces.map(({system:old,guideLength,box,...face})=>system?{...face,system,...(guideLength?{guideLength}:{})}:{...face,...(box?{box}:{})})};
+  const next={...bank,faces:bank.faces.map(({system:old,guideLength,box,...face})=>system?{...face,system,...(length||guideLength?{guideLength:length??guideLength}:{})}:{...face,...(box?{box}:{})})};
   if(system){delete next.railFamily;delete next.opening;delete next.faceFixing;delete next.railLength;}
   set(next);
   ui.form.querySelector('.drawer-system-cards')?.setAttribute('open','');
@@ -1573,7 +1574,7 @@ export function updateNicheResult(ui,built,error=''){
  const slot=Number(node.dataset.bankResult),b=built?.drawerBanks?.[slot],bank=ui.fields.drawerBanks?.[slot];
  if(!b||!bank){node.textContent=error;return;}
  const cards=node.closest('.niche-editor')?.querySelector('.drawer-system-cards');
- if(cards)updateDrawerSystemFits(cards,system=>nicheDrawerFit(b,system));
+ if(cards)updateDrawerSystemFits(cards,(system,length)=>nicheDrawerFit(b,system,length??bank.faces[0]?.guideLength));
  const hardware=ui.form.querySelector('[data-niche-hardware]');
  if(hardware){
    if(b.railSpan!=null){

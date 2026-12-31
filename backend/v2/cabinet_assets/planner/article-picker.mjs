@@ -1,5 +1,6 @@
 import {selectablePulls,kitchenHandleCategory,kitchenHandleLabel} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {profile,priceFor} from './mf-supplier.mjs';
+import {runnerAlternatives} from './drawer-system-cards.mjs';
 import {brandOf} from './pull-catalogue.mjs';
 
 export const articleKey=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/ё/g,'е')
@@ -33,15 +34,18 @@ export function rowPullChoices(brand,category,model,products=selectablePulls){
  }]));
 }
 const attributes=['sku','hingeArticle','plateArticle','pullArticle','railArticle','foot','finish','fittingVariant','drawerSystem','pull'];
-function* options(scope){
+function* options(scope,q){
  for(const el of scope.querySelectorAll('select,button,[data-article-choices]')){
-  if(el.closest('.article-search,.case-presets,.case-joints')||el.matches(':disabled')&&!alternatives.has(el))continue;
+  if(el.closest('.article-search,.case-presets,.case-joints')||el.matches(':disabled')&&!alternatives.has(el)&&!el.dataset.drawerSystem)continue;
   const title=el.getAttribute('aria-label')||el.closest('label')?.firstChild?.textContent||'';
   const group=el.closest('details')?.querySelector(':scope > summary')?.textContent||
    el.closest('fieldset')?.querySelector(':scope > legend')?.textContent||'';
   const context=[group,title].filter(Boolean).join(' · ');
   if(alternatives.has(el)&&el.dataset.unavailable!=='true'){
    for(const [code,label,run,meta] of alternatives.get(el))yield {el,code,label,run,context,...meta};
+  }
+  if(el.dataset.drawerSystem&&q.length>=3){
+   for(const item of runnerAlternatives(el,code=>articleKey(code).includes(q)))yield {el,context:group+' · '+el.dataset.drawerSystem,...item};
   }
   if(el.dataset.runnerSkus&&el.dataset.unavailable!=='true'&&!el.matches(':disabled')&&!el.parentElement.closest('[hidden]')){
    const box=el.closest('.drawer-system-cards'),prev=box?.querySelector('[aria-pressed="true"][data-drawer-system]');
@@ -102,7 +106,7 @@ export function articleSearch(parent,scope=parent,directory){
   list.replaceChildren();list.hidden=!q;if(!q)return;
   if(q.length<2){list.textContent='Введите хотя бы два символа.';return;}
   const hits=[],seen=new Set(),pref=profile();
-  for(const item of options(scope)){
+  for(const item of options(scope,q)){
    const {code,label,context}=item,score=articleScore(q,code,label);
    const id=context+'|'+code;
    if(!score||seen.has(id))continue;

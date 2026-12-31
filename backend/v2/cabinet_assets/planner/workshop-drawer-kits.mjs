@@ -63,7 +63,7 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
 // A full-length guide never follows the overall depth of the cabinet.
 export function drawerLengthLabel(fit){
  const {kit,system,availableDepth:clearDepth=fit.clearDepth,size}=fit;
- const article=(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
+ const article=kit.fragment?.original?kit.hardware.slice(0,2).map(h=>h.article).join(' / '):(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
  const label=kit.length+' мм'+(article?' · арт. '+article:'');
  if(system!=='legrabox-c'&&system!=='legrabox-inner-c'&&system!=='legrabox-inner-m'&&!system.startsWith('aq-inner-'))return label;
  const next=size.kits.find(k=>k.length===550);
@@ -96,7 +96,7 @@ export function nativeMetalDrawers(items,resolveMaterial){
    source_file:source.source,source_sha256:source.sha,source_default:{width:source.frame[0],height:source.frame[1],depth:source.frame[2]},
    target:{width:bottom.width+bone.deduction,height:kit.fragment?source.frame[1]:size.nativeHeight,depth},
    position:{...worldPoint(centre,rotation),y:bottom.elevation_mm-bone.y},rotation,elastic_resize:true,
-   ...(kit.fragment?{runner_article:kit.hardware[0].article.split(/\s/)[0]}:{}),
+   ...(kit.fragment&&!kit.fragment.original?{runner_article:kit.hardware[0].article.split(/\s/)[0]}:{}),
    material_assignments:{body:floorMaterial,drawer:floorMaterial},metal_drawer_materials:{bottom:floorMaterial,rear:rearMaterial},
    production_note:[bottom.production_note,rear.production_note].filter(Boolean).join('\n')
   });

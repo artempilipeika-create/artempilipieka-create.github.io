@@ -35,6 +35,7 @@ export function shelfSupportPlan(it,items){
     if(Math.abs(local.x+sign*(it.width/2+gap)-face)>.01 || (bearing.rear>-it.depth/2+.01||bearing.depth<16||!b.gola_flush&&bearing.front<it.depth/2-.01))
       return {parts:[],error:'Полка не совпадает с положением опорных стоек.'};
     if(h.name.startsWith('SEKURA')&&host.width<=12)return {parts:[],error:'Глубина отверстия SEKURA 2 — 12 мм. Проверьте толщину стойки.'};
+    if(h.name==='Italiana Ferramenta GRACE'&&(gap!==4||host.width<16))return {parts:[],error:'Для GRACE выберите зазор 4 мм и стойки от 16 мм.'};
     if(hidden&&gap!==0)return {parts:[],error:'Для скрытого крепления нужен нулевой боковой зазор.'};
     if(gap>=(h.name==='SEKURA 6'?13.5:14.5))return {parts:[],error:'Боковой зазор выходит за опорную площадку '+h.name+'.'};
     if(h.name.startsWith('SEKURA')&&(it.elevation_mm||0)-(host.elevation_mm||0)<14.5)return {parts:[],error:'Под полкой не хватает высоты для SEKURA 2.'};
@@ -69,6 +70,14 @@ export function nativeShelfSupports(items){
       const h=choice(it.blank_shelf||'board/95388',it.blank_thickness_mm).hardware;
       const version=h.article==='134286'?it.height+(p.side==='left'?'-L':'-R'):'default';
       const source=holders[h.article][version];
+      if(source.original){
+        const left=p.side==='left',offset=worldPoint({x:(left?1:-1)*source.offset,z:0},it.rotation);
+        const size={width:source.width,height:20,depth:8.5};
+        out.push({name:h.name+' · '+h.article+' · '+it.name,article:h.article,shelf_blank_id:it.item_id,host_blank_id:p.host,
+          source_file:source.file,source_sha256:source.sha,source_default:size,target:size,elastic_resize:false,
+          position:{x:it.x+point.x+offset.x,y:(it.elevation_mm||0)-10,z:it.z+point.z+offset.z},rotation:(it.rotation+(left?0:180))%360});
+        continue;
+      }
       out.push({name:h.name+' · '+h.finish+' · '+it.name,article:h.article,shelf_blank_id:it.item_id,host_blank_id:p.host,
         source_file:source.file,source_sha256:source.sha,
         ...(h.article==='134762'?{support_mount_face:'bottom'}:{}),

@@ -125,14 +125,14 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  }
  const candidate=fit=>({article:fit.article,manual:true,...(current.lockedAxes?{lockedAxes:current.lockedAxes}:{}),...(current.push?{push:current.push}:{}),
    ...(current.recess!=null?{recess:current.recess}:{}),...(current.central?{central:true}:{}),
-   ...(current.plate&&plateFits(fit,{sku:current.plate,finish:fit.finish})?{plate:current.plate}:{})});
+   ...(fit.brand==='Blum'&&current.plate&&plateFits(fit,{sku:current.plate,finish:fit.finish})?{plate:current.plate}:{})});
  const available=Object.values(hingeCatalogue).filter(p=>p.frame===product.frame&&p.kind===product.kind&&compatibleHinge(p,current.push)&&
   (p.article===current.article||!fitIssue(()=>checkHinge(ui,key,candidate(p)))));
  const brands=el('div');brands.className='wardrobe-subsections';brands.setAttribute('role','group');brands.setAttribute('aria-label','Производитель петель');
- for(const brand of ['AKS','Blum']){
+ for(const brand of new Set(['AKS','Blum',...available.map(hingeBrand)])){
   const selected=hingeBrand(product)===brand;
   if(!selected&&!available.some(p=>hingeBrand(p)===brand))continue;
-  const b=button(brand==='Blum'?'Blum · премиум':'AKS',()=>{
+  const b=button(brand==='Blum'?'Blum · премиум':brand,()=>{
    if(selected)return;
    const preferred=chooseHinge(product.kind,current.push,current.article,product.frame??'board',brand);
    const fit=available.includes(preferred)?preferred:available.find(p=>hingeBrand(p)===brand);
@@ -259,7 +259,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  articleChoices(section,available.map(fit=>{
   const value=candidate(fit);
   const next=hingeProduct({...f,hinges:{...f.hinges,[key]:value}},key);
-  const describe=h=>[hingeBrand(h),h.article,h.angle?h.angle+'°':'',h.plate?.sku?'планка '+h.plate.sku:''].filter(Boolean).join(' · ');
+  const describe=h=>[hingeBrand(h),h.article,h.angle?h.angle+'°':'',h.plate?.sku?'планка '+h.plate.sku:h.mountPlate||'',h.drillLabel].filter(Boolean).join(' · ');
   return [fit.article,hingeBrand(fit)+' · '+fit.series+' · '+fit.article+' · '+closingNames[fit.closing],()=>{
    if(current.article===fit.article||confirm('Заменить петлю и пересчитать присадку?\n'+describe(product)+' → '+describe(next)))pick(fit);
   },{brand:hingeBrand(fit),kind:'Петли'}];
@@ -267,7 +267,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  for(const fit of available.filter(p=>hingeBrand(p)===hingeBrand(product))){
   const card=button('',()=>pick(fit));
   card.dataset.hingeArticle=fit.article;
-  card.setAttribute('aria-label',fit.series+' '+fit.article+' '+closingNames[fit.closing]+' '+(fit.fixing==='euro'?'еврошурупы':'саморезы'));
+  card.setAttribute('aria-label',fit.series+' '+fit.article+' '+closingNames[fit.closing]+' '+(fit.fixing==='press'?'запрессовка':fit.fixing==='euro'?'еврошурупы':'саморезы'));
   card.setAttribute('aria-pressed',String(fit.article===current.article));card.append(hingePhotoCard(fit.article));options.append(card);
  }
  section.append(options);

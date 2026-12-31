@@ -33,7 +33,7 @@ export function directoryPanel(parent,account,api,query='',choose=null){
   function persist(next){current();saveProfile(id,next);p=next;refresh()}
   pref.append(el('summary','Мои производители'),el('p','При равном совпадении показываем выбранные марки первыми. Для новых изделий задайте конкретные серии в настройках кухни или шкафа. Существующие проекты сохранят свою фурнитуру.'));
   const selectors={};
-  for(const name of ['Петли','Направляющие','Ящики','Ручки','Карго и корзины','Подъёмники']){
+  for(const name of ['Петли','Направляющие','Ящики','Ручки','Карго и корзины','Подъёмники','Полкодержатели']){
    const label=el('label',name+' '),s=select('Любая марка',list(rows.filter(r=>r[1]===name&&r[0]!=='Прочие'),0));
    s.value=p.brands[name]||'';selectors[name]=s;label.append(s);bar.append(label);
   }

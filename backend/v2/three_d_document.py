@@ -792,6 +792,10 @@ def _panel_hardware(it):
                 fitting=DOOR_HINGES[sku]
                 if fitting.get('brand')=='Blum':
                     rows=_blum_hardware(fitting,setting.get('plate'),n,setting)
+                elif fitting.get('mounts'):
+                    rows=[_row(f"Петля {fitting['brand']} {fitting['series']} · {fitting['drillLabel']}",n,'pcs',sku)]
+                    if fitting.get('mountPlate'):
+                        rows.append(_row('Ответная планка '+fitting['brand'],n,'pcs',fitting['mountPlate']))
                 else:
                     kind={'overlay':'накладная','half':'полунакладная','inset':'вкладная','blind':'под фальшпанель'}[fitting['kind']]
                     fixing='еврошурупы' if fitting['fixing']=='euro' else 'саморезы'
@@ -897,7 +901,7 @@ def _panel_hardware(it):
         if article:
             names={'95388':'SEKURA 2','60714':'SEKURA 6','70245':'SEKURA 6','134286':'Casper',
                    '134762':'MYSTI 12×22','134763':'MYSTI 14×16','80936':'АК133','103819':'АК133',
-                   '103814':'306','103820':'MV-09','103816':'АК104','103817':'АК104','64145':'АК104','103818':'АК104',
+                   **dict.fromkeys(('1 61210 10 YA','1 61210 10 KB','1 61210 10 YQ','16121030YA','1 61210 30 KB','1 61210 30 YQ'),'Italiana Ferramenta GRACE'),'103814':'306','103820':'MV-09','103816':'АК104','103817':'АК104','64145':'АК104','103818':'АК104',
                    '48846':'SEKURA 0.8','48848':'SEKURA 0.8','39544':'SEKURA 0.8','39543':'L-003B','48862':'L-003B'}
             return [_row('Полкодержатель '+names.get(article,article),4,'pcs',article)],None
         if mounting=='sekura-95388':

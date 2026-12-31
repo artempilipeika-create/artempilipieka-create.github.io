@@ -985,7 +985,18 @@ class FurnitureItem(StrictModel):
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
             fitted_width=appliance_back or (group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back','back-right')) or (back_key=='right' and mount and mount.kind=='rabbet')
-            width_step=split_scale if kb_bottom else split_scale if split_trim and self.blank_axis=='back' else 10 if self.blank_ceiling_step else 2 if fitted_width or grid_back else panel_step
+            av_rear=metal_board and group and re.fullmatch(r'drawer-(\d+)-(\d+)-rear',key)
+            if av_rear:
+                slot,index=map(int,av_rear.groups())
+                banks=group.spec.drawerBanks or []
+                faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
+                system=faces[index].system if index<len(faces) else None
+                if system in ('av-101','av-139','av-187','av-251'):
+                    expected_height={'av-101':54,'av-139':92,'av-187':140.5,'av-251':204.5}[system]
+                    if self.blank_axis!='back' or self.blank_width_mm!=expected_height:
+                        raise ValueError('Высота задней стенки не соответствует комплекту AvanTech YOU.')
+                    half_board=True
+            width_step=split_scale if kb_bottom else split_scale if split_trim and self.blank_axis=='back' else 10 if self.blank_ceiling_step else 2 if fitted_width or grid_back or (av_rear and half_board) else panel_step
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
             if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else panel_step)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')

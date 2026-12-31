@@ -1053,15 +1053,19 @@ export class AIKitchenUI{
      }
      const metal=actual?.faces[i]?.metal;
      const active=metal?.system??f.drawerSystems[i],title='Шуфляда '+(i+1)+' снизу';
-     const fit=system=>{
+     const fit=(system,length=f.drawerLengths[i])=>{
+      const drawerLengths=[...f.drawerLengths];drawerLengths[i]=length;
       const drawerSystems=[...f.drawerSystems],drawerPins=[...f.drawerPins],drawerHeights=[...f.drawerHeights];
       drawerSystems[i]=system;drawerPins[i]=true;drawerHeights[i]=active===system?drawerHeights[i]:null;
-      const result=trial({drawerSystems,drawerPins,drawerHeights})?.faces[i]?.metal;
+      const result=trial({drawerSystems,drawerPins,drawerHeights,drawerLengths})?.faces[i]?.metal;
       if(!result)throw Error('Проверьте размеры шуфляды.');
       return result;
      };
      const auto=f.drawerSeries&&!f.drawerPins[i];
-     const cards=drawerSystemCards(list,{fit,selected:active,title:title+(auto?' · Высота авто':'')+summary(metal)+(f.drawerLengths[i]?' вручную':''),apply:system=>{
+     const cards=drawerSystemCards(list,{fit,selected:active,title:title+(auto?' · Высота авто':'')+summary(metal)+(f.drawerLengths[i]?' вручную':''),byLength:true,apply:(system,length)=>{
+      if(length)f.drawerLengths[i]=length;
+      if(system&&!f.materials.drawer)this.useDrawerBoard(f);
+      if(this.inherited)f.kitchenOverrides=[...new Set([...f.kitchenOverrides,'drawers'])];
       if(system!==active)f.drawerHeights[i]=null;
       if(!system)f.drawerLengths[i]=null;
       f.drawerSystems[i]=system;f.drawerPins[i]=true;this.manual=true;this.render();

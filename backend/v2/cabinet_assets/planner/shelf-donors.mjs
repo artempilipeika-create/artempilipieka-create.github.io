@@ -1,4 +1,10 @@
 export const holders = {
+  '1 61210 10 YA':{default:{file:'MF_GRACE_16121010YA_6ed7d6ec9089.fr3d',sha:'6ed7d6ec90893575f60996ffd4e50e9c7a34cef02661b3798ecf30ead9cbb551',original:'285784a3c32b6327dbac4049142b5d18eba6a7dc9cd0e248d40738febcb0c550',width:12,offset:5}},
+  '1 61210 10 KB':{default:{file:'MF_GRACE_16121010KB_f32f99120e7f.fr3d',sha:'f32f99120e7f5040dfe17f95102ee10135ef1c0bc34e8486665b208e43553879',original:'4d003a7726acb649c796ab2680b4dcfe73f233cccc63c9adff528b4747a15f55',width:12,offset:5}},
+  '1 61210 10 YQ':{default:{file:'MF_GRACE_16121010YQ_429d87710f65.fr3d',sha:'429d87710f6519fc2e4159fd089317d29b1bfedfd6950cf417d7ad32374a2a5d',original:'7a9e721c83538f99835ba3bd3be5422283e0e2647be96b5e64d98127c3152b54',width:12,offset:5}},
+  '16121030YA':{default:{file:'MF_GRACE_16121030YA_1738848f7d9c.fr3d',sha:'1738848f7d9ccb2273846eb75b6cdd1e4fe03098755c48a5136d384ef302d6c4',original:'0e4b42b8b19d437d24faab4e199f912af774ade6eb6cbc125ef45ad35d98ccea',width:19.2,offset:1.4}},
+  '1 61210 30 KB':{default:{file:'MF_GRACE_16121030KB_aee2dd8db0c5.fr3d',sha:'aee2dd8db0c50676a1d429e860898612f5a96637a3de1d4c7501af3da8741a21',original:'4a320164a4b4fdcbb8e83f43a11fa6ac5e4e5d0f42f3360890ca09f809d1ff69',width:19.2,offset:1.4}},
+  '1 61210 30 YQ':{default:{file:'MF_GRACE_16121030YQ_121d299c4f61.fr3d',sha:'121d299c4f61b556ac27679db75a02956c4e348af76d5a345ab4df0d36b8b031',original:'81aebbefb60ce1dc4ba885d5adf431d27d54f7914d8288c15c71e5fe10539560',width:19.2,offset:1.4}},
   "13110": {
     "default": {
       "file": "Полкодержатель GS04, хром AKS (13110).fr3d",

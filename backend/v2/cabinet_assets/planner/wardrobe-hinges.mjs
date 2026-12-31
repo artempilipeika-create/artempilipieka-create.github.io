@@ -360,6 +360,9 @@ export function doorHinges(door,items,constraintsOnly=false){
    throw Error('Проверьте положение фасада относительно выбранной стойки.');
  if(fit.plate?.pilots.some(([dz])=>z-dz+2>at.z+host.depth/2||z-dz-2<at.z-host.depth/2))throw Error('Крепление планки Blum выходит за глубину стойки.');
  if(!fit.plate&&(z-37+3>at.z+host.depth/2||z-37-3<at.z-host.depth/2))throw Error('Крепление петли выходит за глубину стойки.');
+ if(fit.mounts&&(host.width!==18||door.depth!==18||sideGap!==1.5||Math.abs(z-at.z-host.depth/2)>.01||
+     hostKey.startsWith('divider-')||cargoUpper||host.depth<110||door.width<100))
+   throw Error('Для '+fit.article+' нужны наружная стойка и фасад 18 мм, боковой зазор 1,5 мм и полная глубина стойки.');
  const cupMargin=fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
  if((gaps||ownGap!=null)&&fit.kind==='overlay'&&sideGap!==1.5&&(cupMargin<3||cupMargin>7))
    throw Error('Боковой зазор '+sideGap+' мм не подходит для петли '+fit.article+'. Проверьте отступ чашки и толщину стойки.');
@@ -490,6 +493,16 @@ export function nativeDoorHinges(door,items){
  if(v&&v.kind!=='fold'&&(door.blank_front_material!==v.material||door.depth!==v.thickness||door.blank_edge_code!=='0000'))throw Error('Проверьте материал и толщину фасада Blum.');
  return [...hinges,...foldingAxes(door,items,hinges)].flatMap(({previewApplication,...axis})=>{
   if(previewApplication&&!v)throw Error('Для специального фасада требуется подтверждённая карта присадки.');
+  const fit=hingeCatalogue[axis.article];
+  if(fit?.mounts){
+   const source=fit.mounts[axis.door_side],sign=axis.door_side==='left'?1:-1;
+   const [x,y,z]=fit.datum,[width,height,depth]=fit.bounds;
+   const delta=worldPoint({x:sign*x,z},axis.rotation);
+   const p=axis.position;
+   return [{...axis,name:'Петля '+fit.brand+' '+fit.article+' · '+door.name,
+    source_file:source.file,source_sha256:source.sha,source_default:{width,height,depth},target:{width,height,depth},
+    position:{x:p.x+delta.x,y:p.y+y,z:p.z+delta.z}}];
+  }
   if(!axis.plate_sku)return [axis];
   if(v&&v.kind!=='fold'){
    const src=specialApplications[v.kind];

@@ -184,6 +184,19 @@ export function hingePhotoCard(article){
   figure.append(img,caption);return figure;
  }
  caption.textContent=hinge[1]+' · арт. '+article;
+ if(fit?.mounts){
+  const detail=document.createElement('small');
+  detail.textContent=fit.drillLabel+(fit.mountPlate?' · планка '+fit.mountPlate:'');
+  caption.append(document.createElement('br'),detail);
+  const img=document.createElement('img'),[pitch,delta,pilot]=({
+   '9071208':[52,5.5,10],'H301A02/0910':[48,6,3],'H301A51/0910':[45,9.5,3],
+   'ZM-CNHC09BR2':[45,9.5,3],'F028138338':[42,11,2]
+  })[article];
+  const cx=16+fit.cupFromHostMm+16.5;
+  img.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 74"><rect x="16" width="100" height="74" fill="#ede5da"/><path d="M16 0V74" stroke="#997a50"/><g stroke="#385448" fill="#fff"><circle cx="${cx}" cy="37" r="17.5"/>${[-1,1].map(s=>`<circle cx="${cx+delta}" cy="${37+s*pitch/2}" r="${pilot/2}"/>`).join('')}</g><path d="M66 ${37-pitch/2}h7v${pitch}h-7" fill="none" stroke="#385448"/><text x="77" y="41" font-family="Arial" font-size="10" fill="#385448">${pitch} мм</text></svg>`);
+  img.alt='Присадка фасада · межосевое расстояние '+pitch+' мм';
+  figure.append(img,caption);return figure;
+ }
  if(sharedHingePhotos[article]){
    const note=document.createElement('small');
    note.textContent='Общее фото AKS для '+article+' и '+sharedHingePhotos[article]+' · 45 мм, H0, никель';

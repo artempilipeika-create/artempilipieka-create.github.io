@@ -89,9 +89,14 @@ export function shelfQuestionnaire(ui,parent,section){
    const selected=variants.find(h=>h.article===sample.hardware.article);
    const h=selected??variants[0],active=!mixed&&Boolean(selected);
    const card=element('div'),b=element('button');b.type='button';b.setAttribute('aria-pressed',String(active));
-   articleChoices(card,variants.map(p=>[p.article,family+' · '+p.finish,()=>set(draft+'/'+p.article)]));
+   articleChoices(card,variants.map(p=>[p.article,[family,p.finish,p.detail].filter(Boolean).join(' · '),()=>set(draft+'/'+p.article),{brand:family.startsWith('Italiana')?'Italiana Ferramenta':'AKS',kind:'Полкодержатели'}]));
    b.setAttribute('aria-label',family+' · '+h.finish+' · '+h.article);
-   const img=fittingImage(h.article,family+' · '+h.finish+' · '+h.article);
+   const grace=family.startsWith('Italiana'),img=grace?element('img'):fittingImage(h.article,family+' · '+h.finish+' · '+h.article);
+   if(grace){
+    const pin=h.detail.startsWith('со штоком');
+    img.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 78"><path fill="#dec7a6" d="M0 0h40v78H0z"/><rect x="48" y="28" width="72" height="16" fill="#acd2d1"/><path fill="#627078" d="M40 23h21v5H48v16h13v6H40z"/>${pin?'<rect x="24" y="32" width="19" height="10" fill="#627078"/>':'<path d="M18 37l27-4v8z" fill="#627078"/>'}<text x="46" y="68" font-size="11" font-family="Arial">${pin?'Ø5 × 8,2':'Ø3 × 1'}</text></svg>`);
+    img.alt=h.detail;
+   }
    b.append(img,element('strong',family),element('small',h.finish+' · '+h.article));b.onclick=()=>set(draft+'/'+h.article);card.append(b);
    if(active&&variants.length>1)ui.select(card,'Исполнение '+family,variants.map(v=>[v.article,[v.finish,v.detail,v.article].filter(Boolean).join(' · ')]),h.article,v=>set(draft+'/'+v));
    if(active&&family==='Casper')card.append(element('small','Плита '+thickness+' мм · левый и правый фрагменты'));

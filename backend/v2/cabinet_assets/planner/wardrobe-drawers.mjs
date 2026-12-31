@@ -439,6 +439,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
     const y=Math.max(floor,Math.ceil(bottom))+lift;
     f.boxY+=lift;
     f.metal={...metal,y,z};
+    f.z+=metal.kit.fragment?.faceGap??0;
     f.hardwareBottom=y;
     f.railY=y+(metal.kit.fragment?.railY??railRadius);
    }
@@ -537,7 +538,7 @@ export function buildDrawerBoards(spec,banks,add){
      // Calibrated fragment origins can contain measurement noise below the project grid.
      const x=Math.round((b.center+p.x)*2)/2,depth=Math.round((z+p.z+p.d/2)*2)/2;
      const board=add(id+role,(floor?'Дно':'Задняя стенка')+' ЛДСП 16 мм'+name,floor?'horizontal':'back',
-      Math.round(w),Math.round(floor?p.d:p.h),16,x,mm(y+p.y),depth,'0000');
+      kit.fragment?.original?w:Math.round(w),kit.fragment?.original?(floor?p.d:p.h):Math.round(floor?p.d:p.h),16,x,mm(y+p.y),depth,'0000');
      if(!board.body_variant_id)board.body_variant_id=defaultDrawerBoard(system);
      if(floor)board.drawer_kit={system,depth:clearDepth,height:facadeHeight};
     }

@@ -779,6 +779,27 @@ export class MeshFactory{
         Object.assign(m.userData,{article:hinge.article,hingePart:host?'body':'leaf'});
         continue;
       }
+      const mounted=hingeCatalogue[hinge.article];
+      if(mounted?.mounts){
+        const at=localPoint({x:hinge.position.x-it.x,z:hinge.position.z-it.z},it.rotation);
+        const dir=hinge.door_side==='left'?1:-1,host=hinge.host_blank_id===it.item_id;
+        const y=hinge.position.y-it.elevation_mm;
+        const part=(w,h,d,x,z)=>{
+          const m=this.box(group,'shelfSupport',w,h,d,at.x+dir*x,y,at.z+z,null,ghost,1);
+          Object.assign(m.userData,{article:hinge.article,hingePart:host?'body':'cup'});
+        };
+        if(host){
+          part(4,mounted.mountPlate?16:42,mounted.mountPlate?48:18,2,-37);
+          part(12,16,61,9,-33);
+        }else{
+          part(18,Math.ceil(mounted.bounds[1])-2,2,mounted.cupFromHostMm+6,-1);
+          const key='mf-hinge-cup-35';
+          const geo=this.acquire(key,()=>new THREE.CylinderGeometry(17.5*S,17.5*S,4*S,32).rotateX(Math.PI/2));
+          const m=this.mesh(group,'shelfSupport',geo,key,at.x+dir*mounted.cupFromHostMm,y,at.z-2,null,ghost);
+          Object.assign(m.userData,{article:hinge.article,hingePart:'cup'});
+        }
+        continue;
+      }
       const side=hinge.door_side==='left'?1:-1,asset=sample&&sample!=='fold'?sample:hingeCatalogue[hinge.hinge_variant??hinge.article].mesh;
       const onHost=hinge.host_blank_id===it.item_id;
       const parts=onHost&&hinge.plate_sku?[['body',asset],['plate',hinge.plate_sku]]:[[onHost?'body':'cup',asset]];
