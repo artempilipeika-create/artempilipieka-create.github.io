@@ -314,9 +314,12 @@ export function surroundControls(ui){
     if(u.heightLock==='body')fields.overallHeight=base+u.height;
     ui.changed();
    };
-   // A change can arrive while a different control is already replacing the
-   // form. In that case the fresh form already has the current height.
-   height.onchange=()=>queueMicrotask(()=>{if(height.isConnected)ui.render();});
+   // changed() already updates the drawing and height readouts. Replacing
+   // the form on blur can swallow the next click or discard keyboard focus.
+   // Rebuild only when another editor depends on the new upper height.
+   if(u.heightLock==='body'||u.shelfCounts?.some(Boolean)||u.rods?.length){
+    height.onchange=()=>queueMicrotask(()=>{if(height.isConnected&&height.validity.valid)ui.render();});
+   }
    if(!u.sharedSides){
     toggle(ui,upper,'Своя глубина антресоли',u.bodyDepth!=null,on=>{if(on)u.bodyDepth=fields.depth;else delete u.bodyDepth;});
     if(u.bodyDepth!=null)number(ui,upper,'Глубина от заднего края, мм',u,'bodyDepth',100,1200);
