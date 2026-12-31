@@ -62,19 +62,19 @@ export function directoryPanel(parent,account,api,query='',choose=null){
   prices.append(file,preview,saved,button('Очистить прайс',()=>{if(confirm('Удалить сохранённые цены в этом браузере?'))try{persist({...profile(id),prices:{}});preview.replaceChildren()}catch(e){info.textContent=e.message}}));
   controls.append(search,maker,group,lbl);
   area.append(pref,prices,info,controls,status,el('small',choose?'Нажмите артикул, чтобы проверить замену в открытом разделе. Варианты без подходящего крепления останутся в справочнике.':'Артикулы могут обозначать элементы комплекта. Метка конструктора означает наличие исходного фрагмента, совместимость проверяется в изделии.'),results,nav);
-  const index=rows.map(r=>[r,exact(r.slice(0,4).flat().join(' ')),r[3].map(exact)]);
+  const index=rows.map(r=>[r,exact([...r.slice(0,4).flat(),r[6]].join(' ')),r[3].map(exact)]);
   function refresh(start=0){
    page=start;const q=exact(search.value),hits=[];
    for(const [r,t,codes] of index){
-    if(maker.value&&maker.value!==r[0]||group.value&&group.value!==r[1]||known.checked&&!r[5]||!t.includes(q))continue;
+    if(maker.value&&maker.value!==r[0]&&maker.value!==r[6]||group.value&&group.value!==r[1]||known.checked&&!r[5]||!t.includes(q))continue;
     hits.push([r,(q&&codes.includes(q)?8:0)+(p.brands[r[1]]===r[0]?2:0)+Number(r[5])]);
    }
    hits.sort((a,b)=>b[1]-a[1]);results.replaceChildren();nav.replaceChildren();
    saved.textContent=' Сохранено цен — '+Object.keys(p.prices).length+' ';
-   status.textContent='Найдено '+hits.length.toLocaleString('ru')+' из '+rows.length.toLocaleString('ru');
-   for(const [[brand,kind,name,codes,,ref]] of hits.slice(page,page+25)){
+   status.textContent='Найдено '+hits.length.toLocaleString('ru')+' из '+rows.length.toLocaleString('ru')+(maker.value==='МДМ'?' · Включая марки из каталога МДМ':'');
+   for(const [[brand,kind,name,codes,,ref,source,how]] of hits.slice(page,page+25)){
     const row=el('article'),description=el('div'),sku=el('div');
-    description.append(el('small',[brand,kind,ref?'В конструкторе':'Справочно'].join(' · ')),el('strong',name));
+    description.append(el('small',[brand,source&&source!==brand?'Поставщик '+source:'',how==='Папка марки'?'Марка по папке':'',kind,ref?'В конструкторе':'Справочно'].filter(Boolean).join(' · ')),el('strong',name));
     for(const code of codes){
      const label=[code,priceFor(p,brand,code)].filter(Boolean).join(' · ');
      sku.append(choose?button(label,()=>choose(code,brand)):el('small',label));
