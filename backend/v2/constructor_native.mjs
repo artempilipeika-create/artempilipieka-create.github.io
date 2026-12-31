@@ -3,6 +3,7 @@ import {createContext, Script} from 'node:vm';
 import {pathToFileURL} from 'node:url';
 import './cabinet_assets/planner/furniture-core.mjs';
 import './cabinet_assets/planner/production-notes.js';
+import './cabinet_assets/planner/worktop-fixtures.mjs';
 import './cabinet_assets/planner/wall-finishes.mjs';
 import './cabinet_assets/planner/socket-native.mjs';
 import './cabinet_assets/planner/blanks-native.mjs';

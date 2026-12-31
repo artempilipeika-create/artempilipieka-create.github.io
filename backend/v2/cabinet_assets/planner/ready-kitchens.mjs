@@ -4,7 +4,9 @@ import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261210-ma
 import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 import {selectedCarcass,kitchenWallOffset} from './assistant-model.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
-import {defaultFixture} from './worktop-fixtures.mjs';
+import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
+import {kitchenAperture} from './kitchen-apertures.mjs';
+import {cabinetPlacementItems} from './wardrobe-surround.mjs';
 import {newEquipment} from './room-equipment.mjs';
 import {equipmentError} from './equipment-placement.mjs';
 import {roomError,wallLength} from './room-plan.mjs';
@@ -90,6 +92,14 @@ export function insertKitchenCard(adapter,wall,id){
  const draft=new StateAdapter({...adapter.bridge,state:()=>state,selected:()=>state.items.find(it=>it.item_id===selected),
   select:id=>{selected=id;},refresh(){}});
  buildKitchen(draft,recipe,{wall,start,storage:storageWidth});
+ const existing=new Set(cabinetPlacementItems(adapter.items).map(i=>i.item_id));
+ for(const it of cabinetPlacementItems(draft.items)){
+  if(existing.has(it.item_id)||!it.assistant_carcass?.spec.kitchenModel)continue;
+  const hit=kitchenAperture(it,draft.room);if(hit)throw Error(hit.message+'. Выберите другую стену или расстановку по размеру.');
+ }
+ const previous=new Set(adapter.items.filter(i=>i.worktop_fixture).map(i=>i.item_id));
+ const blocked=fixturePlans(draft.items,draft.room).find(p=>p.error&&!previous.has(p.itemId));
+ if(blocked)throw Error(blocked.error);
  reconcileSurvey(draft.room);
  const issue=roomError(draft.room);
  if(issue)throw Error(issue);

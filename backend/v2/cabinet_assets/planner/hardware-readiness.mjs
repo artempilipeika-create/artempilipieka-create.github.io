@@ -34,6 +34,7 @@ export function applicationError(setting,s){
  return '';
 }
 
+import {sampleMessage} from './kitchen-samples.mjs';
 export function hardwareReadiness(scene,entries=null){
  const items=scene.items??[],issues=[],groups=new Map();
  let mechanisms=0;
@@ -72,6 +73,7 @@ export function hardwareReadiness(scene,entries=null){
     }
    }catch(error){add(parts[0],'opening-coupe',error.message);}
   }
+  if(s?.kitchenSample)add(parts[0],'application',sampleMessage(s.kitchenSample));
   if(s?.sinkDrawer){
    try{sinkPlan(s);if(!s.sinkDrawer.measured)add(parts[0],'application',sinkMeasureMessage);}
    catch(error){add(parts[0],'application',error.message);}

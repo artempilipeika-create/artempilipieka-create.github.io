@@ -5,6 +5,10 @@ const archived='fb7b270e-66ad-5411-affc-5717b1adf0d6';
 const plain=/^(?:л?хдф|l?hdf) (?:kronospan )?(?:[0-9]+(?:[.,]\d+)? *(?:мм|mm) )?(?:белый|черный|серый(?: u708\/u5034)?|светло-серый|бежевый|антрацит|ламинированная белая|без покрытия|шлифованная|холодный серый, 1 сторона|egger 4mm light grey u708 st9 melamine-faced chipboard)(?:[, ]+\d+ *[хx×] *\d+ *(?:мм|mm))?(?: 191)?$/u;
 
 export function backPieces(s,back=backPanel(s)){
+ if(s.kitchenSample==='microwave'&&back){
+  const y=18+364+9;
+  return [{...back,y,width:back.width+back.y-y}];
+ }
  if(s.backGrid){
   if(!back||s.backMount||s.backThickness||s.desk||s.dresser||s.kitchenModel||s.coupeMS161||s.backPanels||s.backDivider!=null)
    throw Error('Для разрезов выберите накладную заднюю стенку ХДФ.');

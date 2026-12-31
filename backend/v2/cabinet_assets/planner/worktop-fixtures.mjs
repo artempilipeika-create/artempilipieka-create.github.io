@@ -1,7 +1,32 @@
 import {assembledWorktopMember,kitchenSettings,kitchenRuns,rotateXZ,elevation} from './furniture-core.mjs';
+import {kitchenAperture} from './kitchen-apertures.mjs';
 import {countertopContour} from './countertop-visuals.mjs';
 
 export const fixtureNames={sink:'Мойка',hob:'Варочная панель'};
+// The preview outline is deliberately absent. A rim size cannot determine a CNC path.
+export const cutLocations={review:'Согласовать врезку',site:'Врезка на объекте',shop:'В цехе по карте прибора'};
+export function fixtureSchedule(items,room,runs){
+ const round=x=>Math.round(x*1000)/1000;
+ return fixturePlans(items,room,runs).map(plan=>{
+  const it=items.find(p=>p.item_id===plan.itemId),f=it.worktop_fixture;
+  const name=fixtureNames[f.kind],location=f.cut_location??'review';
+  const base={item_id:it.item_id,cabinet_id:it.assistant_carcass?.group_id??it.item_id,kind:f.kind,
+   location,automatic_milling:false,outer_width_mm:f.width,outer_depth_mm:f.depth,
+   offset_x_mm:f.offset_x,front_offset_mm:f.front_offset,rotation:it.rotation||0};
+  if(plan.error)return {...base,status:'conflict',note:name+' · '+plan.error+'. Врезку не выполнять.'};
+  const run=runs.find(r=>r.members.includes(it.item_id));
+  const local=rotateXZ(plan.x-run.position.x,plan.z-run.position.z,-run.rotation);
+  const x=round(local.x-plan.part.position.x+plan.part.size.x/2);
+  const front=round(plan.part.position.z+plan.part.size.z/2-local.z);
+  const label=it.assistant_carcass?.name??it.name;
+  return {...base,status:location==='site'?'on_site':'drawing_required',
+   run_index:runs.indexOf(run),part_index:run.parts.indexOf(plan.part),part_key:plan.part.key,
+   scene_center_mm:{x:round(plan.x),z:round(plan.z)},center_from_left_mm:x,center_from_front_mm:front,
+   note:name+' · '+label+' · '+cutLocations[location]+'. Ось от левого края детали '+x+' мм, от переднего '+front+
+    ' мм. Габарит прибора '+f.width+' × '+f.depth+' мм. Вырез в модели не выполнен. Сверить контур, радиусы, царги и стяжки по монтажной карте.'};
+ });
+}
+globalThis.MF_FIXTURE_SCHEDULE=fixtureSchedule;
 export const faucetNames={arch:'Высокий дуговой',angled:'Г-образный',compact:'Компактный'};
 export function defaultFixture(kind){return {kind,width:kind==='sink'?500:580,depth:kind==='sink'?480:510,offset_x:0,front_offset:kind==='sink'?60:45,finish:'steel',faucet:'arch',faucet_finish:'chrome',hood:'none',hood_gap:650,hood_width:600};}
 // Rounded rectangle in the cabinet's horizontal X/Z plane, millimetres, CCW.
@@ -21,6 +46,7 @@ export function fixtureError(it){
   const k=settings(it);
   if(!k)return 'Выберите нижний шкаф из каталога БАЗИС.';
   if(!k.countertopEnabled)return 'Для мойки или варочной нужна столешница над шкафом.';
+  if(!Object.hasOwn(cutLocations,f.cut_location??'review'))return 'Проверьте место врезки.';
   if(!fixtureNames[f.kind]||!faucetNames[f.faucet]||!['steel','black'].includes(f.finish)||!['chrome','black'].includes(f.faucet_finish))return 'Проверьте исполнение мойки или варочной.';
   if(!['none','chimney'].includes(f.hood??'none')||(f.hood==='chimney'&&f.kind!=='hob'))return 'Вытяжка доступна над варочной панелью.';
   if(!Number.isInteger(f.hood_gap??650)||(f.hood_gap??650)<400||(f.hood_gap??650)>1200)return 'Расстояние до вытяжки: 400–1200 мм.';
@@ -64,6 +90,9 @@ export function fixturePlans(items,room,runs=kitchenRuns(items,room)){
       if(y+hood.y+hood.height/2>(room.height??2700))return {itemId:it.item_id,error:'Вытяжка выходит выше потолка. Уменьшите высоту установки.'};
       const center=rotateXZ(0,hood.z,it.rotation||0),turned=(it.rotation||0)%180!==0;
       const hw=(turned?hood.depth:hood.width)/2,hd=(turned?hood.width:hood.depth)/2;
+      const hit=kitchenAperture({module_type:'blank',base:'wall',x:x+center.x,z:wz+center.z,rotation:it.rotation||0,
+       width:hood.width,depth:hood.depth,height:hood.height,elevation_mm:y+hood.y-hood.height/2},room);
+      if(hit)return {itemId:it.item_id,error:'Вытяжка · '+hit.message};
       const conflict=items.find(other=>{
         if(other.item_id===it.item_id)return false;
         const rotated=(other.rotation||0)%180!==0,ow=(rotated?other.depth:other.width)/2,od=(rotated?other.width:other.depth)/2;

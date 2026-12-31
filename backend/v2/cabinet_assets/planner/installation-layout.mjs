@@ -154,9 +154,14 @@ function contourLimits(room,frame){
  return blocks;
 }
 
+// This early warning checks the cabinet envelope. The room tool also checks nearby obstacles.
+export function liftHeadroom(height,depth,ceiling){
+ const diagonal=Math.ceil(Math.hypot(height,depth));
+ return {diagonal,missing:Math.max(0,diagonal-Math.floor(ceiling))};
+}
 export function checkLift(room,parts,items,wall,ceiling=room.height){
  const box=installationBox(parts,room),f=wallFrame(wall,room,box);
- const {height:H,depth:D}=f,diagonal=Math.ceil(Math.hypot(H,D));
+ const {height:H,depth:D}=f,{diagonal}=liftHeadroom(H,D,ceiling);
  const headroom=Math.floor(Math.min(ceiling,room.height)-f.low),run=Math.floor(f.front-f.gap);
  const problems=[],obstacles=[];
  if(!Number.isFinite(diagonal)||!H||!D)throw Error('Недостаточно данных о габаритах для проверки подъёма.');

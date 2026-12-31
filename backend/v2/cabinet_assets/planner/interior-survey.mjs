@@ -75,7 +75,8 @@ export function surveyInterior(scene){
         surfaces.push({...s,kind:spec.desk?'desk':'top',y:s.y+h});
       if(it.blank_axis==='horizontal'&&(key.startsWith('shelf-')||key==='bottom')&&
         (wall||dishShelf||(!spec.kitchenModel&&!spec.desk&&!spec.dresser&&(scene.questionnaire||spec.height>=1400)))&&
-        !(key==='bottom'&&spec.kitchenDryer)){
+        !(key==='bottom'&&(spec.kitchenDryer||spec.kitchenSample==='microwave'))&&
+        !(key==='shelf-0-0'&&spec.kitchenSample==='drawer-doors')){
         // MS 161 shelves are already recessed. Only the full-depth bottom carries the tracks.
         const reserve=key==='bottom'&&spec.coupeMS161?SLIDING_RESERVE:0;
         const kind=wall||dishShelf||it.blank_shelf?.startsWith('glass/')?'glass':'shelf';

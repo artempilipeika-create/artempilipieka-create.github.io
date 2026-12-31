@@ -9,7 +9,7 @@ import {dryerWidths,setDryerWidth} from './wall-dryer.mjs';
 import {isTall} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 export {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
-import {kitchenLayouts,personalKitchenLayouts,layoutCandidate,applyKitchenLayout} from './kitchen-layouts.mjs?v=20261212-smart-wall';
+import {kitchenLayoutOpenings,kitchenLayouts,personalKitchenLayouts,layoutCandidate,applyKitchenLayout} from './kitchen-layouts.mjs?v=20261212-smart-wall';
 import {insertKitchenCard,kitchenCards} from './ready-kitchens.mjs?v=20261209-kitchen-parameters';
 import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint} from './blank-bindings.mjs';
@@ -50,6 +50,23 @@ export function openingScope(report,selected){
 export function openingAdvice(adapter,hit,report){
  const item=adapter.items.find(i=>i.item_id===hit.id),s=item?.assistant_carcass?.spec;
  if(!hit.kind)return {text:'Проверьте механизм и его ход в карточке модуля.'};
+ if(s?.kitchenModel==='base-corner'&&s.workshop?.cornerLayout!=='handles'){
+  try{
+   const draft=draftKitchen(adapter);draft.select(hit.id);
+   const current=selectedCarcass(draft);
+   const fields=kitchenFields('base-corner',s,draft.state.kitchenShelfFixing,current.items.find(i=>i.countertopDepthMm!=null)?.countertopDepthMm);
+   fields.materials=kitchenMaterials(current);
+   fields.workshop.cornerLayout='handles';
+   saveKitchen(draft,{current,fields});
+   const next=kitchenOpeningReport(draft.items,draft.room,it=>draft.bridge.template?.(it));
+   const before=item.width,after=draft.items.find(i=>i.item_id===item.item_id)?.width;
+   if(after>0&&after!==before&&next.modules.get(hit.owner)?.checked>0&&!next.unknown.some(h=>h.owner===hit.owner)&&
+      next.hits.every(h=>h.owner!==hit.owner&&h.targetId!==hit.id&&report.hits.some(old=>old.id===h.id&&old.text===h.text))){
+    return {doubleTrim:true,text:'С двойной блендой 50 × 50 мм пересечение исчезает. Фасад '+before+' → '+after+' мм.'+
+      (after<450?' Для фасада 450 мм потребуется ещё '+(450-after)+' мм по основной стене.':'')};
+   }
+  }catch{ /* Keep the original warning if the proposed joint cannot be built. */ }
+ }
  if(hit.kind==='drawer')return {text:'Проверьте свободное место перед шуфлядой и длину направляющих.'};
  if(['base-swing','wall-swing','wall-dryer'].includes(s?.kitchenModel)&&
     ['left','right'].includes(s.front?.swing)&&item.item_id===hit.owner+':door-'+s.front.swing){
@@ -59,7 +76,7 @@ export function openingAdvice(adapter,hit,report){
    const fields=kitchenFields(s.kitchenModel,s,draft.state.kitchenShelfFixing,current.items.find(i=>i.countertopDepthMm!=null)?.countertopDepthMm);
    fields.materials=kitchenMaterials(current);fields.swing=side;fields.hingeSettings=null;
    saveKitchen(draft,{current,fields});
-   const next=kitchenOpeningReport(draft.items,draft.room,it=>draft.template(it));
+   const next=kitchenOpeningReport(draft.items,draft.room,it=>draft.bridge.template?.(it));
    const swapped=hit.owner+':door-'+side;
    const safe=row=>row.owner!==hit.owner&&row.targetId!==swapped&&
     report.hits.some(h=>h.id===row.id&&h.text===row.text);
@@ -464,14 +481,17 @@ export class KitchenRowUI{
    const proposals=!input.checkValidity()?[]:own?personalKitchenLayouts(length,selected,step):kitchenLayouts(length,false,step);
    options.append(node('small','Шаг доборных тумб · '+step+' мм. Размеры техники сохраняются.'));
    if(!proposals.length){options.append(node('p',own?'Нет подходящих образцов для этого участка. Измените выбор, длину или источник модулей.':'Для этой длины на выбранной стене нет готовой расстановки. Можно добавить шкафы по одному.'));return;}
-   for(const plan of proposals){
+   for(const proposal of proposals){
+    const {plan,note,error}=kitchenLayoutOpenings(a,row,proposal);
+    if(error){options.append(node('p',proposal.title+' · '+error));continue;}
     const card=node('article');card.append(node('strong',plan.title+(plan.used?' · своих модулей '+plan.used:'')));
+    if(note)card.append(node('p',note));
     for(const [index,units] of [plan.upper,plan.lower].entries()){
      const band=node('div');band.className='kitchen-layout-band';band.setAttribute('aria-label',index?'Нижний ряд':'Верхний ряд');
-     units.forEach((unit,i)=>{const slot=node('span',unit?unit.label+' '+unit.width:plan.lower[i].hob?'Вытяжка':'Пенал');slot.style.flexGrow=plan.lower[i].width;slot.classList.toggle('empty',!unit);band.append(slot);});card.append(band);
+     units.forEach((unit,i)=>{const slot=node('span',unit?unit.label+' '+unit.width:plan.windowSlots?.includes(i)?'Окно':plan.lower[i].hob?'Вытяжка':'Пенал');slot.style.flexGrow=plan.lower[i].width;slot.classList.toggle('empty',!unit);band.append(slot);});card.append(band);
     }
     card.append(node('small','Доборы слева и справа · '+plan.left+' и '+plan.right+' мм'));
-    const choose=node('button','Поставить эту кухню');choose.type='button';choose.onclick=async()=>{try{
+    const choose=node('button',note?'Поставить с учётом окна':'Поставить эту кухню');choose.type='button';choose.onclick=async()=>{try{
      if(plan.used){
       choose.disabled=true;const original=JSON.stringify(a.items),bound=a.bridge.projectId?.();
       await prepareModules(this.app.bridge,plan);
@@ -692,11 +712,16 @@ export class KitchenRowUI{
     fix.onclick=()=>{if(select()?.item_id===item.id)this.kitchen.edit('handles');};actions.append(fix);
    }
    if(source?.assistant_carcass?.spec.kitchenModel||source?.kitchenFilling){
-    const edit=node('button',advice.side?'Примерить петли '+(advice.side==='right'?'справа':'слева'):'Открыть параметры');
+    const edit=node('button',advice.doubleTrim?'Примерить бленду 50 × 50':advice.side?'Примерить петли '+(advice.side==='right'?'справа':'слева'):'Открыть параметры');
     edit.type='button';edit.onclick=()=>{
      if(select()?.item_id!==item.id)return;
      this.kitchen.edit('size');
-     if(!advice.side||!this.kitchen.dialog.open)return;
+     if(!this.kitchen.dialog.open)return;
+     if(advice.doubleTrim){
+      this.kitchen.fields.workshop.cornerLayout='handles';
+      this.kitchen.render();return;
+     }
+     if(!advice.side)return;
      const control=this.kitchen.form.elements.namedItem('swing');
      if(!control||control.disabled||!Array.from(control.options).some(o=>o.value===advice.side))return;
      control.value=advice.side;control.dispatchEvent(new Event('change'));

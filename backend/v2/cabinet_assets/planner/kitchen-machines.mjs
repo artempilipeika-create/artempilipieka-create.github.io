@@ -4,7 +4,7 @@ import {ovenLevel,ovenBottomRecess} from './kitchen-workshop.mjs';
 
 // Appliances are independently drawn presentation objects. Only furniture blanks enter the cut list.
 export function addKitchenMachine(factory,group,item,ghost){
- const meta=item.assistant_carcass,s=meta?.spec;if(!s?.workshop)return;
+ const meta=item.assistant_carcass,s=meta?.spec;if(!s?.workshop&&s?.kitchenSample!=='microwave')return;
  const id=s.kitchenModel,key=item.item_id.slice(meta.group_id.length+1);
  function box(parent,role,w,h,d,x,y,z){
   const mesh=factory.box(parent,role,w,h,d,x,y,z,null,ghost,.35);
@@ -37,6 +37,18 @@ export function addKitchenMachine(factory,group,item,ghost){
   group.userData.dishwasherRacks=[rack(140),rack(h*.58)];return;
  }
  if(key!=='bottom')return;
+ if(s.kitchenSample==='microwave'){
+  // Bosch BFL524MS0 outline, not an appliance cutout or a manufacturing blank.
+  const frame=part(),f=item.depth/2;
+  frame.userData.role='appliance-slot';frame.userData.appliance='microwave';
+  box(frame,'appliance',554,346,297,0,191,f-148.5);
+  box(frame,'applianceGlass',594,382,17,0,191,f+8.5);
+  box(frame,'glass',415,250,2,-59,192,f+18);
+  box(frame,'handle',2,380,1,187,191,f+18);
+  box(frame,'led',64,16,2,239,297,f+18);
+  for(const y of [216,94])box(frame,'handle',30,30,2,239,y,f+18);
+  return;
+ }
  if(id!=='base-oven'&&id!=='tall-appliance')return;
  function appliance(base,h,depth,micro){
   const f=(s.depth+ovenBottomRecess(s))/2, w=s.width-5,frame=part();

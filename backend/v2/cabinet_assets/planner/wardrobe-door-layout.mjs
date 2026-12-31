@@ -173,7 +173,10 @@ export function baseWardrobeDoors(s,banks=[]){
    return {...d,...fit};
  });
 }
+import {sampleLeaves} from './kitchen-samples.mjs';
 function initialLeaves(s,banks){
+ const sample=sampleLeaves(s);
+ if(sample)return adjustedHingeDoors(s,sample);
  const original=workshopLeaves(s);if(original)return original.length?adjustedHingeDoors(s,original):original;
  if(basketProduct(s.kitchenBasket)?.attached)return [];
  const f=s.front;if(!f)return [];

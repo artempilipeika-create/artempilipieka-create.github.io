@@ -28,7 +28,7 @@ import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
 import {msCabinetPlan} from './modus-ms161.mjs';
-const optionalSpecKeys=['kitchenHood','kitchenVent','builtIn','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','glueLayers','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
+const optionalSpecKeys=['kitchenSample','kitchenHood','kitchenVent','builtIn','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','glueLayers','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','nichePanels','drawerReturns','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','partFits','backMount','backDivider','backPanels','backGrid','surround','liftFront','overallHeight','overallWidth'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),

@@ -2426,6 +2426,7 @@ class CarcassDesign(CarcassSpec):
     kitchenDryer: KitchenDryer | None=Field(default=None,exclude_if=lambda v:v is None)
     sinkDrawer: SinkDrawer | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
+    kitchenSample: Literal['drawer-doors','microwave','pantry'] | None = Field(default=None, exclude_if=lambda value: value is None)
     kitchenModel: Literal['base-cargo','base-geo','base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     overallHeight: int | None = Field(default=None, ge=200, le=5000, strict=True, exclude_if=lambda v:v is None)
@@ -2768,6 +2769,51 @@ class CarcassDesign(CarcassSpec):
             return self.bottomFit == 'inset'
         return self.kitchenModel in ('wall-swing','wall-vitrine') and self.bottomFit == 'overlay'
 
+    def validate_kitchen_sample(self):
+        key = self.kitchenSample
+        if not key:
+            return
+        model = {'pantry': 'tall-storage', 'drawer-doors': 'base-swing', 'microwave': 'wall-swing'}[key]
+        pantry, micro = key == 'pantry', key == 'microwave'
+        count = 3 if pantry else 1
+        if (self.kitchenModel != model or self.thickness != 18 or self.shelves != count
+                or self.sectionShelves != [count] or self.backThickness or self.backMount
+                or self.kitchenHood or self.kitchenVent or self.kitchenKB or self.kitchenModusFit
+                or self.kitchenBasket or self.kitchenDryer or self.kitchenAutoShelves or self.nicheSplits
+                or not self.shelfChoices or not self.shelfChoices[0] or self.shelfChoices[0][0] != 'board/confirmat'):
+            raise ValueError('Проверьте корпус и крепление опорной полки образца кухни.')
+        gap = 364 if micro else 600 if pantry else self.height - 207
+        rows = self.shelfLevels or []
+        if (len(rows)!=1 or len(rows[0])!=count or not rows[0][0] or rows[0][0].mode!='gap'
+                or rows[0][0].mm!=gap or any(rows[0][1:]) or self.topGaps):
+            raise ValueError('Не совпадает высота ниши кухонного образца.')
+        front = self.front
+        articles = ('71B7550',) if pantry else ('112595','71B3550')
+        if (not front or front.topProfile or front.division or front.coverage
+                or front.swing not in (('pair',) if key=='drawer-doors' else ('left','right'))
+                or not front.hinges or any(h.article not in articles for h in front.hinges.values())
+                or set(front.handles or {}) != set(front.hinges)
+                or any(getattr(h,'article',None)!='79080' for h in front.handles.values())):
+            raise ValueError('Проверьте навеску и ручки кухонного образца.')
+        if micro:
+            if self.width!=600 or self.depth<300 or self.height<650 or self.drawerBanks or self.shelfSetback:
+                raise ValueError('Проверьте нишу Bosch BFL524MS0.')
+            return
+        if self.depth<500 or self.width<450 or pantry and self.width>600 or self.height<(1600 if pantry else 600):
+            raise ValueError('Проверьте габариты образца с шуфлядами.')
+        banks = self.drawerBanks or []
+        if len(banks)!=(1 if pantry else 4) or any(banks[:-1]) or not banks[-1]:
+            raise ValueError('Блок шуфляд должен быть в своей нише.')
+        bank = banks[-1]
+        system = 'legrabox-inner-m' if pantry else 'legrabox-m'
+        if (bank.kind!=('internal' if pantry else 'external') or bank.layout!='equal' or bank.series
+                or bank.gap!=(20 if pantry else 3) or bank.perimeter or len(bank.faces)!=count
+                or any(face.system!=system or face.guideLength!=450 or face.height is not None
+                       or face.manualBox or face.boxHeight or face.dryer
+                       or getattr(face.handle,'article',None)!=(None if pantry else '79080')
+                       for face in bank.faces)):
+            raise ValueError('Проверьте направляющие LEGRABOX M 450 и фасады.')
+
     def validate_workshop(self):
         kind, o = self.kitchenModel, self.workshop
         corner = kind in ('base-corner','wall-corner')
@@ -2890,7 +2936,10 @@ class CarcassDesign(CarcassSpec):
             platform = self.height-57-oven
             # Bottom, slide centre and half the slide height, plus the clearance under the oven shelf.
             count = int(platform-3>=75 and self.thickness+13+40+22.5+3<=platform-self.thickness)
-        if len(self.drawerBanks or []) != int(count>0) or count and (not self.drawerBanks[0] or len(self.drawerBanks[0].faces)!=count or self.drawerBanks[0].kind!='external'):
+        if self.kitchenSample=='pantry':
+            if not self.drawerBanks or len(self.drawerBanks)!=1 or not self.drawerBanks[0] or self.drawerBanks[0].kind!='internal':
+                raise ValueError('Для пенала нужен один блок внутренних шуфляд.')
+        elif len(self.drawerBanks or []) != int(count>0) or count and (not self.drawerBanks[0] or len(self.drawerBanks[0].faces)!=count or self.drawerBanks[0].kind!='external'):
             raise ValueError('Число шуфляд должно соответствовать выбранному модулю.')
         if self.kitchenStandard==9:
             bank=self.drawerBanks[0]
@@ -3549,7 +3598,7 @@ class CarcassDesign(CarcassSpec):
             if bank and bank.layout and not self.kitchenModel and not bank.series and not any(f.boxHeight or f.manualBox for f in bank.faces):
                 if any(f.guideLength and not f.system for f in bank.faces):
                     raise ValueError('Для зафиксированной направляющей выберите систему шуфляды.')
-            elif bank and (bank.series or any(f.guideLength or f.boxHeight or f.manualBox for f in bank.faces)):
+            elif bank and not self.kitchenSample and (bank.series or any(f.guideLength or f.boxHeight or f.manualBox for f in bank.faces)):
                 if self.kitchenModel not in ('base-drawer-unit','tall-appliance') or slot or bank.kind!='external':
                     raise ValueError('Автоподбор доступен для наружных шуфляд кухни.')
                 for face in bank.faces:
@@ -3644,6 +3693,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Профиль KB ставится в дно верхнего шкафа вместо ручки фасада.')
             if self.thickness!=(16 if kb.sku=='KB 94' else 18) or self.thickness==16 and self.kitchenModel!='wall-swing':
                 raise ValueError('KB 94 требует прямой корпус 16 мм, KB 93 и KB 97 — 18 мм.')
+        self.validate_kitchen_sample()
         own = self.kitchenModel in WORKSHOP_KITCHEN
         if own != (self.workshop is not None):
             raise ValueError('Проверьте исполнение кухонного модуля.')
@@ -3853,7 +3903,7 @@ class CarcassDesign(CarcassSpec):
         zones=[]
         drawer_pulls=[]
         if self.drawerBanks:
-            if self.recipe not in ('shelves','divided') and not own or len(self.drawerBanks)<self.sections:
+            if self.recipe not in ('shelves','divided') and not own and self.kitchenSample!='drawer-doors' or len(self.drawerBanks)<self.sections:
                 raise ValueError('Проверьте секции с шуфлядами.')
             occupied_banks=set()
             for slot,bank in enumerate(self.drawerBanks):

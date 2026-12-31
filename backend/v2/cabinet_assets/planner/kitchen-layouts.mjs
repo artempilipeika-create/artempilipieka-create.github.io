@@ -6,7 +6,8 @@ import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {placementError} from './furniture-core.mjs';
 import {worldPoint} from './blank-bindings.mjs';
-import {defaultFixture} from './worktop-fixtures.mjs';
+import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
+import {kitchenAperture} from './kitchen-apertures.mjs';
 import {StateAdapter} from './state-adapter.mjs';
 import {addRowTrim} from './kitchen-trims.mjs';
 const unit=(id,label,width,extra={})=>({id,label,width,...extra});
@@ -149,11 +150,27 @@ export function personalKitchenLayouts(length,rows,step=50){
  offer('own','Хранение из моих модулей',[],[]);
  return plans.filter(p=>p.used).sort((a,b)=>b.used-a.used||a.right-b.right);
 }
+export function kitchenLayoutOpenings(adapter,wallRow,plan){
+ if(!adapter.room.features?.some(t=>['window','door'].includes(t.kind)))return {plan};
+ // Collect the affected upper units in a detached trial. Existing furniture
+ // and saved templates must never be silently discarded to fit a window.
+ const omitted=[];
+ try{
+  assembleLayout(adapter,wallRow,plan,omitted);
+  if(!omitted.length)return {plan};
+  const upper=plan.upper.map((u,i)=>omitted.includes(i)?null:u);
+  const width=omitted.reduce((n,i)=>n+plan.upper[i].width,0);
+  return {plan:{...plan,upper,windowSlots:omitted},note:'У окна убраны из предложения верхние шкафы ('+omitted.length+'). Освободится '+width+' мм. Нижний ряд сохранён.'};
+ }catch(e){return {error:e.message};}
+}
 export function applyKitchenLayout(adapter,wallRow,plan){
+ return assembleLayout(adapter,wallRow,plan,null);
+}
+function assembleLayout(adapter,wallRow,plan,omitted){
  if(plan.length>wallRow.remaining+.5)throw Error('Для этой расстановки недостаточно свободного места на стене.');
  const state={...adapter.state,items:structuredClone(adapter.items)};let selected=adapter.selected?.item_id;
  const draft=new StateAdapter({...adapter.bridge,state:()=>state,selected:()=>state.items.find(i=>i.item_id===selected),select:id=>{selected=id;},refresh(){}});
- const place=(unit,start)=>{
+ const place=(unit,start,index=null)=>{
   const saved=unit.source?.spec;
   const f=saved?moduleFields(saved,currentKitchenSetup(draft)):standardFields(draft,unit.id);
   if(saved&&(saved.width!==unit.width||saved.kitchenModel!==unit.id||saved.kitchenHood))throw Error('Размер или назначение образца изменились. Обновите список.');
@@ -165,14 +182,33 @@ export function applyKitchenLayout(adapter,wallRow,plan){
   const spec=kitchenSpec(f),box=surroundLayout(spec),gap=kitchenWallOffset(spec,box),rotation=wallRow.rotation;
   const rowPosition={...worldPoint({x:start+unit.width/2-wallRow.span/2,z:-wallRow.cross/2+box.depth/2+gap},rotation),rotation,elevation_mm:spec.elevation};
   const test={...rowPosition,item_id:'kitchen-layout-preview',module_type:'blank',base:'wall',width:box.width,depth:box.depth,height:box.height-box.minY,elevation_mm:spec.elevation+box.minY};
+  const conflict=kitchenAperture(test,draft.room);
+  if(conflict){
+   if(omitted&&index!=null&&!saved&&conflict.kind==='window'){
+    omitted.push(index);return null;
+   }
+   throw Error(unit.label+' · '+conflict.message+'. Измените участок стены.');
+  }
   const problem=placementError(test,kitchenPlacementItems(draft.items),draft.room);if(problem)throw Error(unit.label+' · '+problem);
   const fixture=unit.hob?{...defaultFixture('hob'),hood:'chimney'}:unit.id==='base-sink'?{...defaultFixture('sink'),width:Math.min(500,unit.width-60)}:undefined;
   return saveKitchen(draft,{fields:f,fixture,rowPosition});
  };
  let start=wallRow.start+plan.left;const positions=[],lower=[],upper=[];
  for(const unit of plan.lower){positions.push(start);lower.push(place(unit,start));start+=unit.width;}
- for(const [index,unit] of plan.upper.entries())upper.push(unit?place(unit,positions[index]):null);
+ for(const [index,unit] of plan.upper.entries())upper.push(unit?place(unit,positions[index],index):null);
  addRowTrim(draft,lower[0],'left',plan.left);addRowTrim(draft,lower.at(-1),'right',plan.right);
  addRowTrim(draft,upper[0],'left',plan.left);addRowTrim(draft,upper.at(-1),'right',plan.right);
+ if(draft.room.features?.length){
+  const before=new Set(adapter.items.map(i=>i.item_id));
+  for(const plan of fixturePlans(draft.items,draft.room)){
+   if(!before.has(plan.itemId)&&plan.error)throw Error(plan.error);
+  }
+  for(const it of draft.items){
+   if(before.has(it.item_id)||!it.kitchen_trim)continue;
+   const hit=kitchenAperture(it,draft.room);
+   if(hit)throw Error('Добор · '+hit.message);
+  }
+ }
+ if(omitted)return;
  adapter.state.items=draft.items;adapter.select(selected);adapter.notify();return true;
 }

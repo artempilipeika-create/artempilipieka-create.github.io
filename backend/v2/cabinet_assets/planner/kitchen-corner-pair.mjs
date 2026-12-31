@@ -9,6 +9,7 @@ import {cornerReturnPlacement,cornerSpec,rotateXZ,elevation,placementError} from
 import {layoutJoints} from './corner-layout.mjs';
 import {rearProjection} from './panel-machining.mjs';
 import {upperOpeningMax} from './kitchen-workshop.mjs';
+import {kitchenOpeningReport} from './project-checks.mjs';
 
 const owner=p=>p?.assistant_carcass?.group_id??p?.item_id;
 const part=(items,id)=>items.find(p=>owner(p)===id);
@@ -25,12 +26,15 @@ function publish(a,items,id){
 const footprint=f=>cabinetEnvelope({group_id:'proposed-cabinet',spec:kitchenSpec(f),
  position:{x:0,z:0,elevation_mm:f.elevation,rotation:0}},f.worktopDepth);
 const position=(p,f)=>({x:p.x,z:p.z,rotation:p.rotation,elevation_mm:f.elevation});
-function attach(draft,cornerId){
+function attach(draft,cornerId,opposite=false){
  const root=cabinetPlacementItems(draft.items).find(p=>p.item_id===cornerId);
  if(!['base-corner','wall-corner'].includes(model(root)))throw Error('Выберите угловой шкаф.');
  const upper=model(root)==='wall-corner',s=root.assistant_carcass.spec;
  const fields=standardFields(draft,upper?'wall-swing':'base-swing');
  fields.width=600;
+ // A new return should hinge away from the turn. Never rehang a saved neighbour.
+ const side=cornerSpec(root).side;
+ fields.swing=opposite?(side==='right'?'left':'right'):side;
  if(upper){
   fields.height=s.height;fields.elevation=s.elevation;
   const at=cornerReturnPlacement(root,footprint(fields));
@@ -51,9 +55,23 @@ function attach(draft,cornerId){
 export function addCornerMate(a,cornerId){
  const mate=cornerMate(a,cornerId);
  if(mate)return mate;
- const draft=detachedAdapter(a,structuredClone(a.items),part(a.items,cornerId)?.item_id);
- const id=attach(draft,cornerId);
- return publish(a,draft.items,id);
+ const attempt=opposite=>{
+  const draft=detachedAdapter(a,structuredClone(a.items),part(a.items,cornerId)?.item_id);
+  const id=attach(draft,cornerId,opposite);
+  const report=kitchenOpeningReport(draft.items,draft.room,it=>draft.bridge.template?.(it));
+  const involved=h=>[cornerId,id].includes(h.owner)||[cornerId,id].includes(draft.items.find(i=>i.item_id===h.targetId)?.assistant_carcass?.group_id);
+  const clear=report.modules.get(id)?.checked>0&&report.modules.get(cornerId)?.checked>0&&
+   !report.hits.some(involved)&&!report.unknown.some(involved);
+  return {draft,id,clear};
+ };
+ const first=attempt(false);
+ if(!first.clear){
+  try{
+   const other=attempt(true);
+   if(other.clear)return publish(a,other.draft.items,other.id);
+  }catch{ /* Keep the initial layout and its visible conflict report. */ }
+ }
+ return publish(a,first.draft.items,first.id);
 }
 export function removeCornerMate(a,cornerId,mateId){
  if(!mateId||cornerMate(a,cornerId)!==mateId)throw Error('Состав угла изменился. Выберите его заново.');

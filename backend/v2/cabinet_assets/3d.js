@@ -1910,6 +1910,22 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   for(const item of countertops){if(item.production_note)item.technical_note=item.production_note;delete item.production_note;item.index=payload.items.length+1;payload.items.push(item);}
   const pendingCountertops=counter?.assemblies(payload.kitchen_production.runs).filter(a=>!a.native_supported)||[];
   payload.kitchen_production.native_countertops_included=countertops.length;
+  if(state.items.some(it=>it.worktop_fixture)){
+    if(!globalThis.MF_FIXTURE_SCHEDULE)throw Error('Не загружена проверка врезок. Обновите конструктор.');
+    const fixtures=globalThis.MF_FIXTURE_SCHEDULE(state.items,state.room,payload.kitchen_production.runs);
+    payload.kitchen_production.fixture_schedule=fixtures;
+    payload.technical_notes.push(...fixtures.map(f=>f.note));
+  }
+  const trials=new Map();
+  for(const item of state.items){
+    const c=item.assistant_carcass;
+    if(c?.spec?.kitchenSample)trials.set(c.group_id,c);
+  }
+  if(trials.size){
+    const reasons={'drawer-doors':'петли, опорная полка, направляющие','pantry':'ход ящиков, проставка, петли','microwave':'ниша Bosch BFL524MS0, вентиляция, крепление и нагрузка'};
+    payload.kitchen_production.workshop_trials=Array.from(trials.values(),c=>({group_id:c.group_id,variant:c.spec.kitchenSample,approved:false}));
+    for(const c of trials.values())payload.technical_notes.push('ОБРАЗЕЦ · '+c.name+' · До запуска в производство нужна проверка в БАЗИС и пробная сборка. Проверить '+reasons[c.spec.kitchenSample]+'.');
+  }
   payload.kitchen_production.countertops_requiring_adjustment=pendingCountertops;
   if(pendingCountertops.length)payload.technical_notes.push("СТОЛЕШНИЦЫ ДЛЯ ДОРАБОТКИ В БАЗИС (исходный блок не импортирован автоматически):\n"+pendingCountertops.map(a=>a.label+' · '+a.target.width+' × '+a.target.depth+' × '+a.target.height+' мм. '+a.native_notes.join(' ')).join('\n'));
   for(const item of socketItems){item.index=payload.items.length+1;payload.items.push(item);}

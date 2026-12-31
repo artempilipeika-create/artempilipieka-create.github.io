@@ -64,7 +64,14 @@ export function pullBoxes(it,production,parts){
 // supporting board or the existing facade, never a new manufacturing blank.
 export function cookingFronts(it){
  const s=it.assistant_carcass?.spec;
- if(leafKey(it)!=='bottom'||!['base-oven','tall-appliance'].includes(s?.kitchenModel))return [];
+ if(leafKey(it)!=='bottom')return [];
+ if(s?.kitchenSample==='microwave'){
+  // Check a conservative full-width envelope. The fitted device opens on the left.
+  const z=it.depth/2+9.5;
+  return [{name:'СВЧ',facade:{kind:'door'},size:{x:594,y:382,z:19},position:{x:0,y:191,z},
+   hinge_side:'left',open_angle:90,pivot:{x:-297,y:0,z:z+9.5},grips:[]}];
+ }
+ if(!['base-oven','tall-appliance'].includes(s?.kitchenModel))return [];
  const z=(s.depth+ovenBottomRecess(s))/2,w=s.width-5;
  const panel=(name,base,h,micro=false)=>{
   const hand=micro?(s.workshop.mount?.microHand??'left'):'down';
@@ -95,7 +102,7 @@ export function workshopFronts(it,items){
   if(!side)return null;
   return [{...part,name:'Холодильник',hinge_side:side,open_angle:90,pivot:{x:(side==='left'?-1:1)*it.width/2,z:it.depth/2}}];
  }
- if(key==='oven-fixed'||/^corner-(blind|strip)/.test(key)||key==='hood-face')return [];
+ if(key==='oven-fixed'||/^corner-(blind|strip|filler)/.test(key)||key==='hood-face')return [];
  const slide=slidingKey(it);
  if(slide)return [{...part,facade:{kind:'drawer'},travel:drawerStroke(items,g.group_id,slide)}];
  return null;

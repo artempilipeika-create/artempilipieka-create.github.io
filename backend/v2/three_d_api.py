@@ -142,6 +142,7 @@ class KitchenSideTrim(StrictModel):
     part: int|None=Field(default=None,ge=-1,le=9,strict=True,exclude_if=lambda v:v is None)
 
 class WorktopFixture(StrictModel):
+    cut_location: Literal['review','site','shop'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kind: Literal['sink','hob']
     width: int=Field(ge=300,le=1000,strict=True)
     depth: int=Field(ge=300,le=700,strict=True)
@@ -691,7 +692,7 @@ class FurnitureItem(StrictModel):
                 depth=kitchen_guide_depth(hidden.system,available,install.height,hidden.guideLength)
                 if abs(install.depth-depth)>.001 or not kit or abs(self.width+kit['boards']['bottom']['deduction']-(spec.width-2*spec.thickness))>.11:
                     raise ValueError('Проверьте глубину и ширину скрытой шуфляды.')
-            elif expected and expected.guideLength and bank.layout and not group.spec.kitchenModel:
+            elif expected and expected.guideLength and bank.layout and (not group.spec.kitchenModel or group.spec.kitchenSample in ('pantry','drawer-doors')):
                 available=group.spec.depth-group.spec.rear_clearance-((bank.hingeInsetMm or 3)+18 if bank.kind=='internal' else 0)
                 if not kit or kit['length']!=expected.guideLength or abs(install.depth-kitchen_guide_depth(
                         expected.system,available,install.height,expected.guideLength))>.001:

@@ -1,4 +1,4 @@
-import {defaultFixture,fixtureError,fixturePlans,fixtureNames,faucetNames} from './worktop-fixtures.mjs';
+import {cutLocations,defaultFixture,fixtureError,fixturePlans,fixtureNames,faucetNames} from './worktop-fixtures.mjs';
 import {kitchenSettings} from './furniture-core.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
 export class WorktopFixtureUI{
@@ -20,6 +20,10 @@ export class WorktopFixtureUI{
     }
     this.settings.append(el('p','Смещение: минус — влево, плюс — вправо, если смотреть на фасад.'));
     const center=el('button','По центру шкафа');center.type='button';center.className='secondary';this.settings.append(center);app.listen(center,'click',()=>this.patch({...app.adapter.selected.worktop_fixture,offset_x:0}));
+    const cut=el('label','Врезка'),where=el('select');where.setAttribute('aria-label','Врезка');
+    for(const [key,value] of Object.entries(cutLocations)){const o=el('option',value);o.value=key;where.append(o);}
+    this.fields.cut_location=where;cut.append(where);this.settings.append(cut,el('small','В БАЗИС передаются оси прибора. Контур согласуйте по монтажной карте.'));
+    app.listen(where,'change',()=>this.patch({...app.adapter.selected.worktop_fixture,cut_location:where.value}));
     this.sink=el('div');this.settings.append(this.sink);
     for(const [key,label,options]of [['finish','Исполнение мойки',{steel:'Нержавеющая сталь',black:'Чёрная'}],['faucet','Смеситель',faucetNames],['faucet_finish','Цвет смесителя',{chrome:'Хром',black:'Чёрный'}]]){
       const wrap=el('label',label),select=el('select');select.setAttribute('aria-label',label);for(const [value,text]of Object.entries(options)){const o=el('option',text);o.value=value;select.append(o);}wrap.append(select);this.sink.append(wrap);this.fields[key]=select;
@@ -70,6 +74,6 @@ export class WorktopFixtureUI{
     this.settings.hidden=!f;this.sink.hidden=f?.kind!=='sink';this.hob.hidden=f?.kind!=='hob';this.hoodSettings.hidden=f?.hood!=='chimney';
     const error=f&&fixturePlans(a.items,a.room).find(p=>p.itemId===it.item_id)?.error;
     if(!force)this.note.textContent=error||(available?f?fixtureNames[f.kind]+' · '+f.width+' × '+f.depth+' мм · '+it.name:'Выбран шкаф: '+it.name:'Выберите нижний шкаф со столешницей.');
-    if(f)for(const [key,input]of Object.entries(this.fields))if(force||document.activeElement!==input)input.value=f[key]??defaultFixture(f.kind)[key];
+    if(f)for(const [key,input]of Object.entries(this.fields))if(force||document.activeElement!==input)input.value=f[key]??(key==='cut_location'?'review':defaultFixture(f.kind)[key]);
   }
 }

@@ -641,6 +641,11 @@ function flushTallCabinet(adapter,spec,position){
  const neighbour=lowerMembers(adapter.items).find(it=>it.rotation===rotation&&Math.abs(it.back-rear)<=1.01&&
   Math.min(Math.abs(it.lo-at.x-box.width/2),Math.abs(it.hi-at.x+box.width/2))<=1.01);
  if(!neighbour)return null;
+ if(spec.kitchenSample==='pantry'){
+  // Keep the tested back and slide clearances. Move the rigid unit to the row face.
+  const xyz=rotateXZ(at.x,neighbour.front-box.depth/2,rotation);
+  return {spec,position:{...position,...xyz,elevation_mm:spec.elevation}};
+ }
  const next={...spec,kitchenWallFlush:true};
  if(next.back&&!next.backMount)next.backMount=projectBackMount('perimeter');
  const provisional=surroundLayout(next);
@@ -650,8 +655,9 @@ function flushTallCabinet(adapter,spec,position){
  return {spec:next,position:{...position,...xyz,elevation_mm:spec.elevation}};
 }
 
-function nextKitchenName(items,modelId){
- const stem=kitchenModels.find(model=>model.id===modelId).name;
+import {kitchenSamples} from './kitchen-samples.mjs';
+function nextKitchenName(items,modelId,key){
+ const stem=kitchenSamples[key]?.title??kitchenModels.find(model=>model.id===modelId).name;
  const used=new Set(items.map(item=>item.assistant_carcass?.name?.replace(/^ИИ · /u,'')));
  let index=1;
  while(used.has(stem+' '+index))index++;
@@ -685,7 +691,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  function apply(spec,update,name,fit,requestedPosition){
   const m=spec.kitchenMaterials??kitchenMaterials(null);
   const target=selectedCarcassIfUpdating(update);
-  if(!update&&!replaceSource)name=nextKitchenName(draft.items,spec.kitchenModel);
+  if(!update&&!replaceSource)name=nextKitchenName(draft.items,spec.kitchenModel,spec.kitchenSample);
   if(isTall(spec.kitchenModel)){
    const box=surroundLayout(spec);
    const fitAt=requestedPosition??target?.metadata.position??findAssistantCabinetPosition(draft,spec,box);
@@ -760,7 +766,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  const targets=new Set(heightIds.filter(id=>id!==active));
  const kitchenGroups=new Map(draft.items.filter(p=>p.assistant_carcass?.spec.kitchenModel).map(p=>[p.assistant_carcass.group_id,p.assistant_carcass]));
  for(const [id,meta] of kitchenGroups){
-  const fixShelves=Boolean(projectFixing&&meta.spec.kitchenModel!=='base-sink');
+  const fixShelves=Boolean(projectFixing&&!meta.spec.kitchenSample&&meta.spec.kitchenModel!=='base-sink');
   // Only propagate sheet choices to cabinets built from the same thickness.
   const roles=wholeKitchen?materialRoles.filter(role=>role!=='body'||meta.spec.thickness===activeSpec.thickness):[];
   const changeFinish=roles.length>0;
@@ -990,6 +996,20 @@ function cornerWorktopEnabled(adapter,id){
 }
 export function cornerWorktopFit(fields,requestedOverhang=0){
  return worktopFitFromSpec(kitchenSpec({...fields,shelves:0,shelfChoices:[]}),requestedOverhang);
+}
+// Never spend the service void without showing the new wall datum.
+export function magicFitChoices(f,fit){
+ const rear=kitchenBodyRearGap(f),delta=fit.depth-f.depth,top=f.worktopDepth??600;
+ const choices=[],size=fit.width+' × '+fit.height+' × '+fit.depth+' мм';
+ const choice=(gap,depth)=>{
+  const fields={...fit,rearGap:gap,worktopDepth:depth};
+  const {overhang}=cornerWorktopFit({...f,...fields,workshop:{...f.workshop,magicCorner:null}});
+  if(overhang<0)return;
+  choices.push({fields,label:size+' · столешница '+depth+' · сзади '+gap+' · свес '+overhang+' мм'});
+ };
+ if(delta>0&&rear>=delta)choice(rear-delta,top);
+ if(top+delta<=1200)choice(rear,top+delta);
+ return choices;
 }
 // Corner depth edits use the same wall datum on both legs. The front
 // allowance includes the closed door (600 top / 510 side / 50 rear).
