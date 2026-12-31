@@ -1,3 +1,4 @@
+import {backPieces} from './wardrobe-back.mjs';
 import catalogue from './cabinet-hangers.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {backPanel,backSideTrim} from './panel-machining.mjs';
@@ -55,7 +56,11 @@ export function hangerPlan(it){
  const step=!extra&&!s.backMount&&s.workshop?.cornerFinish==='vmud'?s.front.swing:null;
  const left=-s.width/2+t+(step==='left'?10:0),right=s.width/2-t-(step==='right'?10:0);
  const box=extra?{...s,height:s.surround.upper.height,kitchenModel:'wall-loft',bottom:'inset'}:s;
- const back=backPanel(box),inset=back.z+back.thickness/2+s.depth/2;
+ // The microwave bay is open. Measure cut-outs from the shortened sheet,
+ // while the roof and the side drilling retain the carcass datum.
+ const full=backPanel(box);
+ const back=!extra&&s.kitchenSample==='microwave'?backPieces(box,full)[0]:full;
+ const inset=back.z+back.thickness/2+s.depth/2;
  const outside=article==='84457',titan=article==='66754';
  const duct=s.kitchenVent?.runs.find(r=>r.tier===(extra?'mezz':'body')&&r.cover==='horizon'&&r.exit!=='top');
  const drop=duct?box.height-t-Math.floor(duct.y-duct.diameter/2-8-t):0;

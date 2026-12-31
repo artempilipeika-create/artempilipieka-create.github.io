@@ -48,3 +48,26 @@ test('Cargo draws on two neighbours before extending the row, preserving exact a
   assert.equal(planKitchenStretch(a,it,{dir,width:300,partial:true,autoEdge:false,keep:true}).width,200);
  }
 });
+import {startSample} from '../../backend/v2/cabinet_assets/planner/kitchen-samples.mjs';
+import {hangerMachining} from '../../backend/v2/cabinet_assets/planner/cabinet-hangers.mjs';
+
+test('Microwave hanger cuts follow the shortened HDF, including after reload and rotation',async()=>{
+ for(const [height,rotation] of [[650,0],[720,90],[820,180],[900,270]]){
+  const {a,scene}=sample();
+  const fields={...startSample(standardFields(a,'wall-swing'),'microwave'),height,hanger:'123813'};
+  saveKitchen(a,{fields,rowPosition:{x:0,z:0,elevation_mm:fields.elevation,rotation}});
+  const snap=JSON.parse(JSON.stringify(scene()));
+  const back=snap.items.find(i=>i.item_id.endsWith(':back'));
+  const doc=await exportScene(snap);
+  const out=doc.items.find(i=>i.blank_item_id===back.item_id);
+  const cuts=out.blank.hanger_windows;
+  assert.equal(out.target.height,height-393);
+  assert.deepEqual(cuts,hangerMachining(back).hanger_windows);
+  assert.equal(cuts.length,2);
+  for(const cut of cuts){
+   assert.ok(cut.x>0&&cut.x+cut.w<out.target.width&&cut.y>0);
+   assert.equal(out.target.height-cut.y-cut.h,16);
+   if(height===720)assert.equal(cut.y,271);
+  }
+ }
+});
