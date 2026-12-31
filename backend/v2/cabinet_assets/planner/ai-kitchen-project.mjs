@@ -991,6 +991,24 @@ function cornerWorktopEnabled(adapter,id){
 export function cornerWorktopFit(fields,requestedOverhang=0){
  return worktopFitFromSpec(kitchenSpec({...fields,shelves:0,shelfChoices:[]}),requestedOverhang);
 }
+// Corner depth edits use the same wall datum on both legs. The front
+// allowance includes the closed door (600 top / 510 side / 50 rear).
+// Apply only to an explicit edit, never when loading an existing project.
+export const CORNER_REAR_GAP=50;
+export function setCornerDepth(fields,key,value,{rear=CORNER_REAR_GAP,front=40}={}){
+ fields[key]=value;
+ if(!Number.isInteger(value)||value<100||!Number.isFinite(rear+front))return;
+ if(key==='worktopDepth')fields.depth=Math.floor(value-rear-front);
+ else fields.worktopDepth=Math.ceil(value+rear+front);
+ fields.rearGap=rear;
+ fields.kitchenOverrides=[...new Set([...(fields.kitchenOverrides??[]),'depth','worktopDepth'])];
+}
+// A shallower return shortens the blind panel. Keep the overall width
+// where possible, moving only as far as the 300–600 mm door opening needs.
+export function cornerWidthForReturn(root,mate,width=root.width){
+ const {min,max}=cornerWidthRange(blindFromReturn(root,mate));
+ return Math.min(max,Math.max(min,width));
+}
 function worktopFitFromSpec(spec,requestedOverhang=0){
  const {depth:worktopDepth,rearGap}=spec.kitchenWorktop;
  const projection=Math.max(spec.kitchenModel==='base-oven'?18:0,surroundLayout(spec).frontProjection);
@@ -1232,6 +1250,7 @@ export function saveKitchen(adapter,options){
    if(connectedReturn(edited,members,adapter.room)&&cornerWorktopEnabled(adapter,id))validateCornerWorktop(fields,previous,'Примыкающая столешница');
    const joint=connectedCorner(adapter,id),root=joint?.b===id?fieldsForGroup(adapter,joint.a):null;
    if(root?.id==='base-corner'){
+    if(options.linkCornerDepth)root.width=cornerWidthForReturn(root,fields);
     const blind=blindFromReturn(root,fields);
     if(blind!==root.workshop.blind||root.workshop.returnDepth!==fields.depth||previous.handle!==fields.handle)
      return saveCornerPair(adapter,options,joint.a,fitCornerOpening(root,blind,fields),id,fields);

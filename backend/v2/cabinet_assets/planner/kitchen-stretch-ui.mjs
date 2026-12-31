@@ -1,6 +1,6 @@
 import {assistantStamp} from './assistant-model.mjs';
 import {rotateXZ} from './furniture-core.mjs';
-import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch} from './kitchen-stretch-model.mjs';
+import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch,kitchenKitDragWidth} from './kitchen-stretch-model.mjs';
 
 const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -104,6 +104,8 @@ export class KitchenStretchUI {
     }
     this.hint=el(this.panel,'small','ks-hint');
     this.note=el(root,'div','ks-note');this.note.setAttribute('role','status');this.note.hidden=true;
+    this.sizes=el(root,'div','ks-sizes');this.sizes.hidden=true;
+    this.sizes.setAttribute('aria-label','Ширина по комплекту, мм');
     const options={capture:true,signal:switchUI.editor.events.signal};
     document.addEventListener('pointerdown',e=>{
       if(!root.contains(e.target))this.toggleSettings(false);
@@ -138,7 +140,7 @@ export class KitchenStretchUI {
       const {steps,width:current}=this.info;
       const width=steps?(direction>0?steps.find(n=>n>current):steps.findLast(n=>n<current)):current+direction*(e.shiftKey?1:5);
       if(width==null)return;
-      this.submit(this.target,this.params(width,dir,false));
+      this.submit(this.target,{...this.params(width,dir,false),autoEdge:this.keepPreference==null});
     };
     return b;
   }
@@ -192,6 +194,12 @@ export class KitchenStretchUI {
     const {app,info}=this,orientation=dir==='left'?-1:1;
     this.drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,dir,btn,stamp:assistantStamp(app.adapter),
       item:this.target,width:info.width,vector:this.vector,orientation};
+    if(info.steps){
+      this.sizes.replaceChildren();
+      for(const size of info.steps)el(this.sizes,'span','',String(size));
+      el(this.sizes,'small','','мм');
+      this.sizes.hidden=false;
+    }
     this.root.classList.add('ks-busy');this.switchUI.position();
     btn.setPointerCapture(e.pointerId);
   }
@@ -200,11 +208,12 @@ export class KitchenStretchUI {
     const {x,y,unit}=d.vector,change=((e.clientX-d.x)*x+(e.clientY-d.y)*y)*d.orientation;
     if(!d.preview&&Math.abs(change)<2)return;
     if(!d.preview)d.preview=new RowPreview(this.app.scene,this.info);
-    const step=this.info.steps||e.shiftKey?1:5,delta=Math.round(change/unit/step)*step;
-    const width=clamp(d.width+delta,this.info.min,this.info.max);
+    const step=e.shiftKey?1:5,delta=Math.round(change/unit/step)*step;
+    const width=this.info.steps?kitchenKitDragWidth(this.info.steps,d.width,change,unit):
+      clamp(d.width+delta,this.info.min,this.info.max);
     if(width===d.last)return;d.last=width;
     try{
-      d.plan=planKitchenStretch(this.app.adapter,d.item,this.params(width,d.dir,true));
+      d.plan=planKitchenStretch(this.app.adapter,d.item,{...this.params(width,d.dir,true),autoEdge:this.keepPreference==null});
       d.error=!d.plan.exact?d.plan.reason||'Достигнут предел ширины ряда':'';
     }catch(error){d.plan=null;d.error=error.message;}
     d.preview.show(d.plan);this.position();
@@ -214,13 +223,13 @@ export class KitchenStretchUI {
     this.dragTo(e);this.endDrag();
     if(!d.preview){this.input.focus();return;}
     if(d.stamp!==assistantStamp(this.app.adapter)){this.app.adapter.status('Проект изменился. Повторите действие.');return;}
-    if(d.plan&&d.plan.width!==d.width)this.submit(d.item,this.params(d.plan.width,d.dir,false));
+    if(d.plan&&d.plan.width!==d.width)this.submit(d.item,{...this.params(d.plan.width,d.plan.dir,false),keep:d.plan.keep});
     else if(d.error)this.app.adapter.status(d.error);
     this.app.scene.invalidate();
   }
   endDrag(){
     const d=this.drag;if(!d)return;
-    this.drag=null;this.root.classList.remove('ks-busy');this.note.hidden=true;
+    this.drag=null;this.root.classList.remove('ks-busy');this.note.hidden=this.sizes.hidden=true;
     if(d.btn.hasPointerCapture(d.pointer))d.btn.releasePointerCapture(d.pointer);
     d.preview?.clear();
   }
@@ -395,6 +404,11 @@ export class KitchenStretchUI {
     at.y=clamp(at.y,32,rect.height-34);
     if(!vertical&&Math.abs(at.y-mid.y)<38)at.y=clamp(mid.y-54,24,rect.height-27);
     move(this.bar,at);
+    if(!this.sizes.hidden){
+      const pad=this.sizes.offsetWidth/2+5;
+      move(this.sizes,{x:clamp(at.x,pad,rect.width-pad),y:at.y>88?at.y-39:at.y+39});
+      for(const n of this.sizes.querySelectorAll('span'))n.classList.toggle('ks-active',Number(n.textContent)===width);
+    }
     if(!this.typing&&this.input.value!==String(width))this.input.value=String(width);
     const placed=[{...at,r:54}];
     const index=units.indexOf(m);
@@ -418,6 +432,6 @@ export class KitchenStretchUI {
     }
     const error=this.drag?.error;
     this.note.hidden=!error;
-    if(error){this.note.textContent=error;move(this.note,{x:rect.width/2,y:clamp(at.y-50,42,rect.height-48)});}
+    if(error){this.note.textContent=error;move(this.note,{x:rect.width/2,y:clamp(at.y+(at.y<140?90:-90),42,rect.height-48)});}
   }
 }

@@ -1,5 +1,5 @@
 import {kitchenFields,isBase} from './ai-kitchen.mjs';
-import {kitchenMaterials,saveKitchen,lowerMembers,kitchenRow,detachedAdapter,refitJoinedCorner} from './ai-kitchen-project.mjs';
+import {kitchenMaterials,saveKitchen,lowerMembers,kitchenRow,detachedAdapter,refitJoinedCorner,setCornerDepth} from './ai-kitchen-project.mjs';
 import {cornerMate,cornerParent} from './kitchen-corner-pair.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs';
 import {rotateXZ} from './furniture-core.mjs';
@@ -43,6 +43,10 @@ export function buildKitchenAxis(adapter,it,key,value){
    ids.push(m.id);
   }
  }
+ const linked=axis==='depth'&&lower&&ids.some(id=>{
+  const member=draft.items.find(p=>owner(p)===id);
+  return specOf(member)?.kitchenModel==='base-corner'||(id===active?parent:cornerParent(draft,id));
+ });
  for(const id of ids){
   const first=draft.items.find(p=>owner(p)===id);
   if(!first)throw Error('Состав ряда изменился.');
@@ -57,12 +61,14 @@ export function buildKitchenAxis(adapter,it,key,value){
   if(mate&&s.kitchenModel==='wall-corner'&&axis==='depth')delete fields.workshop.returnReference;
   if(fields.sinkDrawer)fields.sinkDrawer.measured=false;
   fields.kitchenOverrides=[...new Set([...(fields.kitchenOverrides??[]),axis])];
-  // Retain the front datum and overhang as depth changes under a fixed top.
-  if(lower&&axis==='depth'&&fields.rearGap!=null){
+  // Only a corner leg drives its top. A straight kitchen keeps its
+  // existing fixed top and front alignment.
+  if(linked&&carrier?.countertopEnabled!==false)setCornerDepth(fields,axis,value);
+  else if(lower&&axis==='depth'&&fields.rearGap!=null){
    fields.rearGap+=s.depth-value;
    if(fields.rearGap<0||fields.rearGap>300)throw Error('Недостаточно места под столешницей. Проверьте её глубину и задний отступ.');
   }
-  saveKitchen(draft,{current,fields,fixture:current.items.find(p=>p.worktop_fixture)?.worktop_fixture});
+  saveKitchen(draft,{current,fields,linkCornerDepth:linked,fixture:current.items.find(p=>p.worktop_fixture)?.worktop_fixture});
   if(mate&&s.kitchenModel==='wall-corner'&&axis==='depth')draft.state.items=refitJoinedCorner(draft,draft.items,mate);
  }
  for(const id of ids){

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {buildKitchenAxis} from '../../backend/v2/cabinet_assets/planner/kitchen-axis-controls.mjs';
-import {saveKitchen,standardFields} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {saveKitchen,standardFields,setCornerDepth,cornerWidthForReturn,cornerReturnFields} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {kitchenFields} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {kitchenRuns} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenStretchInfo} from '../../backend/v2/cabinet_assets/planner/kitchen-stretch-model.mjs';
 import {insertCornerPair,cornerMate} from '../../backend/v2/cabinet_assets/planner/kitchen-corner-pair.mjs';
@@ -64,5 +66,40 @@ test('Depth arrows on either corner change only their own leg and keep the link 
    const w=part(cornerId).assistant_carcass.spec.workshop;
    if(type==='wall-corner')assert.equal(w.returnReference,mateId);
   }
+ }
+});
+
+test('Both hands link a 400 worktop to a 310 body at 50 from the wall and resize the opposite leg separately',()=>{
+ for(const swing of ['left','right']){
+  const a=scene(),{cornerId:c,mateId:m}=insertCornerPair(a,'base-corner',{swing});
+  const read=id=>bottom(a,id).assistant_carcass.spec;
+  for(const id of [c,m])assert.equal(read(id).kitchenWorktop.rearGap,50);
+  const check=(id,d,t)=>{
+   assert.equal(read(id).depth,d);
+   assert.equal(read(id).kitchenWorktop.rearGap,50);
+   assert.equal(read(id).kitchenWorktop.depth,t);
+   assert.equal(bottom(a,id).countertopDepthMm,t);
+   const run=kitchenRuns(a.items,a.room).find(r=>r.members.includes(id+':bottom'));
+   assert.equal(run.parts.find(p=>p.role==='counter').width,t);
+   assert.equal(cornerMate(a,c),m);
+  };
+  const fields=kitchenFields('base-corner',read(c)),arm=cornerReturnFields(a,c).fields;
+  setCornerDepth(fields,'worktopDepth',400);
+  assert.equal(fields.depth,310);
+  setCornerDepth(fields,'depth',360);
+  assert.equal(fields.worktopDepth,450);
+  setCornerDepth(arm,'worktopDepth',400);
+  fields.width=cornerWidthForReturn(fields,arm);
+  a.select(c+':bottom');
+  saveKitchen(a,{current:selectedCarcass(a),fields,returnFields:arm});
+  assert.equal(read(c).width-read(c).workshop.blind,600);
+  check(c,360,450);check(m,310,400);
+  a.state.items=JSON.parse(JSON.stringify(buildKitchenAxis(a,bottom(a,c),'depth',310)));
+  check(c,310,400);check(m,310,400);
+  a.state.items=buildKitchenAxis(a,bottom(a,c),'returnDepth',410);
+  check(c,310,400);check(m,410,500);
+  const original=structuredClone(a.items);
+  assert.throws(()=>buildKitchenAxis(a,bottom(a,c),'returnDepth',1200));
+  assert.deepEqual(a.items,original);
  }
 });

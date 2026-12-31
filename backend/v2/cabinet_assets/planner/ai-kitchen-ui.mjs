@@ -20,6 +20,7 @@ import rackSources from './drying-rack-sources.json' with {type:'json'};
 import {dryerChoices,dryerWidths,dryerWidthsFor,dryerFor,dryerFit,dryerGapLimit,dryerLayout,dryerWidthAdvice,setDryerBody,selectDryerKit} from './wall-dryer.mjs';
 import {magicCorners,magicSide,magicLayout,magicOpening} from './kitchen-magic-corner.mjs';
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
+import {CORNER_REAR_GAP,setCornerDepth,cornerWidthForReturn} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {articleSearch,articleChoices,pullIndex} from './article-picker.mjs';
 import {assemblyOptions} from './case-controls.mjs';
 import {fitsFor,standardBuild} from './case-fasteners.mjs';
@@ -65,6 +66,17 @@ import {KITCHEN_MEZZANINE_DEFAULT,currentKitchenSetup,fetchKitchenFinishes,kitch
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(text,action){
  const b=el('button',text);b.type='button';b.addEventListener('click',action);return b;
+}
+function cornerHands(parent,choose,selected){
+ const choices=el('div');choices.className='ai-corner-hands ai-span';
+ choices.setAttribute('role','group');choices.setAttribute('aria-label','Сторона угла');
+ for(const [side,label] of [['left','Левый угол'],['right','Правый угол']]){
+  const b=button(label,()=>choose(side));b.dataset.cornerHand=side;
+  const plan=el('i');plan.setAttribute('aria-hidden','true');b.prepend(plan);
+  if(selected)b.setAttribute('aria-pressed',String(side===selected));
+  choices.append(b);
+ }
+ parent.append(choices);
 }
 const railPhotosByArticle=new Map(Object.values(railPhotos).map(p=>[p.pictured_article,p]));
 function productCard(url,label){
@@ -120,7 +132,7 @@ function cardFacts(model){
 }
 
 import {KitchenModuleSwitch} from './kitchen-switch-ui.mjs';
-import {insertCornerPair} from './kitchen-corner-pair.mjs';
+import {insertCornerPair,cornerParent} from './kitchen-corner-pair.mjs';
 export class AIKitchenUI{
  constructor(app){
   this.app=app;this.row=new KitchenRowUI(this);this.filling=new KitchenFillingUI(this);this.events=new AbortController();
@@ -188,8 +200,9 @@ export class AIKitchenUI{
   const separateFillingCards=fillingCards.filter(card=>!['drawers-two','drawers-three','cargo','dryer'].includes(card.id));
   for(const m of [...visibleKitchenModels(),...separateFillingCards]){
    const tier=m.id==='wall-loft'?'mezzanine':m.id.startsWith('wall-')?'wall':isTall(m.id)?'tall':'base';
-   const b=button('',e=>m.width?this.filling.add(m.id):this.add(m.id,{pair:!e.shiftKey}));b.className='mf3d-module';
-   if(['base-corner','wall-corner'].includes(m.id))b.title='Добавить угол со вторым шкафом · Shift + щелчок — только угол';
+   const turn=['base-corner','wall-corner'].includes(m.id);
+   const b=button('',e=>m.width?this.filling.add(m.id):turn&&!e.shiftKey?this.chooseTurn(m.id):this.add(m.id,{pair:!e.shiftKey}));b.className='mf3d-module';
+   if(turn)b.title='Выбрать сторону угла и добавить второй шкаф · Shift + щелчок — только угол';
    b.dataset.category=tier;b.dataset.tags='ai '+tier;b.dataset.catalogueScope='kitchen';b.dataset.aiKitchen=m.id;
    b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
    if(m.id==='base-drawer-unit')b.dataset.search+=' скрытая внутренняя шуфляда Blum Legrabox AQ LineBox нижняя выдвижная сушка '+lowerDryers.map(p=>p.article).join(' ');
@@ -246,6 +259,17 @@ export class AIKitchenUI{
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   document.body.append(dialog);dialog.showModal();
  }
+ chooseTurn(id){
+  const dialog=el('dialog'),title=el('h2','Сторона угла');
+  dialog.className='ai-corner-turn';dialog.setAttribute('aria-label',title.textContent);
+  dialog.append(title,el('p','Вид сверху. Выберите, с какой стороны продолжить ряд по второй стене.'));
+  const add=side=>{dialog.close();this.add(id,{swing:side});};
+  cornerHands(dialog,add);
+  const actions=el('div');actions.className='ai-presets';
+  actions.append(button('Подобрать по соседним шкафам',()=>add()),button('Отмена',()=>dialog.close()));
+  dialog.append(actions);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
+ }
  async add(id,{pair=true,swing}={}){
   const a=this.app.adapter,state=a.state;
   try{
@@ -272,7 +296,10 @@ export class AIKitchenUI{
    }
    if(['tall-appliance','tall-cargo','wall-loft','wall-corner'].includes(id)){this.open(null,'size',false,id);return;}
    const gid=this.change('Добавить кухонный шкаф',()=>{
-    startKitchenPlanning(a);return saveKitchen(a,{fields:standardFields(a,id)});
+    startKitchenPlanning(a);
+    const fields=standardFields(a,id);
+    if(id==='base-corner')fields.rearGap=CORNER_REAR_GAP;
+    return saveKitchen(a,{fields});
    });
    if(gid){this.app.scene.cabinetSelection=gid;this.app.workspace?.panel('right',false);this.app.sync();this.app.scene.fit('selected');
     a.status(modelFor(id).name+' добавлен. Нажмите на шкаф, чтобы изменить его.');}
@@ -340,6 +367,8 @@ export class AIKitchenUI{
   this.manual=Boolean(this.fields.kitchenOverrides?.length||this.fields.drawerPins?.some(Boolean)||this.fields.drawerLengths?.some(Boolean)||this.fields.hiddenDrawer?.guideLength);
   this.originalFields=structuredClone(this.fields);
   this.returnArm=id==='base-corner'&&current?cornerReturnFields(this.app.adapter,current.metadata.group_id):null;this.returnDirty=false;
+  this.linkedTop=carrier?.countertopEnabled!==false&&(id==='base-corner'||Boolean(current&&isBase(id)&&cornerParent(this.app.adapter,current.metadata.group_id)));
+  this.depthOptions={};this.returnDepthOptions={};this.cornerDepthEdited=false;this.preferredCornerWidth=this.fields.width;
   if(this.returnArm?.library)this.fields.cornerBlindPinned=true;
   this.returnOverhang=null;
   this.shelfKey=null;this.shelfBox.hidden=true;this.fixingScope='one';this.projectFixing=null;
@@ -557,6 +586,7 @@ export class AIKitchenUI{
    }
    else number('width','Ширина корпуса, мм',f.width,...widthLimits,v=>{
     f.width=v;
+    if(f.id==='base-corner'&&Number.isInteger(v))this.preferredCornerWidth=v;
     if(f.id==='wall-swing'&&v>600&&v<=widthLimits[1]&&f.swing!=='pair'){
      const doors=this.form.elements.namedItem('swing');
      if(doors?.querySelector('option[value=pair]')){
@@ -568,14 +598,15 @@ export class AIKitchenUI{
      this.wallGapInfo=el('div');this.wallGapInfo.className='ai-span';this.wallGapInfo.dataset.kitchenWallGaps='';
      this.wallGapInfo.setAttribute('aria-live','polite');grid.append(this.wallGapInfo);
     }
-   const depth=number('depth',f.id==='base-corner'?'Глубина корпуса угловой тумбы, мм':'Глубина боковины, мм',f.depth,...depthLimits,v=>{f.depth=v;});
+   const depth=number('depth',f.id==='base-corner'?'Глубина корпуса угловой тумбы, мм':'Глубина боковины, мм',f.depth,...depthLimits,v=>this.editDepth(f,'depth',v));
    depth.readOnly=Boolean(f.tallAlignment?.front||f.workshop?.wallReference);
    if(base){
-    number('worktopDepth',f.id==='base-corner'?'Глубина столешницы основного ряда, мм':'Глубина столешницы, мм',f.worktopDepth,200,1200,v=>{f.worktopDepth=v;});
+    number('worktopDepth',f.id==='base-corner'?'Глубина столешницы основного ряда, мм':'Глубина столешницы, мм',f.worktopDepth,200,1200,v=>this.editDepth(f,'worktopDepth',v));
+    if(this.linkedTop)grid.append(el('small','При изменении глубины оставляем 50 мм от стены и 40 мм на фасад со свесом. Отступ можно задать вручную.'));
     this.stockBox=el('fieldset');this.stockBox.className='ai-picker ai-span';
     this.stockBox.dataset.worktopStock='';grid.append(this.stockBox);
     if(f.offsets)number('plinthSetback','От закрытого фасада до цоколя, мм',f.offsets.plinth,0,300,v=>{f.offsets={...f.offsets,plinth:v};f.autoPlinth=false;},.5);
-    number('worktopRear','От стены до заднего торца боковины, мм',kitchenBodyRearGap(f),0,300,v=>f.rearGap=v,.5);
+    number('worktopRear','От стены до заднего торца боковины, мм',kitchenBodyRearGap(f),0,300,v=>{f.rearGap=v;this.depthOptions.rear=v;},.5);
     const h=kitchenFootHeight(f);
    const installed=number('installed','От пола до низа столешницы, мм',f.height+h,...heightLimits.map(mm=>mm+h),v=>f.height=v-h);
     installed.readOnly=locked;
@@ -614,6 +645,14 @@ export class AIKitchenUI{
    }
    else if(dryer)this.dryerDoors(select);
    else if(f.sinkDrawer)grid.append(el('small','Снизу две двери, сверху выдвижной фасад. Изменить исполнение можно в разделе «Мойка».'));
+   else if(f.id==='base-corner'){
+    const side=select('swing','Сторона угла',f.swing,[['left','Слева · петли слева'],['right','Справа · петли справа']],value=>{
+     if(f.swing===value)return;
+     f.swing=value;f.hingeSettings=null;this.hingeSide=value;
+     if(this.returnArm?.id)this.returnDirty=true;
+    });
+    cornerHands(grid,value=>{side.value=value;side.onchange();},f.swing);
+   }
    else if(hasDoors&&!vmud(f)&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&!['tall-appliance','tall-cargo'].includes(f.id)?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;delete f.vitrineLeftWidth;});
    if(glass&&f.swing==='pair'){
     const manual=f.vitrineLeftWidth!=null;
@@ -1725,6 +1764,29 @@ export class AIKitchenUI{
   this.partKey=key;this.tab='materials';this.render();
   this.form.querySelector('[name=part]')?.scrollIntoView({block:'nearest'});
  }
+ editDepth(fields,key,value,second=false){
+  if(!(second?this.returnArm.worktopEnabled:this.linkedTop)){
+   fields[key]=value;return;
+  }
+  const options=second?this.returnDepthOptions:this.depthOptions;
+  setCornerDepth(fields,key,value,options);
+  if(!Number.isInteger(value)||value<100)return;
+  const write=(name,mm)=>{
+   const input=this.form.elements.namedItem(name);
+   if(input&&Number.isFinite(mm))input.value=String(mm);
+  };
+  if(key==='worktopDepth')write(second?'returnDepth':'depth',fields.depth);
+  else write(second?'returnTop':'worktopDepth',fields.worktopDepth);
+  write(second?'returnRear':'worktopRear',fields.rearGap);
+  if(!second){this.cornerDepthEdited=true;return;}
+  try{
+   const root=this.fields;
+   root.width=cornerWidthForReturn(root,fields,this.preferredCornerWidth);
+   write('width',root.width);
+   this.returnOverhang=cornerWorktopFit(fields).overhang;
+   write('returnOverhang',this.returnOverhang);
+  }catch{ /* draw() displays the construction error while the input is incomplete. */ }
+ }
  returnControls(grid,number,select){
   const arm=this.returnArm,r=arm.fields;
   const section=el('fieldset');section.className='ai-span';section.append(el('legend','Примыкающее плечо'));grid.append(section);
@@ -1742,9 +1804,9 @@ export class AIKitchenUI{
   if(r.id==='base-swing')put(number('returnWidth','Ширина примыкающей тумбы, мм',r.width,200,1200,v=>{r.width=v;if(v>600)r.swing='pair';this.returnDirty=true;}));
   const [minDepth,maxDepth]=cabinetSizeLimits(r.id).depth;
   const returnDepth=put(number('returnDepth','Глубина корпуса примыкающей тумбы, мм',r.depth,minDepth,maxDepth,v=>{
-   r.depth=v;this.returnDirty=true;
+   this.editDepth(r,'depth',v,true);this.returnDirty=true;
   }));
-  put(number('returnTop','Глубина примыкающей столешницы, мм',r.worktopDepth,200,1200,v=>{r.worktopDepth=v;this.returnDirty=true;}));
+  put(number('returnTop','Глубина примыкающей столешницы, мм',r.worktopDepth,200,1200,v=>{this.editDepth(r,'worktopDepth',v,true);this.returnDirty=true;}));
   if(r.id==='base-swing'){
    const profiles=['118124','67698','75975'];
    if(!profiles.includes(r.handle))arm.ordinaryHandle=r.handle;
@@ -1754,7 +1816,7 @@ export class AIKitchenUI{
     this.returnDirty=true;
    }));
   }
-  put(number('returnRear','Задний отступ примыкающей тумбы, мм',kitchenBodyRearGap(r),0,300,v=>{r.rearGap=v;this.returnDirty=true;},.5));
+  put(number('returnRear','Задний отступ примыкающей тумбы, мм',kitchenBodyRearGap(r),0,300,v=>{r.rearGap=v;this.returnDepthOptions.rear=v;this.returnDirty=true;},.5));
   let fittedDepth,fitButton,fitStatus;
   if(arm.worktopEnabled){
    if(this.returnOverhang==null){
@@ -1765,7 +1827,10 @@ export class AIKitchenUI{
      if(overhang>=0)this.returnOverhang=Math.round(overhang*2)/2;
     }catch{ /* The drawing reports unsolved dimensions below. */ }
    }
-   put(number('returnOverhang','Желаемый свес от фасада, мм',this.returnOverhang,0,1200,v=>this.returnOverhang=v,.5));
+   put(number('returnOverhang','Желаемый свес от фасада, мм',this.returnOverhang,0,1200,v=>{
+    this.returnOverhang=v;
+    if(Number.isFinite(v))this.returnDepthOptions.front=v+(r.bodyThickness??18);
+   },.5));
    fitStatus=el('p');fitStatus.setAttribute('role','status');
    fitButton=button('Подогнать глубину этой тумбы',()=>{
     r.depth=fittedDepth;returnDepth.value=fittedDepth;this.returnDirty=true;this.draw();
@@ -1835,7 +1900,8 @@ export class AIKitchenUI{
     if(blind){blind.value=Number.isFinite(b)?b:'';blind.readOnly=true;}
     fitCornerOpening(f,b);f.workshop.blind=b;
    }
-   output.textContent='Глухая часть '+b+' мм · проём '+(w-b)+' мм · ширина фасада '+(w-b-3)+' мм'+
+   output.textContent=(w!==this.preferredCornerWidth?'Ширина угловой тумбы изменена до '+w+' мм, чтобы проём был от 300 до 600 мм. ':'')+
+    'Глухая часть '+b+' мм · проём '+(w-b)+' мм · ширина фасада '+(w-b-3)+' мм'+
     (handles?' · Три планки по 50 мм · зазор до фасада 1,5 мм':'');
   };
  }
@@ -2212,13 +2278,13 @@ export class AIKitchenUI{
    const fields=this.fields;
    if(this.inherited){
     const changes=kitchenManualOverrides(this.originalFields,fields);
-    fields.kitchenOverrides=this.manual?changes:changes.filter(k=>['gaps','construction'].includes(k));
+    fields.kitchenOverrides=this.manual?changes:changes.filter(k=>['gaps','construction'].includes(k)||this.cornerDepthEdited&&['depth','worktopDepth'].includes(k));
    }
    if((isTall(fields.id)||fields.id==='wall-loft')&&this.planning){
     const changed=kitchenManualOverrides(this.originalFields,fields);
     if(changed.length)fields.kitchenOverrides=[...new Set([...(fields.kitchenOverrides??[]),...changed])];
    }
-   const args={fields,worktopChoice:this.worktopChoice,current:this.current,replaceSource:this.replaceSource,heightIds:targets,materialRoles:[...this.changedRoles],
+   const args={fields,linkCornerDepth:this.cornerDepthEdited,worktopChoice:this.worktopChoice,current:this.current,replaceSource:this.replaceSource,heightIds:targets,materialRoles:[...this.changedRoles],
     wholeKitchen:this.wholeKitchen,projectFixing:this.projectFixing,fixture:this.fixture,stamp:this.stamp,returnFields:this.returnDirty?this.returnArm.fields:null};
    if(fields.kitchenHood){
     if(assistantStamp(a)!==this.stamp)throw Error('Проект изменился. Откройте настройки заново.');

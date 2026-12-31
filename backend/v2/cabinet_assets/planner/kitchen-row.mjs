@@ -17,7 +17,7 @@ import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs?v=2
 import {draftKitchen} from './hood-project.mjs';
 import {selectedCarcass} from './assistant-model.mjs';
 import {kitchenModels,kitchenFields,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261211-compact-corner';
-import {resolveUpperCorner,applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen,kitchenMaterials} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
+import {CORNER_REAR_GAP,resolveUpperCorner,applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen,kitchenMaterials} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenGroup,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs?v=20261210-loft-hardware';
@@ -536,6 +536,9 @@ export class KitchenRowUI{
   }
   if(draft&&a.template(draft)?.production?.wall_special?.fixed_native)this.width.disabled=true;
   this.turnDepth=null;
+  if(this.model==='base-corner'){
+   this.hand=select('Сторона угла',[['left','Левый угол'],['right','Правый угол']],this.state().members.length?'right':'left',()=>this.update());
+  }
   if(this.model==='wall-corner'){
    this.hand=select('ВМУД1 · сторона угла',[['left','Влево'],['right','Вправо']],this.state().members.length?'right':'left',()=>{
     this.turnDepth.value='';this.update();
@@ -603,6 +606,7 @@ export class KitchenRowUI{
     const it={...draft,...position},error=a.validate(it);if(error)throw Error(error);a.insert(it);id=it.item_id;
    }else{
     const fields=this.turnDepth?this.cornerForRow(row,width):standardFields(a,this.model);fields.width=width;if(this.model==='wall-dryer')setDryerWidth(fields,width);if(fields.basketArticle){setBasketWidth(fields,width);if(width===450&&this.model==='base-geo')fields.depth=Math.max(525+(fields.backMount?.offset??0)+(fields.backMount?.width??0),fields.depth);}if(width>600&&!this.model.endsWith('-corner'))fields.swing='pair';
+    if(this.model==='base-corner'){fields.swing=this.hand.value;fields.rearGap=CORNER_REAR_GAP;}
     const spec=kitchenSpec(fields),box=surroundLayout(spec),position=nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation,center);
     const test={item_id:'row-preview',module_type:'blank',base:'wall',...position,width:box.width,depth:box.depth,height:box.height-box.minY,elevation_mm:spec.elevation+box.minY};
     const issue=placementError(test,kitchenPlacementItems(a.items),a.room);if(issue)throw Error(issue);

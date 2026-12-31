@@ -870,15 +870,21 @@ def corner_joint(page, projects, pid):
     edit('size')
     form.locator('[name=returnDepth]').fill('400')
     form.locator('[name=returnDepth]').press('Tab')
+    expect(form.locator('[name=returnTop]')).to_have_value('490')
+    expect(form.locator('[name=returnRear]')).to_have_value('50')
     apply()
     def geometry():
         return sorted((p['item_id'],p['x'],p['z'],p['width'],p['depth']) for p in projects.projects[pid]['scene']['items'])
     before=geometry()
     edit('size')
+    # Recreate the measured Gola fixture with an explicit rear and overhang.
+    form.locator('[name=returnRear]').fill('71.5')
+    form.locator('[name=returnOverhang]').fill('10.5')
     form.locator('[name=returnTop]').fill('500')
     form.locator('[name=returnTop]').press('Tab')
+    expect(form.locator('[name=returnDepth]')).to_have_value('400')
     apply()
-    assert before==geometry()
+    assert before!=geometry()
     # Previously saved kitchens contain two attached back-axis blanks per corner.
     scene=projects.projects[pid]['scene']
     filler=next(p for p in scene['items'] if p['item_id']==ids['corner']+':corner-filler')
@@ -933,7 +939,7 @@ def corner_joint(page, projects, pid):
     assert front_rail['position']['y']-axes[-1]>=32.8-1e-6
     edit('size')
     form.get_by_label('Примыкание угла',exact=True).select_option('edge')
-    form.get_by_label('Открывание',exact=True).select_option('right')
+    form.locator('[data-corner-hand="right"]').click()
     form.get_by_label('Наполнение угла',exact=True).select_option('shelf')
     apply()
     measured=page.evaluate("""async id=>{
@@ -947,7 +953,7 @@ def corner_joint(page, projects, pid):
     assert measured[:3]==[120,18,2] and all(h==['65559',ids['corner']+':corner-filler',ids['corner']+':door-right','right'] for h in measured[3:]),measured
     # Restore the hand whose neighbour is on this wall before testing an installed L-shaped joint.
     edit('size')
-    form.get_by_label('Открывание',exact=True).select_option('left')
+    form.locator('[data-corner-hand="left"]').click()
     apply()
     # Apply project defaults through the same dialog an operator uses, then reopen the saved scene.
     page.locator('#kitchen-row-open').click()

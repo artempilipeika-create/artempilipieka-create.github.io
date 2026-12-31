@@ -100,10 +100,14 @@ def check_one_card(page, attr, code):
     card=page.locator(f'#module-catalogue [data-{attr}="{code}"]').first
     hood=card.get_attribute('data-ai-kitchen')=='wall-hood'
     dom_click(card)
+    if attr=='ai-kitchen' and code in ('base-corner','wall-corner'):
+        turn=page.get_by_role('dialog',name='Сторона угла')
+        expect(turn.locator('[data-corner-hand]')).to_have_count(2)
+        turn.locator('[data-corner-hand="left"]').click()
     page.wait_for_function('() => document.getElementById("ai-kitchen-dialog").open || MF_PLANNER.adapter.items.length>0')
     ai=page.locator('#ai-kitchen-dialog')
     if attr=='ai-kitchen' and code in ('base-corner','wall-corner'):
-        # A regular click creates a complete turn and selects its new cabinet.
+        # Choosing the side creates a complete turn and selects its new cabinet.
         pair=page.evaluate("""() => {
             const {adapter:a,aiKitchen}=MF_PLANNER;
             const groups=new Map(a.items.map(i=>[i.assistant_carcass.group_id,i.assistant_carcass]));

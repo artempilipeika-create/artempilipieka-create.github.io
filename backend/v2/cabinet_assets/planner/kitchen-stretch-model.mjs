@@ -22,6 +22,24 @@ const equipment=new Map([
 ]);
 export const kitchenEquipment=model=>equipment.get(model);
 
+// Each catalogue width needs a usable pointer interval. A 150/151 pair
+// otherwise occupies less than one pixel when the whole kitchen is visible.
+export function kitchenKitDragWidth(steps,start,pixels,unit){
+ const sign=Math.sign(pixels),distance=Math.abs(pixels);
+ const choices=steps.filter(w=>(w-start)*sign>0);
+ if(sign<0)choices.reverse();
+ let width=start,threshold=5;
+ for(const w of choices){
+  if(width!==start){
+   const mid=Math.abs((w+width)/2-start)*unit;
+   threshold=Math.max(threshold+12,mid-(Math.abs(w-width)===1?2:0));
+  }
+  if(distance<threshold)break;
+  width=w;
+ }
+ return width;
+}
+
 // Both the arrows and + must select the very same SKU and front datum.
 export function sizeKitchenKit(f,key){
  if(['cargo','geo','sinkGeo'].includes(key))setBasketWidth(f,f.width);
@@ -173,6 +191,21 @@ function freeRoom(adapter,row,sign,left,right){
 }
 
 export function planKitchenStretch(adapter,item,settings={}){
+ // A grab on the wall or joint side of a kit still changes its size.
+ // Keep that edge pinned and move the free one. An explicit anchor,
+ // a lock or a manually fixed run must never be overridden.
+ if(settings.autoEdge&&settings.dir!=='both'&&!settings.locks?.size&&kitchenEquipment(item.assistant_carcass?.spec.kitchenModel)?.steps.length>1){
+  const plan=planWidth(adapter,item,{...settings,partial:true},false);
+  if(plan.exact)return plan;
+  const other=settings.dir==='left'?'right':'left';
+  const alternative=planWidth(adapter,item,{...settings,dir:other,partial:true},false);
+  if(alternative.exact)return alternative;
+  if(settings.keep){
+   const free=planWidth(adapter,item,{...settings,keep:false,partial:true},false);
+   if(free.exact)return free;
+  }
+  if(settings.partial)return Math.abs(alternative.width-settings.width)<Math.abs(plan.width-settings.width)?alternative:plan;
+ }
  return planWidth(adapter,item,settings,false);
 }
 function planWidth(adapter,item,{width,dir='both',keep,locks=new Map(),partial=false},replacing){

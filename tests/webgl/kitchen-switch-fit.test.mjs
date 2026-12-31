@@ -7,7 +7,7 @@ import {cabinetPlacementItems} from '../../backend/v2/cabinet_assets/planner/war
 import {startKitchenPlanning} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 import {moduleSwitchOptions,applyModuleSwitch,rememberModuleSwitch} from '../../backend/v2/cabinet_assets/planner/kitchen-switch-model.mjs';
 import {ovenPlan} from '../../backend/v2/cabinet_assets/planner/kitchen-workshop.mjs';
-import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch} from '../../backend/v2/cabinet_assets/planner/kitchen-stretch-model.mjs';
+import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch,kitchenKitDragWidth} from '../../backend/v2/cabinet_assets/planner/kitchen-stretch-model.mjs';
 import {localPoint,worldPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 
 function project(span=5000){
@@ -170,6 +170,46 @@ test('Dedicated appliances keep their identity and catalogue widths from both ar
  }
 });
 
+test('A short cargo drag picks adjacent sizes, including 150 and 151 at different zoom levels',()=>{
+ const sizes=[150,151,200,300,400];
+ for(const unit of [.03,.28,.57,1,3]){
+  for(const [a,b] of [[150,151],[151,200],[200,300],[300,400]]){
+   assert.equal(kitchenKitDragWidth(sizes,a,2,unit),a);
+   assert.equal(kitchenKitDragWidth(sizes,a,9,unit),b);
+   assert.equal(kitchenKitDragWidth(sizes,b,-9,unit),a);
+  }
+  assert.equal(kitchenKitDragWidth(sizes,400,-1200,unit),150);
+  assert.equal(kitchenKitDragWidth(sizes,150,1200,unit),400);
+ }
+});
+
+test('Automatic cargo drags on either edge resize away from the closed wall or corner',()=>{
+ for(const swing of ['left','right']){
+  const a=project();startKitchenPlanning(a);
+  const {cornerId,mateId}=insertCornerPair(a,'base-corner',{swing});
+  apply(a,'cargo',200);
+  const pos=()=>a.items.find(p=>p.assistant_carcass?.group_id===cornerId).assistant_carcass.position;
+  const before=structuredClone(pos());
+  for(const dir of ['left','right'])for(const width of [300,400,200,151,150]){
+   const panel=a.items.find(p=>p.assistant_carcass?.group_id===mateId);
+   const plan=planKitchenStretch(a,panel,{dir,width,partial:true,autoEdge:true});
+   assert.equal(plan.width,width);
+   a.state.items=buildKitchenStretch(a,plan);
+   assert.deepEqual(pos(),before);
+   assert.equal(cornerMate(a,cornerId),mateId);
+   assert.equal(a.items.find(p=>p.assistant_carcass?.group_id===mateId).assistant_carcass.spec.width,width);
+  }
+ }
+ for(const index of [0,2]){
+  const {a}=row(index);
+  apply(a,'cargo',200);
+  const dir=index?'right':'left';
+  const p=planKitchenStretch(a,a.selected,{dir,width:300,partial:true,autoEdge:true});
+  assert.equal(p.width,300);
+  assert.equal(widths({items:buildKitchenStretch(a,p)}).reduce((a,b)=>a+b),1800);
+ }
+});
+
 test('Insufficient free space cannot create a partial-width kit, even during preview',()=>{
  const {a,ids}=row();
  apply(a,'cargo',200);
@@ -177,6 +217,7 @@ test('Insufficient free space cannot create a partial-width kit, even during pre
  const preview=planKitchenStretch(a,a.selected,{width:298,dir:'left',partial:true,locks});
  assert.equal(preview.width,200);
  assert.equal(preview.exact,false);
+ assert.equal(planKitchenStretch(a,a.selected,{width:300,dir:'left',partial:true,locks,autoEdge:true}).width,200);
  assert.throws(()=>planKitchenStretch(a,a.selected,{width:300,dir:'left',locks}),/соседей/);
  assert.ok(option(a,'cargo',300,{dir:'left',locks}).disabled);
 });

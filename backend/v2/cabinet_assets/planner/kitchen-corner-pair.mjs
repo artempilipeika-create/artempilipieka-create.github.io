@@ -2,7 +2,7 @@
 // Imports, layout generators and edits still create exactly their supplied parts.
 import {kitchenFields,kitchenSpec} from './ai-kitchen.mjs';
 import {standardFields,detachedAdapter,saveKitchen,alignUpperCorner,upperCornerTargets,
- blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs';
+ blindFromReturn,fitCornerOpening,CORNER_REAR_GAP} from './ai-kitchen-project.mjs';
 import {selectedCarcass} from './assistant-model.mjs';
 import {cabinetEnvelope,cabinetPlacementItems,cabinetChange} from './cabinet-actions.mjs';
 import {cornerReturnPlacement,cornerSpec,rotateXZ,elevation,placementError} from './furniture-core.mjs';
@@ -41,6 +41,7 @@ function attach(draft,cornerId){
   // generating a single continuous plinth and the 50 mm front trim.
   const current=selectedCarcass(draft);
   const f=kitchenFields('base-corner',s,draft.state.kitchenShelfFixing,current.items.find(p=>p.countertopDepthMm!=null)?.countertopDepthMm);
+  fields.rearGap=CORNER_REAR_GAP;
   saveKitchen(draft,{current,fields:f,returnFields:fields});
  }
  const mate=cornerMate(draft,cornerId);
@@ -103,6 +104,7 @@ export function insertCornerPair(a,id,{swing,rowPosition}={}){
   alignUpperCorner(fields,upperCornerTargets(draft));
   fields.width=Math.min(1200,Math.max(o.blind+300,Math.min(fields.width,o.blind+upperOpeningMax(o))));
  }else{
+  fields.rearGap=mateFields.rearGap=CORNER_REAR_GAP;
   const blind=blindFromReturn(fields,mateFields);
   if(fields.width-blind>=300&&fields.width-blind<=600)fields=fitCornerOpening(fields,blind,mateFields);
  }
