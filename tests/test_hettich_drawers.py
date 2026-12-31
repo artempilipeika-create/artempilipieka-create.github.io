@@ -24,6 +24,18 @@ def test_catalogue_search_only_links_qualified_hettich_rows():
             kitchen_guide_depth(system,700,300,n)
 
 
+def test_runner_pin_is_specific_to_system_and_mount():
+    from backend.v2.assistant_model import DrawerFace, HiddenDrawer
+    from pydantic import ValidationError
+
+    assert DrawerFace(height=357,system='ht-qv6-i',guideLength=420).guideLength==420
+    for system,n in [('ht-qv6',420),('ht-qv6',450),('ht-q25hd',500),('av-101',750),('legrabox-c',420)]:
+        with pytest.raises(ValidationError):
+            DrawerFace(height=357,system=system,guideLength=n)
+    with pytest.raises(ValidationError):
+        HiddenDrawer(behind=1,system='legrabox-inner-m',guideLength=420)
+
+
 def test_swapping_hettich_updates_the_cut_and_quantity():
     def bom(system,width,depth):
         rows,note=hardware_for({'item_id':'qa:drawer-0-0-bottom','width':width,'module_type':'blank',

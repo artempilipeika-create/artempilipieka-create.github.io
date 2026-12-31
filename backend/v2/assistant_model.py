@@ -803,6 +803,15 @@ class WoodenDrawerGuide(StrictModel):
         return self
 
 
+def _check_pinned_runner(system, length):
+    if length is None:
+        return
+    sizes=METAL_DRAWER_KITS.get(system,{}).get('sizes',[])
+    if not any(k.get('length')==length and not k.get('missing')
+               for size in sizes for k in size.get('kits',[])):
+        raise ValueError('У выбранной системы нет такого комплекта направляющих.')
+
+
 class DrawerFace(StrictModel):
     grain: Literal['length','width'] | None = Field(default=None,exclude_if=lambda v:v is None)
     guide: WoodenDrawerGuide | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -821,6 +830,11 @@ class DrawerFace(StrictModel):
     handle: FacadeFitting | None = Field(default=None,exclude_if=lambda v:v is None)
     height: StrictMillimetres | None = Field(ge=75,le=3000)
     width: float | None = Field(default=None,ge=40,le=1200,multiple_of=.5,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def matching_runner(self):
+        _check_pinned_runner(self.system,self.guideLength)
+        return self
 
     def wall_stock(self, role):
         if role=='rear':
@@ -846,6 +860,12 @@ class HiddenDrawer(StrictModel):
     behind: int = Field(strict=True,ge=0,le=1)
     system: Literal['legrabox-inner-m','legrabox-inner-c','aq-inner-88','aq-inner-88-graphite',
                     'aq-inner-203','aq-inner-203-graphite','slimbox-inner']
+
+
+    @model_validator(mode='after')
+    def matching_runner(self):
+        _check_pinned_runner(self.system,self.guideLength)
+        return self
 
 
 class SwingReturn(StrictModel):
