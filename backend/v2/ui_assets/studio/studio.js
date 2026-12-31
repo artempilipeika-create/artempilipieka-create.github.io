@@ -576,6 +576,7 @@ function studioRequest(){
 }
 async function checkExportAccess(){
  const seq=++accessSeq;
+ $('#importer').removeAttribute('href');
  const msg=$('#accessMessage'),build=$('#b3d');
  msg.textContent='Проверяем доступ…';
  build.disabled=true;
@@ -589,6 +590,7 @@ async function checkExportAccess(){
   const canImport=account?.capabilities?.constructor_bazis_export===true;
   build.disabled=!canBuild;build.hidden=!canBuild;
   $('#nativeLogin').hidden=!!account;
+  if(canImport)$('#importer').href='/account/planner/bazis-drawers-import.js?v=9.9.105';
   $('#exchange').hidden=$('#importer').hidden=!canImport;
   msg.textContent=!account?'Войдите в аккаунт с доступом к БАЗИС. После входа вернитесь к этой вкладке.':
    !canBuild?'Для сборки .b3d нужен отдельный доступ в кабинете.':
