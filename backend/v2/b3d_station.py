@@ -477,7 +477,8 @@ def studio_document(data):
 
 
 def enqueue(settings, request, uid, scope, data):
-    if 'studio' in data:
+    studio = 'studio' in data
+    if studio:
         # Same per-user grants, worker and spool limits as the constructor.
         if scope:
             require(scope in permitted_scopes(settings, {scope}), 403)
@@ -501,6 +502,9 @@ def enqueue(settings, request, uid, scope, data):
         job = new_job(root, name, digest(raw), len(data['items']), scope=scope)
         job.update(editable=editable, warnings=notes, partial=bool(notes), fingerprint=fingerprint,
                    submitted=time.time_ns(), queued_offline=station_status(root, scope) == 'off')
+        # Provenance is set only for server-rendered Studio items, never native uploads.
+        if studio and all(i.get('cabinet_block', {}).get('id') == 'studio-slide-1' for i in data['items']):
+            job['studio_block'] = 'studio-slide-1'
         # A busy station is online. Bind the choice to the original request,
         # even if the machine changes state before the next mail worker tick.
         if job['queued_offline']:
@@ -511,6 +515,16 @@ def enqueue(settings, request, uid, scope, data):
         write(path(root, job['id'], '.input'), raw)
         save(root, job)
         return public(job)
+
+
+# Exact advisories from studio_native.mjs that the verified R03 assembly supersedes.
+COUPE_PREVIEW_NOTES = frozenset({
+    'Эскиз для редактирования. Без присадки, крепежа, петель и направляющих ящиков. Перед изготовлением проверьте материалы и кромки.',
+    'Без фрагмента БАЗИС «Штанга» (3 шт.).',
+    'Без фрагмента БАЗИС «Вертикальный профиль» (6 шт.).',
+    'Без фрагмента БАЗИС «Горизонтальный профиль» (6 шт.).',
+    'Двери купе закрыты. Направляющие показаны по габаритам профиля. Ролики и механизмы не установлены.',
+})
 
 
 def accept(root, job, data):
@@ -551,6 +565,13 @@ def accept(root, job, data):
             require(False, 409)
         os.replace(part, path(root, key, '.b3d'))
         path(root, key, '.input').unlink(missing_ok=True)
+        # The paired worker repeats its notes on each chunk. Only reconcile a
+        # complete, verified file. Keep all other notes, including drawer access.
+        if (job.get('editable') and job.get('studio_block') == 'studio-slide-1'
+                and stats['loaded'] == job['expected'] == 46 and stats['panels'] == 47
+                and any(t.startswith('Купе R03 · Modus MS 161') and t in job['warnings'] for t in extra)):
+            job['warnings'] = [t for t in job['warnings'] if t not in COUPE_PREVIEW_NOTES]
+            job['partial'] = True
         job.update(state='ready', expires=int(time.time()) + LIFETIME)
     save(root, job)
     return {'state': job['state'], 'offset': offset + len(block), 'hash': sha}

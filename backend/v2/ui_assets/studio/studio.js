@@ -615,8 +615,11 @@ function openExports(nativeOnly){
  $('#fileOptions').hidden=nativeOnly;
  $('#exportTitle').textContent=nativeOnly?'Выгрузка в БАЗИС':'Скачать модель';
  $('#exportInfo').textContent=presets[s.type].name+' · '+sizeText(s);
- const omissions={rack:'Штанги не включены. Стойки показаны условно.',slide:'Двери в закрытом положении. Направляющие показаны условно. Рамки и штанги не включены.',ward:'Штанги и ручки не включены. Глубина на сайте учитывает выступ ручек.',kit:'Без опор. Высота учитывает ножки и столешницу.'};
- $('#nativeNotes').textContent='Редактируемые детали для проверки размеров, без присадки и крепежа. '+omissions[s.type]+(total(s)>3000&&['kit','slide'].includes(s.type)?' Детали длиннее 3 м разделены по стыку секций.':'')+(s.type==='slide'&&!Furniture.access(s).fits?' Двери мешают выдвижению ящиков. Проверьте наполнение.':'');
+ const omissions={rack:'Штанги не включены. Стойки показаны условно.',ward:'Штанги и ручки не включены. Глубина на сайте учитывает выступ ручек.',kit:'Без опор. Высота учитывает ножки и столешницу.'};
+ const note=s.type==='slide'
+   ?'Двери закрыты. Комплектацию и ограничения .b3d смотрите у готового файла. В JSON нет рамок, штанг, роликов, крепежа и присадки. Перед изготовлением проверьте материалы и кромки.'
+   :'Редактируемые детали для проверки размеров, без присадки и крепежа. '+omissions[s.type];
+ $('#nativeNotes').textContent=note+(total(s)>3000&&['kit','slide'].includes(s.type)?' Детали длиннее 3 м разделены по стыку секций.':'')+(s.type==='slide'&&!Furniture.access(s).fits?' Двери мешают выдвижению ящиков. Проверьте наполнение.':'');
  exportsDialog.showModal();exportsDialog.scrollTop=0;checkExportAccess();
 }
 $('#exports').onclick=()=>openExports(false);
