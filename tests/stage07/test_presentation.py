@@ -175,3 +175,20 @@ def test_primary_text_contrast():
     for fg,bg in [('20382c','f6f3eb'),('ffffff','153d2d'),('536459','f6f3eb'),('664812','fff8e8'),('80271d','fff0ed')]:
         a,b=sorted([lum(fg),lum(bg)])
         assert (b+.05)/(a+.05)>=4.5,(fg,bg)
+
+
+def test_home_single_screen_keeps_quick_calculation_available(api):
+    page = api.get('/').text
+    assert page.count('<main ') == 1
+    assert 'id="content"' in page and 'href="#content"' in page
+    assert 'class="mf-wrap forest-front"' in page
+    assert 'forest-calc' not in page and 'mf-showroom-home' not in page
+    assert '<footer' not in page
+    assert 'popovertarget="prepare"' in page
+    assert 'id="prepare" popover="auto"' in page
+    assert 'popovertargetaction="hide"' in page
+    assert 'class="mf-home-quick" action="/constructor" method="get"' in page
+    assert 'data-quick-size="kitchen"' in page and 'data-quick-size="wardrobe"' in page
+    for category in ('kitchen', 'wardrobe', 'coupe', 'dressing'):
+        assert f'data-forest-type="{category}"' in page
+    assert 'href="/account?view=projects"' in page and 'href="/3d/"' in page
