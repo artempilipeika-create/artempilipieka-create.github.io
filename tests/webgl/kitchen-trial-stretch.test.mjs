@@ -68,6 +68,7 @@ for(const key of ['drawer-doors','pantry']){
   assert.equal(native.length,installed.length);
   for(const [i,drawer] of installed.entries()){
    assert.equal(drawer.system,system);
+   assert.ok(!metalDrawerSystems[system].hiddenOnly);
    const {kit}=drawerKit(system,drawer.depth,drawer.height);
    assert.equal(kit.length,450);
    const source=kit.fragment??metalDrawerSystems[system];
@@ -80,4 +81,7 @@ for(const key of ['drawer-doors','pantry']){
 test('trial drawers do not accept swapped inner and outer kits',()=>{
  assert.throws(()=>setup('drawer-doors',0,'aq-inner-88'),/комплект/);
  assert.throws(()=>setup('pantry',0,'legrabox-m'),/комплект/);
+ for(const hidden of ['aq-inner-88','aq-inner-88-graphite']){
+  assert.throws(()=>setup('pantry',0,hidden),/комплект/);
+ }
 });

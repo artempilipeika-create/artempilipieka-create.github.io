@@ -11,7 +11,9 @@ export const kitchenSamples=Object.freeze({
 // A trial has one runner length and one system for the whole bank.
 // Keep external and internal templates separate, including the front hardware.
 export function sampleSystems(key){
- if(key==='pantry')return ['legrabox-inner-m','aq-inner-88','aq-inner-88-graphite','slimbox-inner'];
+ // The two AQ H88 inner fragments are for a hidden box above another
+ // drawer only. They are not independent drawers behind a hinged door.
+ if(key==='pantry')return ['legrabox-inner-m','slimbox-inner'];
  if(key==='drawer-doors')return ['legrabox-m','aq-88','slimbox'];
  return [];
 }

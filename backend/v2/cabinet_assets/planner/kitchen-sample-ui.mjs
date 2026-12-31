@@ -84,7 +84,7 @@ export function sampleCards(sections,choose){
   const b=action('',()=>key==='fold'?foldDialog():choose(key));
   b.className='mf3d-module';b.setAttribute('aria-label',card.title);
   Object.assign(b.dataset,{category,catalogueScope:'kitchen',tags:'ai '+category,kitchenSample:key,
-   width:key==='fold'?'900':'600',search:(card.title+' '+card.detail+(['pantry','drawer-doors'].includes(key)?' blum westline aq linebox aks slimbox':'')).toLowerCase()});
+   width:key==='fold'?'900':'600',search:(card.title+' '+card.detail+(key==='pantry'?' blum aks slimbox':key==='drawer-doors'?' blum westline aq linebox aks slimbox':'')).toLowerCase()});
   const visual=element('span'),img=element('span'),copy=element('span');
   visual.className='studio-card-visual';img.setAttribute('aria-hidden','true');img.className='studio-preview';img.style.display='block';
   setDrawing(img,sampleDrawing(key));visual.append(img);copy.className='mf3d-module-copy';

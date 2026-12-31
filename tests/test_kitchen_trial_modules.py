@@ -31,7 +31,7 @@ def test_workshop_samples_save_round_trip_and_reject_mismatched_parts():
     raw = subprocess.check_output(['node','--input-type=module','-'], input=source.encode(),
                                   cwd=Path(__file__).resolve().parents[1])
     scenes = json.loads(raw)
-    assert len(scenes) == 8
+    assert len(scenes) == 6
     for scene in scenes:
         parsed = Scene.model_validate(scene)
         assert Scene.model_validate_json(parsed.model_dump_json()) == parsed
