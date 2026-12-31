@@ -1,26 +1,134 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#153d2d"><meta name="description" content="Кухонный модуль НМД2-600 в 3D: размеры, корпус, фасады и конструктор кухни Martin Forest."><meta name="robots" content="noindex,nofollow"><title>Студия мебели · НМД2-600 — Martin Forest</title><link rel="stylesheet" href="/ui/site-v2.css"><link rel="icon" href="/ui/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/ui/showroom/showroom.css"></head>
-<body id="top" class="mf-public "><a class="mf-skip" href="#content">К содержимому</a>
-<header class="mf-header"><div class="mf-wrap">
-  <div class="mf-topline"><span class="mf-caption">Мебельные проекты</span>
-    <a class="mf-brand" href="/" aria-label="Martin Forest — главная">Martin Forest<small>МАРТИН ФОРЕСТ</small></a>
-    <span class="mf-caption">Тестовый режим</span>
-    <details class="mf-menu"><summary><span>Меню</span><span class="mf-menu-lines" aria-hidden="true"></span></summary><nav class="mf-menu-panel" aria-label="Мобильная навигация"><a href="/">Главная</a><a href="/3d/">3D-студия</a><a class="mf-account" data-account-link href="/login">Войти</a><a class="mf-cta" href="/constructor">Конструктор</a></nav></details>
-  </div>
-  <div class="mf-navigation"><nav class="mf-nav" aria-label="Основная навигация"><a href="/">Главная</a><a href="/3d/">3D-студия</a></nav><div class="mf-actions"><a class="mf-account" data-account-link href="/login">Войти</a><a class="mf-cta" href="/constructor">Конструктор</a></div></div>
-  
-</div></header><main id="content" class="mf-showroom">
-<section class="mf-wrap mf-showroom-intro"><div><p class="mf-kicker">MARTIN FOREST / СТУДИЯ МЕБЕЛИ</p><h1>Ваша мебель.<br>В каждой детали.</h1></div><p>Рассмотрите модуль со всех сторон, оцените пропорции и начните свой проект.</p></section>
-<section class="mf-wrap mf-product" aria-label="Модель НМД2-600">
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="description" content="Меняйте ширину секций гардеробной и кухни, переставляйте модули и выбирайте отделку в 3D-студии Martin Forest.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#153a2d">
+  <meta name="robots" content="noindex,nofollow">
+  <title>3D-студия · Martin Forest</title>
+  <link rel="icon" href="/ui/favicon.svg">
+  <link rel="preload" href="/ui/studio/dressing.webp" as="image">
+  <link rel="preload" href="/ui/forest/display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/ui/showroom/showroom.css">
+  <link rel="stylesheet" href="/ui/studio/studio.css?v=1">
+  <script defer src="/ui/site-nav.js?v=20261231-forest"></script>
+  <script defer src="/ui/studio/design.js"></script>
+  <script defer src="/ui/studio/scene.js"></script>
+  <script defer src="/ui/studio/studio.js"></script>
+</head>
+<body class="mf-public mf-studio">
+  <a class="skip" href="#content">К содержимому</a>
+  <header class="mast">
+    <a class="brand" href="/" aria-label="Martin Forest — главная"><img src="/ui/forest/brand.svg" alt="Martin Forest" width="245" height="37"><span>3D-студия</span></a>
+    <nav aria-label="Режим просмотра" class="viewTabs">
+      <button data-view="room" aria-pressed="true"><i data-icon="image"></i>Интерьер</button>
+      <button data-view="model" aria-pressed="false"><i data-icon="cube"></i>3D-модель</button>
+    </nav>
+    <div class="workspace-links">
+      <a class="start" href="/constructor" title="Открыть конструктор в новой вкладке. Настройки примера не переносятся." target="_blank" rel="noopener"><span class="long">Открыть </span>конструктор</a>
+      <details class="mf-menu">
+        <summary aria-label="Меню" title="Меню и личный кабинет"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h18 M3 12h18 M3 18.5h18"/></svg></summary>
+        <nav class="mf-menu-panel" aria-label="Мобильная навигация">
+          <a href="/">Главная</a>
+          <a href="/3d/" aria-current="page">3D-студия</a>
+          <a href="/account?view=projects">Мои проекты</a>
+          <a data-account-link href="/login">Войти</a>
+        </nav>
+      </details>
+    </div>
+  </header>
+  <main id="content">
+    <section class="work" aria-label="Демонстрационная сцена">
+      <div id="stage" class="stage">
+        <div class="loading" id="loading">Загружаем интерьер…</div>
+        <canvas id="scene" role="img" aria-label="Секции гардеробной. Выберите секцию, чтобы изменить её ширину и фасады."></canvas>
+        <div id="points"></div>
+        <div class="tools left">
+          <div class="group">
+            <button id="undo" aria-label="Отменить действие" title="Отменить" disabled><i data-icon="undo"></i></button>
+            <button id="redo" aria-label="Повторить действие" title="Повторить" disabled><i data-icon="redo"></i></button>
+            <span class="rule"></span>
+            <button id="reset" aria-label="Вернуть исходный вид" title="Сбросить изменения"><i data-icon="reset"></i></button>
+          </div>
+        </div>
+        <div class="tools right">
+          <div class="group">
+            <button id="night" title="Вечерний свет" aria-label="Вечерний свет" aria-pressed="false"><i data-icon="sun"></i></button>
+            <button id="dims" title="Размеры" aria-label="Показывать размеры" aria-pressed="true"><i data-icon="measure"></i></button>
+            <span class="rule"></span>
+            <button id="expand" title="Развернуть сцену" aria-label="Развернуть сцену" aria-pressed="false"><i data-icon="expand"></i></button>
+          </div>
+        </div>
+        <div id="modelTools" class="group" hidden>
+          <button id="rotL" aria-label="Повернуть влево" title="Повернуть влево"><i data-icon="rotL"></i></button>
+          <button id="front" title="Вид спереди">Спереди</button>
+          <button id="rotR" aria-label="Повернуть вправо" title="Повернуть вправо"><i data-icon="rotR"></i></button>
+          <span class="rule"></span>
+          <button id="explode" title="Раздвинуть секции" aria-label="Раздвинуть секции" aria-pressed="false"><i data-icon="split"></i></button>
+        </div>
+        <div class="note" role="status" hidden></div>
+      </div>
+      <div class="coach">
+        <i data-icon="hand"></i>
+        <span id="hint">Перетащите секцию за середину или потяните за круглую ручку на стыке.</span>
+        <button id="play"><i data-icon="play"></i><span>Показать как</span></button>
+      </div>
+    </section>
+    <aside class="panel" aria-label="Настройки демонстрации">
+      <div class="panel-content">
+        <div class="productTabs" role="group" aria-label="Выберите интерьер">
+          <button data-product="ward" aria-pressed="true"><span class="thumb"><img src="/ui/studio/dressing.webp" alt=""><b><i data-icon="check"></i></b></span>Гардеробная</button>
+          <button data-product="kit" aria-pressed="false"><span class="thumb"><img src="/ui/studio/kitchen.webp" alt=""><b><i data-icon="check"></i></b></span>Кухня</button>
+        </div>
+        <button id="moduleDetails" aria-haspopup="dialog" aria-controls="moduleDemo"><i data-icon="cube"></i>Рассмотреть НМД2-600</button>
+        <div class="sectionTitle">
+          <div><div class="eyebrow" id="position">Секция 2 из 3</div><h1 id="name">Полки и ящики</h1></div>
+        </div>
+        <div id="switchSection" role="group" aria-label="Выбор секции"></div>
+        <div class="sizeRow">
+          <label for="width">Ширина секции</label>
+          <div class="stepper">
+            <button id="minus" aria-label="Уменьшить ширину на 10 мм"><i data-icon="minus"></i></button>
+            <label class="widthBox"><input id="width" aria-label="Ширина в миллиметрах" type="text" inputmode="numeric" pattern="[0-9]*" value="1000" maxlength="4"><span>мм</span></label>
+            <button id="plus" aria-label="Увеличить ширину на 10 мм"><i data-icon="plus"></i></button>
+          </div>
+        </div>
+        <input id="range" type="range" min="600" max="1200" value="1000" step="10" aria-label="Изменить ширину секции">
+        <div class="limits"><span id="lo">600</span><span id="hi">1200 мм</span></div>
+        <div class="rowGroup">
+          <div class="labelrow"><span id="totalTitle">Общая ширина</span><strong id="total">3 000 мм</strong></div>
+          <div class="moveRow"><span>Переставить</span>
+            <div class="moves">
+              <button id="left" aria-label="Переставить секцию влево"><i data-icon="back"></i>Влево</button>
+              <button id="right" aria-label="Переставить секцию вправо">Вправо<i data-icon="next"></i></button>
+            </div>
+          </div>
+        </div>
+        <div class="finishes">
+          <div class="labelrow"><h2>Фасады</h2><button id="facade" role="switch" aria-label="Показать фасады секции" aria-checked="false"><span id="toggleText">Скрыты</span><span class="switch"></span></button></div>
+          <div id="palette" role="group" aria-label="Декор фасадов"></div>
+          <div class="finishDesc"><span id="material">Выберите декор для секции</span></div>
+          <button id="all" type="button"><i data-icon="apply"></i>Применить ко всем секциям</button>
+        </div>
+      </div>
+      <div class="fineprint">Настройки примера не переносятся в проект</div>
+    </aside>
+  </main>
+  <dialog id="moduleDemo" aria-labelledby="moduleTitle">
+    <div class="moduleTop"><h2 id="moduleTitle">Модуль НМД2-600</h2>
+      <form method="dialog"><button aria-label="Закрыть модель" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></form>
+    </div>
+    <section class="mf-wrap mf-product" aria-label="Модель НМД2-600">
 <div class="mf-product-media"><span class="mf-product-badge">Нижний кухонный модуль</span>
-<div class="mf-product-stage" id="showroom-stage"><img src="/ui/showroom/nmd2-front.webp" alt="НМД2-600 — фасады и регулируемые опоры" width="1200" height="1080" fetchpriority="high"></div>
+<div class="mf-product-stage" id="showroom-stage"><img src="/ui/showroom/nmd2-front.webp" alt="НМД2-600 — фасады и регулируемые опоры" width="1200" height="1080" loading="lazy"></div>
 <div class="mf-product-controls" aria-label="Ракурс модели"><button type="button" data-showroom-view="front" aria-pressed="true">Фасады</button><button type="button" data-showroom-view="back" aria-pressed="false">Корпус</button><button type="button" data-showroom-view="detail" aria-pressed="false">Деталь</button></div>
 <div class="mf-scene-settings"><div role="group" aria-label="Обстановка"><span>Обстановка</span><button type="button" data-showroom-room="room" aria-pressed="true" disabled>Шоурум</button><button type="button" data-showroom-room="studio" aria-pressed="false" disabled>Студия</button></div><div role="group" aria-label="Освещение"><span>Свет</span><button type="button" data-showroom-light="daylight" aria-pressed="true" disabled>Дневной</button><button type="button" data-showroom-light="warm" aria-pressed="false" disabled>Тёплый</button></div></div>
 <p class="mf-product-status" id="showroom-status" role="status" aria-live="polite">Включите 3D, чтобы вращать модель.</p></div>
 <div class="mf-product-info"><p class="mf-kicker">КОЛЛЕКЦИЯ КУХОННЫХ МОДУЛЕЙ</p><h2>НМД2-600</h2><p class="mf-product-description">Две распашные двери, внутренняя полка и регулируемые опоры. Лаконичная основа для вашей кухни.</p>
 <dl class="mf-product-dimensions"><div><dt>Ширина</dt><dd>600 <small>мм</small></dd></div><div><dt>Высота с опорами</dt><dd>820 <small>мм</small></dd></div><div><dt>Глубина корпуса</dt><dd>510 <small>мм</small></dd></div></dl>
 <div class="mf-product-features"><span>Корпус 18 мм</span><span>Два фасада</span><span>Внутренняя полка</span><span>Опоры 100 мм</span></div>
-<button type="button" class="mf-product-action" id="showroom-start">Рассмотреть в 3D ↗</button><a class="mf-product-secondary" href="/constructor.html">Открыть конструктор кухни ↗</a>
+<button type="button" class="mf-product-action" id="showroom-start" disabled>Рассмотреть в 3D ↗</button><a class="mf-product-secondary" href="/constructor?product=kitchen">Открыть конструктор кухни ↗</a>
 <p class="mf-product-fineprint">Нейтральный цвет показан для примера. Декор выбирается в конструкторе. Высота корпуса — 720 мм, глубина с фасадами — 531 мм. Столешница подбирается отдельно.</p></div>
 </section>
 <section class="mf-wrap mf-furniture-examples" aria-labelledby="furniture-examples-title">
@@ -36,5 +144,7 @@
     </figure>
   </div>
 </section>
-<section class="mf-wrap mf-showroom-notes" aria-label="Возможности конструктора"><article class="mf-showroom-note"><span>01</span><h3>Выберите модуль</h3><p>Нижние и верхние шкафы, пеналы и угловые решения — в едином каталоге.</p></article><article class="mf-showroom-note"><span>02</span><h3>Настройте под себя</h3><p>Измените размеры, выберите компоновку и материалы корпуса и фасадов.</p></article><article class="mf-showroom-note"><span>03</span><h3>Сохраните проект</h3><p>Продолжайте работу в личном кабинете. Деталировка проверяется перед изготовлением.</p></article></section>
-</main><footer class="mf-footer"><div class="mf-wrap mf-footer-bottom"><span>© Martin Forest</span><a href="/constructor">Конструктор</a><a href="#top">Наверх ↑</a></div></footer><script src="/ui/site-nav.js" defer></script><script type="module" src="/ui/showroom/viewer.mjs"></script></body></html>
+  </dialog>
+  <noscript>Для интерактивного просмотра включите JavaScript в браузере.</noscript>
+</body>
+</html>
