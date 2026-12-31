@@ -831,7 +831,9 @@ def corner_joint(page, projects, pid):
         page.evaluate("""([id,tab])=>{const a=MF_PLANNER;
             a.adapter.select(a.adapter.items.find(p=>p.item_id===id+':bottom').item_id);
             a.aiKitchen.edit(tab);}""",[ids['corner'],tab])
-        expect(form).to_be_visible()
+        # A cold software WebGL preview can occupy the renderer past the
+        # default five-second assertion window. Still require the real dialog.
+        expect(form).to_be_visible(timeout=20000)
     def apply():
         form.get_by_role('button',name='Применить изменения').click()
         if form.is_visible():

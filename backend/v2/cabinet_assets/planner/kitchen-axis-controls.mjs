@@ -117,7 +117,7 @@ export class KitchenAxisControls {
  get busy(){return !!this.edit;}
  start(key){
   const {adapter:a,interaction}=this.app,n=this.nodes[key];
-  if(!this.target||n.box.hidden||!interaction.editable()||this.ui.stretch.busy)return false;
+  if(!this.target||n.box.hidden||n.input.readOnly||!interaction.editable()||this.ui.stretch.busy)return false;
   this.edit={key,target:this.target,stamp:assistantStamp(a),before:Number(n.input.value),unit:this.unit};
   return true;
  }
