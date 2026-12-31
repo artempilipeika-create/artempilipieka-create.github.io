@@ -951,6 +951,17 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 #planner-assistant-dialog .mf-fitting-choice small{font-weight:400}
 #planner-assistant-dialog [data-installed-fitting] > small{display:block;margin:6px 0;line-height:1.45}
 #planner-assistant-dialog .wardrobe-figure [data-front-height-seam]{cursor:ns-resize;touch-action:none}
+#planner-assistant-dialog [data-shelf-xray-toggle]{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 12px;color:#195a47;border:1px solid #9bbfb0;background:#f6faf8;border-radius:8px}
+#planner-assistant-dialog [data-shelf-xray-toggle][aria-pressed=true]{color:white;background:#185942;border-color:#185942}
+.wardrobe-figure svg[data-shelf-xray] :is([data-door-id],[data-modus-outline],[data-modus-grip]){opacity:.23;pointer-events:none}
+.wardrobe-figure svg[data-shelf-xray] :is([data-front-seam],[data-front-cut]){visibility:hidden}
+.wardrobe-figure svg[data-shelf-xray] .wardrobe-seam-pick path{stroke:#2172ab;stroke-width:3;stroke-dasharray:none}
+.wardrobe-figure svg[data-shelf-xray] [data-door-shelf-pick] text:first-of-type{display:none}
+.wardrobe-figure svg[data-shelf-xray] .wardrobe-shelf-number{display:inline;fill:#155a90}
+.wardrobe-figure svg[data-shelf-xray] [data-door-shelf-pick]:not(.wardrobe-seam-pick) rect{fill:#eef7ff;stroke:#2172ab}
+.wardrobe-figure svg[data-shelf-xray] .wardrobe-seam-pick:is([data-snap-target],:hover,:focus-visible) path{stroke:#146447;stroke-width:5}
+.wardrobe-figure svg[data-shelf-xray] [data-door-shelf-pick]:not(.wardrobe-seam-pick):is([data-snap-target],:hover,:focus-visible) rect{fill:#146447;stroke:#146447}
+.wardrobe-figure svg[data-shelf-xray] [data-door-shelf-pick]:is([data-snap-target],:hover,:focus-visible) .wardrobe-shelf-number{fill:white}
 #planner-assistant-dialog .wardrobe-figure [data-front-cut]{cursor:pointer}
 #planner-assistant-dialog .wardrobe-figure [data-front-cut]:is(:focus,:hover) rect{fill:#d6eafa;stroke-width:1.3}
 #planner-assistant-dialog .wardrobe-figure :is([data-front-seam],[data-front-height-seam]):is(:focus,:hover) rect{stroke:#173f34;stroke-width:1.3}

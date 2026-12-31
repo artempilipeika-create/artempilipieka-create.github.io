@@ -403,6 +403,9 @@ dialog.kitchen-parameters{
 #kitchen-switch .mf-fit-widths,#kitchen-switch .mf-fit-actions{display:flex;flex-wrap:wrap;gap:5px}
 #kitchen-switch .mf-fit button{flex:1;background:white;border-color:#cddacf;padding:8px;border-radius:8px;min-height:36px;white-space:nowrap;transition:none}
 #kitchen-switch .mf-fit-widths button{min-width:60px}
+#kitchen-switch .mf-fit-layout button{display:flex;align-items:center;justify-content:center;gap:6px}
+#kitchen-switch .mf-fit-layout svg{width:35px;height:35px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round}
+#kitchen-switch .mf-fit>strong{margin-bottom:-7px;color:#234534;font-size:13px}
 #kitchen-switch .mf-fit-widths button[aria-pressed=true],#kitchen-switch .mf-fit button[data-switch-apply]{background:#205a43;color:#fff;border-color:#205a43}
 #kitchen-switch .mf-fit button[aria-pressed=true]:hover,#kitchen-switch .mf-fit button[data-switch-apply]:enabled:hover{background:#154c36;color:#fff}
 .mf-fit-preview .scene-dimensions{visibility:hidden}

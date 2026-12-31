@@ -111,7 +111,9 @@ export class KitchenStretchUI {
     },options);
     switchUI.wrap.addEventListener('pointermove',e=>{this.pointer={x:e.clientX,y:e.clientY};},options);
     switchUI.wrap.addEventListener('pointerleave',()=>{this.pointer=null;},options);
-    window.addEventListener('blur',()=>this.cancel(),options);
+    // Hiding a focused + or another control also fires an element blur.
+    // Cancel only when the browser window itself loses focus.
+    window.addEventListener('blur',()=>this.cancel(),{signal:options.signal});
     window.addEventListener('keydown',e=>{
       if(e.key==='Escape'&&(this.busy||!this.panel.hidden)){
         e.preventDefault();e.stopPropagation();this.cancel();
@@ -133,7 +135,9 @@ export class KitchenStretchUI {
       if(!['ArrowLeft','ArrowRight'].includes(e.key)||this.busy)return;
       e.preventDefault();
       const direction=(this.vector.x<0?-1:1)*(e.key==='ArrowRight'?1:-1)*(dir==='left'?-1:1);
-      const width=this.info.width+direction*(e.shiftKey?1:5);
+      const {steps,width:current}=this.info;
+      const width=steps?(direction>0?steps.find(n=>n>current):steps.findLast(n=>n<current)):current+direction*(e.shiftKey?1:5);
+      if(width==null)return;
       this.submit(this.target,this.params(width,dir,false));
     };
     return b;
@@ -158,7 +162,8 @@ export class KitchenStretchUI {
       press(b,lock[key]);path.setAttribute('d',padlock(lock[key]));
       b.disabled=key==='width'&&this.info.fixed&&!lock.width;
     }
-    this.hint.textContent=this.info.reason||'Замки действуют до закрытия проекта.';
+    this.hint.textContent=this.info.reason||(this.info.steps?'Ширина по комплекту · '+this.info.steps.join(' / ')+' мм':
+      this.info.cornerSide?'Угол · '+this.info.min+'–'+this.info.max+' мм. Стык закреплён.':'Замки действуют до закрытия проекта.');
   }
   lock(id,key){
     const lock=this.locks.get(id)??{};lock[key]=!lock[key];
@@ -195,7 +200,7 @@ export class KitchenStretchUI {
     const {x,y,unit}=d.vector,change=((e.clientX-d.x)*x+(e.clientY-d.y)*y)*d.orientation;
     if(!d.preview&&Math.abs(change)<2)return;
     if(!d.preview)d.preview=new RowPreview(this.app.scene,this.info);
-    const step=e.shiftKey?1:5,delta=Math.round(change/unit/step)*step;
+    const step=this.info.steps||e.shiftKey?1:5,delta=Math.round(change/unit/step)*step;
     const width=clamp(d.width+delta,this.info.min,this.info.max);
     if(width===d.last)return;d.last=width;
     try{
@@ -249,6 +254,13 @@ export class KitchenStretchUI {
   inCorridor(){
     if(!this.pointer||this.root.hidden||!this.target||!this.info)return false;
     const {x,y}=this.pointer,m=this.info,scene=this.app.scene,top=scene.mode==='top';
+    // On a narrow kit the side arrows sit outside the door. Keep the
+    // target while travelling across the short gap to either arrow.
+    if(m.steps)for(const button of [this.left,this.right]){
+      if(button.hidden)continue;
+      const r=button.getBoundingClientRect();
+      if(x>=r.left-10&&x<=r.right+10&&y>=r.top-8&&y<=r.bottom+8)return true;
+    }
     const controls=[this.bar,...this.switchUI.wrap.querySelectorAll('.mf-stretch-upper')];
     return controls.some(b=>{
       if(b.hidden)return false;
@@ -286,7 +298,7 @@ export class KitchenStretchUI {
     this.keepButton.disabled=m.members.length===1;
     this.input.readOnly=m.fixed;
     if(!this.typing)this.input.value=String(m.width);
-    this.input.title=m.reason||'Введите ширину в мм и нажмите Enter';
+    this.input.title=m.reason||(m.steps?'Допустимая ширина · '+m.steps.join(' / ')+' мм':'Введите ширину в мм и нажмите Enter');
     for(const n of [this.left,this.right,this.center])n.disabled=m.fixed;
     this.left.hidden=this.right.hidden=m.fixed;
     this.center.hidden=m.fixed;
@@ -324,6 +336,8 @@ export class KitchenStretchUI {
     let item=hover||a.selected;
     const retain=this.busy||!this.panel.hidden||owner(item)!==owner(this.target)&&this.inCorridor();
     if(retain&&this.target&&a.items.includes(this.target))item=this.target;
+    if(item?.assistant_carcass&&!s.entries?.get(item.item_id)?.group?.visible)
+      item=a.items.find(p=>owner(p)===owner(item)&&s.entries?.get(p.item_id)?.group?.visible);
     if(!item||!s.entries?.get(item.item_id)?.group?.visible){
       this.root.hidden=true;this.target=this.info=this.cache=null;this.toggleSettings(false);return;
     }
@@ -342,7 +356,7 @@ export class KitchenStretchUI {
     const l=point(m,-width/2,h,front),r=point(m,width/2,h,front);
     const mid=point(m,0,h,front);
     const len=Math.hypot(r.x-l.x,r.y-l.y);
-    if(!Number.isFinite(len+mid.x+mid.y)||!this.busy&&(len<9||mid.x<0||mid.x>rect.width||mid.y<0||mid.y>rect.height)){
+    if(!Number.isFinite(len+mid.x+mid.y)||!this.busy&&(len<2||mid.x<0||mid.x>rect.width||mid.y<0||mid.y>rect.height)){
       this.root.hidden=true;this.toggleSettings(false);return;
     }
     this.root.hidden=false;
@@ -363,7 +377,7 @@ export class KitchenStretchUI {
       move(b,{x,y});
       b.style.transform='translate(-50%,-50%) rotate('+Math.atan2(v.y*side,v.x*side)+'rad)';
       b.style.cursor=vertical?'ns-resize':'ew-resize';
-      b.hidden=info.fixed||!this.drag&&(x<14||y<14||x>rect.width-14||y>rect.height-14);
+      b.hidden=info.fixed||b.dataset.stretch===info.cornerSide||!this.drag&&(x<14||y<14||x>rect.width-14||y>rect.height-14);
     }
     this.center.style.cursor=vertical?'ns-resize':'ew-resize';
     this.center.firstChild.style.transform='rotate('+Math.atan2(v.y,v.x)+'rad)';

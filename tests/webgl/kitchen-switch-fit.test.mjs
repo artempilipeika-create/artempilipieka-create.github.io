@@ -6,7 +6,8 @@ import {insertCornerPair,cornerMate} from '../../backend/v2/cabinet_assets/plann
 import {cabinetPlacementItems} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
 import {startKitchenPlanning} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 import {moduleSwitchOptions,applyModuleSwitch,rememberModuleSwitch} from '../../backend/v2/cabinet_assets/planner/kitchen-switch-model.mjs';
-import {kitchenStretchInfo} from '../../backend/v2/cabinet_assets/planner/kitchen-stretch-model.mjs';
+import {ovenPlan} from '../../backend/v2/cabinet_assets/planner/kitchen-workshop.mjs';
+import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch} from '../../backend/v2/cabinet_assets/planner/kitchen-stretch-model.mjs';
 import {localPoint,worldPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 
 function project(span=5000){
@@ -51,10 +52,11 @@ test('A replacement PMM keeps the clear opening, front plane and worktop, then r
   const changed=kitchenStretchInfo(a,a.selected);
   assert.equal(changed.front,original.front);
   assert.equal(changed.back,original.back);
-  assert.ok(changed.fixed);
-  assert.equal(apply(a,'swing',600).depth,510);
+  assert.deepEqual(changed.steps,[450,600]);
+  assert.equal(option(a,'swing',600),undefined);
+  assert.equal(apply(a,'dishwasher',600).depth,550);
   assert.deepEqual(widths(a),[600,600,600]);
-  assert.equal(a.items.find(i=>i.item_id===ids[1]+':bottom').countertopStockLengthMm,3100);
+  assert.equal(a.items.find(i=>i.item_id===ids[1]+':dishwasher-face').countertopStockLengthMm,3100);
  }
 });
 
@@ -66,9 +68,10 @@ test('A PMM at the wall takes its 18 mm end panel out of the neighbouring body o
   const sides=a.items.filter(i=>i.kitchen_trim?.appliance);
   assert.equal(sides.length,1);
   assert.equal(sides[0].blank_thickness_mm,18);
-  apply(a,'swing',600);
-  assert.deepEqual(widths(a),[600,600,600]);
-  assert.ok(!a.items.some(i=>i.kitchen_trim?.appliance));
+  apply(a,'dishwasher',600);
+  assert.deepEqual(widths(a),[600,582,600]);
+  assert.equal(a.items.filter(i=>i.kitchen_trim?.appliance).length,1);
+  assert.equal(a.items.find(i=>i.kitchen_trim?.appliance).kitchen_trim.side,index?'right':'left');
  }
 });
 
@@ -84,9 +87,11 @@ test('Exact kit widths respect user locks and the original row stays untouched o
  assert.equal(cargo.width,151);
  assert.deepEqual(widths(a),[600,151,1049]);
  assert.ok(cargo.kitchenBasket);
- const geo=apply(a,'geo',400,{locks});
+ assert.equal(option(a,'geo',400,{locks}),undefined);
+ const second=row();
+ const geo=apply(second.a,'geo',400,{locks:new Map([[second.ids[0],{width:true}]])});
  assert.equal(geo.kitchenBasket.article,'122848');
- assert.deepEqual(widths(a),[600,400,800]);
+ assert.deepEqual(widths(second.a),[600,400,800]);
 });
 
 test('Both corners keep the original joint when switching their perpendicular cabinet',()=>{
@@ -95,9 +100,11 @@ test('Both corners keep the original joint when switching their perpendicular ca
   const {cornerId,mateId}=insertCornerPair(a,id);
   const root=()=>cabinetPlacementItems(a.items).find(i=>i.item_id===cornerId);
   const position=root().assistant_carcass.position;
-  const targets=id==='base-corner'?[['dishwasher',450],['cargo',150],['geo',350],['geo',450],['swing',600],['sink',600]]:
+  const fresh=structuredClone(a.items),selected=a.selected.item_id;
+  const targets=id==='base-corner'?[['dishwasher',450],['cargo',150],['geo',350],['geo',450],['oven',600],['sink',600]]:
    [['dryer',800],['hood',900],['wall',600],['vitrine',600]];
   for(const [key,w] of targets){
+   if(id==='base-corner'){a.state.items=structuredClone(fresh);a.select(selected);}
    const spec=apply(a,key,w);
    assert.equal(spec.width,w);
    assert.equal(cornerMate(a,cornerId),mateId);
@@ -122,4 +129,96 @@ test('GEO X under the sink requires measured clearance and never silently replac
  assert.equal(next.kitchenModel,'base-sink');
  assert.equal(next.kitchenBasket.sinkDrop,180);
  assert.ok(!apply(b,'sink',400).kitchenBasket);
+});
+
+test('Dedicated appliances keep their identity and catalogue widths from both arrows and +',()=>{
+ for(const [key,w,steps] of [['cargo',200,[150,151,200,300,400]],['geo',400,[350,400,450]],['dishwasher',450,[450,600]]]){
+  for(const dir of ['left','right']){
+   const {a,ids}=row();
+   apply(a,key,w);
+   assert.deepEqual(moduleSwitchOptions(a,a.selected).map(o=>o.key),[key]);
+   assert.equal(option(a,'swing',600),undefined);
+   const item=a.selected,old=structuredClone(a.items),info=kitchenStretchInfo(a,item);
+   assert.deepEqual(info.steps,steps);
+   assert.throws(()=>planKitchenStretch(a,item,{width:231,dir}),/ширину/);
+   assert.ok(option(a,key,231).disabled);
+   assert.equal(kitchenStretchInfo(a,a.items.find(p=>p.item_id===ids[0]+':left')).members[1].fixed,true);
+   const untouched=dir==='left'?2:0;
+   for(const width of steps){
+    const c=planKitchenStretch(a,item,{width,dir});
+    const result=buildKitchenStretch(a,c);
+    const checked=cabinetPlacementItems(result);
+    const spec=checked.find(p=>p.item_id===ids[1]).assistant_carcass.spec;
+    assert.equal(spec.width,width);
+    assert.equal(spec.kitchenModel,'base-'+key);
+    assert.equal(checked.reduce((n,b)=>n+b.width,0),1800);
+    assert.deepEqual(checked.find(p=>p.item_id===ids[untouched]).assistant_carcass.position,
+      old.find(p=>p.item_id===ids[untouched]+':left').assistant_carcass.position);
+    if(w!==width){
+     const menu=option(a,key,width,{dir});
+     assert.equal(menu.disabled,'');
+     assert.deepEqual(menu.next.assistant_carcass.spec.kitchenBasket,spec.kitchenBasket);
+     assert.deepEqual(widths({items:menu.previewItems}),widths({items:result}));
+    }
+   }
+   for(const width of [147,175,231,275,428,521,606]){
+    const target=planKitchenStretch(a,item,{width,dir,partial:true});
+    assert.ok(steps.includes(target.width));
+   }
+   assert.deepEqual(a.items,old);
+  }
+ }
+});
+
+test('Insufficient free space cannot create a partial-width kit, even during preview',()=>{
+ const {a,ids}=row();
+ apply(a,'cargo',200);
+ const locks=new Map([[ids[0],{width:true}]]);
+ const preview=planKitchenStretch(a,a.selected,{width:298,dir:'left',partial:true,locks});
+ assert.equal(preview.width,200);
+ assert.equal(preview.exact,false);
+ assert.throws(()=>planKitchenStretch(a,a.selected,{width:300,dir:'left',locks}),/соседей/);
+ assert.ok(option(a,'cargo',300,{dir:'left',locks}).disabled);
+});
+
+test('Width and common height are applied in one plan, oven keeps a 595 mm niche and moves its bank',()=>{
+ const {a}=row();
+ apply(a,'dishwasher',450);
+ const pmm=apply(a,'dishwasher',600,{height:750,dir:'right'});
+ assert.equal(pmm.height,750);
+ assert.deepEqual(widths(a),[675,600,525]);
+ assert.ok(a.items.filter(p=>p.assistant_carcass).every(p=>p.assistant_carcass.spec.height===750));
+ assert.ok(option(a,'dishwasher',600,{height:590}).disabled);
+ const b=row().a;
+ apply(b,'oven',600);
+ assert.deepEqual(moduleSwitchOptions(b,b.selected,{}).map(o=>o.key),['oven']);
+ assert.ok(option(b,'oven',450).disabled);
+ const top=apply(b,'oven',600,{height:800,ovenLayout:'drawer-top'});
+ assert.equal(top.drawerBanks[0].bottomOffset,top.thickness+595);
+ assert.equal(ovenPlan(top).fixed,false);
+ const bottom=apply(b,'oven',600,{ovenLayout:'oven-top'});
+ assert.equal(bottom.drawerBanks[0].bottomOffset??0,0);
+ assert.equal(ovenPlan(bottom).fixed,false);
+ const short=apply(b,'oven',600,{height:720});
+ const limit=ovenPlan(short).drawerMinHeight;
+ assert.equal(ovenPlan(short).fixed,true);
+ assert.equal(ovenPlan({...short,height:limit-1}).fixed,true);
+ assert.equal(ovenPlan({...short,height:limit}).fixed,false);
+});
+
+test('Upper and lower corners stretch away from the turn on either wall, preserving the return',()=>{
+ for(const type of ['base-corner','wall-corner'])for(const swing of ['left','right']){
+  const a=project();startKitchenPlanning(a);
+  const {cornerId,mateId}=insertCornerPair(a,type,{swing});
+  const part=id=>a.items.find(p=>p.assistant_carcass?.group_id===id);
+  const corner=part(cornerId),returnAt=part(mateId).assistant_carcass.position;
+  const {width,cornerSide}=kitchenStretchInfo(a,corner);
+  assert.equal(cornerSide,swing);
+  assert.throws(()=>planKitchenStretch(a,corner,{width:width-50,dir:swing}));
+  const plan=planKitchenStretch(a,corner,{width:width-50,dir:swing==='left'?'right':'left'});
+  a.state.items=buildKitchenStretch(a,plan);
+  assert.equal(part(cornerId).assistant_carcass.spec.width,width-50);
+  assert.equal(cornerMate(a,cornerId),mateId);
+  assert.deepEqual(part(mateId).assistant_carcass.position,returnAt);
+ }
 });

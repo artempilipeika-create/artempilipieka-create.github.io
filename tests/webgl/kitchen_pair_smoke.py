@@ -42,7 +42,7 @@ def reopen(page, projects, pid):
     assert groups(items(page)) == before
 
 
-def show_plus(page, gid):
+def focus_cabinet(page, gid):
     page.mouse.move(2, 2)
     page.evaluate("""id => {
         const app = MF_PLANNER;
@@ -54,6 +54,10 @@ def show_plus(page, gid):
         app.scene.fit('all');
         app.sync();
     }""", gid)
+
+
+def show_plus(page, gid):
+    focus_cabinet(page, gid)
     page.locator('#kitchen-module-plus').click(timeout=15000)
     expect(page.locator('#kitchen-switch')).to_be_visible()
     assert selected(page) == gid
@@ -134,14 +138,142 @@ def lower(page, projects, pid):
     check_pair(page, corner, mate, 'base-dishwasher', 450)
     reopen(page, projects, pid)
     check_pair(page, corner, mate, 'base-dishwasher', 450)
+    show_plus(page, mate)
+    menu = page.locator('#kitchen-switch')
+    expect(menu.locator('[data-switch-key]')).to_have_count(0)
+    expect(menu.locator('[data-switch-width]')).to_have_text(['450 мм', '600 мм'])
+    menu.locator('[data-switch-width="600"]').click()
+    menu.locator('[name="kitchenKitHeight"]').fill('750')
+    menu.locator('[data-switch-apply]').click()
+    check_pair(page, corner, mate, 'base-dishwasher', 600)
+    assert spec(page, mate)['height'] == 750
+    reopen(page, projects, pid)
+    check_pair(page, corner, mate, 'base-dishwasher', 600)
+    assert spec(page, mate)['height'] == 750
+    print('PASS lower corner, PMM 450/600 and height, undo, redo and reopen', flush=True)
+
+
+def spec(page, gid):
+    return next(p['assistant_carcass']['spec'] for p in items(page)
+                if (p.get('assistant_carcass') or {}).get('group_id') == gid)
+
+
+def baskets(page, projects, pid):
+    corner, mate = add_corner(page)
     for key, width in [('cargo', 200), ('geo', 400)]:
-        show_plus(page, mate)
         kit(page, key, width)
         check_pair(page, corner, mate, 'base-' + key, width)
         assert not any((p.get('kitchen_trim') or {}).get('cabinet_id') == mate for p in items(page))
+        show_plus(page, mate)
+        menu = page.locator('#kitchen-switch')
+        expect(menu.locator('[data-switch-key]')).to_have_count(0)
+        expect(menu.locator('[data-switch-width="231"]')).to_have_count(0)
+        menu.locator('.mf-switch-close').click()
+        if key == 'cargo':
+            page.locator('#planner-undo').click()
+            check_pair(page, corner, mate, 'base-swing', 600)
+            show_plus(page, mate)
     reopen(page, projects, pid)
     check_pair(page, corner, mate, 'base-geo', 400)
-    print('PASS lower corner, dishwasher, undo, redo, cargo, GEO X and reopen', flush=True)
+    print('PASS independent cargo and GEO X at a corner, undo and reopen', flush=True)
+
+
+def drag_side(page, gid, side, delta):
+    focus_cabinet(page, gid)
+    bar = page.locator('#kitchen-stretch')
+    expect(bar).to_have_attribute('data-stretch-id', gid)
+    handle = bar.locator(f'[data-stretch="{side}"]')
+    expect(handle).to_be_visible()
+    box = handle.bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    v = page.evaluate('() => MF_PLANNER.aiKitchen.moduleSwitch.stretch.vector')
+    px = v['unit'] * delta * (-1 if side == 'left' else 1)
+    before = items(page)
+    # A just-closed popup restores focus to +. The drag hides that button,
+    # and its blur event must not be mistaken for leaving the browser.
+    page.locator('#kitchen-module-plus').focus()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    try:
+        page.mouse.move(x + px * v['x'], y + px * v['y'], steps=5)
+        assert items(page) == before
+    finally:
+        page.mouse.up()
+
+
+def stepped(page, projects, pid):
+    from kitchen_stretch_smoke import make_row
+    make_row(page, projects, pid, 'front')
+    original = groups(items(page))
+    ids = sorted(original, key=lambda g: original[g][3]['x'])
+    middle = ids[1]
+
+    def widths():
+        current = groups(items(page))
+        return [current[i][1] for i in ids]
+
+    show_plus(page, middle)
+    kit(page, 'cargo', 200)
+    assert widths() == [800, 200, 800]
+    drag_side(page, middle, 'left', 90)
+    assert widths() == [700, 300, 800], (widths(), page.locator('#status').inner_text())
+    show_plus(page, middle)
+    menu = page.locator('#kitchen-switch')
+    expect(menu.locator('[data-switch-width]')).to_have_text(['150 мм', '151 мм', '200 мм', '300 мм', '400 мм'])
+    menu.locator('[data-switch-width="400"]').click()
+    menu.locator('[data-switch-dir="right"]').click()
+    menu.locator('[data-switch-apply]').click()
+    assert widths() == [700, 400, 700]
+    for _ in range(3):
+        page.locator('#planner-undo').click()
+    assert groups(items(page)) == original
+    show_plus(page, middle)
+    kit(page, 'geo', 400)
+    drag_side(page, middle, 'right', 46)
+    assert widths() == [700, 450, 650], (widths(), page.locator('#status').inner_text())
+    assert spec(page, middle)['kitchenBasket']['article'] == '122849'
+    reopen(page, projects, pid)
+    assert widths() == [700, 450, 650]
+    print('PASS catalogue-only side drags, side selection and saved GEO X', flush=True)
+
+
+def oven(page, projects, pid):
+    from kitchen_stretch_smoke import make_row
+    make_row(page, projects, pid, 'front')
+    cabinets = groups(items(page))
+    middle = sorted(cabinets, key=lambda g: cabinets[g][3]['x'])[1]
+    show_plus(page, middle)
+    kit(page, 'oven', 600)
+    for layout in ['drawer-top', 'oven-top']:
+        show_plus(page, middle)
+        menu = page.locator('#kitchen-switch')
+        expect(menu.locator('[data-switch-key]')).to_have_count(0)
+        expect(menu.locator('[data-switch-width]')).to_have_text(['600 мм'])
+        menu.locator(f'[data-oven-layout="{layout}"]').click()
+        menu.locator('[name="kitchenKitHeight"]').fill('800')
+        menu.locator('[data-switch-apply]').click()
+        saved = spec(page, middle)
+        assert saved['workshop']['ovenLayout'] == layout
+        assert saved['drawerBanks'][0].get('bottomOffset', 0) == (613 if layout == 'drawer-top' else 0)
+    reopen(page, projects, pid)
+    assert spec(page, middle)['workshop']['ovenLayout'] == 'oven-top'
+    print('PASS 600 mm oven, drawer above and below the niche, reopen', flush=True)
+
+
+def corner_drag(page, projects, pid):
+    corner, mate = add_corner(page)
+    page.locator('#kitchen-switch .mf-switch-close').click()
+    focus_cabinet(page, corner)
+    expect(page.locator('#kitchen-axis-depth')).to_be_visible()
+    expect(page.locator('#kitchen-axis-returnDepth')).to_be_visible()
+    initial = spec(page, corner)
+    side = 'right' if initial['front']['swing'] == 'left' else 'left'
+    drag_side(page, corner, side, -50)
+    assert spec(page, corner)['width'] == initial['width'] - 50, page.locator('#status').inner_text()
+    check_pair(page, corner, mate, 'base-swing', 600)
+    reopen(page, projects, pid)
+    check_pair(page, corner, mate, 'base-swing', 600)
+    print('PASS corner side drag, independent depth controls and saved joint', flush=True)
 
 
 def upper(page, projects, pid):
@@ -194,11 +326,23 @@ def row(page, projects, pid):
     page.locator('#planner-redo').click()
     assert groups(items(page)) == fitted
     reopen(page, projects, pid)
-    print('PASS fitted dishwasher 675 + 450 + 675, undo, redo and reopen', flush=True)
+    drag_side(page, ids[1], 'right', 135)
+    assert [groups(items(page))[gid][1] for gid in ids] == [675, 600, 525]
+    focus_cabinet(page, ids[1])
+    height = page.locator('#kitchen-axis-height')
+    expect(height).to_be_visible()
+    page.locator('#kitchen-module-plus').focus()
+    height.fill('740')
+    height.press('Enter')
+    assert all(spec(page, gid)['height'] == 740 for gid in ids)
+    reopen(page, projects, pid)
+    assert spec(page, ids[1])['height'] == 740
+    print('PASS PMM 450 to 600, height, side drag, undo, redo and reopen', flush=True)
 
 
 if __name__ == '__main__':
-    cases = {'lower': lower, 'upper': upper, 'single': single, 'row': row}
+    cases = {'lower': lower, 'upper': upper, 'single': single, 'row': row, 'baskets': baskets,
+             'stepped': stepped, 'oven': oven, 'corner_drag': corner_drag}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true', help='Use published assets with isolated project storage')
     parser.add_argument('--only', choices=cases)

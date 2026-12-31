@@ -98,8 +98,10 @@ export function ovenPlan(s){
  // travels above the separator, the lower one below the oven platform.
  const boxY=start+t+13,railTop=boxY+40+22.5;
  const headroom=Math.min(limit-(upper?0:t),grip?top-grip:Infinity)-drawerClearance;
- const fixed=s.workshop?.ovenLayout==='closed-top'||height-grip<75||railTop>headroom;
- return {upper,gola,start,limit,bottom,height,fixed,boxY};
+ // The face and the guide clearance both gain 1 mm per mm of body height.
+ const drawerMinHeight=Math.ceil(s.height+Math.max(75+grip-height,railTop-headroom));
+ const fixed=s.workshop?.ovenLayout==='closed-top'||s.height<drawerMinHeight;
+ return {upper,gola,start,limit,bottom,height,fixed,boxY,drawerMinHeight};
 }
 export const ovenBottomRecess=s=>s.kitchenModel==='base-oven'&&!upperOvenFront(s)&&(decorativeOvenGola(s)||s.workshop?.ovenLayout&&ovenPlan(s).fixed)?20:0;
 export function ovenLevel(s){

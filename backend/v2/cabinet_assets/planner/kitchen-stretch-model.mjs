@@ -2,16 +2,37 @@
 // edited until all cabinets, their hardware and their joints have been fitted.
 import {cabinetPlacementItems} from './wardrobe-surround.mjs';
 import {localPoint,worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
-import {dimensionPatch,elevation,kitchenGroup,kitchenSettings,sourceProduction} from './furniture-core.mjs';
+import {cornerSpec,dimensionPatch,elevation,kitchenGroup,kitchenSettings,sourceProduction} from './furniture-core.mjs';
 import {kitchenFields,kitchenSpec} from './ai-kitchen.mjs';
-import {detachedAdapter,placeGroupPart,refitJoinedCorner} from './ai-kitchen-project.mjs';
-import {prepareAssistantPlan} from './assistant-model.mjs';
+import {detachedAdapter,placeGroupPart,refitJoinedCorner,saveKitchen,kitchenMaterials} from './ai-kitchen-project.mjs';
+import {prepareAssistantPlan,selectedCarcass} from './assistant-model.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {fitKitchenTrims,kitchenTrimDatums} from './kitchen-trims.mjs';
 import {fixturePlans} from './worktop-fixtures.mjs';
 import {kitchenGapValues} from './kitchen-row-space.mjs';
 import {layoutJoints} from './corner-layout.mjs';
-import {sceneCapacity} from './kitchen-workshop.mjs';
+import {sceneCapacity,upperOpeningMax} from './kitchen-workshop.mjs';
+import {pulloutWidths,setBasketWidth,selectedBasket} from './kitchen-baskets.mjs';
+
+const equipment=new Map([
+ ['base-dishwasher',{key:'dishwasher',steps:[450,600]}],
+ ['base-oven',{key:'oven',steps:[600]}],
+ ['base-cargo',{key:'cargo',steps:pulloutWidths('base-cargo')}],
+ ['base-geo',{key:'geo',steps:pulloutWidths('base-geo')}]
+]);
+export const kitchenEquipment=model=>equipment.get(model);
+
+// Both the arrows and + must select the very same SKU and front datum.
+export function sizeKitchenKit(f,key){
+ if(['cargo','geo','sinkGeo'].includes(key))setBasketWidth(f,f.width);
+ const basket=selectedBasket(f);
+ const required=key==='dishwasher'||key==='oven'?550:key==='sinkGeo'?basket.depth+18:key==='geo'&&basket.depth>510?550:0;
+ if(required>f.depth){
+  f.rearGap-=required-f.depth;
+  if(f.rearGap<0)throw Error('Для глубины '+required+' мм не хватает '+(-f.rearGap)+' мм за фасадом.');
+  f.depth=required;
+ }
+}
 
 const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
@@ -20,7 +41,7 @@ function layer(it){
  if(!model)return it.assistant_carcass||it.kitchen_trim?null:kitchenGroup(it);
  return model==='wall-loft'?'loft':model.startsWith('wall-')?'upper':model.startsWith('tall-')?'tall':'lower';
 }
-function limits(adapter,it,parts,lock){
+function limits(adapter,it,parts,lock,active){
  const s=it.assistant_carcass?.spec,model=s?.kitchenModel,p=sourceProduction(it);
  const template=!s&&adapter.bridge?.template?.(it);
  const bounds=template?.limits?.w;
@@ -28,6 +49,21 @@ function limits(adapter,it,parts,lock){
  const corner=model?.endsWith('-corner')||p?.corner;
  const unknownSource=it.bazis_id&&(!p||!template||p.source_sha256!==it.bazis_sha256||
    template.source_sha256!==it.bazis_sha256||template.source_file!==it.bazis_file);
+ // A kit may be resized explicitly, never used to supply an arbitrary
+ // part of another cabinet's delta. A corner always anchors the other leg.
+ const special=active&&!it.bazis_id&&!lock?.width&&!parts.some(t=>t.draft_execution)&&it.bazis_resize!==false;
+ const kit=special?kitchenEquipment(model):null;
+ if(kit?.steps.length>1){
+  const steps=kit.steps;
+  return {steps,min:steps[0],max:steps.at(-1),fixed:false,reason:'',positionLocked:!!lock?.position};
+ }
+ if(special&&corner&&s?.workshop&&!s.workshop.magicCorner){
+  const cornerSide=cornerSpec(it)?.side,blind=s.workshop.blind;
+  if(cornerSide&&Number.isFinite(blind)){
+   min=Math.ceil(blind+300);max=Math.min(max,Math.floor(blind+upperOpeningMax(s.workshop)));
+   return {cornerSide,min,max,fixed:min>=max,reason:'',positionLocked:!!lock?.position};
+  }
+ }
  const fixedKit=unknownSource||parts.some(t=>t.draft_execution)||it.bazis_resize===false||template?.resize===false||
    p?.constraints?.fixed_width_mm||p?.dishwasher||p?.cargo||p?.pullout_dryer||p?.carcass?.type==='oven_fixed_niche'||
    p?.modern?.filling==='dryer'||p?.upper?.filling==='dryer'||p?.dryer||p?.wall_special?.fixed_native||
@@ -49,12 +85,12 @@ function limits(adapter,it,parts,lock){
  return {min:reason?it.width:Math.min(it.width,min),max:reason?it.width:Math.max(it.width,max),
   fixed:Boolean(reason),reason,positionLocked:Boolean(lock?.position||corner||parts.some(t=>t.draft_execution))};
 }
-function member(adapter,item,parts,locks){
+function member(adapter,item,parts,locks,active=false){
  const {x,z,height,depth,width,rotation=0,item_id:id}=item;
  const p=localPoint(item,rotation),offset=item.assemblyWallOffset??kitchenSettings(item)?.rearServiceGapMm??0;
  return {id,item,x,z,height,depth,width,rotation,elevation:elevation(item,adapter.room),
    back:p.z-depth/2-offset,front:p.z+depth/2,axis:p.z,start:p.x-width/2,end:p.x+width/2,
-   ...limits(adapter,item,parts,locks.get(id))};
+   ...limits(adapter,item,parts,locks.get(id),active)};
 }
 
 // Use the real cabinet envelopes, not panel centres. An open gap, another
@@ -71,7 +107,7 @@ function discover(adapter,item,locks){
   if(!byId.has(key))byId.set(key,[]);
   byId.get(key).push(part);
  }
- const seed=member(adapter,unit,byId.get(id),locks);
+ const seed=member(adapter,unit,byId.get(id),locks,true);
  const candidates=all.filter(it=>it!==unit&&(it.rotation||0)===seed.rotation&&
    (layer(it)===tier||tier==='lower'&&layer(it)==='tall'))
  .map(it=>member(adapter,it,byId.get(it.item_id),locks))
@@ -125,15 +161,15 @@ function freeRoom(adapter,row,sign,left,right){
  const corners=layoutJoints(all,adapter.room).filter(j=>j.kind==='corner'&&ids.has(j.a)!==ids.has(j.b));
  // A single cabinet on the return can still grow away from the joint.
  const pinned=(m,side)=>corners.some(j=>{
-   if(j.a===m.id)return true;
+   if(j.a===m.id)return !m.cornerSide||side===m.cornerSide;
    if(j.b!==m.id)return false;
    const corner=all.find(it=>it.item_id===j.a);
    const jointSide=localPoint(corner,m.rotation).x<m.start?'left':'right';
    return jointSide===side;
   })||
    adapter.items.some(t=>t.kitchen_trim?.cabinet_id===m.id&&t.kitchen_trim.side===side&&t.kitchen_trim.mount==='wall');
- return [freeSide(left,space.left,sign,seed.positionLocked||pinned(members[0],'left')),
-         freeSide(right,space.right,sign,pinned(members.at(-1),'right'))];
+ return [freeSide(left,space.left,sign,seed.positionLocked||seed.cornerSide==='left'||pinned(members[0],'left')),
+         freeSide(right,space.right,sign,seed.cornerSide==='right'||pinned(members.at(-1),'right'))];
 }
 
 export function planKitchenStretch(adapter,item,settings={}){
@@ -153,11 +189,20 @@ function planWidth(adapter,item,{width,dir='both',keep,locks=new Map(),partial=f
   throw Error('Введите ширину в целых миллиметрах.');
  keep??=members.length>1;
  const index=members.indexOf(seed),left=members.slice(0,index).reverse(),right=members.slice(index+1);
+ const steps=!replacing&&seed.steps;
+ if(steps&&!steps.includes(width)){
+  if(!partial)throw Error('Выберите ширину '+steps.join(' / ')+' мм.');
+  width=steps.reduce((n,w)=>Math.abs(w-width)<Math.abs(n-width)?w:n,seed.width);
+ }
  const target=clamp(Math.round(width),seed.min,seed.max);
  const sign=target<seed.width?-1:1,requested=Math.abs(target-seed.width);
- const [l,r]=keep?[donors(seed.positionLocked?[]:left,sign),donors(right,sign)]:freeRoom(adapter,row,sign,left,right);
+ const [l,r]=keep?[donors(seed.positionLocked||seed.cornerSide==='left'?[]:left,sign),donors(seed.cornerSide==='right'?[]:right,sign)]:freeRoom(adapter,row,sign,left,right);
  const lc=dir==='right'?0:l.capacity,rc=dir==='left'?0:r.capacity;
- const amount=Math.min(requested,lc+rc);
+ let amount=Math.min(requested,lc+rc);
+ if(steps&&amount<requested){
+  const available=steps.map(n=>(n-seed.width)*sign).filter(n=>n>0&&n<=amount);
+  amount=Math.max(0,...available);
+ }
  const dl=clamp(Math.floor(amount/2),Math.max(0,amount-rc),Math.min(amount,lc)),dr=amount-dl;
  const next=seed.width+sign*amount,exact=next===width;
  const reason=exact?'':seed.reason||(target!==Math.round(width)?'Допустимая ширина '+seed.min+'–'+seed.max+' мм.':
@@ -174,7 +219,7 @@ function planWidth(adapter,item,{width,dir='both',keep,locks=new Map(),partial=f
   shift+=delta;
   return position;
  });
- return {id:seed.id,width:next,exact,reason,placements,keep,dir,original:adapter.items};
+ return {id:seed.id,width:next,exact,reason,placements,keep,dir,locks,original:adapter.items};
 }
 
 // The standard questionnaire chooses a second door above 600 mm. Reuse its
@@ -211,7 +256,41 @@ function rebuild(adapter,parts,p){
 }
 
 export function buildKitchenStretch(adapter,plan){
+ if(plan.original!==adapter.items)throw Error('Проект изменился. Выберите модуль заново.');
+ const target=plan.placements.find(p=>p.id===plan.id);
+ if(target.steps&&plan.width!==target.width){
+  const panel=adapter.items.find(it=>owner(it)===plan.id);
+  const draft=detachedAdapter(adapter,adapter.items,panel.item_id);
+  const current=selectedCarcass(draft),{spec,name}=current.metadata;
+  const depth=current.items.find(p=>p.countertopDepthMm!=null)?.countertopDepthMm;
+  const f=kitchenFields(spec.kitchenModel,spec,draft.state.kitchenShelfFixing,depth);
+  f.width=plan.width;f.materials=kitchenMaterials(current);
+  sizeKitchenKit(f,kitchenEquipment(f.id).key);
+  return fitKitchenFields(draft,current,f,name,plan).previewItems;
+ }
  return assembleRow(adapter,plan);
+}
+
+export function fitKitchenFields(adapter,current,fields,name,settings){
+  const {metadata}=current;
+  const fixture=current.items.find(it=>it.worktop_fixture)?.worktop_fixture;
+  const subset=splitPlinths(adapter.items).filter(p=>owner(p)===metadata.group_id);
+  const scratch=detachedAdapter(adapter,structuredClone(subset),adapter.selected.item_id);
+  // Never validate an isolated appliance's temporary end panels against a
+  // neighbour or a column. The completed row is checked in the actual room.
+  scratch.state.room={...adapter.room,width:5000,depth:5000,features:[]};
+  const state=selectedCarcass(scratch);
+  saveKitchen(scratch,{current:{...state,metadata:{...state.metadata,name}},fields,
+   rowPosition:{...metadata.position,x:0,z:0},fixture:fixture??null});
+  const built=scratch.items.filter(p=>owner(p)===metadata.group_id);
+  const oldTop=current.items.find(it=>it.countertopDepthMm!=null),newTop=built.find(it=>it.countertopDepthMm!=null);
+  if(oldTop&&newTop)for(const k of ['countertopMaterialId','countertopEnabled','countertopStockLengthMm','countertopJoint'])
+   if(oldTop[k]!=null)newTop[k]=oldTop[k];
+  const fit=fitKitchenReplacement(adapter,adapter.selected,built,settings);
+  const next=fit.items.find(p=>p.item_id===adapter.selected.item_id)??fit.items.find(p=>owner(p)===metadata.group_id);
+  if(!next||next.assistant_carcass.spec.kitchenModel!==fields.id)throw Error('Не удалось собрать выбранный модуль.');
+  const depth=metadata.spec.depth===fields.depth?'':'Глубина '+metadata.spec.depth+' → '+fields.depth+' мм';
+  return {next,previewItems:fit.items,changedIds:fit.changedIds,impact:[fit.impact,depth].filter(Boolean).join(' · ')};
 }
 
 // Fit a fully built replacement at the original closed front. Building
@@ -231,7 +310,7 @@ export function fitKitchenReplacement(adapter,item,parts,settings={}){
   return end?0:Math.max(0,Math.ceil(box.assistant_carcass.spec.thickness-gap));
  };
  const left=extra('left'),right=extra('right');
- const plan=planWidth(adapter,item,{width:box.width+left+right,keep:settings.keep,locks:settings.locks},true);
+ const plan=planWidth(adapter,item,{width:box.width+left+right,dir:settings.dir,keep:settings.keep,locks:settings.locks},true);
  const target=plan.placements.find(p=>p.id===plan.id);
  if(box.height!==target.height||box.rotation!==target.rotation||box.elevation_mm!==target.item.elevation_mm)
   throw Error('Для этого типа нужно изменить высоту или расположение модуля.');

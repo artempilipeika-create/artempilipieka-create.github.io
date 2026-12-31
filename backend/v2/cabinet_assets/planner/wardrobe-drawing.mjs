@@ -243,7 +243,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      const ax=X(opt.right-W/2),ink=selected?'#22604c':'#597182';
      const start=X(opt.left-W/2),slot=p.section+':'+p.shelf;
      drawing+='<g class="wardrobe-seam-pick" data-door-shelf-pick="'+slot+'" role="button" tabindex="0" aria-pressed="'+selected+'" aria-label="Выбрать двери под полкой '+(p.shelf+1)+'"><title>Выбрать полку и двери под ней</title><path d="M'+num(start)+' '+num(y)+'H'+num(ax)+'" stroke="'+ink+'" stroke-width="'+(selected?2:1)+'" stroke-dasharray="'+(selected?'none':'4 3')+'"/><rect x="'+num(start)+'" y="'+num(y-6)+'" width="'+num(ax-start)+'" height="12" fill="transparent" pointer-events="all"/></g>';
-     drawing+='<g data-door-shelf-pick="'+p.section+':'+p.shelf+'" role="button" tabindex="0" aria-label="Стык на высоте '+(bottom+footHeight(s)+s.elevation)+' мм от пола"><title>До низа перегородки от пола</title><path d="M'+num(ax)+' '+num(y)+'h7" stroke="'+ink+'"/><rect x="'+num(ax+6)+'" y="'+num(y-8)+'" width="34" height="15" rx="3" fill="'+(selected?'#deece5':'#f6f8f7')+'"/><text x="'+num(ax+23)+'" y="'+num(y+3)+'" fill="'+ink+'" text-anchor="middle" font-size="9">'+(bottom+footHeight(s)+s.elevation)+'</text></g>';
+     drawing+='<g data-door-shelf-pick="'+slot+'" role="button" tabindex="0" aria-label="Полка '+(p.shelf+1)+', до низа от пола '+(bottom+footHeight(s)+s.elevation)+' мм"><title>До низа перегородки от пола</title><path d="M'+num(ax)+' '+num(y)+'h7" stroke="'+ink+'"/><rect x="'+num(ax+6)+'" y="'+num(y-8)+'" width="34" height="15" rx="3" fill="'+(selected?'#deece5':'#f6f8f7')+'"/><text x="'+num(ax+23)+'" y="'+num(y+3)+'" fill="'+ink+'" text-anchor="middle" font-size="9">'+(bottom+footHeight(s)+s.elevation)+'</text><text class="wardrobe-shelf-number" x="'+num(ax+23)+'" y="'+num(y+3)+'" text-anchor="middle" font-size="10" font-weight="bold" display="none">№ '+(p.shelf+1)+'</text></g>';
     }
    }
    if(legal&&editFronts&&freeFrontAllowed(s)&&leaves.length){
@@ -253,8 +253,9 @@ function elevationView(built,view,section,front,selectedShelf,selection){
       const axis=frontAxis(s),left=Math.min(...parts.map(p=>p.left)),right=Math.max(...parts.map(p=>p.left+p.width));
       const x=X((left+right-W)/2),y=Y(footHeight(s)+axis);
       drawing+='<g data-front-height-seam="'+axis+'" data-scale="'+k+'" tabindex="0" role="slider" aria-orientation="vertical" aria-label="Высота стыка фасадов от низа корпуса" aria-valuenow="'+axis+'" aria-valuemin="30" aria-valuemax="'+(s.height-30)+'">'+
-       '<title>Стык '+mmText(axis)+' мм от низа корпуса · '+(d.axisMm==null?'переместить вместе с полкой':'притянуть к полке')+' · Alt — без привязки</title>'+
+       '<title>Стык '+mmText(axis)+' мм от низа корпуса · перетащите к полке или нажмите для рентгена · Alt — без привязки</title>'+
        '<path d="M'+num(X(left-W/2))+' '+num(y)+'H'+num(X(right-W/2))+'" fill="none" stroke="'+(d.axisMm==null?'#22604c':'#bc5615')+'" stroke-width="1.6" pointer-events="none"/>'+
+       '<path d="M'+num(x)+' '+num(y-5)+'v10" stroke="transparent" stroke-width="26" stroke-linecap="round" pointer-events="stroke"/>'+
        '<rect x="'+num(x-7)+'" y="'+num(y-12)+'" width="14" height="24" rx="6" fill="#bc5615" stroke="white" stroke-width="1"/>'+
        '<path d="M'+num(x)+' '+num(y-7)+'v14m-3 -3 3 3 3 -3m-6 -8 3 -3 3 3" fill="none" stroke="white" stroke-width="1.5"/></g>';
      }
@@ -678,6 +679,11 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
    fronts:s.liftFront?'Подъёмные фасады антресоли. Открывание вверх на газлифтах AKS.':s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+(Object.values(front.hinges??{}).some(s=>s.modusFrame)?
     'Выберите дверь на схеме. Ручка Modus настраивается в параметрах рамки.':'Выберите дверь на схеме. Ручку можно перетащить.'):'Открытый шкаф'};
  let box;
+ if(view==='fronts'&&selection?.editFronts&&front?.division&&art.includes('data-front-height-seam=')){
+   // Keep the grip and numbered shelves legible in the narrow side-by-side pane.
+   const span=Math.max(210,built.width*Math.min(328/built.width,224/(built.height+footHeight(s)))+96);
+   box=[num(200-span/2),0,num(span),324].join(' ');
+ }
  if(view==='sections'&&selection?.editor){
    const scale=Math.min(328/built.width,258/(built.height+footHeight(s)));
    const span=Math.max(146,built.width*scale+(selection.sheetActions?170:selection.bodySizing&&selection.drawerDetail?162:66));
