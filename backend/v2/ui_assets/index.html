@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#153d2d"><meta name="description" content="Создайте проект кухни или шкафа в конструкторе Martin Forest."><meta name="robots" content="noindex,nofollow"><title>Конструктор мебели — Martin Forest</title><link rel="stylesheet" href="/ui/site-v2.css?v=20261231-forest"><link rel="icon" href="/ui/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/ui/showroom/showroom.css"></head>
-<body id="top" class="mf-public mf-home"><div class="mf-hero"><a class="mf-skip" href="#prepare">К содержимому</a>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#153d2d"><meta name="description" content="Создайте проект кухни или шкафа в конструкторе Martin Forest."><meta name="robots" content="noindex,nofollow"><title>Конструктор мебели — Martin Forest</title><link rel="stylesheet" href="/ui/site-v2.css?v=20261231-one-screen"><link rel="icon" href="/ui/favicon.svg" type="image/svg+xml"></head>
+<body id="top" class="mf-public mf-home"><div class="mf-hero"><a class="mf-skip" href="#content">К содержимому</a>
 <header class="mf-header"><div class="mf-wrap">
   <div class="mf-topline"><span class="mf-caption">Мебельные проекты</span>
     <a class="mf-brand" href="/" aria-label="Martin Forest — главная"><img width="245" height="37" src="/ui/forest/brand.svg" alt="Martin Forest"></a>
@@ -10,24 +10,18 @@
   <div class="mf-navigation"><nav class="mf-nav" aria-label="Основная навигация"><a href="/" aria-current="page">Главная</a><a href="/3d/">3D-студия</a><a href="/account?view=projects">Мои проекты</a></nav><div class="mf-actions"><a class="mf-account" data-account-link href="/login">Войти</a><a class="mf-cta" href="/constructor">Конструктор</a></div></div>
   
 </div></header>
-<div class="mf-wrap forest-front">
+<main class="mf-wrap forest-front" id="content" tabindex="-1">
 <section class="mf-hero-copy"><p class="mf-eyebrow">Martin Forest</p><h1>Проектирование мебели</h1>
 <p class="mf-hero-subtitle">Выберите изделие, задайте размеры и посмотрите, как оно будет выглядеть в вашем интерьере.</p>
 <div class="mf-hero-buttons"><a class="mf-button mf-button-light" data-forest-open href="/constructor?product=kitchen">Открыть конструктор <span aria-hidden="true">↗</span></a>
 <a class="mf-text-link" href="/account?view=projects">Мои проекты <span aria-hidden="true">↗</span></a></div>
-<small>Тестовый режим · расчёты демонстрационные</small></section>
+<button type="button" class="mf-text-link forest-quick-trigger" popovertarget="prepare">Быстрый расчёт <span aria-hidden="true">↗</span></button></section>
 <figure><img class="forest-cover" src="/ui/forest/kitchen.webp" alt="Кухни" width="1040" height="780" fetchpriority="high">
 <figcaption><span aria-live="polite">01 / Кухни</span><button type="button" aria-label="Предыдущий интерьер">←</button><button type="button" aria-label="Следующий интерьер">→</button></figcaption></figure>
-<nav class="forest-directions" aria-label="Направления мебели"><button type="button" data-forest-type="kitchen" aria-pressed="true"><span>01</span>Кухни</button><button type="button" data-forest-type="wardrobe" aria-pressed="false"><span>02</span>Распашные шкафы</button><button type="button" data-forest-type="coupe" aria-pressed="false"><span>03</span>Шкафы-купе</button><button type="button" data-forest-type="dressing" aria-pressed="false"><span>04</span>Гардеробные системы</button></nav></div></div>
-<main id="content"><section class="mf-wrap forest-calc"><p class="mf-kicker">БЫСТРЫЙ СТАРТ</p><h2>С чего начнём?</h2><section class="mf-home-tools" id="prepare" tabindex="-1" aria-label="Инструменты Martin Forest">
-  <article class="mf-home-tool" aria-labelledby="home-tool-studio">
-    <h2 id="home-tool-studio">3D-студия мебели</h2>
-    <p>Рассмотрите модели и выберите основу для своего проекта.</p>
-    <a class="mf-button" href="/3d/">Открыть студию</a>
-  </article>
-  <article class="mf-home-tool mf-quick-tool" aria-labelledby="home-tool-design">
-    <h2 id="home-tool-design">Рассчитать кухню или шкаф</h2>
-    <form class="mf-home-quick" action="/constructor" method="get" aria-labelledby="home-tool-design">
+<nav class="forest-directions" aria-label="Направления мебели"><button type="button" data-forest-type="kitchen" aria-pressed="true"><span>01</span>Кухни</button><button type="button" data-forest-type="wardrobe" aria-pressed="false"><span>02</span>Распашные шкафы</button><button type="button" data-forest-type="coupe" aria-pressed="false"><span>03</span>Шкафы-купе</button><button type="button" data-forest-type="dressing" aria-pressed="false"><span>04</span>Гардеробные системы</button></nav></main></div>
+<div id="prepare" popover="auto" role="dialog" aria-labelledby="home-tool-design" class="forest-quick-popover">
+  <div class="forest-quick-heading"><h2 id="home-tool-design">Рассчитать кухню или шкаф</h2><button type="button" class="forest-quick-close" popovertarget="prepare" popovertargetaction="hide" aria-label="Закрыть">×</button></div>
+  <form class="mf-home-quick" action="/constructor" method="get" aria-labelledby="home-tool-design">
       <label>Изделие <select name="quick"><option value="kitchen">Прямая кухня</option><option value="wardrobe">Шкаф</option></select></label>
       <fieldset data-quick-size="kitchen"><legend>Размер кухни</legend>
         <label>Длина стены, мм <input name="wall" required type="number" min="1600" max="6000" step="1" inputmode="numeric" placeholder="3000"></label>
@@ -40,7 +34,4 @@
       <p class="mf-quick-error" role="alert" hidden></p>
       <button class="mf-button" type="submit">Перейти к расчёту</button>
     </form>
-  </article>
-</section></section>
-<section class="mf-section mf-constructor"><div class="mf-wrap mf-showroom-home"><div><p class="mf-kicker">СТУДИЯ МЕБЕЛИ / 3D</p><h2>Представить.<br>Рассмотреть.<br>Создать своё.</h2><p class="mf-prose">Начните с одного модуля. Оцените его пропорции, рассмотрите корпус и фасады, затем соберите свой проект в конструкторе.</p><a class="mf-text-link" href="/3d/">Перейти в студию мебели <span aria-hidden="true">↗</span></a></div><a class="mf-home-model" href="/3d/" aria-label="Рассмотреть НМД2-600 в 3D"><figure><img src="/ui/showroom/nmd2-front.webp" alt="НМД2-600 с двумя фасадами и регулируемыми опорами" width="1200" height="1080" loading="lazy"><figcaption><div><strong>НМД2-600</strong><small>600 × 820 × 510 мм · Нижний модуль</small></div><span aria-hidden="true">↗</span></figcaption></figure></a></div></section>
-</main><footer class="mf-footer"><div class="mf-wrap mf-footer-bottom"><span>© Martin Forest</span><a href="/constructor">Конструктор</a><a href="#top">Наверх ↑</a></div></footer><script src="/ui/site-nav.js?v=20261231-forest" defer></script></body></html>
+</div><script src="/ui/site-nav.js?v=20261231-forest" defer></script></body></html>
