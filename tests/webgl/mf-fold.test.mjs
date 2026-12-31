@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planFold,foldDocument} from '../../backend/v2/cabinet_assets/planner/mf-fold.mjs';
-import {travel,pose,atProgress} from '../../backend/v2/cabinet_assets/planner/mf-fold-motion.mjs';
+import {travel,pose,atProgress,neighbourPull} from '../../backend/v2/cabinet_assets/planner/mf-fold-motion.mjs';
 import {matchSheet,priceFor,runnerInfo} from '../../backend/v2/cabinet_assets/planner/mf-supplier.mjs';
 import {fitMetalDrawer} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
 
@@ -14,6 +14,9 @@ test('folding pair keeps its pinned native parts and stops short of the adjoinin
   for(const code of ['71B7550','79T8500','175H3100','173L6100'])assert.equal(doc.items.filter(x=>x.name.endsWith(code)).length,3);
   for(let n=0;n<=400;n++)assert.deepEqual(atProgress(p,limit,n/400).clashes,[]);
   assert.ok(pose(p,155,60).clashes.length);
+  const handle={offset:150,width:20,projection:40};
+  assert.equal(travel(p,neighbourPull(p,handle)),87);
+  assert.throws(()=>neighbourPull(p,{...handle,offset:8}));
  }
  assert.throws(()=>planFold({top:620}));assert.throws(()=>planFold({rear:5}));
  assert.ok(travel(planFold({a:850,b:900}))<90);

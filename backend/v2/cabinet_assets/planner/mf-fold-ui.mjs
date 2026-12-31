@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {defaults,planFold,foldDocument} from './mf-fold.mjs';
-import {atProgress,travel} from './mf-fold-motion.mjs';
+import {atProgress,travel,neighbourPull} from './mf-fold-motion.mjs';
 
 export function showFold(preset=defaults){
  const dialog=document.createElement('dialog');
@@ -17,9 +17,14 @@ export function showFold(preset=defaults){
  <div class="fscene"></div>
  <div class="fbar"><button class="accent" data-play>Открыть фасады</button><span data-angle></span></div>
  <input data-progress type="range" min="0" max="1000" value="0" aria-label="Ход фасадов">
- <small>Вращайте модель мышью. Серым отмечены соседние модули без ручек. Жёлтые метки показывают оси крепления.</small></div>
+ <small>Вращайте модель мышью. Серым отмечены соседние модули, синим — проверяемая ручка. Жёлтые метки показывают оси крепления.</small></div>
  <aside><div class="fnum"></div><label>Основные петли<select name="hand"><option value="a">На стороне А</option><option value="b">На стороне Б</option></select></label>
  <label><input type="checkbox" name="shelf" checked> Закреплённая полка</label>
+ <details><summary>Ручка соседнего модуля</summary>
+ <label><input data-neighbour type="checkbox"> Учитывать при открывании</label>
+ <small>Со стороны основных петель. Размеры в мм, начальные значения для примера. В БАЗИС ручка не выгружается.</small>
+ <label>От стыка до центра ручки<input data-offset type="number" value="150"></label>
+ <div class="fnum"><label>Ширина в плане<input data-width type="number" value="20"></label><label>Выступ<input data-projection type="number" value="40"></label></div></details>
  <output></output><small data-info></small><article><b>Комплект Blum</b><br>71B7550 + 175H3100　× 3<br>79T8500 + 173L6100　× 3<br>Опоры AKS 86502　× 6</article>
  <div class="fmsg"></div>
  </aside></div><footer><small>Проверочная сборка. Белый 605 PO и дуб 365 SWN, 18 мм. Столешница 600 × 38 мм. Положение для выгрузки всегда закрытое.</small>
@@ -37,7 +42,7 @@ export function showFold(preset=defaults){
  scene.add(new T.HemisphereLight(0xfffdf4,0xdedacc,1.8));
  const sun=new T.DirectionalLight(0xfff9ef,2.1);sun.position.set(1,2,1.4);scene.add(sun);
  const group=new T.Group();scene.add(group);
- const frames=[],leaves=[];let plan,limit,raf,tops=[],ghosts=[];
+ const frames=[],leaves=[];let plan,limit,raf,tops=[],ghosts=[],pull,dimensions;
  const draw=()=>render.render(scene,camera);
  orbit.addEventListener('change',draw);
  function fit(top=false){
@@ -79,7 +84,11 @@ export function showFold(preset=defaults){
   for(const y of [191.5,100+Math.ceil(h/2)+.5,100+h-91.5]){
    for(let j=0;j<2;j++)frames.push(mesh(new T.CylinderGeometry(9,9,38,12),0,y,0,0xe5a526));
   }
-  ghosts.push(box(245,h,f+18-rear,a+124,100,(rear+f+18)/2,0xa0aaa6,.16),box(f+18-rear,h,245,(rear+f+18)/2,100,b+124,0xa0aaa6,.16));
+  if(pull){
+   const [[x,z],,[u,v]]=pull;
+   box(u-x,110,v-z,(x+u)/2,h-70,(z+v)/2,0x236899);
+  }
+  ghosts.push(box(597,h,f+18-rear,a+300,100,(rear+f+18)/2,0xa0aaa6,.16),box(f+18-rear,h,597,(rear+f+18)/2,100,b+300,0xa0aaa6,.16));
  }
  function move(){
   if(!plan)return;
@@ -99,19 +108,24 @@ export function showFold(preset=defaults){
   cancelAnimationFrame(raf);clear();plan=null;download.disabled=play.disabled=slider.disabled=true;
   try{
    const values=Object.fromEntries([...dialog.querySelectorAll('[name]')].map(i=>[i.name,i.type==='checkbox'?i.checked:i.name==='hand'?i.value:i.valueAsNumber]));
-   plan=planFold(values);limit=travel(plan);setup();move();
+   plan=planFold(values);
+   dimensions=$('[data-neighbour]').checked?Object.fromEntries(['offset','width','projection'].map(k=>[k,$('[data-'+k+']').valueAsNumber])):null;
+   pull=neighbourPull(plan,dimensions);limit=travel(plan,pull);setup();move();
    $('output').textContent='А × Б　'+values.a+' × '+values.b+' мм';
    $('[data-info]').textContent='Боковины '+plan.d+' мм. Фасады '+String(plan.main).replace('.',',')+' и '+plan.other+' мм. Высота фасадов '+(values.h-3)+' мм.';
-   msg.textContent='Расчётное открытие до '+limit+'° после складывания на 60°. '+(limit<90?'Выберите другую сторону петель. ':'')+'Ход рычагов и зазоры с ручками проверьте на образце.';
+   msg.textContent='Расчётное открытие до '+limit+'° после складывания на 60°. '+(pull?'С ручкой. Без неё до '+travel(plan)+'°. ':'')+(limit<90?'До 90° не хватает хода с запасом. Измените навеску или положение ручки. ':'')+'Проверьте рычаги и зазоры на образце.';
    download.disabled=limit<90;play.disabled=slider.disabled=false;
   }catch(e){plan=null;clear();draw();$('output').textContent='';$('[data-info]').textContent='';msg.textContent=e.message}
  }
- function load(values){
-  const params=planFold(values).params;
+ function load(values,handle=null){
+  const p=planFold(values),params=p.params;
+  neighbourPull(p,handle);
+  $('[data-neighbour]').checked=!!handle;
+  if(handle)for(const k of ['offset','width','projection'])$('[data-'+k+']').value=handle[k];
   for(const i of dialog.querySelectorAll('[name]'))if(i.type==='checkbox')i.checked=params[i.name];else i.value=params[i.name];
   slider.value=0;rebuild();
  }
- for(const i of dialog.querySelectorAll('[name]'))i.oninput=rebuild;
+ for(const i of dialog.querySelectorAll('[name],details input'))i.oninput=()=>{if(i.closest('details')&&i.type==='number')$('[data-neighbour]').checked=true;rebuild()};
  $('[data-lid]').onchange=move;
  $('[data-top]').onclick=()=>{$('[data-lid]').checked=true;move();fit(true)};
  $('[data-reset]').onclick=()=>{$('[data-lid]').checked=false;move();fit()};
@@ -122,7 +136,7 @@ export function showFold(preset=defaults){
   raf=requestAnimationFrame(tick);
  };
  const file=$('input[type=file]');$('[data-load]').onclick=()=>file.click();
- file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>300000)throw Error();const v=JSON.parse(await f.text());if(!v.mf_corner)throw Error();load(v.mf_corner)}catch{msg.textContent='Выберите выгрузку этой тумбы.'}finally{file.value=''}};
+ file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>300000)throw Error();const v=JSON.parse(await f.text());if(!v.mf_corner)throw Error();load(v.mf_corner,v.mf_neighbour_pull)}catch{msg.textContent='Выберите выгрузку этой тумбы.'}finally{file.value=''}};
  download.onclick=async()=>{
   if(!plan||limit<90)return;
   const snapshot=plan;
@@ -139,6 +153,7 @@ export function showFold(preset=defaults){
   }
   if(snapshot!==plan||!dialog.open)return;
   const doc=foldDocument(plan.params),a=document.createElement('a');
+  if(dimensions)doc.mf_neighbour_pull=dimensions;
   a.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));a.download='MF-'+plan.params.hand+'-'+plan.params.a+'x'+plan.params.b+'.mf-bazis.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
  };
  $('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>{cancelAnimationFrame(raf);resize.disconnect();clear();orbit.dispose();render.dispose();dialog.remove()};

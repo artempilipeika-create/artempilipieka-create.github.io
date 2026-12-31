@@ -14,6 +14,9 @@ def test_directory_has_no_source_paths():
     assert any(r[0]=='Gamet' and r[6]=='МДМ' for r in rows)
     assert all(r[0]=='Cinetto' for r in rows if 'Cinetto' in r[2] and r[6]=='МДМ')
     assert sum(r[0]=='Прочие' for r in rows)==413
+    assert sum(r[7]=='База BOYARD' for r in rows)==1032
+    assert any(r[0]=='BOYARD' and r[3]==['RT021BL.1/000/160'] for r in rows)
+    assert not any('KIMANA' in r[2] and r[0]=='BOYARD' for r in rows)
     assert b'.fr3d' not in data.lower() and b'@' not in data
     assert any(r[0]=='Blum' and '79T8500' in r[3] and r[5] for r in rows)
 

@@ -23,9 +23,19 @@ export function pose(plan,angle,fold){
  return {main:mirror(main),other:mirror(other),hinges:mirror([pivot,...turn([joint],pivot,angle)]),clashes,angle,fold};
 }
 // A 155 degree hinge does not mean 155 degrees of available travel next to another cabinet.
-export function travel(plan){
- for(let fold=0;fold<=60;fold+=.25)if(pose(plan,0,fold).clashes.length)return 0;
- for(let angle=.25;angle<=155;angle+=.25)if(pose(plan,angle,60).clashes.length)return Math.max(0,Math.floor(angle)-5);
+export function neighbourPull(plan,dimensions){
+ if(!dimensions)return null;
+ const {offset,width,projection}=dimensions;
+ const {hand,a,b}=plan.params,from=(hand==='a'?a:b)+offset,front=plan.f+18;
+ if(![offset,width,projection].every(Number.isFinite)||offset-width/2<1.5||offset+width/2>598.5||width<1||projection<1||projection>130)
+  throw Error('Ручка должна помещаться на соседнем фасаде 597 мм. Выступ от 1 до 130 мм.');
+ const points=rect(from-width/2,front,from+width/2,front+projection);
+ return hand==='a'?points:points.map(([x,z])=>[z,x]);
+}
+export function travel(plan,pull=null){
+ const collision=p=>p.clashes.length||pull&&(intersects(p.main,pull)||intersects(p.other,pull));
+ for(let fold=0;fold<=60;fold+=.25)if(collision(pose(plan,0,fold)))return 0;
+ for(let angle=.25;angle<=155;angle+=.25)if(collision(pose(plan,angle,60)))return Math.max(0,Math.floor(angle)-5);
  return 150;
 }
 export function atProgress(plan,limit,t){
