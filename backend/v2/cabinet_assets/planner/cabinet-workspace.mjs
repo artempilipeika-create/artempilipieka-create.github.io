@@ -208,7 +208,7 @@ export function wirePanelMenu(ui,edit){
    }else if(key.startsWith('back')){
     ui.step=0;ui.view='back';ui.render();
    }else if(item.blank_axis==='front'){
-    ui.step=3;ui.view='fronts';ui.selectedDoor=key;ui.render();
+    ui.pickFacade(key);
    }else{
     const shelf=/^shelf-(\d+)-(\d+)$/.exec(key);
     if(shelf){ui.activeSection=Number(shelf[1]);ui.nicheIndex=Number(shelf[2]);ui.step=2;ui.interior='shelf';ui.view='sections';ui.render();}
@@ -259,7 +259,7 @@ export function wirePanelMenu(ui,edit){
   add('Только выбранное',()=>visibility('isolate'));
   add('Показать всё',()=>visibility('showAll'));
   if(key.startsWith('door-')||key.startsWith('drawer-')&&key.endsWith('-face')){
-   add('Настроить фасад',()=>{stage.toggleFields?.(true);ui.step=3;ui.view='fronts';ui.selectedDoor=key;ui.render();});
+   add('Настроить фасад',()=>{stage.toggleFields?.(true);ui.pickFacade(key);});
   }
   menu.append(action('Закрыть',close));
   const dismiss=new AbortController();

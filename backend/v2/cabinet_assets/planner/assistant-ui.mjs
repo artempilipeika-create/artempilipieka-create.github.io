@@ -15,7 +15,7 @@ import {hasSurround,surroundFace,surroundLayout,withUprightSheets} from './wardr
 import {prepareHeightFields,updateBodySize,trimSides} from './wardrobe-trim-layout.mjs';
 import {showAlignment} from './front-alignment.mjs';
 import {heightControl,updateHeights,toggleVisiblePost,surroundControls,upperFrontTabs,upperFrontControls,wireBodySizing} from './wardrobe-surround-ui.mjs';
-import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
+import {doorControls,facadeHandleControls,facadeLabels,facadeSequence,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
 import {wireHingeDrag} from './wardrobe-hinge-ui.mjs';
 import {wireBodyLockChoice} from './wardrobe-lock-choice.mjs';
 import {wireDrawerBand,wireDepthGuideChoice} from './wardrobe-interior-ui.mjs';
@@ -188,7 +188,9 @@ export class AssistantUI{
    if(!this.dialog.open){this.photoPlan?.reference?.remove();this.photoPlan=null;}
   });
   this.output=el('p');this.output.setAttribute('role','status');this.output.setAttribute('aria-live','polite');this.summary=el('ul');this.summary.hidden=true;
-  const footer=el('div');footer.className='assistant-footer';this.previous=button('Назад',()=>this.go(this.isDesk||this.compactSteps&&this.step===2?0:this.step-1));this.next=button('Далее',()=>this.go(this.isDesk?4:this.compactSteps&&this.step===0?2:this.step+1));
+  const footer=el('div');footer.className='assistant-footer';
+  this.previous=button('Назад',()=>this.advance(-1));
+  this.next=button('Далее',()=>this.advance(1));
   this.manual=button('Проверить по размерам',()=>this.ask(false));this.manual.className='assistant-primary';
   this.dialog.addEventListener('keydown',e=>{
    if(e.code!=='KeyS'||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.defaultPrevented||e.isComposing)return;
@@ -269,6 +271,7 @@ export class AssistantUI{
   });
  }
  reset(){
+  this.frontPage='layout';this.frontPages=null;
   this.coupePreview?.enable(this.isCoupe);
   this.cabinetPreview?.enable(!this.isCoupe);
   this.library?.reset();
@@ -399,11 +402,14 @@ export class AssistantUI{
   }
  }
  pickFacade(key,extend){
+  if(this.frontPages&&this.form.querySelector('[data-pending-widths]')){this.output.textContent=this.error();return;}
   selectFace(this,key,extend);
   const face=drawerFacadeKey(this.selectedDoor);
   this.inspectInternalFronts=!!face&&this.fields.drawerBanks?.[face.slot]?.kind==='internal';
+  if(!this.frontPages||this.frontPage==='layout'||face&&['opening','sizes'].includes(this.frontPage))this.frontPage='type';
+  if(this.frontPage==='handles'&&this.fields.front?.hinges?.[key]?.push)this.frontPage='opening';
   this.step=3;this.view='fronts';this.render();
-  this.form.querySelector(this.selectedDoor.startsWith('door-')?'[data-hinge-kind][aria-pressed="true"]':'[data-handle-article]')?.focus({preventScroll:true});
+  this.form.querySelector('[data-door-picker]')?.focus({preventScroll:true});
  }
  pickShelf(event){
   if(this.busy||this.suppressDiagramClick)return;
@@ -482,11 +488,15 @@ export class AssistantUI{
    this.render();return;
   }
   if(d.rodId){selectRod(this,d.rodId);return;}
-  if(d.doorShelfPick){setDoorShelf(this,d.doorShelfPick);return;}
+  if(d.doorShelfPick){
+   if(this.frontPages&&this.form.querySelector('[data-pending-widths]')){this.output.textContent=this.error();return;}
+   if(this.frontPages)this.frontPage='sizes';
+   setDoorShelf(this,d.doorShelfPick);return;
+  }
   if(d.doorId){this.pickFacade(d.doorId,event.shiftKey);return;}
   if(d.hinge){
-   this.selectedDoor=d.hinge;this.step=3;this.view='fronts';this.render();
-   this.form.querySelector('[aria-label="Исполнение фасада"]')?.focus({preventScroll:true});return;
+   this.selectedDoor=d.hinge;this.step=3;this.view='fronts';this.frontPage='opening';this.render();
+   this.form.querySelector('[data-door-picker]')?.focus({preventScroll:true});return;
   }
   const local=d.splitSection!=null||d.column!=null;
   const level=Number(d.splitSection??d.niche??d.shelfIndex??d.clearLevel??0);
@@ -764,11 +774,19 @@ export class AssistantUI{
    return '';
   }catch(e){return e.message;}
  }
- go(index){if(index===1&&this.compactSteps){index=2;this.interior='shelf';}if(this.busy||index<0||index>4)return;
+ advance(direction){
+  if(this.frontPages){
+   const page=this.frontPages[this.frontPages.indexOf(this.frontPage)+direction];
+   if(page)return this.go(3,page);
+  }
+  if(direction<0)return this.go(this.isDesk||this.compactSteps&&this.step===2?0:this.step-1,this.step===4?this.frontPage:null);
+  this.go(this.isDesk?4:this.compactSteps&&this.step===0?2:this.step+1);
+ }
+ go(index,frontPage=null){if(index===1&&this.compactSteps){index=2;this.interior='shelf';}if(this.busy||index<0||index>4)return;
   // Materials can be browsed while editing filling or fronts. Saving still validates the full model.
   const browsingMaterials=index===4&&(this.step===2||this.step===3)&&!this.isDesk&&!this.isDresser;
   const fromFronts=browsingMaterials&&this.step===3;
-  const widths=fromFronts&&this.form?.querySelector?.('[data-pending-widths]');
+  const widths=(fromFronts||this.frontPages)&&this.form?.querySelector?.('[data-pending-widths]');
   if(widths){
    const msg='Чтобы сохранить введённые размеры, нажмите «Применить ширины» или верните прежний режим ширины фасадов.';
    this.output.textContent=msg;
@@ -780,12 +798,18 @@ export class AssistantUI{
   }
   const invalid=this.form?.querySelector?.('input:invalid');if(!browsingMaterials&&invalid){invalid.reportValidity();return;}
   if(!browsingMaterials&&!this.isDresser&&index>this.step && !(index===3&&(this.fields.front||this.fields.drawerBanks?.some(Boolean)||trimSides.some(side=>this.fields.surround?.[side]?.start==='facade'))) && !(index===1&&this.fields.dividerPositions) && !(index===2 && (this.fields.joints||this.fields.dividerJoints||this.fields.shelfChoices||this.fields.shelfLevels||this.fields.drawerBanks||this.fields.rods?.length))){const e=this.error();if(e){this.output.textContent=e;return;}}
-  this.step=index;this.view=['body','sections','sections','fronts','body'][index];this.render();this.steps[index].focus();
+  if(index===3)this.frontPage=frontPage||'layout';
+  this.step=index;this.view=['body','sections','sections','fronts','body'][index];this.render();
+  if(index===3&&this.frontPages&&frontPage){
+   this.dialog.scrollTop=0;
+   this.form.querySelector('[data-front-page][aria-pressed="true"]')?.focus({preventScroll:true});
+  }else this.steps[index].focus();
   if(browsingMaterials&&invalid)this.output.textContent='Открыты материалы. Поле «'+(invalid.getAttribute('aria-label')||(fromFronts?'Фасады':'Наполнение'))+'» содержало недопустимое значение. Проверьте это поле перед сохранением.';
  }
  *hardwareDirectory(){
   if(this.isDesk||this.isDresser)return;
   const visit=(index,part)=>()=>{
+   if(index===3)return this.go(3,part);
    this.go(index);
    if(this.step!==index||!part)return;
    if(index===0)this.view=part;else this.interior=part;
@@ -793,9 +817,12 @@ export class AssistantUI{
   };
   const leaf=this.previewBuilt?.doors?.find(d=>d.key===this.selectedDoor)??this.previewBuilt?.doors?.[0];
   const cell=activeCell(this),levels=this.previewBuilt?.installedLevels;
-  if(this.step!==3&&!this.isCoupe){
-   for(const [code,label] of pullIndex())if(!leaf||fitsPull(leaf,code))yield [code,label,'Фасады · Ручки',visit(3)];
-   for(const p of Object.values(wardrobeHinges))if(p.kind!=='blind'&&(!leaf||!fitIssue(()=>checkHinge(this,leaf.key,{article:p.article,manual:true}))))yield [p.article,'Петля '+p.series,'Фасады · Петли',visit(3)];
+  const canVisitFront=page=>!this.isCoupe&&(this.step!==3||this.frontPages?.includes(page)&&this.frontPage!==page);
+  if(canVisitFront('handles')){
+   for(const [code,label] of pullIndex())if(!leaf||fitsPull(leaf,code))yield [code,label,'Фасады · Ручки',visit(3,'handles')];
+  }
+  if(canVisitFront('opening')){
+   for(const p of Object.values(wardrobeHinges))if(p.kind!=='blind'&&(!leaf||!fitIssue(()=>checkHinge(this,leaf.key,{article:p.article,manual:true}))))yield [p.article,'Петля '+p.series,'Фасады · Петли',visit(3,'opening')];
   }
   if(this.step!==0||this.view!=='feet')for(const p of feetCatalogue)if(fitsFoot(this.fields,p))
    yield [p.article,p.name+' '+(p.finish??''),'Корпус · Опоры',visit(0,'feet')];
@@ -803,8 +830,8 @@ export class AssistantUI{
    if(p.mount!=='door'&&fitIssue(()=>planFitting(this.fields,defaultFitting(variant,cell),levels)))continue;
    if(p.mount==='door'&&leaf?.frame)continue;
    const part=p.mount==='door'?'front':p.category==='rods'?'rod':'fitting',step=part==='front'?3:2;
-   if(step===3&&this.isCoupe||this.step===step&&(step===3||this.interior===part))continue;
-   yield [p.article,p.name,step===3?'Фасады':part==='rod'?'Штанги':'Наполнение · Фурнитура AKS',visit(step,step===2?part:null)];
+   if(step===3?!canVisitFront('opening'):this.step===step&&this.interior===part)continue;
+   yield [p.article,p.name,step===3?'Фасады':part==='rod'?'Штанги':'Наполнение · Фурнитура AKS',visit(step,step===2?part:'opening')];
   }
   if(this.step!==2||this.interior!=='shelf')for(const p of shelfHolders)if(p.sizes.length||p.article==='95388')
    yield [p.article,p.name+' · '+p.finish,'Наполнение · Полки',visit(2,'shelf')];
@@ -812,6 +839,26 @@ export class AssistantUI{
     const r=newRod(cell,rodRoom(this.fields,cell,levels));
     planRods({...this.fields,rods:[{...r,article:code}]},levels);
    }))yield [code,'Штанга '+rodLabel(code),'Наполнение · Штанги',visit(2,'rod')];
+ }
+ frontTabs(){
+  this.frontPages=facadeSequence(this.fields);
+  if(!this.frontPages.includes(this.frontPage))this.frontPage='layout';
+  const nav=el('nav');nav.className='wardrobe-subsections wardrobe-front-pages';
+  nav.setAttribute('aria-label','Подразделы фасадов');
+  const open=this.frontPages.length===1;
+  const count=el('small','Шаг '+(this.frontPages.indexOf(this.frontPage)+1)+' из '+this.frontPages.length);
+  count.setAttribute('aria-live','polite');count.className='front-page-count';
+  this.form.querySelector('h3').append(count);
+  for(const [id,title] of Object.entries(facadeLabels)){
+   const available=this.frontPages.includes(id);
+   if(!open&&!available)continue;
+   const b=button(title,()=>{if(this.frontPage!==id)this.go(3,id);});
+   b.dataset.frontPage=id;b.setAttribute('aria-pressed',String(this.frontPage===id));
+   if(!available)b.dataset.unavailable='true';
+   nav.append(b);
+  }
+  this.form.append(nav);
+  if(open)this.form.append(el('small','Выберите схему дверей или перейдите к материалам, чтобы оставить шкаф открытым.'));
  }
  groupTabs(){
   const nav=el('nav');nav.className='wardrobe-subsections';nav.setAttribute('aria-label','Подразделы корпуса');
@@ -847,7 +894,9 @@ export class AssistantUI{
   const expanded=keep?[...this.form.querySelectorAll('details[open]')].map(d=>d.firstElementChild.textContent):[];
   this.refreshReady=null;this.form.replaceChildren();this.steps.forEach((b,i)=>{b.setAttribute('aria-current',i===this.step?'step':'false');b.disabled=this.busy;});this.form.append(el('h3',this.isDesk?(this.step===4?'Материалы':'Размеры стола'):(this.isDresser?this.dresserUI.dresserSteps:WARDROBE_STEPS)[this.step]));
   if(this.step===0&&!this.photoPlan?.onDraftSave)productControls(this);
-  articleSearch(this.form,this.form,()=>this.hardwareDirectory());
+  this.frontPages=null;
+  const regularFronts=this.step===3&&this.view==='fronts'&&!this.isDesk&&!this.isDresser&&!this.isCoupe&&!this.fields.coupeMS161&&!this.fields.liftFront;
+  if(!regularFronts)articleSearch(this.form,this.form,()=>this.hardwareDirectory());
   if((this.step===0||this.step===2&&this.photoPlan?.fields)&&this.mode.value==='create'&&this.photoPlan){
    const note=el('div');note.className='photo-draft-note';
    note.append(el('strong','Черновик по фото'),el('p',this.photoPlan.fields?
@@ -1051,9 +1100,17 @@ export class AssistantUI{
     upperFrontControls(this);
    if(this.fields.liftFront||this.view==='upper-fronts'&&this.fields.surround?.upper)upperFrontControls(this);
    else if(this.fields.coupeMS161)cabinetDoorControls(this);
-   else doorControls(this);
+   else{
+    if(regularFronts)this.frontTabs();
+    const hardware=this.frontPages&&['opening','handles'].includes(this.frontPage);
+    if(hardware)articleSearch(this.form,this.form,()=>this.hardwareDirectory());
+    doorControls(this,this.frontPages?this.frontPage:null);
+    if(this.frontPages&&!hardware)articleSearch(this.form,this.form,()=>this.hardwareDirectory());
+   }
    if(this.view!=='upper-fronts'&&this.fields.front){
     const warning=el('p');warning.className='front-choice-warning';warning.setAttribute('role','status');warning.hidden=true;this.form.append(warning);
+   }
+   if(this.view!=='upper-fronts'&&this.fields.front&&(!this.frontPages||this.frontPage==='opening')){
     const box=el('details');box.className='wardrobe-hinge';box.append(el('summary','Петли и присадка'));
     this.select(box,'Предпочтительный отступ петли',[[90,'90 мм сверху и снизу'],[130,'130 мм сверху и снизу']],this.fields.front.offset,v=>{this.fields.front.offset=Number(v);this.changed();});
     const lbl=el('label','Масса одной готовой створки, кг'),input=el('input');
@@ -1651,6 +1708,9 @@ export class AssistantUI{
   this.railNotice.hidden=!text;
  }
  controls(){
+  const following=this.frontPages?.[this.frontPages.indexOf(this.frontPage)+1];
+  this.next.textContent=!this.frontPages?'Далее':following?'Далее · '+facadeLabels[following]:'К материалам';
+  this.next.classList.toggle('assistant-primary',!!this.frontPages);
   if(this.rowButton){this.rowButton.hidden=Boolean(this.fields.coupeMS161)||Boolean(this.photoPlan?.onDraftSave)||this.isDesk||this.isDresser||![0,4].includes(this.step);this.rowButton.disabled=this.busy;}
   this.manual.hidden=this.step!==4||Boolean(this.pending);this.manual.disabled=this.busy;
   this.previous.hidden=this.step===0;this.next.hidden=this.step===4;this.send.hidden=Boolean(this.fields.coupeMS161)||Boolean(this.photoPlan)||this.isDesk||this.isDresser||this.step!==4||Boolean(this.pending);this.send.disabled=this.busy||!this.available||this.remainingCount<=0;
