@@ -126,11 +126,13 @@ function defaultHandle(leaf,article){
 }
 export function setDoorShelf(ui,value){
  const [section,shelf]=value.split(':').map(Number),d=ui.fields.front?.division;if(!d)return;
- if(d.axisMm!=null){
+ const xray=ui.drawing?.querySelector('svg[data-shelf-xray]');
+ if(d.axisMm!=null||xray){
   try{
    const draft=structuredClone(ui.fields);
    delete draft.front.division.axisMm;Object.assign(draft.front.division,{section,shelf});
    requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'snap-front'}));
+   if(xray)showShelfXray(ui,false);
    ui.fields=draft;
   }catch(e){ui.render();ui.output.textContent=e.message;return;}
  }else Object.assign(d,{section,shelf});
@@ -577,10 +579,18 @@ function layoutControls(ui,f,d,box){
 }
 function dimensionControls(ui,f,d,box){
  if(f)floorControls(ui);
- if(d)box.append(el('p',freeFrontAllowed(ui.fields)?
-  (d.axisMm!=null?'Потяните ↕ или введите высоту. Стык притянется к ближайшей полке из ЛДСП.':
-  'Потяните ↕ или введите высоту. Полка сдвинется вместе со стыком.')+' Alt при перетаскивании — без привязки.':
-  'Выберите полку на схеме или в списке. На стыке нужна закреплённая полка из ЛДСП во всех секциях на одной высоте.'));
+ if(d){
+  const canDrag=freeFrontAllowed(ui.fields),hasShelves=shelves(ui,d.scope).length>0;
+  if(hasShelves&&!ui.inspectInternalFronts&&!ui.isDresser&&!ui.isDesk&&!ui.isCoupe){
+   const toggle=btn('Рентген',()=>toggleShelfXray(ui));
+   toggle.dataset.shelfXrayToggle='';toggle.setAttribute('aria-pressed','false');
+   box.append(toggle);
+  }
+  const hint=d.axisMm==null?'Потяните ↕ к нужной полке или нажмите на стрелку и выберите полку. При вводе высоты полка сдвинется.':
+   hasShelves?'Потяните ↕ к полке для привязки или нажмите на стрелку для выбора полки.':'Потяните ↕ или введите высоту стыка.';
+  box.append(el('p',canDrag?hint+(hasShelves?' Alt при перетаскивании — без привязки.':''):
+   'Выберите полку на схеме или в списке. На стыке нужна закреплённая полка из ЛДСП во всех секциях на одной высоте.'));
+ }
  if(d?.scope==='all'&&ui.fields.width>603&&[d.above,d.below].some(m=>countOf(m)===1))
   box.append(el('small','Одна накладная створка получится шириной '+(ui.fields.width-3)+' мм при пределе 600 мм. Выберите две двери в этом ряду или уменьшите ширину шкафа.'));
  if(d)doorSettings(ui,f,box);
@@ -1379,8 +1389,47 @@ function seamPreview(ui,joint,leaves){
   }
  };
 }
+// X-ray is transient drawing state. It never enters the saved cabinet.
+function showShelfXray(ui,on,slot){
+ const svg=ui.drawing.querySelector('svg');
+ if(!svg)return;
+ const current=slot??svg.querySelector('.wardrobe-seam-pick[aria-pressed="true"]')?.dataset.doorShelfPick;
+ svg.toggleAttribute('data-shelf-xray',on);
+ for(const pick of svg.querySelectorAll('[data-door-shelf-pick]'))
+  pick.toggleAttribute('data-snap-target',on&&pick.dataset.doorShelfPick===current);
+ ui.form.querySelector('[data-shelf-xray-toggle]')?.setAttribute('aria-pressed',String(on));
+}
+function toggleShelfXray(ui){
+ if(!editingFronts(ui))return;
+ const host=ui.drawing;
+ if(!host.querySelector('[data-door-shelf-pick]'))return;
+ const open=!host.querySelector('svg[data-shelf-xray]');
+ if(open&&ui.cabinetPreview&&!['both','drawing'].includes(ui.cabinetPreview.mode))ui.cabinetPreview.choose('drawing',true);
+ showShelfXray(ui,open);
+}
 function wireFrontHeight(ui){
  const host=ui.drawing;
+ let cancelDrag=null;
+ // Some touch browsers ignore touch-action on an SVG group. Keep scrolling
+ // available everywhere except a gesture that starts on this grip.
+ host.addEventListener('touchstart',e=>{
+  if(e.cancelable&&editingFronts(ui)&&e.target.closest?.('[data-front-height-seam]'))e.preventDefault();
+ },{passive:false});
+ (ui.dialog??host).addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||(!cancelDrag&&!host.querySelector('svg[data-shelf-xray]')))return;
+  e.preventDefault();e.stopPropagation();
+  if(cancelDrag)cancelDrag();
+  showShelfXray(ui,false);
+  host.querySelector('[data-front-height-seam]')?.focus({preventScroll:true});
+ },true);
+ host.addEventListener('click',e=>{
+  if(e.target.closest?.('[data-front-height-seam]')){
+   if(e.detail===0&&!e.pointerType)toggleShelfXray(ui);
+  }else if(!e.target.closest?.('[data-door-shelf-pick]')&&host.querySelector('svg[data-shelf-xray]')){
+   // The captured pointer's synthetic click is addressed to the host.
+   if(e.target!==host)showShelfXray(ui,false);
+  }
+ },true);
  const action=e=>{
   const split=e.target.closest?.('[data-front-cut]');
   if(!split||!editingFronts(ui))return;
@@ -1398,8 +1447,12 @@ function wireFrontHeight(ui){
  };
  host.addEventListener('click',action);
  host.addEventListener('keydown',e=>{
-  if(e.key==='Enter'||e.key===' '){action(e);return;}
   const joint=e.target.closest?.('[data-front-height-seam]');
+  if(e.key==='Enter'||e.key===' '){
+   if(joint){e.preventDefault();e.stopPropagation();toggleShelfXray(ui);}
+   else action(e);
+   return;
+  }
   if(!joint||!editingFronts(ui)||!['ArrowUp','ArrowDown'].includes(e.key))return;
   e.preventDefault();e.stopPropagation();
   const axis=Number(joint.dataset.frontHeightSeam)+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:e.altKey?.5:1);
@@ -1408,7 +1461,7 @@ function wireFrontHeight(ui){
  });
  host.addEventListener('pointerdown',e=>{
   const joint=e.target.closest?.('[data-front-height-seam]');
-  if(!joint||!editingFronts(ui)||e.button!==0||!ui.previewBuilt)return;
+  if(!joint||!editingFronts(ui)||e.button!==0||!e.isPrimary||cancelDrag||!ui.previewBuilt)return;
   const inverse=joint.ownerSVGElement.getScreenCTM().inverse();
   const y=p=>new DOMPoint(p.clientX,p.clientY).matrixTransform(inverse).y;
   const start=y(e),scale=Number(joint.dataset.scale),axis=Number(joint.dataset.frontHeightSeam);
@@ -1416,36 +1469,49 @@ function wireFrontHeight(ui){
         b=leaves.find(p=>p.key.startsWith('door-upper-')&&(!a||p.left<a.left+a.width&&a.left<p.left+p.width));
   const built=ui.previewBuilt,fields=ui.fields;
   const preview=seamPreview(ui,joint,leaves.filter(l=>/^door-(lower|upper)-/.test(l.key)));
-  const support=host.querySelector('.wardrobe-seam-pick[aria-pressed="true"]');
+  const linked=built.spec.front.division.axisMm==null;
+  const hasShelves=!!host.querySelector('[data-door-shelf-pick]');
+  const wasOpen=joint.ownerSVGElement.hasAttribute('data-shelf-xray');
   const tolerance=Math.min(50,9*Math.hypot(inverse.b,inverse.d)/scale);
-  let delta=0,request,options;
+  let moved=false,request,options,target;
   e.preventDefault();e.stopPropagation();host.setPointerCapture(e.pointerId);
+  if(hasShelves&&!e.altKey)showShelfXray(ui,true);
   const move=p=>{
    if(p.pointerId!==e.pointerId)return;
+   if(!moved&&Math.abs(p.clientY-e.clientY)<4)return;
+   moved=true;
    request=axis+Math.round(2*(start-y(p))/scale)/2;
    options={drag:true,free:p.altKey,tolerance};
-   let target;
    try{target=frontTarget(fields,built.spec,request,options);}
-   catch(err){request=null;preview();joint.removeAttribute('transform');support?.removeAttribute('transform');ui.output.textContent=err.message;return;}
-   delta=target.axis-axis;
-   preview(l=>l.key.startsWith('door-upper-')?{...l,bottom:l.bottom+delta,height:l.height-delta}:{...l,height:l.height+delta});
-   if(target.moves)support?.setAttribute('transform','translate(0 '+(-delta*scale)+')');
-   else support?.removeAttribute('transform');
-   joint.setAttribute('transform','translate(0 '+(-delta*scale)+')');
+   catch(err){request=null;preview();joint.removeAttribute('transform');ui.output.textContent=err.message;return;}
+   const anchor=target.row?.matches[0],delta=target.axis-axis;
+   if(hasShelves)showShelfXray(ui,!p.altKey,anchor?anchor.section+':'+anchor.shelf:'');
+   // Let the grip follow the pointer between supports. Highlight the actual
+   // destination throughout, then settle the joint exactly on release.
+   const drawn=linked&&anchor&&target.distance>tolerance?Math.max(30,Math.min(built.spec.height-30,request))-axis:delta;
+   preview(l=>l.key.startsWith('door-upper-')?{...l,bottom:l.bottom+drawn,height:l.height-drawn}:{...l,height:l.height+drawn});
+   joint.setAttribute('transform','translate(0 '+(-drawn*scale)+')');
    ui.output.textContent=(target.row?'Полка '+(target.row.matches[0].shelf+1)+' · ':'Свободный стык · ')+(axis+delta)+' мм от низа корпуса'+
     (a?' · низ '+(a.height+delta)+' мм':'')+(b?' · верх '+(b.height-delta)+' мм':'')+
     (a&&b?' · зазор '+Number((b.bottom-a.bottom-a.height).toFixed(3))+' мм':'');
   };
   const end=p=>{
    if(p.pointerId!==e.pointerId)return;
+   const apply=p.type==='pointerup'&&fields===ui.fields&&built===ui.previewBuilt&&host.contains(joint)&&editingFronts(ui);
+   if(apply)move(p);
    host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',end);
    host.removeEventListener('pointercancel',end);host.removeEventListener('lostpointercapture',end);
-   preview();support?.removeAttribute('transform');joint.removeAttribute('transform');
-   if(request==null)return;
+   window.removeEventListener('blur',cancelDrag);cancelDrag=null;
+   if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);
+   preview();joint.removeAttribute('transform');
+   if(hasShelves&&host.contains(joint))showShelfXray(ui,apply&&!moved&&!p.altKey&&!wasOpen);
+   if(!moved||request==null)return;
    ui.output.textContent='';
-   if(p.type!=='pointerup'||request===axis||fields!==ui.fields||built!==ui.previewBuilt)return;
+   if(!apply||target.axis===axis&&linked===!!target.row)return;
    try{commitFrontAxis(ui,request,options);}catch(err){ui.output.textContent=err.message;}
   };
+  cancelDrag=()=>end({pointerId:e.pointerId,type:'pointercancel'});
+  window.addEventListener('blur',cancelDrag);
   host.addEventListener('pointermove',move);host.addEventListener('pointerup',end);
   host.addEventListener('pointercancel',end);host.addEventListener('lostpointercapture',end);
  });

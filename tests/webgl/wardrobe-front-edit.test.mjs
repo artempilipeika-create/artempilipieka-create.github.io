@@ -58,6 +58,25 @@ test('A free seam snaps to all aligned supports, moving only their neighbouring 
  assert.doesNotMatch(wardrobeDrawing(after,'fronts',0,next.front,null,{editFronts:false}).svg,/data-front-(height-)?seam|data-door-shelf-pick/);
  assert.match(svg(next,'door-lower-left'),/data-front-height-seam="903"/);
 });
+test('Dragging a linked seam picks the nearest shared board without resizing locked openings',()=>{
+ const f={...basic(),width:800,height:2200,sections:2,sectionShelves:[3,3],gapLocks:[[1],[1]],
+  front:{swing:'pair',offset:90,division:{scope:'all',above:'pair',below:'pair',section:0,shelf:1}}};
+ const before=structuredClone(f),base=build(f);
+ const levels=b=>b.parts.filter(p=>p.key.startsWith('shelf-')).map(p=>p.item.elevation_mm);
+ const upper=adjustedFront(f,base,1500.5,{drag:true});
+ assert.equal(frontAxis(build(upper).spec),1646);
+ assert.deepEqual(build(upper).doors.map(d=>d.height),[1643,1643,551,551]);
+ assert.deepEqual([0,1].map(i=>doorAnchorIndex(upper,i)),[2,2]);
+ const lower=adjustedFront(upper,build(upper),-50,{drag:true});
+ assert.deepEqual(build(lower).doors.map(d=>d.height),[552,552,1642,1642]);
+ for(const d of [lower,upper]){
+  assert.deepEqual(levels(build(d)),levels(base));
+  assert.deepEqual(d.gapLocks,f.gapLocks);
+  assert.equal(d.shelfLevels,undefined);
+ }
+ assert.equal(adjustedFront(f,base,1444.5,{drag:true,free:true}).front.division.axisMm,1444.5);
+ assert.deepEqual(f,before);
+});
 test('Board orientation follows a split, does not rotate dimensions, and applies to selected drawer fronts',()=>{
  const f=basic();f.front.leafGrain={'door-left':'width'};
  const divided=split(f,'door-left','horizontal');

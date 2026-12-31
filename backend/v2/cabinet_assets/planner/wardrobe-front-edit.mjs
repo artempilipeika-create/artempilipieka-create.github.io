@@ -41,26 +41,27 @@ function attach(d,row){
  const {section,shelf}=row.matches[0];
  delete d.axisMm;Object.assign(d,{section,shelf});
 }
-// The pointer preview and the dimension fields resolve the same physical seam.
-// Only free seams can jump to another board. A locked opening must never be
-// silently released when a linked seam reaches its travel limit.
+// Dragging a linked joint selects a support. Numeric input still sizes the
+// opening itself, respecting its locks. Alt always requests a free joint.
 export function frontTarget(fields,s,mm,{free=false,drag=false,tolerance=8}={}){
  if(!Number.isFinite(mm)||!Number.isInteger(2*mm))throw Error('Задайте высоту стыка с шагом 0,5 мм.');
  if(free)return {axis:mm};
  if(s.front.division.axisMm!=null)return closestSupport(s,mm,tolerance)??{axis:mm};
+ if(drag){
+  const support=closestSupport(s,mm,Infinity);
+  if(!support)throw Error('Для стыка нужна общая полка из ЛДСП.');
+  return support;
+ }
  const row=anchoredShelf(s),origin=frontAxis(s),moves=[];
- let delta=mm-origin,lo=-Infinity,hi=Infinity;
- if(drag)delta=Math.round(delta);
+ const delta=mm-origin;
  if(!Number.isInteger(delta))throw Error('Для стыка с полкой меняйте высоту с шагом 1 мм.');
  for(const {section,shelf:level} of row.matches){
   const cell={section,level},limits=heightLimits(fields,cell);
   if(limits.reason)throw Error(limits.reason);
   if(fields.drawerBanks?.[nicheSlot(section,level)])throw Error('Эта полка ограничивает блок шуфляд.');
   const size=limits.sizes[limits.index];
-  lo=Math.max(lo,limits.min-size);hi=Math.min(hi,limits.max-size);
   moves.push({cell,size});
  }
- if(drag)delta=Math.max(lo,Math.min(hi,delta));
  return {axis:origin+delta,row,moves,delta};
 }
 export function adjustedFront(fields,built,mm,options){
