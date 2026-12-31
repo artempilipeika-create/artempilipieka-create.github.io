@@ -12,7 +12,7 @@ const heightOf=s=>s.height+(s.surround?.upper?.height??0);
 function canEdit(it,key){
  const s=specOf(it),type=s?.kitchenModel;
  if(!type||it.draft_execution||s.kitchenHood||s.kitchenVent||s.kitchenKB||
-   ['tall-fridge','tall-cargo','base-dishwasher'].includes(type))return false;
+   ['tall-fridge','tall-cargo'].includes(type)||type==='base-dishwasher'&&key!=='height')return false;
  if(key==='height')return !s.kitchenTallAlignment?.top&&!s.workshop?.alignment?.upper&&!s.workshop?.mount?.fridge&&s.kitchenUpperTop!=='ceiling';
  return !s.kitchenTallAlignment?.front&&!s.workshop?.wallReference;
 }
@@ -166,8 +166,7 @@ export class KitchenAxisControls {
    return s.projectPoint({x:x+p.x,y:elevation+h,z:z+p.z});
   };
   const rect=wrap.getBoundingClientRect(),l=point(-1,height),r=point(1,height),c=point(0,height),base=point(0,0);
-  if(!Number.isFinite(l.x+r.x+c.y+base.y)||Math.hypot(l.x-r.x,l.y-r.y)<52||
-     s.mode!=='top'&&Math.abs(c.y-base.y)<70)return hide();
+  if(!Number.isFinite(l.x+r.x+c.y+base.y)||stretch.root.hidden)return hide();
   this.target=it;this.unit=clamp(Math.hypot(l.x-r.x,l.y-r.y)/width,.12,3);
   const id=owner(it),corner=['base-corner','wall-corner'].includes(spec.kitchenModel);
   if(corner&&this.corner?.item!==it){
@@ -192,7 +191,8 @@ export class KitchenAxisControls {
     if(rect.top+top>box.top-20&&rect.top+top<box.bottom+20)top=box.top-rect.top-20;
    }
   }
-  if(rect.width<total+12||top<20||top>rect.height-18)return hide();
+  if(rect.width<total+12)return hide();
+  top=clamp(top,21,rect.height-20);
   for(const [key,n] of Object.entries(this.nodes))n.box.hidden=!controls.some(([k])=>k===key);
   for(const [i,[key,value]] of controls.entries()){
    const n=this.nodes[key];n.input.value=String(value);n.box.dataset.stretchOwner=id;

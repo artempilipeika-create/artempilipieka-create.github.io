@@ -181,7 +181,7 @@ test('A corner keeps its perpendicular joint while the return grows from the fre
  assert.deepEqual(a.items.filter(i=>i.assistant_carcass?.group_id===corner),cornerItems);
 });
 
-test('A fixed dryer is skipped and a dishwasher opening is never resized',()=>{
+test('A fixed dryer is skipped and a dishwasher opening follows only appliance widths',()=>{
  const a=project();
  const left=place(a,-600,'wall-swing');
  const dryer=place(a,0,'wall-dryer');
@@ -193,6 +193,9 @@ test('A fixed dryer is skipped and a dishwasher opening is never resized',()=>{
  const b=project();
  place(b,0,'base-dishwasher',{width:450});
  const unit=kitchenStretchInfo(b,b.selected);
- assert.equal(unit.fixed,true);
+ assert.equal(unit.fixed,false);
  assert.equal(unit.width,450);
+ assert.deepEqual(unit.steps,[450,600]);
+ assert.throws(()=>planKitchenStretch(b,b.selected,{width:530}),/450.*600/);
+ assert.equal(planKitchenStretch(b,b.selected,{width:545,partial:true}).width,600);
 });

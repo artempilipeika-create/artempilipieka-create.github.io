@@ -1,12 +1,15 @@
 import {assistantStamp} from './assistant-model.mjs';
 import {elevation,rotateXZ} from './furniture-core.mjs';
 import {applyModuleSwitch,canSwitchModule,moduleSwitchOptions,rememberModuleSwitch} from './kitchen-switch-model.mjs';
+import {kitchenEquipment,kitchenStretchInfo} from './kitchen-stretch-model.mjs';
+import {ovenPlan} from './kitchen-workshop.mjs';
 import {KitchenStretchUI} from './kitchen-stretch-ui.mjs';
 import {KitchenAxisControls} from './kitchen-axis-controls.mjs';
 import {cornerMate,cornerParent,addCornerMate,removeCornerMate} from './kitchen-corner-pair.mjs';
 
 const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
 const model=it=>it?.assistant_carcass?.spec?.kitchenModel;
+const dedicated=it=>kitchenEquipment(model(it));
 const corner=it=>!it?.draft_execution&&['base-corner','wall-corner'].includes(model(it));
 const hasMenu=(a,it)=>corner(it)||canSwitchModule(a,it);
 function node(tag,parent,cls,value) {
@@ -28,6 +31,8 @@ function icon(key,sharedC){
     draw2:'M6 20H34M16 10H24M16 24H24',draw3:'M6 14H34M6 22H34M16 10H24M16 18H24M16 26H24',
     sink:'M5 8H35M11 8Q11 17 20 17T29 8M20 17V34M13 21H16M24 21H27',
     oven:'M8 12H32V29H8ZM11 9H13M27 9H29M13 16H27M6 31H34',
+    'drawer-top':'M6 13H34M16 9H24M9 19H31V31H9ZM11 16H14M26 16H29',
+    'oven-top':'M6 27H34M16 31H24M9 12H31V24H9ZM11 9H14M26 9H29',
     dryer:'M8 18H32M8 29H32M11 15L14 10M16 15L19 10M21 15L24 10M26 15L29 10M12 22H18V26H12ZM22 22H28V26H22Z',
     cargo:'M12 6V34M28 6V34M12 16H28M12 28H28M16 10H24',
     dishwasher:'M6 13H34M10 9H12M15 9H17M24 9H30M10 19L13 28H27L30 19M15 19L17 25M20 19V25M25 19L23 25',
@@ -140,7 +145,7 @@ export class KitchenModuleSwitch {
     let action=header.querySelector('.mf-switch-dialog');
     if(!action)action=button(header,'mf-switch-dialog','+ Тип модуля',null);
     action.hidden=!existing||!hasMenu(this.app.adapter,item);if(action.hidden)return;
-    action.textContent=corner(item)?'+ Вторая стена':'+ Тип модуля';
+    action.textContent=corner(item)?'+ Вторая стена':dedicated(item)?'+ Размеры и наполнение':'+ Тип модуля';
     const signature=()=>JSON.stringify(form===this.editor?[form.fields,form.fixture]:form.draft),start=signature();
     action.onclick=()=>{
       if(signature()!==start){form.status.textContent='Сначала примените изменения или закройте окно без сохранения.';return;}
@@ -152,6 +157,7 @@ export class KitchenModuleSwitch {
     this.clearPreview();this.id=null;this.options=null;this.stamp=null;
     this.fit=null;this.mate=null;this.parent=null;
     this.menu.hidden=true;this.menu.replaceChildren();this.plus.setAttribute('aria-expanded','false');
+    this.position();
     if(focus)this.plus.focus({preventScroll:true});
   }
   dispose(){this.close();this.axes.dispose();this.stretch.dispose();this.plus.remove();this.menu.remove();}
@@ -168,7 +174,13 @@ export class KitchenModuleSwitch {
       s.selectionScope==='module'&&!interaction?.gesture&&interaction?.editable()&&!this.app.workspace?.isReadOnlyClient();
     const hover=this.menu.hidden&&s?.hoveredModuleId;
     let it=available&&(hover&&a.items.find(x=>x.item_id===hover)||a.selected);
-    if(it!==this.lastItem){this.lastItem=it;this.possible=!!it&&hasMenu(a,it);}
+    if(it?.assistant_carcass&&!this.preview&&!s.entries.get(it.item_id)?.group?.visible)
+      it=a.items.find(p=>owner(p)===owner(it)&&s.entries.get(p.item_id)?.group?.visible);
+    if(it!==this.lastItem){
+      this.lastItem=it;this.possible=!!it&&hasMenu(a,it);
+      this.plus.title=corner(it)?'Угол и вторая стена':dedicated(it)?'Размеры и наполнение':'Наполнение и тип модуля';
+      this.plus.setAttribute('aria-label',this.plus.title);
+    }
     const entry=it&&s.entries?.get(it.item_id);
     if(!this.possible||!it||(!entry?.group.visible&&!this.preview)||(!this.menu.hidden&&this.id!==owner(it))){
       this.plus.hidden=true;if(!this.menu.hidden)this.close();return;
@@ -220,7 +232,8 @@ export class KitchenModuleSwitch {
       this.id=owner(it);this.stamp=assistantStamp(a);
       if(this.autoPair?.mateId===this.id&&this.parent===this.autoPair.cornerId)this.autoPair.stamp??=this.stamp;
       this.menu.hidden=false;this.plus.setAttribute('aria-expanded','true');
-      this.renderCards('type');
+      if(dedicated(it))this.renderFit(this.options[0]);
+      else this.renderCards('type');
     }catch(error){this.close();a.status(error.message);}
   }
   renderCards(tab){
@@ -340,19 +353,50 @@ export class KitchenModuleSwitch {
     this.clearPreview();
     const {app,menu}=this,a=app.adapter,it=a.selected,key=option.key;
     const back=key==='sinkGeo'?'fill':'type';
-    const current=it.assistant_carcass.spec;
+    const current=it.assistant_carcass.spec,own=dedicated(it);
+    const row=kitchenStretchInfo(a,it,this.fit.locks);
+    const middle=row?.members.findIndex(m=>m.id===this.id);
+    // Do not carry layout, height or side over to a different card.
+    delete this.fit.ovenLayout;delete this.fit.height;delete this.fit.dir;
     menu.replaceChildren();
     const head=node('header',menu,'mf-switch-header');
     const title=node('div',head);
     node('strong',title,'',option.label);node('small',title,'','Сейчас · '+dimensions(it)+' · Ш × В × Г');
     button(head,'mf-switch-close','×',()=>this.close(true)).setAttribute('aria-label','Отменить выбор');
     const form=node('div',menu,'mf-fit');
+    node('strong',form,'',key==='oven'?'Ширина корпуса':'Выберите ширину');
     const sizes=node('div',form,'mf-fit-widths');
     sizes.setAttribute('role','group');sizes.setAttribute('aria-label','Ширина модуля, мм');
     this.fit.widths[key]=option.width??current.width;
     for(const n of option.widths){
       const pick=button(sizes,'',n+' мм',()=>{this.fit.widths[key]=n;compute();});
       pick.dataset.switchWidth=String(n);
+    }
+    const directions=[],layouts=[];
+    if(key==='oven'){
+      node('strong',form,'','Расположение шуфляды');
+      const choices=node('div',form,'mf-fit-widths mf-fit-layout');
+      this.fit.ovenLayout=own?current.workshop.ovenLayout??'oven-top':'oven-top';
+      for(const [layout,caption] of [['drawer-top','Сверху'],['oven-top','Снизу']]){
+        const b=button(choices,'','',()=>{this.fit.ovenLayout=layout;compute();});
+        b.dataset.ovenLayout=layout;b.append(icon(layout),caption);layouts.push(b);
+      }
+    }
+    if(middle>0&&middle<row.members.length-1&&(!own||option.widths.length>1)){
+      node('strong',form,'',this.fit.keep===false?'С какой стороны сдвинуть ряд':'С какой стороны изменить соседей');
+      const choices=node('div',form,'mf-fit-widths');
+      this.fit.dir='both';
+      for(const [dir,caption] of [['left','Слева'],['both','С обеих'],['right','Справа']]){
+        const b=button(choices,'',caption,()=>{this.fit.dir=dir;compute();});
+        b.dataset.switchDir=dir;directions.push(b);
+      }
+    }
+    if(own){
+      const label=node('label',form,'mf-fit-label',row?.members.length>1?'Высота корпуса в ряду, мм':'Высота корпуса, мм');
+      const h=node('input',label);h.type='number';h.name='kitchenKitHeight';h.min='600';h.max='1200';h.step='1';
+      h.value=String(current.height);
+      h.oninput=()=>{this.fit.height=h.valueAsNumber;compute();};
+      h.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();confirm.click();}};
     }
     let drop;
     if(key==='sinkGeo'){
@@ -363,23 +407,35 @@ export class KitchenModuleSwitch {
     }
     const note=node('div',form,'mf-fit-info');note.setAttribute('aria-live','polite');
     const controls=node('div',form,'mf-fit-actions');
-    button(controls,'','‹ Назад',()=>this.renderCards(back));
+    if(own)button(controls,'','Подробнее',()=>{this.close();this.editor.edit(key==='oven'||key==='dishwasher'?'size':'inside');});
+    else button(controls,'','‹ Назад',()=>{
+      delete this.fit.dir;delete this.fit.ovenLayout;
+      this.fit.widths={};this.options=moduleSwitchOptions(a,it,this.fit);this.renderCards(back);
+    });
     const confirm=button(controls,'','Применить',()=>this.commit(option));confirm.dataset.switchApply='';
     const update=()=>{
       this.clearPreview();
       const w=option.width??this.fit.widths[key];
       for(const b of sizes.children)b.setAttribute('aria-pressed',String(+b.dataset.switchWidth===w));
+      for(const b of directions)b.setAttribute('aria-pressed',String(b.dataset.switchDir===this.fit.dir));
+      for(const b of layouts)b.setAttribute('aria-pressed',String(b.dataset.ovenLayout===this.fit.ovenLayout));
       const unavailable=!!option.disabled||!option.next;
       confirm.disabled=unavailable||option.current;
       note.replaceChildren();note.classList.toggle('is-error',unavailable);
       if(option.current)node('strong',note,'','Этот вариант уже установлен');
-      if(!unavailable&&!option.current)node('strong',note,'','После замены · '+dimensions(option.next));
+      if(!unavailable&&!option.current)node('strong',note,'','После изменения · '+dimensions(option.next));
       if(option.disabled)node('span',note,'',option.disabled);
       else if(option.impact)node('span',note,'',option.impact);
       else if(!option.current)node('span',note,'','Положение соседей сохранится.');
       if(!unavailable&&['cargo','geo','sinkGeo'].includes(key)){
         const product=option.next.assistant_carcass?.spec?.kitchenBasket;
         if(product?.article)node('small',note,'','Артикул '+product.article+(key==='cargo'?'':' · GEO X · '+({350:'10 + 18 л',400:'2 × 18 л',450:'2 × 30 л'})[w]));
+      }
+      if(!unavailable&&key==='oven'){
+        const s=option.next.assistant_carcass.spec,p=ovenPlan(s);
+        node('small',note,'','Ниша '+(s.workshop.mount?.oven??595)+' мм · '+(p.fixed?'фальшфасад':'шуфляда')+(p.upper?' сверху':' снизу'));
+        if(p.fixed&&s.workshop.ovenLayout!=='closed-top')
+          node('small',note,'','Для шуфляды нужна высота корпуса от '+p.drawerMinHeight+' мм.');
       }
       if(!unavailable&&key==='dishwasher'&&this.parent)node('small',note,'','Перед заказом проверьте открывание фасада ПММ у бленды.');
       this.position();
@@ -415,7 +471,7 @@ export class KitchenModuleSwitch {
       this.close();a.status('Проект изменился. Откройте меню заново.');return;
     }
     this.close();let next;
-    const ok=app.interaction.change('Смена типа кухонного модуля',()=>{next=applyModuleSwitch(a,old,option);});
+    const ok=app.interaction.change(dedicated(old)?'Настройка кухонного модуля':'Смена типа кухонного модуля',()=>{next=applyModuleSwitch(a,old,option);});
     if(!ok||!next)return;
     this.autoPair=null;
     rememberModuleSwitch(a,old,next);

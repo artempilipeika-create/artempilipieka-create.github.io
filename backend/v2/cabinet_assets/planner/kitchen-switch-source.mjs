@@ -43,7 +43,7 @@ function source(adapter,item){
 
 export function canSwitchSource(adapter,item){
  const current=source(adapter,item);
- if(!current||typeof adapter.createDraft!=='function'||typeof adapter.validate!=='function')return false;
+ if(!current||['oven','cargo'].includes(current.key)||typeof adapter.createDraft!=='function'||typeof adapter.validate!=='function')return false;
  return adapter.bridge.catalogue.bazisModules.some(t=>{
   if(t.module_type!==item.module_type||t.limits?.w&&(item.width<t.limits.w[0]||item.width>t.limits.w[1]))return false;
   const target=model(t);
@@ -167,7 +167,7 @@ function candidate(adapter,item,current,target,saved){
 
 export function sourceSwitchOptions(adapter,item,prior){
  const current=source(adapter,item);
- if(!current)return [];
+ if(!current||['oven','cargo'].includes(current.key))return [];
  const group=current.p.tier==='wall'?upper:lower;
  const all=adapter.bridge.catalogue.bazisModules.filter(t=>t.module_type===item.module_type).map(model).filter(Boolean);
  return group.flatMap(key=>{

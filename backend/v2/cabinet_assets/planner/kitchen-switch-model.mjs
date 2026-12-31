@@ -4,13 +4,13 @@ import {isVitrine,kitchenFields,kitchenModels} from './ai-kitchen.mjs';
 import {kitchenMaterials,materialRole,saveKitchen,standardFields,detachedAdapter} from './ai-kitchen-project.mjs';
 import {assistantStamp,selectedCarcass} from './assistant-model.mjs';
 import {StateAdapter} from './state-adapter.mjs';
-import {setBasketWidth,pulloutWidths,selectedBasket} from './kitchen-baskets.mjs';
+import {pulloutWidths,selectedBasket} from './kitchen-baskets.mjs';
 import {selectDryerKit,dryerWidthsFor} from './wall-dryer.mjs';
 import {canSwitchSource,sourceSwitchOptions} from './kitchen-switch-source.mjs';
 import {sharedDrawerGola} from './kitchen-workshop.mjs';
 import {enableHood} from './hood-ui.mjs';
-import {fitKitchenReplacement} from './kitchen-stretch-model.mjs';
-import {splitPlinths} from './wardrobe-plinth-runs.mjs';
+import {kitchenEquipment,fitKitchenFields,sizeKitchenKit} from './kitchen-stretch-model.mjs';
+import {buildKitchenAxis} from './kitchen-axis-controls.mjs';
 
 const tiers=[
  [
@@ -83,10 +83,7 @@ function convertedFields(adapter,from,[key,id,,,count],prior,width,settings){
  const same=from.id===id&&(!count||from.workshop?.drawers===count)&&
   !!from.kitchenHood===(key==='hood')&&(id!=='base-sink'||!!from.basketKey===(key==='sinkGeo'));
  const saved=same?structuredClone(from):prior(key),f=saved??standardFields(adapter,id);
- const restoreDepth=saved&&!same&&from.id==='base-dishwasher'&&saved.depth<550&&from.depth===550&&
-  from.depth+from.rearGap===saved.depth+saved.rearGap?{depth:saved.depth,rearGap:saved.rearGap}:null;
  for(const field of common)f[field]=structuredClone(from[field]);
- if(restoreDepth)Object.assign(f,restoreDepth);
  f.width=width;
  f.materials={...from.materials,parts:{...f.materials?.parts,...from.materials.parts}};
  const own=['drawers','shelf','hinge','lift'];
@@ -102,14 +99,12 @@ function convertedFields(adapter,from,[key,id,,,count],prior,width,settings){
   f.sinkDrop=settings?.sinkDrop??from.sinkDrop;
   if(!Number.isInteger(f.sinkDrop)||f.sinkDrop<1)throw Error('Укажите расстояние от низа столешницы до нижней точки чаши с сифоном, мм.');
  }
- if(['cargo','geo','sinkGeo'].includes(key))setBasketWidth(f,f.width);
- const basket=selectedBasket(f);
- const required=key==='dishwasher'?550:key==='sinkGeo'?basket.depth+18:key==='geo'&&basket.depth>510?550:0;
- if(required>f.depth){
-  f.rearGap-=required-f.depth;
-  if(f.rearGap<0)throw Error('Для глубины '+required+' мм не хватает '+(-f.rearGap)+' мм за фасадом.');
-  f.depth=required;
+ if(key==='oven'&&settings?.ovenLayout!=null){
+  if(!['oven-top','drawer-top','closed-top'].includes(settings.ovenLayout))throw Error('Выберите положение шуфляды.');
+  f.workshop.ovenLayout=settings.ovenLayout;
  }
+ // The two-argument API only offers changes in the existing footprint.
+ if(settings||key!=='oven')sizeKitchenKit(f,key);
  if(key==='hood'&&!f.kitchenHood)enableHood(f);
  if(id==='wall-dryer')selectDryerKit(f,f.width);
  return f;
@@ -148,23 +143,7 @@ function prepareCarcass(adapter,current,fields,settings,sized){
  const suffix=metadata.name?.startsWith(oldName)&&metadata.name.slice(oldName.length);
  const name=suffix&&/^ \d+$/.test(suffix)?replacement+suffix:metadata.name;
  if(sized){
-  const subset=splitPlinths(adapter.items).filter(p=>owner(p)===metadata.group_id);
-  const scratch=detachedAdapter(adapter,structuredClone(subset),adapter.selected.item_id);
-  // Never validate an isolated appliance's temporary end panels against a
-  // neighbour or a column. The completed row is checked in the actual room.
-  scratch.state.room={...adapter.room,width:5000,depth:5000,features:[]};
-  const state=selectedCarcass(scratch);
-  saveKitchen(scratch,{current:{...state,metadata:{...state.metadata,name}},fields,
-   rowPosition:{...metadata.position,x:0,z:0},fixture:fixture??null});
-  const built=scratch.items.filter(p=>owner(p)===metadata.group_id);
-  const oldTop=current.items.find(it=>it.countertopDepthMm!=null),newTop=built.find(it=>it.countertopDepthMm!=null);
-  if(oldTop&&newTop)for(const k of ['countertopMaterialId','countertopEnabled','countertopStockLengthMm','countertopJoint'])
-   if(oldTop[k]!=null)newTop[k]=oldTop[k];
-  const fit=fitKitchenReplacement(adapter,adapter.selected,built,settings);
-  const next=fit.items.find(p=>p.item_id===adapter.selected.item_id)??fit.items.find(p=>owner(p)===metadata.group_id);
-  if(!next||next.assistant_carcass.spec.kitchenModel!==fields.id)throw Error('Не удалось собрать выбранный модуль.');
-  const depth=metadata.spec.depth===fields.depth?'':'Глубина '+metadata.spec.depth+' → '+fields.depth+' мм';
-  return {next,previewItems:fit.items,changedIds:fit.changedIds,impact:[fit.impact,depth].filter(Boolean).join(' · ')};
+  return fitKitchenFields(adapter,current,fields,name,settings);
  }
  const draft=draftScene(adapter);
  saveKitchen(draft,{current:{...current,metadata:{...metadata,name}},fields,rowPosition:{...metadata.position},fixture:fixture??null});
@@ -180,11 +159,11 @@ function prepareCarcass(adapter,current,fields,settings,sized){
  return {next,previewItems};
 }
 
-function kitWidths(key,from){
+function kitWidths(key,from,id){
+ const kit=kitchenEquipment(id);
+ if(kit)return key==='oven'&&from.id===id&&from.workshop?.mount?[from.width]:kit.steps;
  switch(key){
-  case 'dishwasher':return [450,600];
-  case 'cargo':return pulloutWidths('base-cargo');
-  case 'geo':case 'sinkGeo':return pulloutWidths('base-geo');
+  case 'sinkGeo':return pulloutWidths('base-geo');
   case 'dryer':return dryerWidthsFor(from.dryerArticle);
   case 'hood':return [...new Set([600,900,...(from.width>=300?[from.width]:[])])].sort((a,b)=>a-b);
  }
@@ -209,22 +188,35 @@ export function moduleSwitchOptions(adapter,item,settings){
   const drawers=s.workshop?.drawers??s.drawerBanks?.[0]?.faces?.length??2;
   const oldKey=tier.find(([key,id,,,count])=>id===s.kitchenModel&&(!count||count===drawers)&&
    (id!=='wall-swing'||!!s.kitchenHood===(key==='hood'))&&(id!=='base-sink'||!!s.kitchenBasket===(key==='sinkGeo')))?.[0];
-  options=tier.filter(([key])=>(key!=='sinkGeo'||from.id==='base-sink')&&(!settings?.onlyKey||settings.onlyKey===key)).map(target=>{
+  const own=kitchenEquipment(s.kitchenModel);
+  options=tier.filter(([key])=>(!own||own.key===key)&&(key!=='sinkGeo'||from.id==='base-sink')&&(!settings?.onlyKey||settings.onlyKey===key)).map(target=>{
    const [key,id,label,detail]=target;
-   const widths=kitWidths(key,from),requested=settings?.widths?.[key];
+   const widths=kitWidths(key,from,id),requested=settings?.widths?.[key];
    const preferred=key==='cargo'?200:['geo','sinkGeo'].includes(key)?400:600;
    const width=widths?(requested??(!settings||widths.includes(from.width)||oldKey===key?from.width:preferred)):from.width;
-   const current=key===oldKey&&width===from.width&&!(key==='sinkGeo'&&settings?.sinkDrop!=null&&settings.sinkDrop!==from.sinkDrop);
+   const height=own&&settings?.height!=null&&settings.height!==from.height;
+   const layout=key==='oven'&&settings?.ovenLayout!=null&&settings.ovenLayout!==from.workshop?.ovenLayout;
+   const sameBody=key===oldKey&&width===from.width&&!layout&&!(key==='sinkGeo'&&settings?.sinkDrop!=null&&settings.sinkDrop!==from.sinkDrop);
+   const current=sameBody&&!height;
    const option={key,label,detail,current,disabled:'',next:null,...(widths?{widths,width}:{}),
     ...(key==='sinkGeo'?{sinkDrop:settings?.sinkDrop??from.sinkDrop}:{})};
    try{
     if(widths&&!widths.includes(width)&&!current)throw Error('Выберите ширину '+widths.join(', ')+' мм.');
-    const fields=current?from:convertedFields(adapter,from,target,prior,width,settings);
+    const fields=sameBody?from:convertedFields(adapter,from,target,prior,width,settings);
     // The original two-argument API only offers substitutions in the exact
     // existing footprint. The scene picker opts into fitting the whole row.
     const sized=width!==from.width||fields.depth!==from.depth||id==='base-dishwasher'||from.id==='base-dishwasher'||
      settings&&['base-sink','base-vitrine','wall-vitrine'].some(m=>m===id||m===from.id);
-    const plan=current?{next:item}:prepareCarcass(adapter,cabinet,fields,settings,sized);
+    const plan=sameBody?{next:item}:prepareCarcass(adapter,cabinet,fields,settings,sized);
+    if(height){
+     const preview=detachedAdapter(adapter,plan.previewItems??adapter.items,plan.next.item_id);
+     plan.previewItems=buildKitchenAxis(preview,plan.next,'height',settings.height);
+     plan.next=plan.previewItems.find(p=>p.item_id===plan.next.item_id)??plan.previewItems.find(p=>owner(p)===owner(item));
+     const before=new Map(adapter.items.map(p=>[owner(p),p.assistant_carcass?.spec.height]));
+     const changed=plan.previewItems.filter(p=>before.get(owner(p))!==p.assistant_carcass?.spec.height).map(owner);
+     plan.changedIds=[...new Set([...(plan.changedIds??[]),...changed])];
+     plan.impact=[plan.impact,'Высота корпуса '+from.height+' → '+settings.height+' мм'].filter(Boolean).join(' · ');
+    }
     const sharedC=sharedDrawerGola(plan.next.assistant_carcass.spec);
     const kit=selectedBasket(fields);
     const text=kit?[kit.series,kit.article,kit.litres&&kit.litres+' л'].filter(Boolean).join(' · '):detail;
