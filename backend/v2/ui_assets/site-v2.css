@@ -292,3 +292,40 @@
 @media(max-width:1020px){.mf-home .mf-navigation{display:none}.mf-home .mf-topline{width:100%;min-height:72px}.mf-home .mf-menu{display:block}.mf-home .mf-hero-buttons .mf-text-link{display:none}.forest-directions{grid-template-columns:repeat(2,1fr);gap:0 16px}.forest-directions button{padding:16px 0 22px}.mf-home .mf-header>.mf-wrap{flex-wrap:wrap}.forest-front .forest-cover{aspect-ratio:1.1}}
 @media(max-width:740px){.mf-home .forest-front{grid-template-columns:minmax(0,1fr);padding-top:24px}.mf-home .mf-hero-copy{padding:0 0 20px}.mf-home .mf-hero h1{font-size:clamp(36px,10.6vw,57px)}.mf-home .mf-hero-copy .mf-hero-subtitle{margin:12px 0 18px!important}.mf-home .mf-hero-copy small{margin-top:12px}.forest-front .forest-cover{aspect-ratio:1.8}.forest-directions{margin-top:16px;gap:0 12px}.forest-directions button{font-size:clamp(17px,4.7vw,22px);gap:6px;padding:12px 0 18px}.forest-calc{padding-top:36px}.forest-calc .mf-home-tools{grid-template-columns:minmax(0,1fr)}.forest-calc .mf-home-tool{padding:16px}}
 
+
+/* Single-screen landing: keep the original hero and open quick calculation on demand. */
+body.mf-home{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:#19382c}
+.mf-home .mf-test-notice{flex:none}
+.mf-home .mf-hero{flex:1 0 auto;display:flex;flex-direction:column}
+.mf-home .mf-header{flex:none}
+.mf-home .forest-front{flex:1;grid-template-rows:1fr auto;padding:clamp(18px,3vh,40px) 0 0}
+.mf-home .mf-hero-copy{padding:0 0 18px}
+.mf-home .forest-cover{max-height:clamp(180px,calc(100svh - 330px),540px)}
+.mf-home .forest-directions{margin-top:clamp(16px,2.4vh,30px)}
+.mf-home .forest-directions button{padding:16px 0 23px}
+.mf-home .forest-quick-trigger{display:inline-flex;gap:12px;width:auto;margin-top:12px;padding:4px 0;color:#e3d5ba;border-bottom:1px solid #dfdac66b;font-size:14px;font-weight:600}
+.mf-home .forest-quick-trigger:hover{color:#fff5da;border-color:#e4c99d}
+.forest-quick-popover{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(460px,calc(100% - 32px));max-height:calc(100svh - 32px);overflow:auto;padding:26px;border:1px solid #dbdbcc;border-radius:6px;box-shadow:0 16px 72px #0b281e66;background:#fffef9;color:#203e31}
+.forest-quick-popover::backdrop{background:#0b281e90}
+.forest-quick-heading{display:flex;gap:12px;align-items:flex-start;margin-bottom:18px}
+.mf-home .forest-quick-heading h2{flex:1;font:400 30px/1.1 ForestDisplay,Georgia,serif;letter-spacing:-.02em}
+.forest-quick-close{width:36px;height:36px;flex:none;border:1px solid #b1bdb1;border-radius:50%;background:transparent;color:#203e31;font:400 24px/1 Arial,sans-serif;cursor:pointer}
+.forest-quick-popover .mf-home-quick{gap:12px}
+.forest-quick-popover .mf-button{justify-self:start}
+@media(min-width:741px) and (max-height:720px){
+  .mf-home .mf-header>.mf-wrap{gap:3%}
+  .mf-home .mf-topline,.mf-home .mf-navigation{min-height:66px}
+  .mf-home .forest-front{padding-top:12px}
+  .mf-home .mf-hero h1{font-size:clamp(37px,4.6vw,65px)}
+  .mf-home .mf-hero-copy .mf-eyebrow{margin-bottom:12px!important}
+  .mf-home .mf-hero-copy .mf-hero-subtitle{margin:12px 0 20px!important}
+  .mf-home .forest-directions{margin-top:10px}
+  .mf-home .forest-directions button{padding:12px 0 16px}
+}
+@media(max-width:740px){
+  .mf-home .forest-front{grid-template-rows:auto auto 1fr;padding-top:18px;align-items:start}
+  .mf-home .mf-hero-copy{padding-bottom:16px}
+  .mf-home .forest-cover{max-height:none}
+  .mf-home .forest-directions{align-self:end;margin-top:14px}
+  .mf-home .forest-directions button{padding:12px 0 16px}
+}
