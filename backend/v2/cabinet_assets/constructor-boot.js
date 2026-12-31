@@ -13,6 +13,8 @@
         const intake=readQuickIntake(location.search);
         if(intake)login+='?'+quickIntakeQuery(intake);
       }
+      const product=new URLSearchParams(location.search).get('product');
+      if(login==='/login'&&['kitchen','wardrobe','coupe','dressing'].includes(product))login+='?product='+product;
       location.replace(login);
       return;
     }

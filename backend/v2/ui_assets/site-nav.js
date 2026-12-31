@@ -49,3 +49,20 @@ if(quickForm){
   });
   syncQuickForm();
 }
+
+const forestButtons=Array.from(document.querySelectorAll('[data-forest-type]'));
+if(forestButtons.length){
+ const cover=document.querySelector('.forest-cover'),caption=document.querySelector('.forest-front figcaption');
+ let chosen=0;
+ function choose(i){
+  chosen=(i+forestButtons.length)%forestButtons.length;
+  forestButtons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===chosen)));
+  const b=forestButtons[chosen],product=b.dataset.forestType;
+  cover.src='/ui/forest/'+product+'.webp';cover.alt=b.lastChild.textContent;
+  caption.firstElementChild.textContent=b.firstChild.textContent+' / '+cover.alt;
+  document.querySelector('[data-forest-open]').href='/constructor?product='+product;
+ }
+ forestButtons.forEach((b,i)=>b.onclick=()=>choose(i));
+ caption.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>choose(chosen+(i?1:-1)));
+}
+

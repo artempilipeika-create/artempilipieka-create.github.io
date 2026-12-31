@@ -23,6 +23,9 @@ SEARCH_DESCRIPTIONS = {'/':'Создайте проект кухни или шк
                        '/3d/':'Рассмотрите мебельный модуль в 3D и начните свой проект.'}
 TEST_NOTICE = '<div class="mf-test-notice" role="note"><strong>Проект находится в стадии разработки и тестирования.</strong> Все расчёты носят исключительно демонстрационный характер.</div>'
 ASSETS={'test-notice.css':'text/css','site-v2.css':'text/css','site-nav.js':'application/javascript','favicon.svg':'image/svg+xml','panels.webp':'image/webp'}
+ASSETS.update({'forest/'+name:'image/webp' for name in ('kitchen.webp','wardrobe.webp','coupe.webp','dressing.webp','other.webp')})
+ASSETS.update({'forest/'+name:'font/woff2' for name in ('text.woff2','bold.woff2','display.woff2')})
+ASSETS['forest/brand.svg']='image/svg+xml'
 ASSETS.update({
     'showroom/showroom.css':'text/css',
     'showroom/model.mjs':'application/javascript',

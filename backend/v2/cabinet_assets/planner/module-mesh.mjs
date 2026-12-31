@@ -240,6 +240,7 @@ export class MeshFactory{
     const rotation=visual.rotation+(visual.grain==='width'?90:0);
     const key=JSON.stringify([visual.url,visual.size,rotation]);
     const fallback=m=>{
+      if(m.bumpMap===m.map)m.bumpMap=null;
       m.map=null;m.color.set(m.userData.fallbackColor);
       m.userData.visualSource=visual.color?'color':'fallback';
       m.userData.visualStatus=visual.color?'COLOR_ONLY':'MISSING_VISUAL';
@@ -295,6 +296,12 @@ export class MeshFactory{
       }
       m.userData={visualSource:visual.source,visualStatus:visual.status,variantId:id||null,fallbackColor:color,surfaceFinish:visual.finish};
       if(visual.url&&!ghost&&!inspection)this.mapSurface(m,visual);
+      // Subtle relief follows the real sheet UVs and rotation. No embossing
+      // from thumbnails, solid swatches, glossy coatings or absent textures.
+      if(sheet && m.map && visual.source==='texture' && m.roughness>=.55){
+        m.bumpMap=m.map;
+        m.bumpScale=role==='counter'?.000045:.000085;
+      }
       this.materials.set(key,m);
     }
     return this.materials.get(key);

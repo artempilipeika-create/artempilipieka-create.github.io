@@ -12,10 +12,10 @@ import {kitchenHandleFamily} from './kitchen-handles.mjs?v=20261211-constructive
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {drawerSeriesOptions} from './kitchen-drawer-fit.mjs';
 import {hingeCatalogue,lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
-import {checkEdging} from './edging.mjs';
+import {checkEdging,rowEdging} from './edging.mjs';
 import {corniceHeight,topTrimSettings} from './kitchen-top-trims.mjs';
 
-import {applyTier,fetchBoards} from './workshop-rules.mjs';
+import {applyTier,fetchBoards,mountFromRule} from './workshop-rules.mjs';
 import {newKitchenSettings} from './case-settings.mjs';
 export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
@@ -82,7 +82,7 @@ export function normalizeKitchenPlanning(parameters){
   throw Error('Проверьте размеры и материал фасадов в параметрах кухни.');
  if(prefs.plinthHeight!=null&&!mm('plinthHeight',60,300)||prefs.worktopThickness!=null&&!mm('worktopThickness',12,100))
   throw Error('Высота опор под цоколь — 60–300 мм. Толщина столешницы — 12–100 мм.');
- checkEdging(prefs.edging);
+ checkEdging(prefs.edging);checkEdging(prefs.lowerEdging);checkEdging(prefs.upperEdging);
  if(prefs.upperTop==='trim'||prefs.upperTrim)prefs.upperTrim=topTrimSettings(prefs.upperTrim);
  if(prefs.upperLevelMode&&!['ceiling','height'].includes(prefs.upperLevelMode)||
     prefs.upperLevelMode==='height'&&!mm('upperLine',500,5000)||
@@ -124,7 +124,8 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38,
   if(g)result.facadeGaps=g;else delete result.facadeGaps;
  }
  if(build&&inherited('construction'))result.build=structuredClone(build);
- if(preferences.edging&&inherited('edging'))result.edging={...preferences.edging};
+ const edgeRule=rowEdging(preferences,tier);
+ if(edgeRule&&inherited('edging'))result.edging=edgeRule;
  const leg=plinthFeet.find(p=>p.article===fields.feet);
  let floor=feet;
  if((lower||tall)&&leg&&inherited('feet')&&preferences.plinthHeight!=null){
@@ -231,6 +232,15 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38,
  return applyTier(result,preferences,fields,previous);
 }
 
+export function stockMount(prefs,tier){
+ const upper=tier==='upper',rear=prefs.standards?.[tier]?.rear;
+ const mount=projectBackMount(upper?prefs.upperBack:prefs.back,upper?prefs.upperBackOffset:prefs.backOffset);
+ if(!mount||!rear)return mount;
+ // The BAZIS donor carries a fixed 3 mm sheet. Never substitute another stock thickness.
+ if(rear.thickness!==3)throw Error('Для этого библиотечного модуля нужна ХДФ 3 мм. Для другой толщины выберите сборный модуль.');
+ return mountFromRule(rear,mount);
+}
+
 // Native library fragments retain their exact source and its supported dimensions.
 export function projectStockKitchen(item,prefs,room,lookup,previous=null){
  if(prefs?.lowerHeight==null)return item;
@@ -245,10 +255,21 @@ export function projectStockKitchen(item,prefs,room,lookup,previous=null){
  const nextBody=newBody?.thickness===18?newBody.id:DEFAULT_MATERIALS.body_variant_id;
  let next={...item,body_variant_id:inheritedBody?nextBody:item.body_variant_id,
   front_variant_id:item.front_variant_id&&inheritedFront?(prefs.frontMaterialId??KITCHEN_OAK_FRONT):item.front_variant_id??null};
- if(prefs.edging)next.edging={...prefs.edging};
+ const edgeRule=rowEdging(prefs,tier);
+ const oldRule=previous&&rowEdging(previous,tier);
+ const inheritedEdges=!item.edging||!previous||item.kitchenRowBands||
+   JSON.stringify(item.edging)===JSON.stringify(oldRule);
+ if(inheritedEdges){
+  if(edgeRule)next.edging=edgeRule;
+  else if(item.kitchenRowBands)delete next.edging;
+  if((lower&&prefs.lowerEdging)||(upper&&prefs.upperEdging))next.kitchenRowBands=true;
+  else delete next.kitchenRowBands;
+ }
  const back=lower?prefs.back:upper?prefs.upperBack:'module';
- if(!fixed&&back!=='module'&&sourceHasBack(item)){
-  const mount=projectBackMount(back,lower?prefs.backOffset:prefs.upperBackOffset);
+ const source=sourceProduction(item);
+ const wallBack=upper&&source?.upper?.filling==='shelves'&&source.source_sha256===item.bazis_sha256&&source.back?.thickness===3;
+ if(!fixed&&back!=='module'&&!item.kitchenFilling&&(sourceHasBack(item)||wallBack)){
+  const mount=stockMount(prefs,tier);
   if(mount)next.kitchenBackMount=mount;else delete next.kitchenBackMount;
  }
  if(lower){

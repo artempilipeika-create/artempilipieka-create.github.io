@@ -1,3 +1,4 @@
+import {windowLight,workLights} from './forest-light.mjs';
 import {InteriorScene} from './interior-scene.mjs';
 import {RoomStyleView} from './room-style-view.mjs';
 import {cabinetId,cabinetEnvelope,cabinetPlacementItems,isInterior} from './cabinet-actions.mjs';
@@ -265,7 +266,13 @@ export class PlannerScene{
         });
       }
     }
-    const footprints=cabinetPlacementItems(this.adapter.items).flatMap(it=>{
+    const cabinets=cabinetPlacementItems(this.adapter.items);
+    const lightKey=JSON.stringify(display.forestLight);
+    if(lightKey!==this.forestLightKey){this.forestLightKey=lightKey;this.setPresentation(this.client);}
+    this.workLights??=new THREE.Group();
+    if(!this.workLights.parent)this.scene.add(this.workLights);
+    workLights(THREE,this.workLights,cabinets,display.forestLight,this.layer,it=>elevation(it,this.adapter.room),S);
+    const footprints=cabinets.flatMap(it=>{
       const box=bounds(it,this.adapter.room,false);
       return box.areas||[box];
     }).filter(b=>b.minY<65&&b.maxY>0);
@@ -285,7 +292,8 @@ export class PlannerScene{
   }
   setPresentation(client){
     const viewChanged=this.client!==client;
-    this.client=client;const p=LIGHTS[finishSettings(this.adapter.state?.displaySettings).lightingPreset];
+    this.client=client;const setting=this.adapter.state?.displaySettings?.forestLight;
+    const p=windowLight[setting?.mode]??LIGHTS[finishSettings(this.adapter.state?.displaySettings).lightingPreset];
     this.sun.color.set(p.key);this.sun.intensity=p.sun;
     const gallery=Boolean(this.renderRooms?.id);
     this.fill.color.set(p.fill);this.fill.intensity=p.fillPower+(gallery?.12:0);
@@ -300,6 +308,14 @@ export class PlannerScene{
     this.factory.contactMaterials.floor.opacity=gallery?.20:.14;this.factory.contactMaterials.wall.opacity=gallery?.13:.09;
     for(const m of Object.values(this.factory.contactMaterials))m.color.set(client?'#292b29':'#35443b');
     if(this.floorTexture){this.floorTexture.anisotropy=Math.min(12,this.renderer.capabilities.getMaxAnisotropy());if(this.floorTexture.image)this.floorTexture.needsUpdate=true;}
+    if(setting){
+      const strength=setting.shadow/100;
+      this.sun.shadow.intensity=.11+strength*.74;
+      this.sun.shadow.radius=setting.mode==='studio'?47:27;
+      this.renderer.toneMappingExposure=p.exposure*setting.exposure/100;
+      this.factory.contactMaterials.floor.opacity=.07+.18*strength;
+      this.factory.contactMaterials.wall.opacity=.04+.14*strength;
+    }
     this.fitShadow();this.highlight();this.renderer.shadowMap.needsUpdate=true;this.invalidate();
   }
   kitchenRotation(){

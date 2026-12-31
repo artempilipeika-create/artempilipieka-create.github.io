@@ -22,7 +22,7 @@ import {kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
 import {planKitchenRowAdjustment} from './kitchen-row-adjustment.mjs';
 import {alignedPenalFields} from './penal-fronts.mjs?v=20261211-constructive-fixes';
 import {kitchenLoftPosition,kitchenLoftSupport} from './kitchen-loft.mjs';
-import {KITCHEN_OAK_FRONT,currentKitchenSetup,normalizeKitchenPlanning,projectKitchenFields,projectStockKitchen} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
+import {KITCHEN_OAK_FRONT,currentKitchenSetup,normalizeKitchenPlanning,projectKitchenFields,projectStockKitchen,stockMount} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
@@ -176,7 +176,7 @@ export function applyKitchenParameters(adapter,parameters,existing){
   }
   const next=planned?projectStockKitchen(source,p,adapter.room,id=>adapter.material(id),adapter.state.kitchenParameters??{}):sourceOffsets(source,p);
   if(p.back!=='module'&&(next.kitchenFilling||sourceHasBack(next))){
-   const b=projectBackMount(p.back,p.backOffset);
+   const b=stockMount(p,'lower');
    if(next.kitchenFilling){
     next.kitchenFilling={...next.kitchenFilling};
     if(b)next.kitchenFilling.backMount=b;else delete next.kitchenFilling.backMount;
