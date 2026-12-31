@@ -26,7 +26,14 @@ ASSETS={'test-notice.css':'text/css','site-v2.css':'text/css','site-nav.js':'app
 ASSETS.update({'forest/'+name:'image/webp' for name in ('kitchen.webp','wardrobe.webp','coupe.webp','dressing.webp','other.webp')})
 ASSETS.update({'forest/'+name:'font/woff2' for name in ('text.woff2','bold.woff2','display.woff2')})
 ASSETS['forest/brand.svg']='image/svg+xml'
+ASSETS.update({'studio/'+name+'.webp':'image/webp' for name in (
+    'dressing', 'kitchen', 'storage', 'cashmere', 'oak', 'warmia', 'green', 'black',
+)})
 ASSETS.update({
+    'studio/studio.css':'text/css',
+    'studio/design.js':'application/javascript',
+    'studio/scene.js':'application/javascript',
+    'studio/studio.js':'application/javascript',
     'showroom/showroom.css':'text/css',
     'showroom/model.mjs':'application/javascript',
     'showroom/viewer.mjs':'application/javascript',
