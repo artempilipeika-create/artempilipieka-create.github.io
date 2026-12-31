@@ -830,7 +830,7 @@ def corner_joint(page, projects, pid):
     def edit(tab):
         page.evaluate("""([id,tab])=>{const a=MF_PLANNER;
             a.adapter.select(a.adapter.items.find(p=>p.item_id===id+':bottom').item_id);
-            a.aiKitchen.edit(tab);}""",[ids['corner'],tab])
+            return a.aiKitchen.edit(tab);}""",[ids['corner'],tab])
         expect(form).to_be_visible()
     def apply():
         form.get_by_role('button',name='Применить изменения').click()
