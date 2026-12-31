@@ -42,7 +42,7 @@ from .three_d_upper import upper_variant, upper_error, BY_ID as UPPER_BY_ID
 from .three_d_accessories import dishwasher, dishwasher_error, BY_ID as DISHWASHER_BY_ID
 from .three_d_gola import gola_variant, gola_error, BY_ID as GOLA_BY_ID
 from .three_d_room import Room
-from .assistant_model import metal_drawer_kit, UpperHanger, KitchenDrawerSeries, kitchen_guide_depth
+from .assistant_model import METAL_DRAWER_KITS, metal_drawer_kit, UpperHanger, KitchenDrawerSeries, kitchen_guide_depth
 from .three_d_cargo import cargo_variant, cargo_error, BY_ID as CARGO_BY_ID
 from .three_d_wall_special import wall_special_variant, wall_special_error, BY_ID as WALL_SPECIAL_BY_ID
 from .three_d_open_tall import open_tall_variant, open_tall_error, BY_ID as OPEN_TALL_BY_ID
@@ -678,8 +678,9 @@ class FurnitureItem(StrictModel):
         if self.drawer_kit:
             m=re.fullmatch(r'drawer-(\d+)-(\d+)-bottom',key)
             banks=group.spec.drawerBanks or [] if group else []
-            if not m or self.blank_axis!='horizontal' or self.blank_thickness_mm!=16:
-                raise ValueError('Комплект привязывается к дну шуфляды ЛДСП 16 мм.')
+            expected_stock=8 if self.drawer_kit.system.startswith('av-77') else 16
+            if not m or self.blank_axis!='horizontal' or self.blank_thickness_mm!=expected_stock:
+                raise ValueError(f'Комплект привязывается к дну шуфляды ЛДСП {expected_stock} мм.')
             slot,index=map(int,m.groups())
             bank=banks[slot] if slot<len(banks) else None
             install=self.drawer_kit
@@ -898,7 +899,14 @@ class FurnitureItem(StrictModel):
             or group and group.spec.sinkDrawer and re.fullmatch(r'sink-(base|bridge|(left|right)-(bottom|rear))',key))
         upper_turn=bool(group and group.spec.kitchenModel=='wall-corner' and group.spec.workshop and group.spec.workshop.cornerFinish=='vmud' and key in ('back','corner-strip-edge-body','corner-strip-edge-face','corner-strip-edge-end','corner-insert-bottom','corner-insert-top'))
         appliance_back=bool(group and group.spec.kitchenModel=='tall-appliance' and key in ('appliance-back-upper','appliance-back-lower','appliance-insert'))
-        precise_part=metal_board or key in ('oven-support','micro-support','appliance-cap') or aligned_door or appliance_back
+        hettich_wall=False
+        if group and self.blank_thickness_mm==16 and (match:=re.fullmatch(r'drawer-(\d+)-(\d+)-(side-left|side-right|front)',key)):
+            slot,index=map(int,match.groups()[:2])
+            banks=group.spec.drawerBanks or []
+            faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
+            hettich_wall=index<len(faces) and METAL_DRAWER_KITS.get(faces[index].system,{}).get('wooden',False)
+        thin_av=self.blank_thickness_mm==8 and self.drawer_kit and self.drawer_kit.system.startswith('av-77')
+        precise_part=metal_board or hettich_wall or thin_av or key in ('oven-support','micro-support','appliance-cap') or aligned_door or appliance_back
         if precise_part and any(not on_grid(v,1000) for v in vertical):
             raise ValueError('Точность этой детали до 0,001 мм.')
         basket_face=bool(self.blank_axis=='front' and group and (group.spec.kitchenBasket or group.spec.sinkDrawer) and re.fullmatch(r'basket-face-[1-3]',key))
@@ -991,9 +999,8 @@ class FurnitureItem(StrictModel):
                 banks=group.spec.drawerBanks or []
                 faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
                 system=faces[index].system if index<len(faces) else None
-                system=(system or '').removesuffix('-q')
-                if system in ('av-101','av-139','av-187','av-251'):
-                    expected_height={'av-101':54,'av-139':92,'av-187':140.5,'av-251':204.5}[system]
+                if system in METAL_DRAWER_KITS and system.startswith('av-'):
+                    expected_height=METAL_DRAWER_KITS[system]['sizes'][0]['kits'][0]['boards']['rear']['h']
                     if self.blank_axis!='back' or self.blank_width_mm!=expected_height:
                         raise ValueError('Высота задней стенки не соответствует комплекту AvanTech YOU.')
                     half_board=True
@@ -1162,9 +1169,9 @@ class FurnitureItem(StrictModel):
                     raise ValueError('Проверьте дополнительную секцию цоколя под боковой планкой.')
             if l<40 and not toe_end:
                 raise ValueError('Длина заготовки от 40 мм.')
-            if l<(18 if toe_end else 57 if toe_return else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and (t==18 or t==16 and drawer_face and drawer_face.wood16)):
+            if l<(18 if toe_end else 57 if toe_return else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and (t==18 or t==16 and ((drawer_face and drawer_face.wood16) or hettich_wall))):
                 raise ValueError('Длина заготовки от 100 мм.')
-            thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and (t==3 or t==4 and drawer_face and drawer_face.floorStock==4)
+            thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and (t==3 or thin_av or t==4 and drawer_face and drawer_face.floorStock==4)
             if w>1200 and self.blank_axis!='back':
                 raise ValueError('Ширина заготовки больше 1200 мм допустима только для задней панели')
             glass=bool(self.blank_shelf and not self.blank_shelf.startswith('board/'))
@@ -1693,6 +1700,25 @@ class Scene(StrictModel):
         for key, value in values.items():
             material_price_unit(material_price_key(key), value.unit)
         return values
+
+    @model_validator(mode='after')
+    def check_hettich_boards(self):
+        items={it.item_id:it for it in self.items}
+        for floor in self.items:
+            if not (install:=floor.drawer_kit) or not install.system.startswith(('ht-','av-')):
+                continue
+            kit=metal_drawer_kit(install.system,install.depth,install.height)
+            opening=floor.width+kit['boards']['bottom']['deduction']
+            if opening<kit['minWidth']:
+                raise ValueError('Увеличьте монтажный проём для ящика Hettich.')
+            for role,p in kit['boards'].items():
+                panel=items.get(floor.item_id.removesuffix('bottom')+role)
+                side=role.startswith('side-')
+                axis='side' if side else 'horizontal' if role=='bottom' else 'back'
+                if (not panel or panel.blank_axis!=axis or panel.blank_thickness_mm!=(p['h'] if role=='bottom' else 16)
+                        or panel.width!=(16 if side else opening-p['deduction']) or panel.height!=p['h'] or panel.depth!=p['d']):
+                    raise ValueError('Размеры деталей ящика Hettich не соответствуют артикулу. Пересоберите ящик.')
+        return self
 
     @model_validator(mode='after')
     def first_item_dimensions(self):

@@ -453,8 +453,24 @@ def hardware_for(it, *, extra_plinth_foot=False):
         kit=metal_drawer_kit(install['system'],install['depth'],install['height'])
         if not kit:
             return rows,'Для этой шуфляды нет подходящего монтажного комплекта.'
+        av=install['system'].startswith('av-')
+        span=it['width']+kit['boards']['bottom']['deduction']
+        if av:
+            options=install['system'].split('-')
+            if 'il' in options:
+                rows.append(_row(f"AvanTech YOU Inlay · боковое стекло {kit['length']-123:g} × 130 × 10 мм",2))
+            if 'g' in options:
+                rows.append(_row(f"AvanTech YOU · стекло передней панели {span-66:g} × 130 × 10 мм",1))
+            elif 'i' in options:
+                high=187.5 if options[1]=='187' else int(options[1])
+                rows.append(_row(f"AvanTech YOU · внутренняя панель {span-12:g} × {high:g} × 6 мм",1))
         for r in kit['hardware']:
-            row = _row(r['name'],r['quantity'],r['unit'],r['article'] or '')
+            qty=r['quantity']
+            if av and r['article']=='9257702':
+                # Individual side profiles. Hettich AvanTech YOU, rear stabilisers, p. 9.
+                cabinet_width=span+2*spec.get('thickness',18)
+                qty=5 if cabinet_width>=1200 else 3 if cabinet_width>=800 else 2 if cabinet_width>=600 else 1
+            row = _row(r['name'],qty,r['unit'],r['article'] or '')
             if 'cutDeduction' in r:
                 span = it['width'] + kit['boards']['bottom']['deduction']
                 cut = span - r['cutDeduction']

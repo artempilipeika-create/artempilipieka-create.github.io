@@ -186,11 +186,11 @@ def router(*,track_usage=False,planner_build=None):
     fitting_cards=json.loads((ASSETS/'wardrobe-fittings.json').read_text()).values()
     planner_files.update('wardrobe-fitting-photos/'+part['photo']+'.webp' for p in fitting_cards for part in (p,*p.get('components',[])) if 'photo' in part)
     planner_files.update({'wardrobe-ready-layouts.mjs', 'wardrobe-ready-ui.mjs', 'dresser-layout.mjs', 'dresser-ui.mjs', 'questionnaire-showroom.mjs',
-                          'desk-layout.mjs', 'furniture-picker.mjs','penal-fronts.mjs','workshop-drawer-kits.mjs','workshop-drawer-kits.json',
+                          'desk-layout.mjs', 'furniture-picker.mjs','penal-fronts.mjs','workshop-drawer-kits.mjs','workshop-drawer-kits.json','hettich-drawers.mjs','hettich-drawers.json',
                           'sink-drawer.mjs','sink-drawer-native.mjs','sink-drawer-kits.json','sink-drawer-geometry.json',
                           'drawer-system-cards.mjs','photo-draft.mjs','photo-wardrobe.mjs','photo-layouts.mjs','photo-assembly.mjs','photo-dimensions.mjs','tall-cargo-kits.json','tall-cargo.mjs'})
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'tall-cargo-kits.json').read_text()).values())
-    planner_files.update('drawer-kit-photos/'+name for name in ('av-101.svg','av-139.svg','av-187.svg','av-251.svg','cup-42.svg','cup-45.svg','cup-48.svg','cup-52.svg','grace-screw.svg','grace-pin.svg','aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
+    planner_files.update('drawer-kit-photos/'+name for name in ('ht-av-8.png','ht-av-12.png','ht-av-14.png','ht-av-18.png','ht-av-22.png','ht-av-24.png','ht-av-32.png','ht-av-38.png','ht-actro.png','ht-quadro.png','av-101.svg','av-139.svg','av-187.svg','av-251.svg','cup-42.svg','cup-45.svg','cup-48.svg','cup-52.svg','grace-screw.svg','grace-pin.svg','aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
     planner_files.update({'ready-solutions.mjs', 'ready-solutions-ui.mjs', 'ready-solutions.css', 'ready-kitchens.mjs', 'special-executions.mjs',
                           'kitchen-row-space.mjs', 'quick-estimate.mjs', 'project-sales-ui.mjs', 'project-sales.css', 'pricing-currency.mjs'})
     planner_files.update(f'layout-card-images/{photo.name}' for photo in (root/'planner'/'layout-card-images').glob('*.webp'))

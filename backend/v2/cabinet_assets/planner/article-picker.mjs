@@ -1,6 +1,6 @@
 import {selectablePulls,kitchenHandleCategory,kitchenHandleLabel} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {profile,priceFor} from './mf-supplier.mjs';
-import {runnerAlternatives} from './drawer-system-cards.mjs';
+import {runnerAlternatives,applyRunnerCode} from './drawer-system-cards.mjs';
 import {brandOf} from './pull-catalogue.mjs';
 
 export const articleKey=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/ё/g,'е')
@@ -49,13 +49,13 @@ function* options(scope,q){
   }
   if(el.dataset.runnerSkus&&el.dataset.unavailable!=='true'&&!el.matches(':disabled')&&!el.parentElement.closest('[hidden]')){
    const box=el.closest('.drawer-system-cards'),prev=box?.querySelector('[aria-pressed="true"][data-drawer-system]');
-   const describe=b=>[b?.getAttribute('aria-label'),b?.dataset.runnerSize?'дно '+b.dataset.runnerSize:''].filter(Boolean).join(' · ');
+   const describe=b=>[b?.getAttribute('aria-label'),b?.dataset.runnerLength?b.dataset.runnerLength+' мм':'',b?.dataset.runnerSize?'дно '+b.dataset.runnerSize:''].filter(Boolean).join(' · ');
    for(const code of JSON.parse(el.dataset.runnerSkus)){
     yield {el,code,label:describe(el),brand:el.dataset.runnerBrand,kind:'Ящики',context:group+' · '+el.dataset.drawerSystem,run:()=>{
      if(el.disabled||el.dataset.unavailable==='true'||!JSON.parse(el.dataset.runnerSkus||'[]').includes(code))throw Error('Размеры изменились. Повторите поиск.');
      if(prev!==el&&!confirm('Заменить комплект и пересчитать детали и присадку?\n'+(describe(prev)||'Без системы')+' → '+describe(el)+'\n'+code))return;
      if(el.hidden)box.querySelector('[data-maker-filter=""]')?.click();
-     el.click();
+     applyRunnerCode(el,code);
     }};
    }
   }
@@ -109,10 +109,13 @@ export function articleSearch(parent,scope=parent,directory){
   for(const item of options(scope,q)){
    const {code,label,context}=item,score=articleScore(q,code,label);
    const id=context+'|'+code;
+   const system=item.el?.dataset?.drawerSystem;
+   const current=system&&item.el.closest('.drawer-system-cards')?.querySelector('[aria-pressed="true"][data-drawer-system]')?.dataset.drawerSystem;
+   const same=current&&current.replace(/-q$/,'')===system.replace(/-q$/,'');
    if(!score||seen.has(id))continue;
    const priority=item.brand&&(pref.brands[item.kind]===item.brand||item.kind==='Ящики'&&pref.brands['Направляющие']===item.brand);
    const price=item.brand?priceFor(pref,item.brand,code):'';
-   seen.add(id);hits.push({...item,score:score+(priority?.25:0),context:[context,priority?'Мой производитель':'',price].filter(Boolean).join(' · ')});
+   seen.add(id);hits.push({...item,score:score+(priority?.25:0)+(same ? .15 : 0),context:[system&&item.brand?context.split(' · '+system)[0]:context,priority?'Мой производитель':'',price].filter(Boolean).join(' · ')});
   }
   // A directory result only changes the editor. Installation still requires
   // a compatible choice in the target section and an explicit click.
@@ -132,7 +135,7 @@ export function articleSearch(parent,scope=parent,directory){
    }
   }
   if(!hits.length){list.textContent='На этом шаге совпадений нет. Откройте раздел нужной фурнитуры и проверьте тип изделия.';return;}
-  for(const {el,run,code,label,context} of hits.sort((a,b)=>b.score-a.score).slice(0,30)){
+  for(const {el,run,code,label,context} of hits.sort((a,b)=>b.score-a.score).slice(0,hits.some(h=>h.kind==='Ящики'&&articleKey(h.code)===q)?120:30)){
    const btn=document.createElement('button'),sub=document.createElement('small');btn.type='button';
    btn.textContent=(/\d/.test(code)&&!articleKey(label).includes(articleKey(code))?code+' · ':'')+label;
    sub.textContent=context;btn.append(sub);

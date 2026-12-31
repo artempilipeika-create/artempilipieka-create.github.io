@@ -43,6 +43,17 @@ export function matchSheet(catalogue,{rows,issues}){
  }
  return {accepted,skipped,prices};
 }
+// Runner codes stay separate from the colour-specific sides in the cutting list.
+export function kitSearchCodes(fit){
+ const {kit}=fit;
+ const codes=runnerInfo(fit).codes;
+ if(!kit.fragment?.original)return codes;
+ const components=kit.hardware.flatMap(r=>[
+  ...(/^Боковина (ящика|короба) AvanTech/i.test(r.name)&&r.article?[r.article]:[]),
+  ...(r.also??[])
+ ]);
+ return [...new Set([...codes,...components])];
+}
 export function runnerInfo(fit){
  const board=fit.kit.boards?.bottom;
  const codes=[...new Set((fit.kit.hardware||[]).filter(r=>r.article&&/^(направляющ|система ящиков|ящик )/i.test(r.name)).map(r=>r.article))];

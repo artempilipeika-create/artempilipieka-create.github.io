@@ -2,7 +2,7 @@ import {wireSheet} from './wardrobe-sheet-ui.mjs';
 import {sheetLabels} from './wardrobe-sheet-keys.mjs';
 import {sheetHint} from './wardrobe-sheet-mouse.mjs';
 import {CabinetPreview} from './cabinet-preview.mjs';
-import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
+import {defaultDrawerBoard,fetchDrawerBoardDefaults,fetchThinFloors} from './drawer-board-defaults.mjs';
 import {CoupePreview,sample,insertCard} from './coupe-preview.mjs';
 import {renderAccess} from './coupe-ui.mjs';
 import {hingeCatalogue as wardrobeHinges} from './wardrobe-hinge-layout.mjs';
@@ -1780,6 +1780,12 @@ export class AssistantUI{
      this.render();
     }
    }catch(error){this.output.textContent=error.message;return;}
+  }
+  if(this.previewBuilt?.parts.some(p=>p.item.drawer_kit?.system.startsWith('av-77'))){
+   const epoch=this.epoch;
+   try{await fetchThinFloors(this.app.bridge);}catch(error){this.output.textContent=error.message;return;}
+   if(this.disposed||epoch!==this.epoch)return;
+   this.draw();
   }
   if(!this.materials.metal&&this.previewBuilt?.parts.some(p=>p.item.drawer_kit)){
    const epoch=this.epoch;

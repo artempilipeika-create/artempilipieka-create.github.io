@@ -89,7 +89,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const toeReturn=b.axis==='side'&&b.code==='1111'&&/^plinth-return-(left|right)$/.test(key);
   const minLength=toeReturn?57:toeEnd?(b.length===18?18:40):key==='oven-fixed'&&b.axis==='front'?40:/^vent-(?:mezz-)?[lr]\d$/.test(key)?40:bayShelf||/^shelf-(?:hood-floor|vent)-(?:left|right)(?:-\d+)?$/.test(key)?80:trimFace||returnStrip||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
   const drawerFace=b.axis==='front'&&(input.blank_edge_pull||drawerMember(input.item_id,'\\d+-face'));
-  const metalBoard=b.thickness===16&&(drawerMember(input.item_id,'\\d+-(bottom|rear)')||/^sink-(base|bridge|(left|right)-(bottom|rear))$/.test(key));
+  const metalBoard=b.thickness===8&&drawerBottom(input.item_id)&&onHalfMm(b.elevation)||b.thickness===16&&(drawerMember(input.item_id,'\\d+-(bottom|rear)')||/^sink-(base|bridge|(left|right)-(bottom|rear))$/.test(key));
   const applianceShelf=/^(oven-support|micro-support|appliance-cap|appliance-back-(upper|lower)|appliance-insert)$/.test(key);
   const precise=value=>Number.isFinite(value)&&Math.abs(value*1000-Math.round(value*1000))<.000001;
   const door=b.axis==='front'&&(/:basket-face-[1-3]$/.test(input.item_id)||/:(?:mezz-door-(?:[12]-)?|door-(?:(?:lower|upper|section-[0-3])-)?)(?:left|right)$/.test(input.item_id??''));
@@ -138,11 +138,11 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
       if(b.axis!=='horizontal'||(glass&&(b.code!=='0000'||b.thickness!==c.thickness||input.body_variant_id)))return 'Стеклянная полка должна сохранять толщину стекла и быть без ПВХ.';
     }catch(e){return e.message;}
   }
-  const thinBottom=drawerBottom(input.item_id)&&b.axis==='horizontal'&&[3,4].includes(b.thickness)&&b.code==='0000';
+  const thinBottom=drawerBottom(input.item_id)&&b.axis==='horizontal'&&[3,4,8].includes(b.thickness)&&b.code==='0000';
   if(!framed&&!raw&&!glass&&!thinBack&&!thinBottom&&(!Number.isInteger(b.thickness)||b.thickness<10||b.thickness>40))return 'Толщина ЛДСП: от 10 до 40 мм; ХДФ: 3 или 4 мм, только задняя панель без ПВХ.';
   if(!AXES.includes(b.axis))return 'Неизвестная ориентация заготовки.';
   if(!/^[01]{4}$/.test(b.code))return 'Код ПВХ должен содержать четыре цифры 0/1.';
-  if(!(drawerFace||trimFace||trimPost||metalBoard||applianceShelf||applianceDoor?precise(b.elevation):Number.isInteger(b.elevation*(b.axis==='front'||turnPart||key==='back'&&b.axis==='back'&&b.thickness===3||post||hdf||/^kitchen-false-bottom-/.test(input.item_id)||input.blank_binding?.gola_flush?2:1)))||b.elevation<0||b.elevation>5000)return 'Проверьте высоту низа детали в мм.';
+  if(!(drawerFace||trimFace||trimPost||metalBoard||b.thickness===16&&drawerMember(input.item_id,'\\d+-(side-left|side-right|front)')&&onHalfMm(b.elevation)||applianceShelf||applianceDoor?precise(b.elevation):Number.isInteger(b.elevation*(b.axis==='front'||turnPart||key==='back'&&b.axis==='back'&&b.thickness===3||post||hdf||/^kitchen-false-bottom-/.test(input.item_id)||input.blank_binding?.gola_flush?2:1)))||b.elevation<0||b.elevation>5000)return 'Проверьте высоту низа детали в мм.';
   if(!Number.isFinite(b.edgeThickness)||b.edgeThickness<0.4||b.edgeThickness>3)return 'Толщина ПВХ: от 0,4 до 3 мм.';
   const d=geometryFromBlank(b.length,b.width,b.thickness,b.axis,step);
   const hardwareError=hookError({...input,...d,blank_axis:b.axis});

@@ -1,6 +1,8 @@
-import catalogue from './workshop-drawer-kits.json' with {type:'json'};
+import {hettichDrawers} from './hettich-drawers.mjs';
+import standard from './workshop-drawer-kits.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 
+const catalogue={...standard,...hettichDrawers};
 export const metalDrawerSystems=catalogue;
 const matches=([lo,hi],value)=>value>lo&&value<=hi;
 
@@ -80,9 +82,25 @@ export function nativeMetalDrawers(items,resolveMaterial){
   const rear=items.find(it=>it.item_id===bottom.item_id.replace(/-bottom$/,'-rear'));
   if(!bone||!rear)throw Error(bottom.name+' · пересоберите шуфляду по выбранному комплекту.');
   const floorMaterial=resolveMaterial(bottom.body_variant_id),rearMaterial=resolveMaterial(rear.body_variant_id);
-  if(Number(floorMaterial?.thickness)!==16||Number(rearMaterial?.thickness)!==16)
+  const thin=install.system.startsWith('av-77');
+  if(thin&&(Number(floorMaterial?.thickness)!==8||Number(rearMaterial?.thickness)!==16))
+   throw Error(bottom.name+' · для H77 выберите дно 8 мм и заднюю стенку 16 мм.');
+  if(!thin&&(Number(floorMaterial?.thickness)!==16||Number(rearMaterial?.thickness)!==16))
    throw Error(bottom.name+' · выберите материал ЛДСП 16 мм для дна и задней стенки.');
   const rotation=bottom.rotation??0,p=localPoint(bottom,rotation);
+  if(product.wooden){
+   const opening=bottom.width+bone.deduction;
+   for(const [role,panel] of Object.entries(kit.boards)){
+    const part=items.find(it=>it.item_id===bottom.item_id.replace(/-bottom$/,'-'+role));
+    const side=role.startsWith('side-'),floor=role==='bottom';
+    if(!part||part.blank_thickness_mm!==16||part.width!==(side?16:opening-panel.deduction)||
+       part.height!==panel.h||part.depth!==panel.d||part.blank_axis!==(floor?'horizontal':side?'side':'back'))
+     throw Error(bottom.name+' · изменена геометрия ящика Hettich. Пересоберите комплект.');
+    if(part.body_variant_id!==bottom.body_variant_id)
+     throw Error(bottom.name+' · для ящика Hettich нужен один декор ЛДСП 16 мм для пяти деталей.');
+    suppress.add(part.item_id);
+   }
+  }
   // Direct fragments keep their runner depth. Only the universal donor
   // changes its length when the cabinet depth changes.
   const source=kit.fragment??product;
@@ -97,7 +115,10 @@ export function nativeMetalDrawers(items,resolveMaterial){
    target:{width:bottom.width+bone.deduction,height:kit.fragment?source.frame[1]:size.nativeHeight,depth},
    position:{...worldPoint(centre,rotation),y:bottom.elevation_mm-bone.y},rotation,elastic_resize:true,
    ...(kit.fragment&&!kit.fragment.original?{runner_article:kit.hardware[0].article.split(/\s/)[0]}:{}),
-   material_assignments:{body:floorMaterial,drawer:floorMaterial},metal_drawer_materials:{bottom:floorMaterial,rear:rearMaterial},
+   // For an ordinary FR3D the station maps the generic back-panel slot
+   // (hdf) to "Задняя стенка", preserving the descriptor's actual 16 mm.
+   material_assignments:thin?{body:floorMaterial,hdf:rearMaterial}:{body:floorMaterial,drawer:floorMaterial,...(product.wooden?{front:floorMaterial}:{})},
+   ...(!product.wooden&&!thin?{metal_drawer_materials:{bottom:floorMaterial,rear:rearMaterial}}:{}),
    production_note:[bottom.production_note,rear.production_note].filter(Boolean).join('\n')
   });
   // Quadro YOU is mounted in its own elastic fragment. Its rail axis is

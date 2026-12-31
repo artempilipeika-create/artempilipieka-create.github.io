@@ -1,21 +1,26 @@
 import {metalDrawerSystems,drawerLengthLabel} from './workshop-drawer-kits.mjs';
 
-import {runnerInfo} from './mf-supplier.mjs';
+import {runnerInfo,kitSearchCodes} from './mf-supplier.mjs';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const root='/account/planner/';
 export function drawerSeriesPhoto(key){
- if(key.startsWith('av-'))return root+'drawer-kit-photos/'+key.slice(0,6)+'.svg';
+ const photo=metalDrawerSystems[key]?.photo;
+ if(photo)return root+'drawer-kit-photos/'+photo+'.png';
  if(key.startsWith('legrabox'))return root+'drawer-kit-photos/'+key+'.jpeg';
  if(key.startsWith('aq'))return root+'drawer-kit-photos/aq.webp';
  return root+'drawer-kit-photos/slimbox.webp';
 }
-export const drawerMaker=id=>id.startsWith('av-')?'Hettich':id.startsWith('legrabox')?'Blum':id.startsWith('aq-')?'Westline':id.startsWith('slimbox')?'AKS':'';
+export const drawerMaker=id=>id.startsWith('av-')||id.startsWith('ht-')?'Hettich':id.startsWith('legrabox')?'Blum':id.startsWith('aq-')?'Westline':id.startsWith('slimbox')?'AKS':'';
 function filterCards(box){
  const maker=box.dataset.filterMaker||'';
+ const finishes=box.querySelector('[data-drawer-finishes]');
+ if(finishes){finishes.hidden=maker!=='Hettich';finishes.style.display=finishes.hidden?'none':'';}
+ const value=maker==='Hettich'?box.dataset.finishFilter:'';
  for(const card of box.querySelectorAll('button[data-drawer-system]')){
   const unavailable=card.dataset.unavailable==='true';
   card.hidden=(unavailable&&card.getAttribute('aria-pressed')!=='true')||
-    Boolean(maker&&drawerMaker(card.dataset.drawerSystem)!==maker);
+    Boolean(maker&&drawerMaker(card.dataset.drawerSystem)!==maker)||
+    Boolean(value&&!metalDrawerSystems[card.dataset.drawerSystem]?.finish.startsWith(value));
   card.style.display=card.hidden?'none':'';
  }
  for(const button of box.querySelectorAll('[data-maker-filter]')){
@@ -37,17 +42,17 @@ export function* runnerAlternatives(card,match){
  const current=JSON.parse(card.dataset.runnerSkus||'[]'),seen=new Set();
  for(const size of product?.sizes??[])for(const kit of size.kits){
   if(kit.missing||seen.has(kit.length))continue;
-  const codes=runnerInfo({kit}).codes.filter(code=>!current.includes(code)&&match(code));
+  const codes=kitSearchCodes({kit}).filter(code=>!current.includes(code)&&match(code));
   if(!codes.length)continue;
   try{
    const next=config.fit(id,kit.length),info=runnerInfo(next);
    if(next.kit.length!==kit.length)continue;
    seen.add(kit.length);
-   for(const code of info.codes.filter(c=>!current.includes(c)&&match(c))){
-    const label=product.name+' · '+kit.length+' мм · дно '+info.size;
+   for(const code of kitSearchCodes(next).filter(c=>!current.includes(c)&&match(c))){
+    const label=product.name+' · '+product.finish+' · '+kit.length+' мм · дно '+info.size;
     yield {code,label,brand:drawerMaker(id),kind:'Ящики',run:()=>{
      const now=config.fit(id,kit.length);
-     if(!runnerInfo(now).codes.includes(code)||runnerInfo(now).size!==info.size)throw Error('Размеры изменились. Повторите поиск.');
+     if(!kitSearchCodes(now).includes(code)||runnerInfo(now).size!==info.size)throw Error('Размеры изменились. Повторите поиск.');
      const prev=box.querySelector('[aria-pressed="true"][data-drawer-system]');
      const old=[prev?.getAttribute('aria-label'),prev?.dataset.runnerSize].filter(Boolean).join(' · ');
      if(confirm('Заменить комплект и пересчитать детали и присадку?\\n'+old+' → '+label+'\\n'+code))config.apply(id,kit.length);
@@ -56,22 +61,34 @@ export function* runnerAlternatives(card,match){
   }catch{/* This length does not fit the current cabinet. */}
  }
 }
+// Pin the entered part number even when it happens to be the automatic length today.
+export function applyRunnerCode(card,code){
+ const config=adjustable.get(card.closest('.drawer-system-cards'));
+ if(!config||!card.dataset.runnerLength)return card.click();
+ const id=card.dataset.drawerSystem,length=Number(card.dataset.runnerLength);
+ const now=config.fit(id,length);
+ if(now.kit.length!==length||!kitSearchCodes(now).includes(code)||runnerInfo(now).size!==card.dataset.runnerSize)
+  throw Error('Размеры изменились. Повторите поиск.');
+ config.apply(id,length);
+}
+
 export function updateDrawerSystemFits(box,fit){
  if(adjustable.has(box))adjustable.get(box).fit=fit;
  for(const card of box.querySelectorAll('button[data-drawer-system]:not([data-drawer-system=""])')){
   const detail=card.querySelector('[data-drawer-fit]');
   try{
    const choice=fit(card.dataset.drawerSystem);
-   const {codes,size}=runnerInfo(choice);
-   card.dataset.runnerSkus=JSON.stringify(codes);
+   const {size}=runnerInfo(choice);
+   card.dataset.runnerSkus=JSON.stringify(kitSearchCodes(choice));
+   card.dataset.runnerLength=String(choice.kit.length);
    card.dataset.runnerSize=size;
    card.dataset.runnerBrand=drawerMaker(card.dataset.drawerSystem);
-   detail.textContent=drawerLengthLabel(choice);
+   detail.textContent=drawerLengthLabel(choice)+(choice.kit.boards.bottom?.h===8?' · дно 8 мм':'');
    const source=choice.kit.fragment??choice.product;
    if(source?.source)detail.title='Фрагмент БАЗИС · '+source.source;
    card.dataset.unavailable='false';card.hidden=false;card.disabled=false;card.style.display='';
   }catch(error){
-   delete card.dataset.runnerSkus;delete card.dataset.runnerSize;
+   delete card.dataset.runnerSkus;delete card.dataset.runnerSize;delete card.dataset.runnerLength;
    detail.title='';detail.textContent=error.message.replace(/^.*? · /,'');
    card.dataset.unavailable='true';card.disabled=true;
    card.hidden=card.getAttribute('aria-pressed')!=='true';card.style.display=card.hidden?'none':'';
@@ -85,7 +102,7 @@ export function drawerSystemCards(parent,{inside=false,selected='',apply,wood=tr
  const box=el(alwaysOpen?'fieldset':'details');box.className='drawer-system-cards';
  if(byLength&&fit)adjustable.set(box,{apply,fit});
  const active=metalDrawerSystems[selected];
- const caption=active?.name??(wood?'Деревянный короб':'Выбрать систему');
+ const caption=(active?.photo?active.name+' · '+active.finish:active?.name)??(wood?'Деревянный короб':'Выбрать систему');
  box.append(el(alwaysOpen?'legend':'summary',alwaysOpen?title:title+' · '+caption));
  if(alwaysOpen&&!hidden)box.append(el('p','Одна система для всех шуфляд в тумбах стола. Длина зависит от глубины корпуса.'));
  const list=el('div');list.className='drawer-system-grid';
@@ -103,11 +120,27 @@ export function drawerSystemCards(parent,{inside=false,selected='',apply,wood=tr
   }
   box.append(filters);
  }
+ if(makers.includes('Hettich')){
+  const row=el('div');row.dataset.drawerFinishes='';row.className='drawer-maker-filter';row.hidden=true;row.style.display='none';
+  row.setAttribute('role','group');row.setAttribute('aria-label','Исполнение Hettich');
+  for(const finish of ['','Белый','Антрацит','Серебристый','ЛДСП']){
+   const b=el('button',finish||'Все исполнения');b.type='button';
+   b.setAttribute('aria-pressed',String(!finish));
+   b.onclick=()=>{
+    box.dataset.finishFilter=finish;
+    for(const choice of row.children)choice.setAttribute('aria-pressed',String(choice===b));
+    filterCards(box);
+   };
+   row.append(b);
+  }
+  box.append(row);
+ }
  for(const [key,p] of [...(wood?[['',{name:'Деревянный короб',finish:'Шариковые направляющие'}]]:[]),...products]){
-  const b=el('button');b.type='button';b.dataset.drawerSystem=key;b.setAttribute('aria-label',p.name+(key?'':' · '+p.finish));b.setAttribute('aria-pressed',String((selected??'')===key));
+  const b=el('button');b.type='button';b.dataset.drawerSystem=key;b.setAttribute('aria-label',p.name+(!key||p.photo?' · '+p.finish:''));b.setAttribute('aria-pressed',String((selected??'')===key));
   const img=el('img');img.src=key?drawerSeriesPhoto(key):root+'execution-card-images/drawer-drawer-system-ball.webp';img.alt='';img.loading=alwaysOpen?'eager':'lazy';
+  if(p.photoSource)img.dataset.source=p.photoSource;
   img.addEventListener('error',()=>{img.hidden=true;},{once:true});
-  b.append(img,el('strong',(drawerMaker(key)==='Westline'?'Westline ':'')+p.name),el('small',p.finish+(key.startsWith('av-')?' · Схема':key?' · Фото серии':'')));
+  b.append(img,el('strong',(drawerMaker(key)==='Westline'?'Westline ':'')+p.name),el('small',p.finish+(key?' · Фото серии':'')));
   if(fit&&key){const detail=el('small');detail.dataset.drawerFit='';b.append(detail);}
   if(hidden)b.setAttribute('aria-label',p.name+' · '+p.finish);
   b.onclick=()=>apply(key||null);list.append(b);

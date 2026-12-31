@@ -17,7 +17,7 @@ import {CabinetPreview} from './cabinet-preview.mjs';
 import {framePicker,checkMirror} from './modus-frame-ui.mjs';
 import {frameSetting} from './modus-frame.mjs';
 import {sinkPlan,sinkFinishes,sinkTypes,sinkLengths,sinkSettings} from './sink-drawer.mjs';
-import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
+import {fetchDrawerBoardDefaults,fetchThinFloors} from './drawer-board-defaults.mjs';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {hangerCode,hangerBack,hangerProduct} from './cabinet-hangers.mjs';
 import rackSources from './drying-rack-sources.json' with {type:'json'};
@@ -1489,6 +1489,7 @@ export class AIKitchenUI{
    if(!locked||this.wholeKitchen)this.picker(grid,'Корпус',f.materials.body,f.bodyThickness??18,m=>{f.materials.body=m;this.changedRoles.add('body');});
    else grid.append(el('p','Корпус: '+(this.app.adapter.material(f.materials.body)?.name??'Белый 605 PO')));
    if(['pantry','drawer-doors'].includes(f.kitchenSample)||f.sinkDrawer||f.drawerSeries||f.hiddenDrawer||f.drawerSystems?.some(Boolean)){
+    if(f.drawerSystems?.some(s=>s?.startsWith('av-77')))grid.append(el('p','AvanTech YOU H77 · дно Extravert 8 мм под цвет ящика. Декор 16 мм применяется к задней стенке.'));
     this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Авто · по цвету комплекта');
     if(f.materials.drawer)grid.append(button('Вернуть подбор по цвету комплекта',()=>{
      delete f.materials.drawer;this.changedRoles.add('drawer');this.render();this.useDrawerBoard(f);
@@ -2339,6 +2340,7 @@ export class AIKitchenUI{
   const original=this.fields;
   this.saveButton.disabled=true;
   try{
+   if(original.drawerSystems?.some(s=>s?.startsWith('av-77')))await fetchThinFloors(this.app.bridge);
    if(!original.materials.drawer&&(['pantry','drawer-doors'].includes(original.kitchenSample)||original.sinkDrawer||original.drawerSeries||original.hiddenDrawer||original.drawerSystems?.some(Boolean)))await fetchDrawerBoardDefaults(this.app.bridge);
    if(this.fields!==original||!this.dialog.open)return;
    const a=this.app.adapter,id=this.current?.metadata.group_id,targets=this.heightScope==='row'?kitchenRow(lowerMembers(a.items),id).map(x=>x.id):this.heightScope==='selected'?[...this.chosenIds]:[];

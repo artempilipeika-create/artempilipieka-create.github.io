@@ -716,6 +716,24 @@ class ShelfLevel(StrictModel):
 StrictMillimetres = Annotated[int, Field(strict=True)] | Annotated[float, Field(strict=True)]
 METAL_DRAWER_KITS = json.loads((ASSETS/'workshop-drawer-kits.json').read_text())
 
+def _hettich_drawers():
+    table=json.loads((ASSETS/'hettich-drawers.json').read_text(encoding='utf-8'))
+    for system,profile in table['products'].items():
+        variants=[]
+        for entry in profile['kits']:
+            fragment=entry['fragment'].copy()
+            if 'guide' in fragment:
+                fragment['guide']=table['guides'][fragment['guide']]
+            variants.append(dict(entry,fragment=fragment,boards=table['boards'][entry['boards']],
+                                 hardware=[table['hardware'][i] for i in entry['hardware']]))
+        sizes=[dict(range=[0,3000],nativeHeight=variants[0]['height'],kits=variants)]
+        yield system,dict({k:v for k,v in profile.items() if k!='kits'},sizes=sizes,
+                          photoSource=table['photos'][profile['photo']])
+
+
+METAL_DRAWER_KITS.update(_hettich_drawers())
+
+
 def metal_drawer_kit(system, depth, height):
     profile=next((x for x in METAL_DRAWER_KITS.get(system,{}).get('sizes',[]) if x['range'][0]<height<=x['range'][1]),None)
     if not profile:
@@ -723,7 +741,7 @@ def metal_drawer_kit(system, depth, height):
     return next((x for x in profile['kits'] if x['range'][0]<depth<=x['range'][1] and not x.get('missing')),None)
 
 KitchenDrawerSeries = Literal['legrabox','aq','slimbox','slimbox-push']
-GuideLength = Literal[300,350,400,450,500,550,650]
+GuideLength = Literal[250,270,280,300,320,350,380,400,420,450,480,500,520,550,580,600,650,700,750]
 
 
 def kitchen_guide_depth(system, available, height, length):

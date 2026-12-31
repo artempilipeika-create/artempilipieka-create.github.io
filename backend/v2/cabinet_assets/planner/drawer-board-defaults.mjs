@@ -1,4 +1,5 @@
 // Select only real 16 mm catalogue variants; a manual panel assignment wins.
+import {hettichDrawers} from './hettich-drawers.mjs';
 import catalogue from './workshop-drawer-kits.json' with {type:'json'};
 
 const defaults=new Map();
@@ -7,8 +8,8 @@ const identity=m=>[m?.brand,m?.manufacturer,m?.name,m?.article,m?.decor,m?.code,
 export function drawerBoardFinish(system){
  if(system==='sink-white')return 'white';
  if(system==='sink-grey'||system==='sink-black')return 'grey';
- const finish=catalogue[system]?.finish||'';
- return /орион|серый|графит/i.test(finish)?'grey':/белый/i.test(finish)?'white':null;
+ const finish=(hettichDrawers[system]??catalogue[system])?.finish||'';
+ return /орион|серый|графит|антрацит|серебристый/i.test(finish)?'grey':/белый/i.test(finish)?'white':null;
 }
 export function chooseDrawerBoard(items,finish){
  if(!['white','grey'].includes(finish))return null;
@@ -29,6 +30,23 @@ export function chooseDrawerBoard(items,finish){
 }
 export function defaultDrawerBoard(system){
  return defaults.get(drawerBoardFinish(system))?.variant_id??null;
+}
+const thinStock=['LNEDS08M.100.S02','LNEDS08M.423.S01','LNEDS08M.419.S01'];
+export function defaultThinFloor(system){
+ const i=system.startsWith('av-77-a')?1:system.startsWith('av-77-s')?2:0;
+ return defaults.get(thinStock[i])?.variant_id??null;
+}
+export async function fetchThinFloors(bridge){
+ if(thinStock.every(code=>defaults.has(code))){
+  for(const code of thinStock)bridge.cacheMaterial(defaults.get(code));
+  return;
+ }
+ await Promise.all(thinStock.map(async code=>{
+  const result=await bridge.request('/catalogue/materials?q='+encodeURIComponent(code)+'&thickness=8&limit=100&personal=0');
+  const hits=(result.items??[]).filter(m=>!m.personal&&m.variant_id&&m.article===code&&Number(m.thickness)===8);
+  if(hits.length!==1)return;
+  bridge.cacheMaterial(hits[0]);defaults.set(code,hits[0]);
+ }));
 }
 export async function fetchDrawerBoardDefaults(bridge){
  if(requests.has(bridge))return requests.get(bridge);

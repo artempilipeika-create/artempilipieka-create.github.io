@@ -22,7 +22,7 @@ export {kitchenPlacementItems,kitchenWallOffset};
 import {resolveBlankBindings,worldPoint,localPoint} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {blankEdgeCode,withDefaultWorktop,withWorktopThickness} from './furniture-core.mjs';
-import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
+import {defaultDrawerBoard,defaultThinFloor} from './drawer-board-defaults.mjs';
 import {glueLayers} from './wardrobe-layout.mjs';
 import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20261211-corner-plinth';
 
@@ -462,11 +462,16 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   }
   else if((generated.item_id.endsWith(':back')||generated.item_id.endsWith(':back-right')||generated.item_id.endsWith(':mezz-back')&&spec.back)){if(!spec.edging)item.blank_edge_code='0000';if(backMaterialId!==undefined)item.body_variant_id=backMaterialId;}
   else if(generated.blank_shelf&&!generated.blank_shelf.startsWith('board/'))item.body_variant_id=null;
+  else if(generated.drawer_kit?.system.startsWith('av-77')){
+   const manual=old?.blank_thickness_mm===8&&old.body_variant_id&&old.body_variant_id!==defaultThinFloor(old.drawer_kit?.system??'');
+   item.body_variant_id=manual?old.body_variant_id:generated.body_variant_id;
+  }
   else if(drawerBottom(item.item_id)&&generated.blank_thickness_mm===3)item.body_variant_id=CARCASS_BACK_MATERIAL_ID;
   else if(spec.sinkDrawer&&generated.blank_thickness_mm===16&&generated.item_id.startsWith(prefix+':sink-')){
    item.body_variant_id=generated.body_variant_id;item.blank_edge_code='0000';
   }
-  else if(generated.blank_thickness_mm===16&&drawerMember(item.item_id,'\\d+-(bottom|rear)')){
+  else if(generated.blank_thickness_mm===16&&(drawerMember(item.item_id,'\\d+-(bottom|rear)')||
+   drawerMember(item.item_id,'\\d+-(front|side-left|side-right)')&&spec.drawerBanks?.[+item.item_id.split(':drawer-').pop().split('-')[0]]?.faces?.[+item.item_id.split(':drawer-').pop().split('-')[1]]?.system?.startsWith('ht-'))){
    const previousKit=current?.items.find(i=>i.item_id===previousId?.replace(/-rear$/,'-bottom'))?.drawer_kit;
    const automatic=previousKit&&old?.body_variant_id===defaultDrawerBoard(previousKit.system);
    if(metalMaterialId!=null)item.body_variant_id=metalMaterialId;

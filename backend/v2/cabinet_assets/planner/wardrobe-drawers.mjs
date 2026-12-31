@@ -1,7 +1,7 @@
 import {drawerGaps} from './facade-gaps.mjs';
 import {drawerGuide,customGuides,bankRailWidth,anyPush,anyConcealed,widestGuide,assertGuide} from './drawer-guides.mjs';
 import {insetPanelDepth} from './wardrobe-hinge-layout.mjs';
-import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
+import {defaultDrawerBoard,defaultThinFloor} from './drawer-board-defaults.mjs';
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {hingeBackClearance,plateSpan,spacerNotchDepth,swingPad,swingReturnWidth} from './wardrobe-hinge-fit.mjs';
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
@@ -534,12 +534,17 @@ export function buildDrawerBoards(spec,banks,add){
     }
     if(!b.internal&&f!==b.hidden)add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
     for(const [role,p] of Object.entries(kit.boards)){
-     const floor=role==='bottom',w=b.mountWidth-p.deduction;
+     const floor=role==='bottom',side=role.startsWith('side-'),w=b.mountWidth-p.deduction;
+     const offset=side?(role==='side-left'?-1:1)*b.mountWidth/2:0;
      // Calibrated fragment origins can contain measurement noise below the project grid.
-     const x=Math.round((b.center+p.x)*2)/2,depth=Math.round((z+p.z+p.d/2)*2)/2;
-     const board=add(id+role,(floor?'Дно':'Задняя стенка')+' ЛДСП 16 мм'+name,floor?'horizontal':'back',
-      kit.fragment?.original?w:Math.round(w),kit.fragment?.original?(floor?p.d:p.h):Math.round(floor?p.d:p.h),16,x,mm(y+p.y),depth,'0000');
-     if(!board.body_variant_id)board.body_variant_id=defaultDrawerBoard(system);
+     const x=Math.round((b.center+offset+p.x)*2)/2,depth=Math.round((z+p.z+p.d/2)*2)/2;
+     const title={bottom:'Дно',rear:'Задняя стенка',front:'Передняя стенка','side-left':'Левая боковина','side-right':'Правая боковина'}[role];
+     const stock=floor&&system.startsWith('av-77')?8:16;
+     const board=add(id+role,title+' ЛДСП '+stock+' мм'+name,floor?'horizontal':side?'side':'back',
+      side?p.h:kit.fragment?.original?w:Math.round(w),kit.fragment?.original?(floor||side?p.d:p.h):Math.round(floor?p.d:p.h),stock,x,mm(y+p.y),depth,p.edges??'0000');
+     if(p.edges)board.blank_edge_thickness_mm=1;
+     if(stock===8)board.body_variant_id=defaultThinFloor(system);
+     else if(!board.body_variant_id)board.body_variant_id=defaultDrawerBoard(system);
      if(floor)board.drawer_kit={system,depth:clearDepth,height:facadeHeight};
     }
     return;

@@ -1538,7 +1538,7 @@ export function drawerControls(ui,parent,section){
    }));
   }
   const systems=Object.entries(metalDrawerSystems).filter(([,p])=>!p.hiddenOnly&&p.inside===(bank.kind==='internal'));
-  ui.select(panel,'Короб шуфляды '+(i+1),[['wood','Деревянный короб'],...systems.map(([id,p])=>[id,p.name])],face.system??'wood',v=>change(row=>{
+  ui.select(panel,'Короб шуфляды '+(i+1),[['wood','Деревянный короб'],...systems.map(([id,p])=>[id,p.photo?p.name+' · '+p.finish:p.name])],face.system??'wood',v=>change(row=>{
    if(v==='wood'){delete row.system;delete row.guideLength;}
    else{row.system=v;delete row.box;delete row.guide;}
   }));

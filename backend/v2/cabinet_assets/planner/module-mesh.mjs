@@ -33,6 +33,7 @@ import {buildFittingMeshes} from './wardrobe-fitting-mesh.mjs';
 import {buildRodMeshes,panelRods} from './wardrobe-rod-mesh.mjs';
 import primeDrawerMeshes from './prime-drawer-mesh.json' with {type:'json'};
 import primeDrawerProducts from './wardrobe-prime.json' with {type:'json'};
+import {hettichPreview} from './hettich-drawers.mjs';
 import {drawerKit} from './workshop-drawer-kits.mjs';
 import {sinkBottomOutline,sinkLegraboxDimensions} from './sink-legrabox.mjs';
 function drawerDryerKey(it){
@@ -676,7 +677,8 @@ export class MeshFactory{
     panelLightMeshes(this,group,it,ghost);
     if(it.drawer_kit){
       const {system,depth,height}=it.drawer_kit,{product,kit}=drawerKit(system,depth,height);
-      if(kit?.boards){
+      if(kit?.boards&&product.photoSource)hettichPreview(this,group,system,product,kit,W,ghost);
+      else if(kit?.boards){
         const bottom=kit.boards.bottom,rear=kit.boards.rear;
         const blumC=system==='legrabox-c'||system==='legrabox-inner-c';
         const aqInner=system.startsWith('aq-inner-'),highAQ=system.startsWith('aq-inner-203');
