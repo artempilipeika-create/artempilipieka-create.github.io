@@ -1,0 +1,34 @@
+import json
+from io import BytesIO
+from zipfile import ZipFile
+
+import pytest
+from backend.v2.fittings_directory import catalogue, parse_prices
+
+
+def test_directory_has_no_source_paths():
+    data = catalogue()
+    rows = json.loads(data)
+    assert len(rows) == 19230
+    assert len({r[0] for r in rows}) == 20
+    assert b'.fr3d' not in data.lower() and b'@' not in data
+    assert any(r[0]=='Blum' and '79T8500' in r[3] and r[5] for r in rows)
+
+
+def test_preview_preserves_source_rows_and_zero():
+    f = BytesIO()
+    ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+    with ZipFile(f,'w') as z:
+        z.writestr('xl/workbook.xml',f'<workbook xmlns="{ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="MF" r:id="w"/></sheets></workbook>')
+        z.writestr('xl/_rels/workbook.xml.rels','<Relationships><Relationship Id="w" Target="sheet.xml"/></Relationships>')
+        z.writestr('xl/sheet.xml',f'''<worksheet xmlns="{ns}"><sheetData>
+            <row r="1"><c r="A1" t="inlineStr"><is><t>Артикул</t></is></c><c r="B1" t="inlineStr"><is><t>Цена</t></is></c></row>
+            <row r="4"><c r="A4" t="inlineStr"><is><t>001</t></is></c><c r="B4"><v>0</v></c></row>
+            <row r="5"><c r="A5"><v>12</v></c><c r="B5"><f>1+2</f><v>3</v></c></row>
+            <row r="8"><c r="A8"><v>42</v></c><c r="B8"><v>-100</v></c></row>
+            </sheetData></worksheet>''')
+    result = parse_prices(f.getvalue())
+    assert result['rows']==[['MF',4,'','001','0.0000','BYN']]
+    assert [r[1] for r in result['issues']]==[5,8]
+    with pytest.raises(ValueError):
+        parse_prices(b'not excel')

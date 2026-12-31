@@ -49,35 +49,12 @@ function setDrawing(host,markup){
  host.replaceChildren(document.importNode(svg,true));
 }
 
-export function foldDialog(){
- const dialog=element('dialog'),close=action('Закрыть',()=>dialog.close());
- dialog.style.cssText='max-width:min(620px,96vw);max-height:90vh;padding:24px;color:#213e35;background:white;border:1px solid #c9d6ce;border-radius:16px;overflow:auto';
- const controls=element('div'),image=element('div'),description=element('p'),inputs={};
- image.setAttribute('role','img');image.setAttribute('aria-label','Г-образное дно, две створки и опорная петля в плане');
- image.style.cssText='display:block;width:min(320px,75vw);margin:16px auto';
- controls.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
- dialog.append(element('h2','Угловая тумба с книжкой'),element('p','Примерка в плане · все размеры в мм'),controls,image,description);
- function update(){
-  try{
-   const p=foldPlan(Object.fromEntries(Object.entries(inputs).map(([k,i])=>[k,k==='hand'?i.value:i.valueAsNumber])));
-   setDrawing(image,foldDrawing(p));image.hidden=false;
-   description.textContent='Боковины '+p.side+' мм. От угла фасадов до краёв корпуса по стенам А и Б остаётся '+p.reach.join(' и ')+
-    ' мм. Это место под створки до вычета зазоров. Зелёная точка — основная петля BLUM 71B7550. Рыжая — сгиб 79T8500 с планкой 173L6100.';
-  }catch(error){image.hidden=true;description.textContent=error.message;}
- }
- for(const [key,name,value,min,max] of [['a','Стена А',900,600,1200],['b','Стена Б',900,600,1200],['top','Столешница',600,400,750],['rear','Задний отступ',50,0,150],['hand','Основная петля']]){
-  const label=element('label',name),input=inputs[key]=element(key==='hand'?'select':'input');
-  if(key==='hand')input.append(new Option('На стороне А','a'),new Option('На стороне Б','b'));
-  else Object.assign(input,{type:'number',value,min,max,step:1});
-  input.style.cssText='display:block;width:100%;padding:7px;box-sizing:border-box;font:inherit';input.oninput=update;
-  label.append(input);controls.append(label);
- }
- close.style.cssText='background:#215b44;color:white;padding:10px 24px;border:0;border-radius:8px;cursor:pointer';
- dialog.append(element('p','Эскиз для фасадов 18 мм. До сверки присадки и траектории на образце не добавляется в заказ и БАЗИС.'),close);
- dialog.onclose=()=>dialog.remove();document.body.append(dialog);update();dialog.showModal();
+export async function foldDialog(){
+ const {showFold}=await import('./mf-fold-ui.mjs');
+ return showFold();
 }
 export function sampleCards(sections,choose){
- const fold={model:'base-corner',title:'Г-образная тумба с книжкой',detail:'Эскиз · 900 × 900 · BLUM 79T8500'};
+ const fold={model:'base-corner',title:'Г-образная тумба с книжкой',detail:'Проверка 3D · 900 × 900 · BLUM 79T8500'};
  for(const [key,card] of Object.entries({...kitchenSamples,fold})){
   const category=card.model.split('-')[0],section=sections.get(category);
   if(!section)continue;

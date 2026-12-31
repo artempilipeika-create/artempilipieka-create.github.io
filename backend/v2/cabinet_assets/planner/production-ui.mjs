@@ -78,6 +78,8 @@ export async function productionPage(root,api,initial,account){
   }
   if(product==='personal'){
    const {hardwareEditor}=await import('./personal-hardware-ui.mjs');
+   const {directoryPanel}=await import('./mf-directory-ui.mjs');
+   if(token===seq)directoryPanel(area,account,api);
    if(token===seq)return hardwareEditor(area,account,(d,b)=>{if(seq===token){dirty=d;saving=b;}});
    return;
   }

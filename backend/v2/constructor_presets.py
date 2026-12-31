@@ -218,6 +218,8 @@ class FavouritePatch(StrictModel):
 
 def router(settings):
     api=APIRouter(prefix='/api/v2/constructor-presets')
+    from .fittings_directory import register
+    register(api,settings)
 
     @api.post('/favourites')
     def favourites(patch:FavouritePatch,request:Request):

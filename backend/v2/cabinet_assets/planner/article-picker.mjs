@@ -1,4 +1,5 @@
 import {selectablePulls,kitchenHandleCategory,kitchenHandleLabel} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
+import {profile,priceFor} from './mf-supplier.mjs';
 import {brandOf} from './pull-catalogue.mjs';
 
 export const articleKey=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/ё/g,'е')
@@ -40,7 +41,19 @@ function* options(scope){
    el.closest('fieldset')?.querySelector(':scope > legend')?.textContent||'';
   const context=[group,title].filter(Boolean).join(' · ');
   if(alternatives.has(el)&&el.dataset.unavailable!=='true'){
-   for(const [code,label,run] of alternatives.get(el))yield {el,code,label,run,context};
+   for(const [code,label,run,meta] of alternatives.get(el))yield {el,code,label,run,context,...meta};
+  }
+  if(el.dataset.runnerSkus&&el.dataset.unavailable!=='true'&&!el.matches(':disabled')&&!el.parentElement.closest('[hidden]')){
+   const box=el.closest('.drawer-system-cards'),prev=box?.querySelector('[aria-pressed="true"][data-drawer-system]');
+   const describe=b=>[b?.getAttribute('aria-label'),b?.dataset.runnerSize?'дно '+b.dataset.runnerSize:''].filter(Boolean).join(' · ');
+   for(const code of JSON.parse(el.dataset.runnerSkus)){
+    yield {el,code,label:describe(el),brand:el.dataset.runnerBrand,kind:'Ящики',context:group+' · '+el.dataset.drawerSystem,run:()=>{
+     if(el.disabled||el.dataset.unavailable==='true'||!JSON.parse(el.dataset.runnerSkus||'[]').includes(code))throw Error('Размеры изменились. Повторите поиск.');
+     if(prev!==el&&!confirm('Заменить комплект и пересчитать детали и присадку?\n'+(describe(prev)||'Без системы')+' → '+describe(el)+'\n'+code))return;
+     if(el.hidden)box.querySelector('[data-maker-filter=""]')?.click();
+     el.click();
+    }};
+   }
   }
   if(el.closest('[hidden]')||el.matches(':disabled'))continue;
   if(el.tagName==='SELECT'){
@@ -67,6 +80,15 @@ export function articleSearch(parent,scope=parent,directory){
  input.setAttribute('aria-label','Поиск фурнитуры по артикулу');input.placeholder='Поиск фурнитуры по артикулу или названию';
  list.hidden=true;list.className='article-results';list.setAttribute('aria-label','Найденная фурнитура');
  wrap.append(input,list);parent.append(wrap);
+ if(globalThis.MF_FAVOURITES_OWNER){
+  const browse=document.createElement('button');browse.type='button';browse.textContent='Справочник фурнитуры';
+  browse.style.cssText='background:transparent;color:inherit;border:0;text-decoration:underline;font-size:12px;cursor:pointer;padding:4px 0';
+  browse.onclick=async()=>{
+   const {browseArticles}=await import('./mf-directory-ui.mjs');
+   browseArticles(input.value,code=>{input.value=code;input.dispatchEvent(new Event('input'));input.focus()});
+  };
+  wrap.append(browse);
+ }
  const refresh=favouritePanel(wrap,code=>{
   input.value=code;input.dispatchEvent(new Event('input'));input.focus();
  });
@@ -79,12 +101,14 @@ export function articleSearch(parent,scope=parent,directory){
   const q=articleKey(input.value);
   list.replaceChildren();list.hidden=!q;if(!q)return;
   if(q.length<2){list.textContent='Введите хотя бы два символа.';return;}
-  const hits=[],seen=new Set();
+  const hits=[],seen=new Set(),pref=profile();
   for(const item of options(scope)){
    const {code,label,context}=item,score=articleScore(q,code,label);
    const id=context+'|'+code;
    if(!score||seen.has(id))continue;
-   seen.add(id);hits.push({...item,score});
+   const priority=item.brand&&(pref.brands[item.kind]===item.brand||item.kind==='Ящики'&&pref.brands['Направляющие']===item.brand);
+   const price=item.brand?priceFor(pref,item.brand,code):'';
+   seen.add(id);hits.push({...item,score:score+(priority?.25:0),context:[context,priority?'Мой производитель':'',price].filter(Boolean).join(' · ')});
   }
   // A directory result only changes the editor. Installation still requires
   // a compatible choice in the target section and an explicit click.

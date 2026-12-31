@@ -256,7 +256,14 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  function pick(fit){
    if(fit.article!==current.article)set(candidate(fit));
  }
- articleChoices(section,available.map(fit=>[fit.article,fit.series+' · '+fit.article+' · '+closingNames[fit.closing],()=>pick(fit)]));
+ articleChoices(section,available.map(fit=>{
+  const value=candidate(fit);
+  const next=hingeProduct({...f,hinges:{...f.hinges,[key]:value}},key);
+  const describe=h=>[hingeBrand(h),h.article,h.angle?h.angle+'°':'',h.plate?.sku?'планка '+h.plate.sku:''].filter(Boolean).join(' · ');
+  return [fit.article,hingeBrand(fit)+' · '+fit.series+' · '+fit.article+' · '+closingNames[fit.closing],()=>{
+   if(current.article===fit.article||confirm('Заменить петлю и пересчитать присадку?\n'+describe(product)+' → '+describe(next)))pick(fit);
+  },{brand:hingeBrand(fit),kind:'Петли'}];
+ }));
  for(const fit of available.filter(p=>hingeBrand(p)===hingeBrand(product))){
   const card=button('',()=>pick(fit));
   card.dataset.hingeArticle=fit.article;

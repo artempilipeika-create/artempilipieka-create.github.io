@@ -1,5 +1,6 @@
 import {metalDrawerSystems,drawerLengthLabel} from './workshop-drawer-kits.mjs';
 
+import {runnerInfo} from './mf-supplier.mjs';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const root='/account/planner/';
 export function drawerSeriesPhoto(key){
@@ -32,11 +33,16 @@ export function updateDrawerSystemFits(box,fit){
   const detail=card.querySelector('[data-drawer-fit]');
   try{
    const choice=fit(card.dataset.drawerSystem);
+   const {codes,size}=runnerInfo(choice);
+   card.dataset.runnerSkus=JSON.stringify(codes);
+   card.dataset.runnerSize=size;
+   card.dataset.runnerBrand=drawerMaker(card.dataset.drawerSystem);
    detail.textContent=drawerLengthLabel(choice);
    const source=choice.kit.fragment??choice.product;
    if(source?.source)detail.title='Фрагмент БАЗИС · '+source.source;
    card.dataset.unavailable='false';card.hidden=false;card.disabled=false;card.style.display='';
   }catch(error){
+   delete card.dataset.runnerSkus;delete card.dataset.runnerSize;
    detail.title='';detail.textContent=error.message.replace(/^.*? · /,'');
    card.dataset.unavailable='true';card.disabled=true;
    card.hidden=card.getAttribute('aria-pressed')!=='true';card.style.display=card.hidden?'none':'';
