@@ -169,7 +169,7 @@ export function rearEditor(parent,initial,request,tier){
 function drawerEditor(parent,initial,request){
  const [b,on]=optional(parent,'Своя конструкция шуфляд',initial),d=initial??defaultDrawerRule;
  const family=select(b,'Направляющие и короб',[['module','По модулю'],['ball','AKS · шариковые'],['prime','AKS PRIME · скрытые'],['prime-push','AKS PRIME · PUSH'],
-  ['legrabox','Blum LEGRABOX'],['aq','AKS AQ LineBox'],['slimbox','AKS Slimbox Evolution'],['slimbox-push','AKS Slimbox Evolution Push']],d.family);
+  ['legrabox','Blum LEGRABOX'],['aq','Westline AQ LineBox'],['slimbox','AKS Slimbox Evolution'],['slimbox-push','AKS Slimbox Evolution Push']],d.family);
  const length=select(b,'Длина направляющих, мм',[[0,'Автоматически'],...[250,300,350,400,450,500,550,600,650].map(n=>[n,n+' мм'])],d.length);
  const h=mm(b,'Высота боковины, мм',d.side||undefined,70,800,1,false);h.placeholder='Автоматически';
  const size=select(b,'Борт металлической шуфляды',[]);

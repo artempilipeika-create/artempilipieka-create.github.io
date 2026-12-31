@@ -2805,14 +2805,16 @@ class CarcassDesign(CarcassSpec):
         if len(banks)!=(1 if pantry else 4) or any(banks[:-1]) or not banks[-1]:
             raise ValueError('Блок шуфляд должен быть в своей нише.')
         bank = banks[-1]
-        system = 'legrabox-inner-m' if pantry else 'legrabox-m'
-        if (bank.kind!=('internal' if pantry else 'external') or bank.layout!='equal' or bank.series
+        allowed = (('legrabox-inner-m', 'aq-inner-88', 'aq-inner-88-graphite', 'slimbox-inner')
+                   if pantry else ('legrabox-m', 'aq-88', 'slimbox'))
+        system = bank.faces[0].system if bank.faces else None
+        if (system not in allowed or bank.kind!=('internal' if pantry else 'external') or bank.layout!='equal' or bank.series
                 or bank.gap!=(20 if pantry else 3) or bank.perimeter or len(bank.faces)!=count
                 or any(face.system!=system or face.guideLength!=450 or face.height is not None
                        or face.manualBox or face.boxHeight or face.dryer
                        or getattr(face.handle,'article',None)!=(None if pantry else '79080')
                        for face in bank.faces)):
-            raise ValueError('Проверьте направляющие LEGRABOX M 450 и фасады.')
+            raise ValueError('Проверьте систему шуфляд, направляющие 450 мм и фасады.')
 
     def validate_workshop(self):
         kind, o = self.kitchenModel, self.workshop

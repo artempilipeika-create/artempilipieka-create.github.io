@@ -8,10 +8,17 @@ export const kitchenSamples=Object.freeze({
  'pantry':{model:'tall-storage',title:'Пенал с внутренними шуфлядами',detail:'3 LEGRABOX M 450 · BLUM 71B7550',
    review:'Проверить ход внутренних ящиков за открытой дверью, проставку и присадку петель.'}
 });
+// A trial has one runner length and one system for the whole bank.
+// Keep external and internal templates separate, including the front hardware.
+export function sampleSystems(key){
+ if(key==='pantry')return ['legrabox-inner-m','aq-inner-88','aq-inner-88-graphite','slimbox-inner'];
+ if(key==='drawer-doors')return ['legrabox-m','aq-88','slimbox'];
+ return [];
+}
 export function startSample(fields,key){
  const card=kitchenSamples[key],pantry=key==='pantry',micro=key==='microwave';
  if(!card||card.model!==fields.id)throw Error('Для образца выбран другой тип корпуса.');
- return {...fields,kitchenSample:key,width:600,depth:micro?317:510,height:pantry?2000:720,bodyThickness:18,
+ return {...fields,kitchenSample:key,sampleSystem:sampleSystems(key)[0],width:600,depth:micro?317:510,height:pantry?2000:720,bodyThickness:18,
   swing:key==='drawer-doors'?'pair':'left',hinge:pantry?'71B7550':'112595',hingeSettings:null,
   handle:'79080',orientation:'vertical',pullMap:null,autoShelves:false,shelves:pantry?3:1,
   handlePosition:pantry?{edge:'free',from:'center',offset:0,inset:50}:null,
@@ -33,7 +40,7 @@ export function checkSampleFields(f){
  if(!micro&&(f.depth<500||f.width<450||pantry&&f.width>600||f.height<(pantry?1600:600)))
   throw Error('Проверьте размер образца. Глубина от 500, ширина от 450, высота от '+(pantry?1600:600)+' мм.');
 }
-export function applySample(s,key){
+export function applySample(s,key,system=sampleSystems(key)[0]){
  const pantry=key==='pantry',micro=key==='microwave';
  s.kitchenSample=key;
  for(const h of Object.values(s.front.hinges)){
@@ -45,7 +52,8 @@ export function applySample(s,key){
  s.shelfLevels=[[{mode:'gap',mm:gap},...(pantry?[null,null]:[])]];
  delete s.gapLocks;delete s.topGaps;
  if(micro){s.shelfSetback=0;return;}
- const box=()=>({height:null,system:pantry?'legrabox-inner-m':'legrabox-m',guideLength:450});
+ if(!sampleSystems(key).includes(system))throw Error('Для этой ниши выберите комплект из списка образца.');
+ const box=()=>({height:null,system,guideLength:450});
  if(pantry)s.drawerBanks=[{kind:'internal',layout:'equal',height:600,bottomOffset:0,gap:20,faces:[box(),box(),box()]}];
  else s.drawerBanks=[null,null,null,{kind:'external',layout:'equal',height:180,bottomOffset:s.height-180,gap:3,faces:[{...box(),
    handle:{article:'79080',edge:'top',from:'center',offset:0,inset:50}}]}];

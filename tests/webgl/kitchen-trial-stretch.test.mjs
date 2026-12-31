@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sample,exportScene} from './kitchen-appliance-sample.mjs';
-import {kitchenSamples,startSample} from '../../backend/v2/cabinet_assets/planner/kitchen-samples.mjs';
+import {kitchenFields} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {metalDrawerSystems,drawerKit} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
+import {kitchenSamples,startSample,sampleSystems} from '../../backend/v2/cabinet_assets/planner/kitchen-samples.mjs';
 import * as P from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch,planKitchenShift} from '../../backend/v2/cabinet_assets/planner/kitchen-stretch-model.mjs';
 import {KITCHEN_DRAWER_BOARD} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 
-function setup(key,rotation=0){
+function setup(key,rotation=0,system){
  const {a,scene}=sample();
  const fields=startSample(P.standardFields(a,kitchenSamples[key].model),key);
+ if(system)fields.sampleSystem=system;
  if(key!=='microwave')fields.materials.drawer=KITCHEN_DRAWER_BOARD;
  P.saveKitchen(a,{fields,rowPosition:{x:0,z:0,rotation,elevation_mm:fields.elevation}});
  return {a,scene};
@@ -50,4 +53,31 @@ test('A fixed microwave can translate along any wall without stretching its nich
    }
   }
  }
+});
+
+for(const key of ['drawer-doors','pantry']){
+ for(const system of sampleSystems(key))test(key+' preserves the 450 mm kit '+system+' across edits and export',async()=>{
+  const {a,scene}=setup(key,0,system);
+  const items=buildKitchenStretch(a,planKitchenStretch(a,a.selected,{width:450,dir:'right'}));
+  const spec=items[0].assistant_carcass.spec;
+  assert.equal(kitchenFields(spec.kitchenModel,spec).sampleSystem,system);
+  const installed=items.filter(i=>i.drawer_kit).map(i=>i.drawer_kit);
+  assert.equal(installed.length,key==='pantry'?3:1);
+  const pkg=await exportScene({...scene(),items});
+  const native=pkg.items.filter(i=>i.metal_drawer_materials);
+  assert.equal(native.length,installed.length);
+  for(const [i,drawer] of installed.entries()){
+   assert.equal(drawer.system,system);
+   const {kit}=drawerKit(system,drawer.depth,drawer.height);
+   assert.equal(kit.length,450);
+   const source=kit.fragment??metalDrawerSystems[system];
+   assert.equal(native[i].source_file,source.source);
+   assert.equal(native[i].source_sha256,source.sha);
+   assert.match(source.sha,/^[0-9a-f]{64}$/);
+  }
+ });
+}
+test('trial drawers do not accept swapped inner and outer kits',()=>{
+ assert.throws(()=>setup('drawer-doors',0,'aq-inner-88'),/комплект/);
+ assert.throws(()=>setup('pantry',0,'legrabox-m'),/комплект/);
 });

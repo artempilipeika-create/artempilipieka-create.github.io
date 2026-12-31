@@ -13,22 +13,25 @@ def test_workshop_samples_save_round_trip_and_reject_mismatched_parts():
     source = """
     import {sample} from './tests/webgl/kitchen-appliance-sample.mjs';
     import {standardFields,saveKitchen} from './backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
-    import {startSample,kitchenSamples} from './backend/v2/cabinet_assets/planner/kitchen-samples.mjs';
+    import {startSample,kitchenSamples,sampleSystems} from './backend/v2/cabinet_assets/planner/kitchen-samples.mjs';
     import {KITCHEN_DRAWER_BOARD} from './backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
     const scenes=[];
     for(const [key,card] of Object.entries(kitchenSamples)){
+      for(const system of (key==='microwave'?[undefined]:sampleSystems(key))){
       const {a,scene}=sample();
       const f=startSample(standardFields(a,card.model),key);
       if(key!=='microwave')f.materials.drawer=KITCHEN_DRAWER_BOARD;
+      f.sampleSystem=system;
       saveKitchen(a,{fields:f});
       scenes.push(scene());
+      }
     }
     console.log(JSON.stringify(scenes));
     """
     raw = subprocess.check_output(['node','--input-type=module','-'], input=source.encode(),
                                   cwd=Path(__file__).resolve().parents[1])
     scenes = json.loads(raw)
-    assert len(scenes) == 3
+    assert len(scenes) == 8
     for scene in scenes:
         parsed = Scene.model_validate(scene)
         assert Scene.model_validate_json(parsed.model_dump_json()) == parsed

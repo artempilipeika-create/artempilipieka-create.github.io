@@ -114,7 +114,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  // Legacy clear-opening profiles had 8 mm at either end. Editing converts them
  // to the source workshop run, while preserving their original depth position.
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
- return {id,...(s?.kitchenSample?{kitchenSample:s.kitchenSample}:{}),...(s?.shelfLevels&&id!=='wall-dryer'?{shelfLayout:structuredClone({shelfLevels:s.shelfLevels,topGaps:s.topGaps,gapLocks:s.gapLocks})}:{}),...(s?.kitchenHood?{kitchenHood:structuredClone(s.kitchenHood)}:{}),
+ return {id,...(s?.kitchenSample?{kitchenSample:s.kitchenSample,sampleSystem:s.drawerBanks?.at(-1)?.faces?.[0]?.system}:{}),...(s?.shelfLevels&&id!=='wall-dryer'?{shelfLayout:structuredClone({shelfLevels:s.shelfLevels,topGaps:s.topGaps,gapLocks:s.gapLocks})}:{}),...(s?.kitchenHood?{kitchenHood:structuredClone(s.kitchenHood)}:{}),
    ...(s?.kitchenVent?{kitchenVent:structuredClone(s.kitchenVent)}:{}),...(id.startsWith('wall-')?{hanger:s?s.hanger??null:'auto'}:{}),...(id==='wall-dryer'?{dryerArticle:s?.kitchenDryer?.article??'38402',dryerGap:s?.kitchenDryer?.gap??250,
     ...(s?.kitchenDryer?.openings?{dryerOpenings:structuredClone(s.kitchenDryer.openings)}:{}),
     dryerLift:s?.kitchenDryer?.lift??0,dryerInset:s?.kitchenDryer?.setback,
@@ -358,7 +358,7 @@ export function kitchenSpec(f){
  if(['left','both'].includes(f.light))lighting.left=line(0,f.lightAxis,f.lightStart,f.lightEnd);
  if(['right','both'].includes(f.light))lighting.right=line(1,f.lightAxis,f.lightStart,f.lightEnd);
  if(Object.keys(lighting).length){s.lighting=lighting;s.lightKit={control:f.workLight?'wave':'door'};}
- if(f.kitchenSample)applySample(s,f.kitchenSample);
+ if(f.kitchenSample)applySample(s,f.kitchenSample,f.sampleSystem);
  if(base)fitKitchenDatums(s,f.worktopDepth??600,f.offsets,f.rearGap??(f.offsets?null:legacyRearGap(f)),f.autoPlinth===true);
  const bank=s.drawerBanks?.[0];
  // Only the standard, unedited three-front split may borrow space from

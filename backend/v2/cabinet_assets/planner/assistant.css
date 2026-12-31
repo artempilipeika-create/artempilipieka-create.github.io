@@ -633,6 +633,13 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .furniture-choice-grid canvas,.furniture-choice-grid img,.wardrobe-figure canvas{display:block;width:100%;height:auto;border-radius:5px}
 .furniture-choice-grid img{aspect-ratio:1;object-fit:contain}
 .drawer-system-cards{min-inline-size:0;margin-inline:0}
+.drawer-sample-kit{display:flex;align-items:center;gap:12px;min-width:0;padding:8px;border:1px solid #bec9c1;border-radius:8px;background:#fff;color:#173c31;overflow-wrap:anywhere}
+.drawer-sample-kit img{width:26%;height:64px;object-fit:contain}
+.drawer-sample-kit small{display:block;line-height:1.35;margin-top:3px}
+.drawer-maker-filter{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px}
+#planner-assistant-dialog .drawer-maker-filter button,.drawer-maker-filter button{inline-size:auto;width:auto;height:auto;min-width:0;padding:6px 11px;margin:0;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:20px;line-height:1.3}
+#planner-assistant-dialog .drawer-maker-filter button[aria-pressed=true],.drawer-maker-filter button[aria-pressed=true]{color:white;background:#215b44;border-color:#215b44}
+.drawer-maker-filter button:disabled{opacity:.5}
 .drawer-system-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr));gap:10px;margin-block:10px}
 #planner-assistant-dialog .drawer-system-grid button,.drawer-system-grid button{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:5px;width:100%;min-width:0;height:auto;margin:0;padding:10px;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.28;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:8px}
 #planner-assistant-dialog .drawer-system-grid button[aria-pressed=true],.drawer-system-grid button[aria-pressed=true]{border-color:#1e6c6b;box-shadow:inset 0 0 0 1px #1e6c6b;background:#eef5f1}

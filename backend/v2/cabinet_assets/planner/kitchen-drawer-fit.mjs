@@ -2,7 +2,7 @@ import {previewDrawerFit} from './carcass-model.mjs?v=20261211-constructive-fixe
 import {metalDrawerSystems} from './workshop-drawer-kits.mjs';
 
 export const drawerSeriesOptions=[
- ['legrabox','Blum LEGRABOX'],['aq','AKS AQ LineBox'],
+ ['legrabox','Blum LEGRABOX'],['aq','Westline AQ LineBox'],
  ['slimbox','AKS Slimbox Evolution'],['slimbox-push','AKS Slimbox Evolution Push']
 ];
 export const slimHeights=[[230,199],[202,167],[151,116],[116,84]];

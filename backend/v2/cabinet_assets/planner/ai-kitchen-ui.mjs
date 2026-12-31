@@ -1,4 +1,5 @@
-import {kitchenSamples,startSample,sampleMessage} from './kitchen-samples.mjs';
+import {metalDrawerSystems,drawerKit} from './workshop-drawer-kits.mjs';
+import {kitchenSamples,startSample,sampleMessage,sampleSystems} from './kitchen-samples.mjs';
 import {sampleCards} from './kitchen-sample-ui.mjs';
 import {liftHeadroom} from './installation-layout.mjs';
 import {fittingEditor} from './modus-install-ui.mjs';
@@ -58,7 +59,7 @@ import {sameDuct,previewHood,routeDraft} from './hood-project.mjs';
 import {selectedCarcass,reviewedUpperItems,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {alignedPenalFields,penalPicture,penalSectionPicture,penalReferences} from './penal-fronts.mjs?v=20261211-constructive-fixes';
 import {drawerSeriesOptions,slimHeights} from './kitchen-drawer-fit.mjs';
-import {drawerSystemCards} from './drawer-system-cards.mjs';
+import {drawerSystemCards,drawerSeriesPhoto} from './drawer-system-cards.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from './kitchen-loft.mjs';
@@ -575,7 +576,33 @@ export class AIKitchenUI{
   if(vmud(f)&&['size','inside'].includes(this.tab))this.upperTurn(grid,number,select);
   if(f.kitchenSample&&this.tab==='size'){
    const micro=f.kitchenSample==='microwave',pantry=f.kitchenSample==='pantry';
-   const hint=el('p',kitchenSamples[f.kitchenSample].detail+' · ручки 79080');hint.className='ai-span';grid.append(hint);
+   const detail=micro?kitchenSamples.microwave.detail:pantry?'3 внутренних ящика · петли BLUM 71B7550':'Опорная полка на конфирматах';
+   const hint=el('p',detail+' · ручки 79080');hint.className='ai-span';grid.append(hint);
+   if(!micro){
+    const systems=sampleSystems(f.kitchenSample);
+    const options=systems.map(id=>{
+     const product=metalDrawerSystems[id];
+     const title=(id.startsWith('aq-')?'Westline ':'')+product.name+' · '+product.finish;
+     return [id,title];
+    });
+    const chosen=f.sampleSystem??systems[0];
+    const system=select('sampleSystem','Система шуфляд · 450 мм',chosen,options,v=>f.sampleSystem=v);
+    system.parentElement.className='ai-span';
+    if(systems.includes(chosen)){
+     // The trial openings have fixed faces. Resolve the 450 kit independently
+     // of the current draft depth, which is validated on rebuild.
+     const {size}=drawerKit(chosen,0,pantry?185.5:177);
+     const kit=size.kits.find(k=>k.length===450&&!k.missing);
+     const articles=kit.hardware.map(row=>row.article?.split(/\s/)[0]).filter(Boolean);
+     const sample=el('div'),image=el('img'),description=el('div');
+     sample.className='ai-span drawer-sample-kit';image.src=drawerSeriesPhoto(chosen);
+     image.alt='Фото серии '+metalDrawerSystems[chosen].name;
+     image.addEventListener('error',()=>{image.hidden=true;},{once:true});
+     description.append(el('strong',metalDrawerSystems[chosen].name+' · '+metalDrawerSystems[chosen].finish),
+      el('small','Фото серии · комплект на ящик '+articles.join(' · ')));
+     sample.append(image,description);grid.append(sample);
+    }
+   }
    number('width','Ширина корпуса, мм',f.width,micro?600:450,pantry||micro?600:1200,v=>f.width=v).readOnly=micro;
    number('height','Высота корпуса, мм',f.height,pantry?1600:micro?650:600,pantry?2400:1200,v=>f.height=v);
    number('depth','Глубина корпуса, мм',f.depth,micro?300:500,micro?450:650,v=>f.depth=v);
