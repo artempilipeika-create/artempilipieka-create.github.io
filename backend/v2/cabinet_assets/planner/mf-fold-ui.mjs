@@ -6,20 +6,12 @@ import {atProgress,travel} from './mf-fold-motion.mjs';
 export function showFold(preset=defaults){
  const dialog=document.createElement('dialog');
  dialog.className='mf-fold';
- dialog.innerHTML=`<style>
- .mf-fold{border:0;border-radius:16px;padding:0;width:min(1140px,96vw);max-width:96vw;max-height:94vh;overflow:auto;color:#163f35;background:white;font:15px/1.45 system-ui,sans-serif}
- .mf-fold [hidden]{display:none!important}.mf-fold::backdrop{background:#152c28a1}.mf-fold *{box-sizing:border-box}.mf-fold header,.mf-fold footer,.mf-fold .fbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
- .mf-fold header{padding:16px 22px;background:#123e34;color:white}.mf-fold header strong{font:24px Georgia,serif}.mf-fold .fbody{display:grid;grid-template-columns:1fr 340px}
- .mf-fold aside,.mf-fold .fview{padding:18px;min-width:0}.mf-fold .fview{background:#f3f5ef;display:flex;flex-direction:column;gap:10px}
- .mf-fold .fscene{min-height:clamp(340px,49vh,540px);position:relative;flex:1}.mf-fold canvas{width:100%;height:100%;position:absolute;inset:0;display:block}
- .mf-fold .fnum{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mf-fold input:not([type=checkbox]),.mf-fold select{display:block;width:100%;padding:8px 6px;font:inherit;border:1px solid #afc5b9;border-radius:7px;margin:4px 0}
- .mf-fold input[type=range]{accent-color:#1d644b;padding:4px 0}.mf-fold input{accent-color:#1d644b}
- .mf-fold button{font:inherit;background:white;color:#1b483f;cursor:pointer;border:1px solid #c6d6c9;border-radius:7px;padding:8px 12px}.mf-fold button.accent{background:#145a43;color:white;border:1px solid #145a43}.mf-fold button:disabled{opacity:.5;cursor:default}
- .mf-fold .fbar button{font-size:13px}.mf-fold label{font-size:14px;display:block}.mf-fold output{display:block;color:#17513c;font-weight:600;margin:12px 0}.mf-fold article{border-top:1px solid #dfe6dc;padding:12px 0;margin-top:12px;font-size:14px}
- .mf-fold small{display:block;color:#506960;margin:6px 0;font-size:13px}.mf-fold .fmsg{background:#fff3dc;color:#744f16;padding:10px 12px;font-size:13px;border-radius:8px}
- .mf-fold footer{padding:13px 20px;border-top:1px solid #dbe5d9}.mf-fold footer small{max-width:560px}.mf-fold .fbar span{font-variant-numeric:tabular-nums}
- @media(max-width:820px){.mf-fold .fbody{display:flex;flex-direction:column}.mf-fold .fscene{min-height:320px}.mf-fold .fview,.mf-fold aside{padding:12px}.mf-fold header strong{font-size:18px}}
- </style>
+ if(location.protocol!=='file:'&&!document.getElementById('mf-workshop-style')){
+  const sheet=document.createElement('link');
+  Object.assign(sheet,{id:'mf-workshop-style',rel:'stylesheet',href:'/account/planner/mf-workshop.css'});
+  document.head.append(sheet);
+ }
+ dialog.innerHTML=`
  <header><strong>Martin Forest　 /　 Угловая тумба</strong><button data-close>Закрыть</button></header>
  <div class="fbody"><div class="fview"><div class="fbar"><b>Дверь-книжка</b><button data-reset>Перспектива</button><button data-top>Сверху</button><label><input type="checkbox" data-lid> Без верха</label></div>
  <div class="fscene"></div>

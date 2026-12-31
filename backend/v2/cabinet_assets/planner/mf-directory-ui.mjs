@@ -24,18 +24,11 @@ export function directoryPanel(parent,account,api,query='',choose=null){
   const known=el('input'),lbl=el('label','Есть в конструкторе ');known.type='checkbox';lbl.append(known);
   const controls=el('div'),results=el('div'),nav=el('div'),pref=el('details'),prices=el('details'),info=el('p');
   const bar=el('div');bar.className=controls.className=nav.className='mf-line';
-  const style=el('style');style.textContent=`
- .mf-directory{color:#1b3d32;background:white;padding:16px;border:1px solid #d6e0d9;border-radius:12px;line-height:1.45;min-width:0;font:15px/1.45 system-ui}
- .mf-directory .mf-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
- .mf-directory :is(input:not([type=checkbox]),select,button){border:1px solid #bdcfc5;padding:8px 10px;max-width:100%;border-radius:8px;background:#fff;color:#164836;font:inherit;width:auto}
- .mf-directory input[type=search]{flex:1 1 200px;min-width:120px}.mf-directory summary,.mf-directory button{cursor:pointer;font-weight:600}
- .mf-directory details{background:#f2f6f2;border-radius:9px;padding:12px;margin:6px 0}
- .mf-directory article{display:grid;grid-template-columns: minmax(0,1fr) auto;gap:10px;border-top:1px solid #dce5df;padding:12px 0;overflow-wrap:anywhere}
- .mf-directory article small{display:block;color:#526960;font-size:13px}.mf-directory article button{padding:5px 8px;margin:2px}
- .mf-directory button:hover{background:#e5f1e7}.mf-directory button:disabled{opacity:.55}
- .mf-directory pre{max-height:200px;overflow:auto;white-space:pre-wrap;font:13px/1.6 system-ui}
- @media(max-width:600px){.mf-directory article{grid-template-columns:1fr}.mf-directory .mf-line>*{min-width:0}}
- `;area.append(style);
+  if(location.protocol!=='file:'&&!document.getElementById('mf-workshop-style')){
+  const sheet=document.createElement('link');
+  Object.assign(sheet,{id:'mf-workshop-style',rel:'stylesheet',href:'/account/planner/mf-workshop.css'});
+  document.head.append(sheet);
+ }
   let p=profile(id),page=0;
   function persist(next){current();saveProfile(id,next);p=next;refresh()}
   pref.append(el('summary','Мои производители'),el('p','При равном совпадении показываем выбранные марки первыми. Для новых изделий задайте конкретные серии в настройках кухни или шкафа. Существующие проекты сохранят свою фурнитуру.'));
