@@ -4,11 +4,7 @@ import {runnerInfo} from './mf-supplier.mjs';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const root='/account/planner/';
 export function drawerSeriesPhoto(key){
- if(key.startsWith('av-')){
-  const h=Number(key.slice(3)),top=80-h*.14;
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 104"><rect width="180" height="104" fill="#eef2f4"/><g stroke="#53616c" stroke-linejoin="round"><path fill="#d0dbe1" d="M20 70l59-28 81 13-59 30z"/><path fill="#fff" d="M20 70V${top-15}l59-28v${85-top}zM79 42V${top-43}l81 13v${85-top}z"/><path fill="#fdfefe" d="M101 85V${top}l59-30v${85-top}z"/><path fill="#e1e9ed" d="M20 70V${top-15}l81 15v${85-top}z"/><path d="M103 89l56-29" stroke-width="3"/></g></svg>`;
-  return 'data:image/svg+xml,'+encodeURIComponent(svg);
- }
+ if(key.startsWith('av-'))return root+'drawer-kit-photos/'+key.slice(0,6)+'.svg';
  if(key.startsWith('legrabox'))return root+'drawer-kit-photos/'+key+'.jpeg';
  if(key.startsWith('aq'))return root+'drawer-kit-photos/aq.webp';
  return root+'drawer-kit-photos/slimbox.webp';

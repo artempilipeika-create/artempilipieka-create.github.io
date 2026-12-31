@@ -100,6 +100,16 @@ export function nativeMetalDrawers(items,resolveMaterial){
    material_assignments:{body:floorMaterial,drawer:floorMaterial},metal_drawer_materials:{bottom:floorMaterial,rear:rearMaterial},
    production_note:[bottom.production_note,rear.production_note].filter(Boolean).join('\n')
   });
+  // Quadro YOU is mounted in its own elastic fragment. Its rail axis is
+  // measured from the lower face of the box envelope, not from the floor.
+  if(source.guide){
+   const guide=source.guide,[width,height,depth]=guide.frame;
+   const box=rows.at(-1);
+   rows.push({name:'Hettich Quadro YOU · '+kit.length+' мм · '+bottom.name,blank_item_id:rear.item_id,
+    source_file:guide.source,source_sha256:guide.sha,source_default:{width,height,depth},
+    target:{width:box.target.width,height,depth},position:{...box.position,y:box.position.y+source.railY},
+    rotation,elastic_resize:true,material_assignments:box.material_assignments});
+  }
   suppress.add(bottom.item_id);suppress.add(rear.item_id);
  }
  return {rows,suppress};

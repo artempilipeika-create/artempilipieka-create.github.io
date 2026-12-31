@@ -94,7 +94,7 @@ export function shelfQuestionnaire(ui,parent,section){
    const grace=family.startsWith('Italiana'),img=grace?element('img'):fittingImage(h.article,family+' · '+h.finish+' · '+h.article);
    if(grace){
     const pin=h.detail.startsWith('со штоком');
-    img.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 78"><path fill="#dec7a6" d="M0 0h40v78H0z"/><rect x="48" y="28" width="72" height="16" fill="#acd2d1"/><path fill="#627078" d="M40 23h21v5H48v16h13v6H40z"/>${pin?'<rect x="24" y="32" width="19" height="10" fill="#627078"/>':'<path d="M18 37l27-4v8z" fill="#627078"/>'}<text x="46" y="68" font-size="11" font-family="Arial">${pin?'Ø5 × 8,2':'Ø3 × 1'}</text></svg>`);
+    img.src='/account/planner/drawer-kit-photos/grace-'+(pin?'pin':'screw')+'.svg';
     img.alt=h.detail;
    }
    b.append(img,element('strong',family),element('small',h.finish+' · '+h.article));b.onclick=()=>set(draft+'/'+h.article);card.append(b);

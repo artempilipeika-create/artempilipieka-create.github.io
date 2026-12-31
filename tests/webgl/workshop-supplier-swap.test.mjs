@@ -31,6 +31,15 @@ test('AvanTech swaps retain exact half-millimetre boards and Actro YOU source pi
    assert.equal(row.source_sha256,fit(n+3).kit.fragment.sha);
    assert.equal(row.runner_article,undefined);
    pins.add(row.source_sha256);
+   const other=buildCarcass(kitchenSpec({...f,drawerSystems:[system+'-q','av-139']}),{idPrefix:'qa',metalMaterialId:'board16'});
+   const [box,guide]=nativeMetalDrawers(other.items,()=>({thickness:16})).rows;
+   assert.notEqual(box.source_sha256,row.source_sha256);
+   assert.equal(guide.position.y,box.position.y+40);
+   assert.equal(guide.position.z,box.position.z);
+   assert.equal(guide.target.width,564);
+   const choice=fitMetalDrawer(system+'-q',{clearDepth:n+3,mountWidth:564,facadeHeight:350,inside:false,guideLength:n});
+   assert.deepEqual(runnerInfo(choice).codes,[0,1].map(i=>String(9256856+(n-300)*4/50+i)));
+   assert.equal(choice.kit.fragment.guide.sha,guide.source_sha256);
   }
  }
  assert.equal(pins.size,27);

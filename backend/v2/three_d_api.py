@@ -991,6 +991,7 @@ class FurnitureItem(StrictModel):
                 banks=group.spec.drawerBanks or []
                 faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
                 system=faces[index].system if index<len(faces) else None
+                system=(system or '').removesuffix('-q')
                 if system in ('av-101','av-139','av-187','av-251'):
                     expected_height={'av-101':54,'av-139':92,'av-187':140.5,'av-251':204.5}[system]
                     if self.blank_axis!='back' or self.blank_width_mm!=expected_height:

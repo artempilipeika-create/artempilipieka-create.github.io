@@ -190,7 +190,7 @@ def router(*,track_usage=False,planner_build=None):
                           'sink-drawer.mjs','sink-drawer-native.mjs','sink-drawer-kits.json','sink-drawer-geometry.json',
                           'drawer-system-cards.mjs','photo-draft.mjs','photo-wardrobe.mjs','photo-layouts.mjs','photo-assembly.mjs','photo-dimensions.mjs','tall-cargo-kits.json','tall-cargo.mjs'})
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'tall-cargo-kits.json').read_text()).values())
-    planner_files.update('drawer-kit-photos/'+name for name in ('aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
+    planner_files.update('drawer-kit-photos/'+name for name in ('av-101.svg','av-139.svg','av-187.svg','av-251.svg','cup-42.svg','cup-45.svg','cup-48.svg','cup-52.svg','grace-screw.svg','grace-pin.svg','aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
     planner_files.update({'ready-solutions.mjs', 'ready-solutions-ui.mjs', 'ready-solutions.css', 'ready-kitchens.mjs', 'special-executions.mjs',
                           'kitchen-row-space.mjs', 'quick-estimate.mjs', 'project-sales-ui.mjs', 'project-sales.css', 'pricing-currency.mjs'})
     planner_files.update(f'layout-card-images/{photo.name}' for photo in (root/'planner'/'layout-card-images').glob('*.webp'))
