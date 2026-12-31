@@ -1,6 +1,6 @@
 import {assistantStamp} from './assistant-model.mjs';
 import {rotateXZ} from './furniture-core.mjs';
-import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch,kitchenKitDragWidth,planKitchenShift} from './kitchen-stretch-model.mjs';
+import {kitchenStretchInfo,planKitchenStretch,buildKitchenStretch,stretchKitLabel,kitchenKitDragWidth,planKitchenShift} from './kitchen-stretch-model.mjs';
 
 const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -254,6 +254,7 @@ export class KitchenStretchUI {
       const shift=params.shift!=null;
       const plan=shift?planKitchenShift(a,item,params):planKitchenStretch(a,item,params);
       if(!plan.exact)throw Error(plan.reason||'Не хватает ширины соседних шкафов.');
+      const label=shift?'':stretchKitLabel(item,plan.width);
       const result=buildKitchenStretch(a,plan);
       const selected=result.find(it=>it.item_id===item.item_id)??result.find(it=>owner(it)===id);
       if(!selected)throw Error('Не удалось восстановить выбор тумбы.');
@@ -263,7 +264,7 @@ export class KitchenStretchUI {
       });
       if(!ok)return;
       app.scene.cabinetSelection=selected.assistant_carcass?.group_id??null;app.scene.pickedInterior=null;
-      this.cache=null;app.sync();a.status((shift?'Сдвиг '+plan.shift:'Ширина '+plan.width)+' мм · Ctrl+Z для отмены');
+      this.cache=null;app.sync();a.status((shift?'Сдвиг '+plan.shift:'Ширина '+plan.width)+' мм'+(label?' · '+label:'')+' · Ctrl+Z для отмены');
     }catch(error){a.status(error.message);}
   }
   // Follow the narrowing strip between the projected cabinet edge and a
@@ -445,7 +446,14 @@ export class KitchenStretchUI {
         y:clamp(at.y+h+28<rect.height?at.y+22:at.y-h-22,7,rect.height-h-7)});
     }
     const error=this.drag?.error;
-    this.note.hidden=!error;
-    if(error){this.note.textContent=error;move(this.note,{x:rect.width/2,y:clamp(at.y+(at.y<140?90:-90),42,rect.height-48)});}
+    const label=plan&&m.steps&&!error?stretchKitLabel(this.target,width):'';
+    const message=error||label;
+    this.note.hidden=!message;
+    if(message){
+      this.note.textContent=message;
+      this.note.classList.toggle('ks-kit',!!label);
+      const half=this.note.offsetHeight/2+6;
+      move(this.note,{x:rect.width/2,y:clamp(at.y+(at.y<rect.height/2?1:-1)*(59+half),half,rect.height-half)});
+    }
   }
 }

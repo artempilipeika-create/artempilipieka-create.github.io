@@ -22,13 +22,31 @@ export function selectBasket(f,p){
  if(p.key){f.basketKey=p.key;f.basketCount=1;}
  if(p.attached)f.swing='left';
 }
-export function setBasketWidth(f,width){
+export function basketForWidth(f,width){
  const choices=pulloutChoices(f.id,f.basketKey).filter(p=>p.width===width),current=selectedBasket(f);
  const preferred=p=>Number(p.series===current?.series)*8+Number(p.mount===current?.mount)*4+
   Number(p.finish===current?.finish)*2+Number(p.soft===current?.soft);
  const match=choices.sort((a,b)=>preferred(b)-preferred(a))[0];
  if(!match)throw Error('Для этого наполнения выберите ширину '+pulloutWidths(f.id).join(', ')+' мм.');
- selectBasket(f,match);
+ return match;
+}
+export function setBasketWidth(f,width){
+ selectBasket(f,basketForWidth(f,width));
+}
+export function basketChange(before,after){
+ if(!after)return '';
+ const mount=p=>basketInstallationTypes[p.mount]??(p.attached?'С фасадом':'За дверцей');
+ const label=p=>[p.series,p.article,mount(p),p.finish].filter(Boolean).join(' · ');
+ if(!before||before.article===after.article&&before.key===after.key)return label(after);
+ const changed=before.series!==after.series||mount(before)!==mount(after)||before.finish!==after.finish;
+ return (changed?label(before):before.article)+' → '+label(after);
+}
+export function compatibleBasketWidths(setting){
+ const p=setting&&basketProduct(setting);
+ if(!p||p.mount)return [];
+ // A basket behind a hinged door cannot silently turn into a pull-out front.
+ return pulloutChoices('base-basket').filter(v=>v.series===p.series&&v.attached===p.attached)
+  .map(v=>v.width).sort((a,b)=>a-b);
 }
 export function basketLabel(p){
  if(!p.mount)return p.series+' '+p.width+' мм · графит · '+p.article+' · '+(p.attached?'с фасадом':'за распашной дверью');

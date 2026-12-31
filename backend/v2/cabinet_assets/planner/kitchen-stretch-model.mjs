@@ -12,7 +12,7 @@ import {fixturePlans} from './worktop-fixtures.mjs';
 import {kitchenGapValues} from './kitchen-row-space.mjs';
 import {layoutJoints} from './corner-layout.mjs';
 import {sceneCapacity,upperOpeningMax} from './kitchen-workshop.mjs';
-import {pulloutWidths,setBasketWidth,selectedBasket} from './kitchen-baskets.mjs';
+import {pulloutWidths,setBasketWidth,selectedBasket,basketForWidth,basketProduct,basketChange,compatibleBasketWidths} from './kitchen-baskets.mjs';
 
 const equipment=new Map([
  ['base-dishwasher',{key:'dishwasher',steps:[450,600]}],
@@ -42,7 +42,7 @@ export function kitchenKitDragWidth(steps,start,pixels,unit){
 
 // Both the arrows and + must select the very same SKU and front datum.
 export function sizeKitchenKit(f,key){
- if(['cargo','geo','sinkGeo'].includes(key))setBasketWidth(f,f.width);
+ if(['cargo','geo','sinkGeo','basket'].includes(key))setBasketWidth(f,f.width);
  const basket=selectedBasket(f);
  const required=key==='dishwasher'||key==='oven'?550:key==='sinkGeo'?basket.depth+18:key==='geo'&&basket.depth>510?550:0;
  if(required>f.depth){
@@ -70,7 +70,7 @@ function limits(adapter,it,parts,lock,active){
  // A kit may be resized explicitly, never used to supply an arbitrary
  // part of another cabinet's delta. A corner always anchors the other leg.
  const special=active&&!it.bazis_id&&!lock?.width&&!parts.some(t=>t.draft_execution)&&it.bazis_resize!==false;
- const kit=special?kitchenEquipment(model):null;
+ const kit=!special?null:model==='base-basket'?{steps:compatibleBasketWidths(s.kitchenBasket)}:kitchenEquipment(model);
  if(kit?.steps.length>1){
   const steps=kit.steps;
   return {steps,min:steps[0],max:steps.at(-1),fixed:false,reason:'',positionLocked:!!lock?.position};
@@ -218,21 +218,35 @@ function freeRoom(adapter,row,sign,left,right){
          freeSide(right,space.right,sign,seed.cornerSide==='right'||pinned(members.at(-1),'right'))];
 }
 
+export function stretchKitLabel(item,width){
+ const s=item?.assistant_carcass?.spec;
+ if(!s?.kitchenBasket||!['base-cargo','base-geo','base-basket'].includes(s.kitchenModel))return '';
+ const p=basketProduct(s.kitchenBasket);
+ if(!p)return '';
+ const f={id:s.kitchenModel,basketArticle:p.article,basketKey:p.key};
+ return basketChange(p,width===s.width?p:basketForWidth(f,width));
+}
+
 export function planKitchenStretch(adapter,item,settings={}){
  // A grab on the wall or joint side of a kit still changes its size.
  // Keep that edge pinned and move the free one. An explicit anchor,
  // a lock or a manually fixed run must never be overridden.
- if(settings.autoEdge&&settings.dir!=='both'&&!settings.locks?.size&&kitchenEquipment(item.assistant_carcass?.spec.kitchenModel)?.steps.length>1){
+ if(settings.autoEdge&&settings.dir!=='both'&&!settings.locks?.size&&kitchenStretchInfo(adapter,item)?.steps?.length>1){
   const plan=planWidth(adapter,item,{...settings,partial:true},false);
   if(plan.exact)return plan;
   const other=settings.dir==='left'?'right':'left';
   const alternative=planWidth(adapter,item,{...settings,dir:other,partial:true},false);
   if(alternative.exact)return alternative;
-  if(settings.keep){
-   const free=planWidth(adapter,item,{...settings,keep:false,partial:true},false);
-   if(free.exact)return free;
+  let best=Math.abs(alternative.width-settings.width)<Math.abs(plan.width-settings.width)?alternative:plan;
+  if(plan.keep){
+   // Try both neighbours together before changing the overall length.
+   for(const [dir,keep] of [['both',true],[settings.dir,false],[other,false]]){
+    const candidate=planWidth(adapter,item,{...settings,dir,keep,partial:true},false);
+    if(candidate.exact)return candidate;
+    if(Math.abs(candidate.width-settings.width)<Math.abs(best.width-settings.width))best=candidate;
+   }
   }
-  if(settings.partial)return Math.abs(alternative.width-settings.width)<Math.abs(plan.width-settings.width)?alternative:plan;
+  if(settings.partial)return best;
  }
  return planWidth(adapter,item,settings,false);
 }
@@ -326,7 +340,7 @@ export function buildKitchenStretch(adapter,plan){
   const depth=current.items.find(p=>p.countertopDepthMm!=null)?.countertopDepthMm;
   const f=kitchenFields(spec.kitchenModel,spec,draft.state.kitchenShelfFixing,depth);
   f.width=plan.width;f.materials=kitchenMaterials(current);
-  sizeKitchenKit(f,kitchenEquipment(f.id).key);
+  sizeKitchenKit(f,f.id==='base-basket'?'basket':kitchenEquipment(f.id).key);
   return fitKitchenFields(draft,current,f,name,plan).previewItems;
  }
  return assembleRow(adapter,plan);

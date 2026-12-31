@@ -1,3 +1,4 @@
+import {basketProduct,basketChange} from './kitchen-baskets.mjs';
 import {assistantStamp} from './assistant-model.mjs';
 import {elevation,rotateXZ} from './furniture-core.mjs';
 import {applyModuleSwitch,canSwitchModule,moduleSwitchOptions,rememberModuleSwitch} from './kitchen-switch-model.mjs';
@@ -429,7 +430,9 @@ export class KitchenModuleSwitch {
       else if(!option.current)node('span',note,'','Положение соседей сохранится.');
       if(!unavailable&&['cargo','geo','sinkGeo'].includes(key)){
         const product=option.next.assistant_carcass?.spec?.kitchenBasket;
-        if(product?.article)node('small',note,'','Артикул '+product.article+(key==='cargo'?'':' · GEO X · '+({350:'10 + 18 л',400:'2 × 18 л',450:'2 × 30 л'})[w]));
+        if(product?.article)node('small',note,'',key==='cargo'?
+            basketChange(current.kitchenBasket?basketProduct(current.kitchenBasket):null,basketProduct(product)):
+            'Артикул '+product.article+(' · GEO X · '+({350:'10 + 18 л',400:'2 × 18 л',450:'2 × 30 л'})[w]));
       }
       if(!unavailable&&key==='oven'){
         const s=option.next.assistant_carcass.spec,p=ovenPlan(s);
