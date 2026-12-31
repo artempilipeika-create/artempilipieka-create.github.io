@@ -1,6 +1,8 @@
 import {assistantStamp} from './assistant-model.mjs';
 import {elevation,rotateXZ} from './furniture-core.mjs';
 import {applyModuleSwitch,canSwitchModule,moduleSwitchOptions,rememberModuleSwitch} from './kitchen-switch-model.mjs';
+import {KitchenStretchUI} from './kitchen-stretch-ui.mjs';
+import {KitchenAxisControls} from './kitchen-axis-controls.mjs';
 
 const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
 function node(tag,parent,cls,value) {
@@ -83,10 +85,14 @@ export class KitchenModuleSwitch {
     // pointerleave as soon as the pointer reaches the floating plus.
     wrap.addEventListener('pointerleave',()=>{if(this.menu.hidden){this.app.scene.hoveredModuleId=null;this.position();}},{signal:editor.events.signal});
     this.menu.addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey)e.stopPropagation();},{signal:editor.events.signal});
+    this.stretch=new KitchenStretchUI(this);
+    this.axes=new KitchenAxisControls(this);
     this.position();
   }
   changed(reason){
     this.lastItem=null;
+    this.axes.changed(reason);
+    this.stretch.changed(reason);
     // Saving and price refreshes must not move the button to a different
     // cabinet while the pointer is travelling from the door to the button.
     if(reason==='before-project'||reason==='project')this.app.scene.hoveredModuleId=null;
@@ -111,13 +117,16 @@ export class KitchenModuleSwitch {
     this.menu.hidden=true;this.menu.replaceChildren();this.plus.setAttribute('aria-expanded','false');
     if(focus)this.plus.focus({preventScroll:true});
   }
-  dispose(){this.close();this.plus.remove();this.menu.remove();}
+  dispose(){this.close();this.axes.dispose();this.stretch.dispose();this.plus.remove();this.menu.remove();}
   clearPreview(){
     clearTimeout(this.timer);
     if(this.preview){this.preview.clear();this.preview=null;}
   }
   position(){
     const {scene:s,adapter:a,interaction}=this.app;
+    this.stretch?.position();
+    this.axes?.position();
+    if(this.stretch?.busy||this.axes?.busy){this.plus.hidden=true;return;}
     const available=s&&!s.dead&&!s.client&&!s.isFallback&&!s.xrayEnabled&&!s.preview&&!s.exportSize&&
       s.selectionScope==='module'&&!interaction?.gesture&&interaction?.editable()&&!this.app.workspace?.isReadOnlyClient();
     const hover=this.menu.hidden&&s?.hoveredModuleId;

@@ -1028,7 +1028,7 @@ export function fitCornerOpening(fields,blind,mate){
  return {...fields,workshop};
 }
 
-function detachedAdapter(adapter,items,selectedId){
+export function detachedAdapter(adapter,items,selectedId){
  const state={...adapter.state,items};
  let selected=selectedId;
  return new StateAdapter({...adapter.bridge,state:()=>state,selected:()=>state.items.find(i=>i.item_id===selected),
@@ -1100,7 +1100,7 @@ export function fitSourceCornerStrips(adapter,items,changed){
  }
  return items;
 }
-function placeGroupPart(item,source,target){
+export function placeGroupPart(item,source,target){
  if(!source||!target)return item;
  const turn=(target.rotation-source.rotation+360)%360;
  if(!turn&&source.x===target.x&&source.z===target.z)return item;
