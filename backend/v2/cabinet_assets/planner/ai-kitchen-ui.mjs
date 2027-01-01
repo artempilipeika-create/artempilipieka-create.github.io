@@ -1,4 +1,13 @@
 import {metalDrawerSystems,drawerKit} from './workshop-drawer-kits.mjs';
+
+function drawerStock(f,bank){
+ const source=bank?.faces.map(face=>face.metal?.system)??f.drawerSystems?.slice(0,f.workshop?.drawers)??[];
+ const movento=source.includes('blum-movento');
+ const other=Boolean(f.hiddenDrawer||f.sinkDrawer||['pantry','drawer-doors'].includes(f.kitchenSample)||
+  source.some(key=>key&&key!=='blum-movento')||!movento&&f.drawerSeries);
+ return {movento,other};
+}
+const moventoStock='MOVENTO · Дно, боковины и задняя стенка из ЛДСП 18 мм в декоре корпуса. Четверть 9 × 2 мм, отверстия под зацепы Ø5 × 10 мм.';
 import {kitchenSamples,startSample,sampleMessage,sampleSystems} from './kitchen-samples.mjs';
 import {sampleCards} from './kitchen-sample-ui.mjs';
 import {liftHeadroom} from './installation-layout.mjs';
@@ -1200,9 +1209,11 @@ export class AIKitchenUI{
      }else list.append(el('p','Можно оставить два фасада и добавить третью шуфляду внутри. Выберите фасад в поле «Скрытая шуфляда».'));
     }
     grid.append(list);
-    if((f.drawerSeries||f.hiddenDrawer||f.drawerSystems.slice(0,f.workshop.drawers).some(Boolean))&&!f.materials.drawer){
+    const stock=drawerStock(f,actual);
+    if(stock.movento)list.append(el('p',moventoStock));
+    if(stock.other&&!f.materials.drawer){
      const notice=el('div');notice.className='ai-span';
-     notice.append(el('p','Авто: ЛДСП 16 мм по цвету каждого комплекта. При необходимости выберите свой материал.'),
+     notice.append(el('p',stock.movento?'ЛДСП 16 мм можно выбрать для остальных комплектов. Настройка не меняет короб MOVENTO.':'Авто: ЛДСП 16 мм по цвету каждого комплекта. При необходимости выберите свой материал.'),
       button('Выбрать ЛДСП 16 мм',()=>{this.tab='materials';this.render();
        this.form.querySelector('[aria-label="Поиск · Дно и задние стенки шуфляд"]')?.focus();}));
      grid.append(notice);
@@ -1572,7 +1583,10 @@ export class AIKitchenUI{
    select('scope','Материалы корпуса и фасадов',this.wholeKitchen?'all':'one',[['one','Этот шкаф'],['all','Все настраиваемые кухонные шкафы']],v=>this.wholeKitchen=v==='all');
    if(!locked||this.wholeKitchen)this.picker(grid,'Корпус',f.materials.body,f.bodyThickness??18,m=>{f.materials.body=m;this.changedRoles.add('body');});
    else grid.append(el('p','Корпус: '+(this.app.adapter.material(f.materials.body)?.name??'Белый 605 PO')));
-   if(['pantry','drawer-doors'].includes(f.kitchenSample)||f.sinkDrawer||f.drawerSeries||f.hiddenDrawer||f.drawerSystems?.some(Boolean)){
+   const stock=drawerStock(f);
+   if(stock.movento)grid.append(el('p',moventoStock));
+   if(stock.other){
+    if(stock.movento)grid.append(el('p','Настройка ЛДСП 16 мм относится только к остальным комплектам.'));
     if(f.drawerSystems?.some(s=>s?.startsWith('av-77')))grid.append(el('p','AvanTech YOU H77 · дно Extravert 8 мм под цвет ящика. Декор 16 мм применяется к задней стенке.'));
     this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Авто · по цвету комплекта');
     if(f.materials.drawer)grid.append(button('Вернуть подбор по цвету комплекта',()=>{
