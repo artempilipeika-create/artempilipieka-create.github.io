@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from tests.webgl.navigation import click_bazis_export
 from tests.webgl.synthetic_projects import SyntheticProjects
 
-ORIGIN = 'https://martin-forest-v2-staging-production.up.railway.app'
+ORIGIN = 'https://www.martinforest.by' if os.getenv('MF_QA_LIVE')=='true' else 'https://martin-forest-v2-staging-production.up.railway.app'
 
 
 def exercise(live=False, scenario=None, materials=(), capabilities=None):
@@ -92,6 +92,11 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             page.locator('#lb-lib').get_by_role('button',name='Кухня',exact=True).click()
             expect(page.locator('#lb-grid [data-lab="add:base-swing"]')).to_be_visible()
             page.locator('#lb-dialog').get_by_role('button',name='Закрыть окно').click()
+            if live and scenario and scenario.__name__=='verify_inline_cards':
+                for name in ('studio-menu.mjs','studio-menu.css','studio-icons.mjs','kitchen-album-ui.mjs'):
+                    asset=page.request.get(ORIGIN+'/account/planner/'+name, max_redirects=0)
+                    assert asset.status==200 and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(), name
+                print('Verified exact published Studio menu, styles, icons, assembly and render UI on '+ORIGIN,flush=True)
             # Exercise the full toolbar used by the legacy questionnaire scenarios.
             page.locator('#lb-phases').get_by_role('button',name='Все инструменты').click()
             expect(page.locator('#lb-phases')).to_be_hidden()
