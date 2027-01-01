@@ -465,7 +465,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 high=187.5 if options[1]=='187' else int(options[1])
                 rows.append(_row(f"AvanTech YOU · внутренняя панель {span-12:g} × {high:g} × 6 мм",1))
         for r in kit['hardware']:
-            qty=r['quantity']
+            qty=r['quantity']+(r.get('wideExtra',0) if it['width']>600 else 0)
             if (install['system'].startswith('ht-') and 'side-left' in kit['boards']
                     and r['article'] in ('79462','9047644','8*35-РБ')):
                 # Each of the two width joints has 50 mm end margins.

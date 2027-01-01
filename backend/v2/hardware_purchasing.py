@@ -69,7 +69,7 @@ def hardware_catalogue():
     for kit in SINK_KITS.values():
         for item in sink_purchase_rows(kit['hardware']):
             add(item['article'], item['name'], item['unit'])
-    for system in read('workshop-drawer-kits').values():
+    for system in {**read('workshop-drawer-kits'), **read('blum-movento')}.values():
         for size in system['sizes']:
             for kit in size['kits']:
                 for item in kit['hardware']:

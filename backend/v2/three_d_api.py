@@ -678,7 +678,7 @@ class FurnitureItem(StrictModel):
         if self.drawer_kit:
             m=re.fullmatch(r'drawer-(\d+)-(\d+)-bottom',key)
             banks=group.spec.drawerBanks or [] if group else []
-            expected_stock=8 if self.drawer_kit.system.startswith('av-77') else 16
+            expected_stock=8 if self.drawer_kit.system.startswith('av-77') else METAL_DRAWER_KITS.get(self.drawer_kit.system,{}).get('stock',16)
             if not m or self.blank_axis!='horizontal' or self.blank_thickness_mm!=expected_stock:
                 raise ValueError(f'Комплект привязывается к дну шуфляды ЛДСП {expected_stock} мм.')
             slot,index=map(int,m.groups())
@@ -1010,7 +1010,13 @@ class FurnitureItem(StrictModel):
                         raise ValueError('Высота задней стенки не соответствует комплекту AvanTech YOU.')
                     half_board=True
             width_step=split_scale if kb_bottom else split_scale if split_trim and self.blank_axis=='back' else 10 if self.blank_ceiling_step else 2 if fitted_width or grid_back or (av_rear and half_board) else panel_step
-            elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
+            mv_board=False
+            if group and self.blank_thickness_mm==18 and (mv:=re.fullmatch(r'drawer-(\d+)-(\d+)-(side-left|side-right|rear|bottom)',key)):
+                slot,index=map(int,mv.groups()[:2])
+                banks=group.spec.drawerBanks or []
+                faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
+                mv_board=index<len(faces) and faces[index].system=='blum-movento'
+            elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn or mv_board else 1
             if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else panel_step)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
         if self.assistant_carcass and self.assistant_carcass.spec.backThickness and self.item_id==str(self.assistant_carcass.group_id)+':back':
@@ -1717,19 +1723,29 @@ class Scene(StrictModel):
     def check_hettich_boards(self):
         items={it.item_id:it for it in self.items}
         for floor in self.items:
-            if not (install:=floor.drawer_kit) or not install.system.startswith(('ht-','av-')):
+            if not (install:=floor.drawer_kit) or not (install.system.startswith(('ht-','av-')) or install.system=='blum-movento'):
                 continue
             kit=metal_drawer_kit(install.system,install.depth,install.height)
             opening=floor.width+kit['boards']['bottom']['deduction']
+            stock=METAL_DRAWER_KITS[install.system].get('stock',16)
+            if stock==18 and (opening%1 or not kit['minWidth']<=opening<=kit['maxWidth']):
+                raise ValueError('MOVENTO · нужен проём от 364 до 964 мм с шагом 1 мм.')
             if opening<kit['minWidth']:
                 raise ValueError('Увеличьте монтажный проём для ящика Hettich.')
             for role,p in kit['boards'].items():
                 panel=items.get(floor.item_id.removesuffix('bottom')+role)
                 side=role.startswith('side-')
                 axis='side' if side else 'horizontal' if role=='bottom' else 'back'
-                if (not panel or panel.blank_axis!=axis or panel.blank_thickness_mm!=(p['h'] if role=='bottom' else 16)
-                        or panel.width!=(16 if side else opening-p['deduction']) or panel.height!=p['h'] or panel.depth!=p['d']):
-                    raise ValueError('Размеры деталей ящика Hettich не соответствуют артикулу. Пересоберите ящик.')
+                if (not panel or panel.blank_axis!=axis or panel.blank_thickness_mm!=(p['h'] if role=='bottom' else stock)
+                        or panel.width!=(stock if side else opening-p['deduction']) or panel.height!=p['h'] or panel.depth!=p['d']):
+                    raise ValueError('Размеры деталей ящика не соответствуют артикулу. Пересоберите ящик.')
+                if stock==18:
+                    cuts=panel.blank_machining or []
+                    if (len(cuts)!=int(side) or side and (cuts[0].kind!='rabbet' or cuts[0].edge!='y0'
+                            or cuts[0].width!=9 or cuts[0].depth!=2 or cuts[0].face!=int(role=='side-right'))
+                            or panel.blank_edge_code!=p['edges'] or panel.blank_edge_thickness_mm!=1
+                            or panel.body_variant_id!=floor.body_variant_id):
+                        raise ValueError('Проверьте материал, кромку и четверти MOVENTO по образцу Martin Forest.')
         return self
 
     @model_validator(mode='after')

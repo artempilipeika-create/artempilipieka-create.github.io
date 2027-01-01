@@ -2,7 +2,9 @@ import {hettichDrawers} from './hettich-drawers.mjs';
 import standard from './workshop-drawer-kits.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 
-const catalogue={...standard,...hettichDrawers};
+import movento from './blum-movento.json' with {type:'json'};
+
+const catalogue={...standard,...movento,...hettichDrawers};
 export const metalDrawerSystems=catalogue;
 const matches=([lo,hi],value)=>value>lo&&value<=hi;
 
@@ -52,6 +54,8 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
   const found=kit?.missing?'Длина '+kit.length+' мм указана внешней ссылкой в БАЗИС.':'Доступная глубина '+Math.round(clearDepth)+' мм не подходит для этого комплекта.';
   throw Error(product.name+' · '+found);
  }
+ if(product.stock===18&&(!Number.isInteger(mountWidth)||mountWidth<kit.minWidth||mountWidth>kit.maxWidth))
+  throw Error(product.name+' · для короба Martin Forest нужен проём от '+kit.minWidth+' до '+kit.maxWidth+' мм с шагом 1 мм.');
  if(product.shelf&&mountWidth>kit.maxWidth)throw Error(product.name+' · для выдвижной полки нужен проём '+kit.minWidth+'–'+kit.maxWidth+' мм.');
  if(mountWidth<kit.minWidth||facadeHeight<kit.height){
   const needs=[];
@@ -66,7 +70,7 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
 // A full-length guide never follows the overall depth of the cabinet.
 export function drawerLengthLabel(fit){
  const {kit,system,availableDepth:clearDepth=fit.clearDepth,size}=fit;
- const article=kit.fragment?.original?kit.hardware.slice(0,2).map(h=>h.article).join(' / '):(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
+ const article=system==='blum-movento'?kit.hardware[0].article:kit.fragment?.original?kit.hardware.slice(0,2).map(h=>h.article).join(' / '):(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
  const label=kit.length+' мм'+(article?' · арт. '+article:'');
  if(system!=='legrabox-c'&&system!=='legrabox-inner-c'&&system!=='legrabox-inner-m'&&!system.startsWith('aq-inner-'))return label;
  const next=size.kits.find(k=>k.length===550);
@@ -79,6 +83,7 @@ export function drawerLengthLabel(fit){
 // Keep the original kit immutable when calculating a cabinet-specific bill.
 export function kitPartCount(fit,part,span){
  const {kit,system}=fit;
+ if(part.wideExtra)return part.quantity+(span-kit.boards.bottom.deduction>600?part.wideExtra:0);
  if(!system.startsWith('ht-')||!kit.boards['side-left']||!['79462','9047644','8*35-РБ'].includes(part.article))return part.quantity;
  const width=span-kit.boards.bottom.deduction;
  let count=part.quantity+2*Math.max(0,Math.ceil((width-600)/500));
@@ -99,19 +104,28 @@ export function nativeMetalDrawers(items,resolveMaterial){
   const thin=install.system.startsWith('av-77');
   if(thin&&(Number(floorMaterial?.thickness)!==8||Number(rearMaterial?.thickness)!==16))
    throw Error(bottom.name+' · для H77 выберите дно 8 мм и заднюю стенку 16 мм.');
-  if(!thin&&(Number(floorMaterial?.thickness)!==16||Number(rearMaterial?.thickness)!==16))
-   throw Error(bottom.name+' · выберите материал ЛДСП 16 мм для дна и задней стенки.');
+  const stock=product.stock??16;
+  if(!thin&&(Number(floorMaterial?.thickness)!==stock||Number(rearMaterial?.thickness)!==stock))
+   throw Error(bottom.name+' · выберите материал ЛДСП '+stock+' мм для дна и задней стенки.');
   const rotation=bottom.rotation??0,p=localPoint(bottom,rotation);
   if(product.wooden){
    const opening=bottom.width+bone.deduction;
+   if(stock===18&&(!Number.isInteger(opening)||opening<kit.minWidth||opening>kit.maxWidth))
+    throw Error('MOVENTO · проверьте ширину корпуса.');
    for(const [role,panel] of Object.entries(kit.boards)){
     const part=items.find(it=>it.item_id===bottom.item_id.replace(/-bottom$/,'-'+role));
     const side=role.startsWith('side-'),floor=role==='bottom';
-    if(!part||part.blank_thickness_mm!==16||part.width!==(side?16:opening-panel.deduction)||
+    if(!part||part.blank_thickness_mm!==stock||part.width!==(side?stock:opening-panel.deduction)||
        part.height!==panel.h||part.depth!==panel.d||part.blank_axis!==(floor?'horizontal':side?'side':'back'))
-     throw Error(bottom.name+' · изменена геометрия ящика Hettich. Пересоберите комплект.');
+     throw Error(bottom.name+' · изменена геометрия ящика '+product.name+'. Пересоберите комплект.');
+    if(stock===18){
+     const op=part.blank_machining?.[0];
+     if((part.blank_machining?.length??0)!==(side?1:0)||side&&(op.kind!=='rabbet'||op.width!==9||op.depth!==2||
+          op.edge!=='y0'||op.face!==(role==='side-left'?0:1))||part.blank_edge_code!==panel.edges||part.blank_edge_thickness_mm!==1)
+      throw Error('MOVENTO · для этого артикула восстановите четверть 9 × 2 мм и кромку 1 мм по образцу.');
+    }
     if(part.body_variant_id!==bottom.body_variant_id)
-     throw Error(bottom.name+' · для всего комплекта Hettich нужен один декор ЛДСП 16 мм.');
+     throw Error(bottom.name+' · для всего комплекта '+product.name+' нужен один декор ЛДСП '+stock+' мм.');
     suppress.add(part.item_id);
    }
   }
@@ -126,7 +140,7 @@ export function nativeMetalDrawers(items,resolveMaterial){
    ...(product.hiddenOnly||bottom.assistant_carcass?.spec?.drawerBanks?.[0]?.hidden&&bottom.item_id.endsWith(':drawer-0-2-bottom')?{hidden_drawer:true}:{}),
    name:product.name+' · '+kit.length+' мм · '+bottom.name,blank_item_id:bottom.item_id,
    source_file:source.source,source_sha256:source.sha,source_default:{width:source.frame[0],height:source.frame[1],depth:source.frame[2]},
-   target:{width:bottom.width+bone.deduction,height:kit.fragment?source.frame[1]:size.nativeHeight,depth},
+   target:{width:bottom.width+bone.deduction,height:kit.fragment&&stock!==18?source.frame[1]:size.nativeHeight,depth},
    position:{...worldPoint(centre,rotation),y:bottom.elevation_mm-bone.y},rotation,elastic_resize:true,
    ...(kit.fragment&&!kit.fragment.original?{runner_article:kit.hardware[0].article.split(/\s/)[0]}:{}),
    // For an ordinary FR3D the station maps the generic back-panel slot

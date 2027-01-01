@@ -733,6 +733,7 @@ def _hettich_drawers():
 
 
 METAL_DRAWER_KITS.update(_hettich_drawers())
+METAL_DRAWER_KITS.update(json.loads((ASSETS/'blum-movento.json').read_text(encoding='utf-8')))
 
 
 def metal_drawer_kit(system, depth, height):

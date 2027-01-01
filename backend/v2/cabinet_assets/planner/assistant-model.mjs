@@ -413,6 +413,18 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(spec.edgeThickness===current.metadata.spec.edgeThickness&&
       (original?.blank_edge_thickness_mm!==old.blank_edge_thickness_mm||JSON.stringify(spec.edging?.groups)===JSON.stringify(current.metadata.spec.edging?.groups)))
     item.blank_edge_thickness_mm=old.blank_edge_thickness_mm;
+   const mv=/^drawer-(\d+)-(\d+)-(bottom|rear|side-left|side-right)$/.exec(generated.item_id.slice(prefix.length+1));
+   if(mv){
+    const kit=s=>s.drawerBanks?.[+mv[1]]?.faces?.[+mv[2]]?.system;
+    const before=kit(current.metadata.spec),after=kit(spec);
+    if(before!==after&&[before,after].includes('blum-movento')){
+     if(old.blank_edge_overrides?.match(/[01]/)||old.blank_edge_materials?.some(Boolean)||
+        original&&(original.blank_edge_code!==old.blank_edge_code||original.blank_edge_thickness_mm!==old.blank_edge_thickness_mm)||
+        manualCuts?.length)throw Error('MOVENTO · проверьте ручную кромку или обработку перед заменой короба.');
+     item.blank_edge_code=generated.blank_edge_code;
+     item.blank_edge_thickness_mm=generated.blank_edge_thickness_mm;
+    }
+   }
   }
   if(old&&generated.item_id.startsWith(prefix+':trim-')){
    const key=generated.item_id.slice(prefix.length+1);

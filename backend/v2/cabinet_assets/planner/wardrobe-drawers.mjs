@@ -539,12 +539,13 @@ export function buildDrawerBoards(spec,banks,add){
      // Calibrated fragment origins can contain measurement noise below the project grid.
      const x=Math.round((b.center+offset+p.x)*2)/2,depth=Math.round((z+p.z+p.d/2)*2)/2;
      const title={bottom:f.metal.product.shelf?'Выдвижная полка':'Дно',rear:'Задняя стенка',front:f.metal.product.shelf?'Передняя планка':'Передняя стенка','side-left':'Левая боковина','side-right':'Правая боковина'}[role];
-     const stock=floor&&system.startsWith('av-77')?8:16;
+     const stock=floor&&system.startsWith('av-77')?8:f.metal.product.stock??16;
      const board=add(id+role,title+' ЛДСП '+stock+' мм'+name,floor?'horizontal':side?'side':'back',
       side?p.h:kit.fragment?.original?w:Math.round(w),kit.fragment?.original?(floor||side?p.d:p.h):Math.round(floor?p.d:p.h),stock,x,mm(y+p.y),depth,p.edges??'0000');
      if(p.edges)board.blank_edge_thickness_mm=1;
      if(stock===8)board.body_variant_id=defaultThinFloor(system);
-     else if(!board.body_variant_id)board.body_variant_id=defaultDrawerBoard(system);
+     else if(stock===16&&!board.body_variant_id)board.body_variant_id=defaultDrawerBoard(system);
+     if(stock===18&&side)board.blank_machining=[{kind:'rabbet',width:9,depth:2,edge:'y0',face:role==='side-left'?0:1}];
      if(floor)board.drawer_kit={system,depth:clearDepth,height:facadeHeight};
     }
     return;
