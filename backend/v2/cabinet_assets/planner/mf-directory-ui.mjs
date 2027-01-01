@@ -6,6 +6,19 @@ const list=(rows,i)=>[...new Set(rows.map(r=>r[i]))].sort((a,b)=>a.localeCompare
 // The optional last column describes one native model. A runner from a
 // blocked model may still have a verified use in a different assembly.
 const restrictions=new Map([
+ ["box-axes","Оси крепления к стойкам отличаются от проверенной схемы этой серии."],
+ ["box-base","Это универсальная модель. Для замены по длине выберите «LEGRABOX · подбор» и артикул направляющей или царги."],
+ ["box-copy","Дубликат комплекта. Используйте кнопку «LEGRABOX · подбор» для проверенной копии."],
+ ["box-datum","Высота установки в этом файле отличается от остальных моделей серии. Автозамена отключена."],
+ ["box-double","В файле повторяются отверстия в одной точке. Для замены выберите проверенную комплектацию."],
+ ["box-drill","БАЗИС не подтвердил симметрию присадки на левой и правой стойках."],
+ ["box-first","Первая ось направляющей смещена. До сверки присадки автозамена отключена."],
+ ["box-inner","Внутренний METABOX. Размер передней панели и крепление требуют проверки. Замена на наружный ящик отключена."],
+ ["box-length","В исходном узле царга и направляющая разной длины. Для замены выберите согласованный комплект."],
+ ["box-pair","В одном узле указаны две разные направляющие. Автозамена отключена."],
+ ["box-resize","БАЗИС не подтвердил изменение ширины всех деталей. Для замены выберите проверенную комплектацию."],
+ ["box-sink","Отдельная конструкция под мойку. Сверьте чашу, сифон и трубы в разделе «Мойка». Для обычной тумбы выберите другой ящик."],
+ ["box-size","Для TIP-ON BLUMOTION высоты F ещё не подтверждён минимальный проём."],
  ['read','БАЗИС не прочитал монтажную модель. Комплект исключён из замены.'],
  ['h2410','В модели H302A02/2410 четыре отверстия на 25 и 39 мм. Для H2410 нужны два на 37 мм. Замена отключена.'],
  ['cup','Глубина чашки в модели 12 мм, в каталоге BOYARD 12,5 мм. Замена H319A02 отключена.'],
@@ -112,6 +125,12 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
    button('TANDEM · подбор',()=>showBlum('TANDEM',true)),
    button('AVENTOS',()=>showBlum('AVENTOS')),
    button('Петли',()=>{showBlum('');group.value='Петли';refresh()}));
+  blumNote.append(button('Почему замена недоступна',()=>{
+   const keep=family.value;
+   if(!['TANDEMBOX','LEGRABOX','METABOX'].includes(keep))family.value='';
+   maker.value='Blum';group.value=search.value='';shown='';
+   known.checked=ready.checked=false;blocked.checked=true;refresh();
+  }));
   const more=el('a','Каталог производителя ↗');
   Object.assign(more,{target:'_blank',rel:'noopener noreferrer',href:'https://publications.blum.com/2026/catalogue/en/'});
   blumNote.append(' ',more);
@@ -152,7 +171,7 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
        ready.checked&&(!verified.length||key&&codes.includes(key)&&!verified.includes(key))||
        !t.includes(q)&&(!key||!(ready.checked?verified:codes).some(c=>c.includes(key))))continue;
     if(filterBox&&(!/^(tb|lb|mb)-/.test(r[9])||narrow.some((c,i)=>c.value&&labels(r)[i]!==c.value)))continue;
-    hits.push([r,(q&&verified.includes(key)?16:q&&codes.includes(key)?8:0)+(p.brands[r[1]]===r[0]?2:0)+Number(r[5])]);
+    hits.push([r,(q&&verified.includes(key)?16:q&&codes.includes(key)?8:0)+(p.brands[r[1]]===r[0]?2:0)+Number(r[5])+(r[0]==='Blum'&&verified.length?3:0)]);
    }
    hits.sort((a,b)=>b[1]-a[1]);results.replaceChildren();nav.replaceChildren();
    saved.textContent=' Сохранено цен — '+Object.keys(p.prices).length+' ';
@@ -182,6 +201,19 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
      const hint=el('small',note);
      hint.style.cssText='max-width:65ch;margin-top:5px;color:'+(reason?'#864916':'#245d49');
      description.append(hint);
+    }
+    if(reason&&brand==='Blum'){
+     const related=models.filter(r=>r[8]?.some(code=>codes.includes(code)));
+     const shared=[...new Set(related.flatMap(r=>r[8].filter(code=>codes.includes(code))))];
+     if(shared.length && !['box-sink','box-inner','box-base'].includes(flag)){
+      const preferred=shared.find(c=>normal(c)===key)??shared[0];
+      sku.append(button('Проверенные варианты · '+preferred,()=>{
+       const series=related.find(r=>r[8].includes(preferred))[9].split('-')[0];
+       shown='';family.value=({tb:'TANDEMBOX',lb:'LEGRABOX',mb:'METABOX'})[series];
+       group.value='';search.value=preferred;ready.checked=true;blocked.checked=known.checked=false;
+       refresh();controls.scrollIntoView({block:'start'});
+      }));
+     }
     }
     for(const code of ready.checked?verified:codes){
      const label=[code,verified.includes(code)?'подбор':'',priceFor(p,brand,code)].filter(Boolean).join(' · ');

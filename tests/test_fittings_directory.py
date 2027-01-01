@@ -63,6 +63,9 @@ def test_mounting_notes_are_scoped_to_native_assembly():
         if row[0]=='Blum' and row[9].startswith(('tb-','lb-','mb-')):
             assert row[5] and row[8] and 'ЛДСП' in row[2]
             continue
+        if row[0]=='Blum' and row[9].startswith('box-'):
+            assert not row[8]
+            continue
         if row[9] in restricted or row[9] == 'kd16':
             assert not row[8]
         else:
@@ -155,3 +158,23 @@ def test_preview_preserves_source_rows_and_zero():
     assert [r[1] for r in result['issues']]==[5,8]
     with pytest.raises(ValueError):
         parse_prices(b'not excel')
+
+
+def test_blum_tip_on_means_motion_not_assembly_type():
+    rows = [r for r in json.loads(catalogue()) if r[0] == 'Blum']
+    assert all(r[1] == 'Направляющие' for r in rows if r[2].startswith(('Направляющая','Направляющие Movento')) and 'TIP-ON' in r[2].upper())
+    assert any(r[1] == 'Толкатели' and '956.1002' in r[3] for r in rows)
+    assert not any(r[1] == 'Толкатели' and 'AVENTOS' in r[2] for r in rows)
+    assert sum(r[1] == 'Направляющие' and bool(r[8]) for r in rows) >= 70
+
+
+def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
+    rows = [r for r in json.loads(catalogue()) if r[0] == 'Blum']
+    blocked = [r for r in rows if len(r) == 10 and r[9].startswith('box-')]
+    assert len(blocked) == 239 and not any(r[8] for r in blocked)
+    assert sum(r[9] == 'box-inner' for r in blocked) == 32
+    assert sum(r[9] == 'box-sink' for r in blocked) == 47
+    assert sum(r[9] == 'box-length' for r in blocked) == 15
+    ready = [r for r in rows if len(r)==10 and r[8]]
+    assert len(ready) == 679
+    assert any(set(r[3]) & set(b[8]) for r in blocked for b in ready)

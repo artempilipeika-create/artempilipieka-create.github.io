@@ -37,6 +37,17 @@ def catalogue():
     for row in rows:
         if row[0]!='Blum':
             continue
+        # Classify the assembly itself. TIP-ON also occurs on runners and lifts.
+        title = row[2].replace('_', ' ').casefold()
+        if row[1] == 'Толкатели':
+            if title.startswith(('направляющ', 'tandem plus tip-on')):
+                row[1] = 'Направляющие'
+            elif 'aventos' in title:
+                row[1] = 'Подъёмники'
+            elif title.startswith('мульти ящик'):
+                row[1] = 'Ящики'
+            elif title.startswith('уголок фиксации дна'):
+                row[1] = 'Крепёж'
         for code in row[3]:
             if (row[2],code) in supported and ('39319' not in row[3] or row[2].startswith('Направляющие Movento L=')):
                 row[5]=True
@@ -61,6 +72,22 @@ def catalogue():
                 row[5]=True
                 row[2]=f"{profile['name']} · {kit['length']} мм · {profile['finish']}"
                 row.append(system)
+    # Even blocked configurations can have identical names and part numbers.
+    # An exclusion applies only to its own model. Keep the native reference flag
+    # (e.g. the dedicated sink module) separate from the replacement controls.
+    notes = json.loads(Path(__file__).with_name('blum_box_exclusions.json').read_bytes())
+    for slot, (digest, flag, board, motion) in notes.items():
+        if int(slot) >= len(blum):
+            continue
+        row = blum[int(slot)]
+        identity = json.dumps(row[2:4], ensure_ascii=False, separators=(',', ':')).encode()
+        if row[8] or len(row) != 9 or sha256(identity).hexdigest()[:16] != digest:
+            continue
+        if board and flag != 'box-base':
+            row[2] += f' · ЛДСП {board} мм'
+        if motion and motion not in row[2]:
+            row[2] += ' · ' + motion
+        row.append(flag)
     return json.dumps(rows,ensure_ascii=False,separators=(',',':')).encode('utf-8')
 
 
