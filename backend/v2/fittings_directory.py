@@ -23,7 +23,25 @@ class PricePreview(StrictModel):
 
 @lru_cache(maxsize=1)
 def catalogue():
-    return gzip.decompress(Path(__file__).with_name('mf_fittings.json.gz').read_bytes())
+    rows = json.loads(gzip.decompress(Path(__file__).with_name('mf_fittings.json.gz').read_bytes()))
+    # Match the exact assembly AND article. An accessory, shelf or inner
+    # drawer sharing the same runner does not acquire verified status.
+    recipes=json.loads((Path(__file__).parent/'cabinet_assets/planner/blum-movento.json').read_bytes())
+    supported=set()
+    for system in recipes.values():
+        for kit in system['sizes'][0]['kits']:
+            part=kit['fragment'].get('runner',kit['fragment'])
+            name=' '.join(part['source'][:-5].split())
+            supported.add((name,kit['hardware'][0]['article']))
+    for row in rows:
+        if row[0]!='Blum':
+            continue
+        for code in row[3]:
+            if (row[2],code) in supported and ('39319' not in row[3] or row[2].startswith('Направляющие Movento L=')):
+                row[5]=True
+                row[8]=[code]
+                break
+    return json.dumps(rows,ensure_ascii=False,separators=(',',':')).encode('utf-8')
 
 
 def parse_prices(data):

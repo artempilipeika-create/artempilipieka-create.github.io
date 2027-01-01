@@ -24,7 +24,7 @@ export function showProjectHardware(app){
  const excluded=new Set(),makers={},skus={},feedback=el('div','','mh-feedback');
  feedback.setAttribute('role','status');
  const info=el('p','Без артикула подбираем близкий комплект той же длины и с тем же типом открывания. Перед применением сверьте фото, отделку и размеры.','mh-info');
- let pending=null;
+ let pending=null,blumTouch;
  function reset(){
   pending=null;excluded.clear();results.replaceChildren();apply.disabled=true;
   feedback.textContent='Изменений в проекте пока нет.';
@@ -41,7 +41,8 @@ export function showProjectHardware(app){
    sku.value='';sku.disabled=!maker.value;
    options.replaceChildren(...articleOptions(key,maker.value).map(([v,label])=>new Option(label,v)));
   }
-  refresh();maker.onchange=()=>{refresh();reset()};sku.oninput=reset;
+  refresh();maker.onchange=()=>{if(key==='drawers')blumTouch=undefined;refresh();reset()};
+  sku.oninput=()=>{if(key==='drawers')blumTouch=undefined;reset()};
   area.append(label,maker,sku,options);fields.append(area);
  }
  const brands=()=>Object.fromEntries(groups.filter(([k])=>makers[k].value).map(([k])=>[k,makers[k].value]));
@@ -80,7 +81,7 @@ export function showProjectHardware(app){
  function review(focus){
   const top=body.scrollTop;
   try{
-   pending=planHardware(a,brands(),codes(),excluded);
+   pending=planHardware(a,brands(),{...codes(),blumTouch},excluded);
    render();
    if(focus){body.scrollTop=top;[...results.querySelectorAll('input')].find(x=>x.dataset.group===focus)?.focus({preventScroll:true});}
    else body.scrollTop=results.offsetTop-body.offsetTop;
@@ -97,13 +98,17 @@ export function showProjectHardware(app){
  }
  const apply=btn('Применить замены',()=>commit(false),'mh-primary');
  const actions=el('div','','mh-actions');
- function useArticle(code){
+ function useArticle(code,record){
   const found=groups.flatMap(([k,,brands])=>brands.filter(b=>articleOptions(k,b).some(([v])=>v===code)).map(b=>[k,b]));
   if(found.length!==1){feedback.textContent='Для '+code+' нет однозначной замены по проекту. Проверьте карточку шкафа.';return;}
   const [[key,brand]]=found;
   makers[key].value=brand;makers[key].onchange();skus[key].value=code;skus[key].focus();
+  if(key==='drawers'&&brand==='Blum'&&record?.[8]?.includes(code)){
+   blumTouch=/TIP-ON/i.test(record[2]);
+   feedback.textContent=code+' · '+(blumTouch?'TIP-ON · открывание нажатием':'BLUMOTION · с доводчиком')+'. Проверьте замены перед применением.';
+  }
  }
- actions.append(btn('Справочник фурнитуры',()=>browseArticles('',useArticle)),btn('Сохранить только марки',()=>commit(true)));
+ actions.append(btn('Весь каталог Blum',()=>browseArticles('',useArticle,'Blum')),btn('Справочник фурнитуры',()=>browseArticles('',useArticle)),btn('Сохранить только марки',()=>commit(true)));
  actions.append(btn('Новый верхний шкаф · Blum HK top',async()=>{
   form.close();
   try{await app.aiKitchen.open(null,'size',false,'wall-hk-top')}

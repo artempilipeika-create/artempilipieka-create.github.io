@@ -743,7 +743,7 @@ def metal_drawer_kit(system, depth, height):
     return next((x for x in profile['kits'] if x['range'][0]<depth<=x['range'][1] and not x.get('missing')),None)
 
 KitchenDrawerSeries = Literal['legrabox','aq','slimbox','slimbox-push']
-GuideLength = Literal[250,270,280,300,320,350,380,400,420,450,480,500,520,550,580,600,650,700,750]
+GuideLength = Literal[250,260,270,280,285,300,310,320,335,350,360,380,385,400,410,420,450,460,480,500,510,520,550,560,580,600,650,700,750]
 
 
 def kitchen_guide_depth(system, available, height, length):

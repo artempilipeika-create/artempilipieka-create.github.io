@@ -2,12 +2,12 @@ import {metalDrawerSystems,drawerKit} from './workshop-drawer-kits.mjs';
 
 function drawerStock(f,bank){
  const source=bank?.faces.map(face=>face.metal?.system)??f.drawerSystems?.slice(0,f.workshop?.drawers)??[];
- const movento=source.includes('blum-movento');
+ const movento=source.some(key=>key?.startsWith('blum-'));
  const other=Boolean(f.hiddenDrawer||f.sinkDrawer||['pantry','drawer-doors'].includes(f.kitchenSample)||
-  source.some(key=>key&&key!=='blum-movento')||!movento&&f.drawerSeries);
+  source.some(key=>key&&!key.startsWith('blum-'))||!movento&&f.drawerSeries);
  return {movento,other};
 }
-const moventoStock='MOVENTO · Дно, боковины и задняя стенка из ЛДСП 18 мм в декоре корпуса. Четверть 9 × 2 мм, отверстия под зацепы Ø5 × 10 мм.';
+const moventoStock='Blum · Дно, боковины и задняя стенка из ЛДСП 18 мм в декоре корпуса. Четверть 9 × 2 мм, отверстия под зацепы Ø5 × 10 мм.';
 import {kitchenSamples,startSample,sampleMessage,sampleSystems} from './kitchen-samples.mjs';
 import {sampleCards} from './kitchen-sample-ui.mjs';
 import {liftHeadroom} from './installation-layout.mjs';

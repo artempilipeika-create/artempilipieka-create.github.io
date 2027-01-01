@@ -438,7 +438,8 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
     const lift=!legacyLegraboxC&&!internal&&j===1&&metal.system==='legrabox-c'?5:0;
     const y=Math.max(floor,Math.ceil(bottom))+lift;
     f.boxY+=lift;
-    f.metal={...metal,y,z};
+    // TIP-ON uses a front stand-off. The runner itself keeps the cabinet datum.
+    f.metal={...metal,y,z:z+(metal.product.touch?metal.kit.fragment.faceGap:0)};
     f.z+=metal.kit.fragment?.faceGap??0;
     f.hardwareBottom=y;
     f.railY=y+(metal.kit.fragment?.railY??railRadius);

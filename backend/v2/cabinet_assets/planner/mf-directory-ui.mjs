@@ -33,7 +33,7 @@ function select(all,values){
  for(const v of values)s.add(new Option(v,v));
  return s;
 }
-export function directoryPanel(parent,account,api,query='',choose=null){
+export function directoryPanel(parent,account,api,query='',choose=null,initialBrand=''){
  const id=account(),area=el('section'),go=button('Открыть справочник производителей',open),status=el('p');
  area.className='mp-panel mp-stack mf-directory';status.setAttribute('role','status');
  area.append(el('h2','Фурнитура мастерской'),go,status);parent.append(area);
@@ -87,18 +87,31 @@ export function directoryPanel(parent,account,api,query='',choose=null){
   prices.append(file,preview,saved,button('Очистить прайс',()=>{if(confirm('Удалить сохранённые цены в этом браузере?'))try{persist({...profile(id),prices:{}});preview.replaceChildren()}catch(e){info.textContent=e.message}}));
   const ready=el('input'),only=el('label','Проверено в БАЗИСе ');
   ready.type='checkbox';only.append(ready);
-  controls.append(search,maker,group,lbl,only);
+  maker.value=initialBrand;
+  const families=['MOVENTO','TANDEM','AVENTOS','LEGRABOX','TANDEMBOX','METABOX','CLIP','MODUL','TIP-ON','SERVO-DRIVE','ORGA-LINE','AMBIA-LINE','SPACE STEP'];
+  const family=select('Все серии Blum',families);
+  const blumNote=el('small','Все модели из библиотеки мастерской. Для автоматической замены направляющих выберите «Проверено в БАЗИСе».');
+  const more=el('a','Каталог производителя ↗');
+  Object.assign(more,{target:'_blank',rel:'noopener noreferrer',href:'https://publications.blum.com/2026/catalogue/en/'});
+  blumNote.append(' ',more);
+  const filterBlum=button('Blum · весь каталог',()=>{maker.value='Blum';group.value=family.value=search.value='';known.checked=ready.checked=blocked.checked=false;refresh()});
+  controls.append(search,maker,group,family,filterBlum,lbl,only,blumNote);
   const blocked=el('input'),blockedLabel=el('label','Есть ограничение ');
   blocked.type='checkbox';blockedLabel.append(blocked);
   if(rows.some(r=>restrictions.has(r[9])))controls.append(blockedLabel);
   area.append(pref,prices,info,controls,status,el('small',choose?'Нажмите артикул, чтобы проверить замену в открытом разделе. Варианты без подходящего крепления останутся в справочнике.':'Артикулы могут обозначать элементы комплекта. Метка конструктора означает наличие исходного фрагмента, совместимость проверяется в изделии.'),results,nav);
   const normal=s=>exact(s).replace(/[Х×]/g,'X').replace(/[^A-ZА-ЯЁ0-9+]/g,'');
   const index=rows.map(r=>[r,exact([r[0],r[1],r[2],caption(r),r[6]].join(' ')),r[3].map(normal),(r[8]??[]).map(normal)]);
+  const synonyms=new Map([['мовенто','MOVENTO'],['мовэнто','MOVENTO'],['тандем','TANDEM'],['авентос','AVENTOS'],['леграбокс','LEGRABOX'],['тандембокс','TANDEMBOX'],['метабокс','METABOX'],['блюм','BLUM']]);
   function refresh(start=0){
-   page=start;const q=exact(search.value),hits=[];
+   family.hidden=maker.value!=='Blum';filterBlum.hidden=!family.hidden;
+   blumNote.hidden=family.hidden;
+   if(family.hidden)family.value='';
+   page=start;const q=exact(synonyms.get(search.value.trim().toLowerCase())??search.value),hits=[];
+   const series=family.value&&new RegExp('(^|[^A-Z])'+family.value+'([^A-Z]|$)');
    const key=normal(q);
    for(const [r,t,codes,verified] of index){
-    if(maker.value&&maker.value!==r[0]&&maker.value!==r[6]||group.value&&group.value!==r[1]||known.checked&&!r[5]||
+    if(series&&!series.test(t)||maker.value&&maker.value!==r[0]&&maker.value!==r[6]||group.value&&group.value!==r[1]||known.checked&&!r[5]||
        blocked.checked&&!restrictions.has(r[9])||
        ready.checked&&(!verified.length||key&&codes.includes(key)&&!verified.includes(key))||
        !t.includes(q)&&(!key||!(ready.checked?verified:codes).some(c=>c.includes(key))))continue;
@@ -109,9 +122,13 @@ export function directoryPanel(parent,account,api,query='',choose=null){
    status.textContent='Найдено '+hits.length.toLocaleString('ru')+' из '+rows.length.toLocaleString('ru')+(maker.value==='МДМ'?' · Включая марки из каталога МДМ':'');
    for(const [record] of hits.slice(page,page+25)){
     const [brand,kind,,codes,,ref,source,how,verified=[],flag]=record;
-    const name=caption(record),reason=restrictions.get(flag),note=reason||fitNotes.get(flag);
+    const name=brand==='Blum'?caption(record).replaceAll('_',' ').replaceAll(',,',','):caption(record),reason=restrictions.get(flag),note=reason||fitNotes.get(flag);
     const row=el('article'),description=el('div'),sku=el('div');
     description.append(el('small',[brand,source&&source!==brand?'Поставщик '+source:'',how==='Папка марки'?'Марка по папке':'',kind,reason?'Замена ограничена':verified.length?'Проверено в БАЗИСе':ref?'В конструкторе':'Справочно'].filter(Boolean).join(' · ')),el('strong',name));
+    if(brand==='Blum'&&verified.length){
+     const factory=/^Направляющие Movento L=(450|500) /.test(name);
+     description.append(el('small',factory?'Собирали в цехе · Martin Forest':'ЛДСП 18 мм · перед серией проверьте пробный ящик'));
+    }
     if(note){
      const hint=el('small',note);
      hint.style.cssText='max-width:65ch;margin-top:5px;color:'+(reason?'#864916':'#245d49');
@@ -119,7 +136,7 @@ export function directoryPanel(parent,account,api,query='',choose=null){
     }
     for(const code of ready.checked?verified:codes){
      const label=[code,verified.includes(code)?'подбор':'',priceFor(p,brand,code)].filter(Boolean).join(' · ');
-     sku.append(choose&&!reason&&flag!=='kd16'?button(label,()=>choose(code,brand)):el('small',label));
+     sku.append(choose&&!reason&&flag!=='kd16'?button(label,()=>choose(code,brand,record)):el('small',label));
     }
     if(!codes.length)sku.textContent='Без артикула';
     row.append(description,sku);results.append(row);
@@ -132,11 +149,11 @@ export function directoryPanel(parent,account,api,query='',choose=null){
   ready.onchange=()=>{if(ready.checked)blocked.checked=false;refresh()};
   blocked.onchange=()=>{if(blocked.checked){known.checked=false;ready.checked=false}refresh()};
   known.onchange=()=>{if(known.checked)blocked.checked=false;refresh()};
-  search.oninput=maker.onchange=group.onchange=()=>refresh();refresh();
+  search.oninput=maker.onchange=family.onchange=group.onchange=()=>refresh();refresh();
  }
  if(choose)open();
 }
-export function browseArticles(query,choose){
+export function browseArticles(query,choose,initialBrand=''){
  const dialog=el('dialog'),close=button('Закрыть',()=>dialog.close());
  dialog.style.cssText='max-width:950px;width:94vw;max-height:88dvh;overflow:auto;border:0;border-radius:14px;background:#f4f7f5;padding:12px';
  document.body.append(dialog);dialog.append(close);dialog.onclose=()=>dialog.remove();dialog.showModal();
@@ -144,5 +161,5 @@ export function browseArticles(query,choose){
   const response=await fetch('/api/v2'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   if(!response.ok)throw Error();return response.json();
  };
- directoryPanel(dialog,()=>globalThis.MF_FAVOURITES_OWNER,api,query,code=>{dialog.close();choose(code)});
+ directoryPanel(dialog,()=>globalThis.MF_FAVOURITES_OWNER,api,query,(code,brand,record)=>{dialog.close();choose(code,record)},initialBrand);
 }

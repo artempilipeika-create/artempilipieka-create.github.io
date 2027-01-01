@@ -1015,7 +1015,7 @@ class FurnitureItem(StrictModel):
                 slot,index=map(int,mv.groups()[:2])
                 banks=group.spec.drawerBanks or []
                 faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
-                mv_board=index<len(faces) and faces[index].system=='blum-movento'
+                mv_board=index<len(faces) and METAL_DRAWER_KITS.get(faces[index].system,{}).get('stock')==18
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn or mv_board else 1
             if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else panel_step)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
@@ -1723,7 +1723,7 @@ class Scene(StrictModel):
     def check_hettich_boards(self):
         items={it.item_id:it for it in self.items}
         for floor in self.items:
-            if not (install:=floor.drawer_kit) or not (install.system.startswith(('ht-','av-')) or install.system=='blum-movento'):
+            if not (install:=floor.drawer_kit) or not (install.system.startswith(('ht-','av-')) or METAL_DRAWER_KITS.get(install.system,{}).get('stock')==18):
                 continue
             kit=metal_drawer_kit(install.system,install.depth,install.height)
             opening=floor.width+kit['boards']['bottom']['deduction']
@@ -1745,7 +1745,7 @@ class Scene(StrictModel):
                             or cuts[0].width!=9 or cuts[0].depth!=2 or cuts[0].face!=int(role=='side-right'))
                             or panel.blank_edge_code!=p['edges'] or panel.blank_edge_thickness_mm!=1
                             or panel.body_variant_id!=floor.body_variant_id):
-                        raise ValueError('Проверьте материал, кромку и четверти MOVENTO по образцу Martin Forest.')
+                        raise ValueError('Проверьте материал, кромку и четверти ящика Blum по образцу Martin Forest.')
         return self
 
     @model_validator(mode='after')

@@ -70,7 +70,7 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
 // A full-length guide never follows the overall depth of the cabinet.
 export function drawerLengthLabel(fit){
  const {kit,system,availableDepth:clearDepth=fit.clearDepth,size}=fit;
- const article=system==='blum-movento'?kit.hardware[0].article:kit.fragment?.original?kit.hardware.slice(0,2).map(h=>h.article).join(' / '):(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
+ const article=system.startsWith('blum-')?kit.hardware[0].article:kit.fragment?.original?kit.hardware.slice(0,2).map(h=>h.article).join(' / '):(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
  const label=kit.length+' мм'+(article?' · арт. '+article:'');
  if(system!=='legrabox-c'&&system!=='legrabox-inner-c'&&system!=='legrabox-inner-m'&&!system.startsWith('aq-inner-'))return label;
  const next=size.kits.find(k=>k.length===550);
@@ -151,6 +151,21 @@ export function nativeMetalDrawers(items,resolveMaterial){
   });
   // Quadro YOU is mounted in its own elastic fragment. Its rail axis is
   // measured from the lower face of the box envelope, not from the floor.
+  if(source.runner){
+   // The workshop box and the two runners have different elastic frames.
+   // Their native origins are the drawer back and the cabinet front respectively.
+   const guide=source.runner,box=rows.at(-1),width=box.target.width;
+   const rearZ=p.z-bone.d/2,datum=rearZ+bone.d-source.faceGap;
+   const y=box.position.y;
+   box.target={width:bottom.width+36,height:kit.boards['side-left'].h,depth:bone.d};
+   box.position={...worldPoint({x:p.x,z:rearZ+bone.d/2},rotation),y:y+20.5};
+   box.blum_board=guide.sha;
+   box.production_note=[box.production_note,kit.hardware[0].article,'Образец Martin Forest · четверть 9 × 2 мм · зацепы Ø5 × 10 мм · до запуска серии проверьте сборку.',kit.spring].filter(Boolean).join('\n');
+   rows.push({name:product.name+' · '+kit.length+' мм',blank_item_id:rear.item_id,blum_rail:kit.hardware[0].article,
+    source_file:guide.source,source_sha256:guide.sha,source_default:{width:300,height:60,depth:10},
+    target:{width,height:60,depth:10},position:{...worldPoint({x:p.x,z:datum+5},rotation),y},
+    rotation,elastic_resize:true,material_assignments:box.material_assignments});
+  }
   if(source.guide){
    const guide=source.guide,[width,height,depth]=guide.frame;
    const box=rows.at(-1);

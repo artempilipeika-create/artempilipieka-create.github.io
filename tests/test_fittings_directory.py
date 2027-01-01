@@ -21,6 +21,17 @@ def test_directory_has_no_source_paths():
     assert any(r[0]=='Blum' and '79T8500' in r[3] and r[5] for r in rows)
 
 
+def test_blum_assembly_status_never_spreads_to_shelves_or_sibling_models():
+    rows=[row for row in json.loads(catalogue()) if row[0]=='Blum']
+    assert len(rows)==2359
+    kits=[r for r in rows if r[8]]
+    assert len(kits)==79
+    assert len({sku for r in kits for sku in r[8]})==64
+    assert all(r[5] and len(r[8])==1 and 'полка' not in r[2].lower() and 'Внутр.' not in r[2] for r in kits)
+    assert sum('550F3000T' in r[8] for r in rows)==1
+    assert sum('760H5000S' in r[8] for r in rows)==2
+
+
 def test_mounting_notes_are_scoped_to_native_assembly():
     rows = json.loads(catalogue())
     restricted = {'read', 'cup', 'h2410', 'outer', 'strip'}

@@ -417,7 +417,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(mv){
     const kit=s=>s.drawerBanks?.[+mv[1]]?.faces?.[+mv[2]]?.system;
     const before=kit(current.metadata.spec),after=kit(spec);
-    if(before!==after&&[before,after].includes('blum-movento')){
+    if(before!==after&&[before,after].some(key=>key?.startsWith('blum-'))){
      if(old.blank_edge_overrides?.match(/[01]/)||old.blank_edge_materials?.some(Boolean)||
         original&&(original.blank_edge_code!==old.blank_edge_code||original.blank_edge_thickness_mm!==old.blank_edge_thickness_mm)||
         manualCuts?.length)throw Error('MOVENTO · проверьте ручную кромку или обработку перед заменой короба.');

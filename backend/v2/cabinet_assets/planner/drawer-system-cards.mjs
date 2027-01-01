@@ -5,13 +5,13 @@ const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:t
 const root='/account/planner/';
 export function drawerSeriesPhoto(key){
  const photo=metalDrawerSystems[key]?.photo;
- if(key==='blum-movento')return root+'drawer-kit-photos/blum-movento.jpg';
+ if(key.startsWith('blum-'))return root+'drawer-kit-photos/'+photo+'.jpg';
  if(photo)return root+'drawer-kit-photos/'+photo+'.png';
  if(key.startsWith('legrabox'))return root+'drawer-kit-photos/'+key+'.jpeg';
  if(key.startsWith('aq'))return root+'drawer-kit-photos/aq.webp';
  return root+'drawer-kit-photos/slimbox.webp';
 }
-export const drawerMaker=id=>id.startsWith('av-')||id.startsWith('ht-')?'Hettich':id.startsWith('legrabox')||id==='blum-movento'?'Blum':id.startsWith('aq-')?'Westline':id.startsWith('slimbox')?'AKS':'';
+export const drawerMaker=id=>id.startsWith('av-')||id.startsWith('ht-')?'Hettich':id.startsWith('legrabox')||id.startsWith('blum-')?'Blum':id.startsWith('aq-')?'Westline':id.startsWith('slimbox')?'AKS':'';
 function filterCards(box){
  const maker=box.dataset.filterMaker||'';
  const finishes=box.querySelector('[data-drawer-finishes]');
@@ -92,7 +92,13 @@ export function updateDrawerSystemFits(box,fit){
     if(size)detail.textContent+=' · дно '+size;
     if(back)detail.textContent+=' · задняя стенка '+back;
    }
-   const source=choice.kit.fragment??choice.product;
+   if(choice.product.stock===18){
+    detail.textContent+=choice.kit.shop?' · Собирали в цехе':' · Проверено в БАЗИСе · Нужна пробная сборка';
+    if(/^blum-tandem-55[01]/.test(choice.system))detail.textContent+=' · ход на экране условный, 75%';
+    if(choice.kit.spring)detail.textContent+=' · '+choice.kit.spring;
+    if(choice.product.touch)detail.textContent+=' · зазор '+choice.kit.fragment.faceGap+' мм';
+   }
+   const source=choice.kit.fragment?.runner??choice.kit.fragment??choice.product;
    if(source?.source)detail.title='Фрагмент БАЗИС · '+source.source;
    card.dataset.unavailable='false';card.hidden=false;card.disabled=false;card.style.display='';
   }catch(error){
