@@ -5,12 +5,27 @@ import {loftHardwarePoints} from './kitchen-loft-hardware.mjs';
 const mm=.001,axis=new THREE.Vector3(1,0,0),up=new THREE.Vector3(0,1,0);
 
 export function buildLoftHardware(factory,group,door,rows,ghost){
- if(!rows.length)return;
+ if(!rows.length&&door.assistant_carcass?.spec?.kitchenSingle?.family!=='HKi')return;
  const attach=(mesh,article)=>{
   Object.assign(mesh.userData,{article,visualOnly:true});
   mesh.raycast=()=>{};
   return mesh;
  };
+ if(rows[0]?.kitchen_loft_hardware==='compact'||door.assistant_carcass?.spec?.kitchenSingle?.family==='HKi'){
+  const spec=door.assistant_carcass.spec,r=singleChoice(spec);
+  const box=(article,mat,...dims)=>attach(factory.box(group,mat,...dims,null,ghost),article);
+  const links=[];
+  for(const side of r.sides){
+   const sign=side==='left'?-1:1;
+   const x=sign*(spec.width/2-(r.ki?12:r.xs?33.5:30.5)),h=door.height;
+   const fixed=box(r.lift,'shelfSupport',r.ki?16:r.xs?12:24,r.ki?120:r.xs?48:93,r.ki?265:r.xs?26:164,x,h-(r.ki?79:r.xs?169:67),r.ki?-143:r.xs?-47:-93);
+   const moving=box(r.ki?'24K42E1':r.xs?'20K4101':'175H3100','slideSteel',13,r.ki?75:47,7,x,h-(r.ki?83.5:r.xs?157.5:92),-13);
+   const main=box(r.lift,'slideSteel',8,1000,10,0,0,0);
+   links.push({fixed,moving,main,rod:null,shift:0,base:fixed.position.clone(),face:moving.position.clone()});
+  }
+  for(const x of r.axes)box('71B3550','slideSteel',49,37,8,x,door.height-22.5,-12);
+  group.userData.loftHardware=links;poseLoftHardware(group,0,0,0);return;
+ }
  if(rows[0].kitchen_loft_hardware==='single-top'){
   const spec=door.assistant_carcass.spec,r=singleChoice(spec);
   const box=(article,mat,...dims)=>attach(factory.box(group,mat,...dims,null,ghost),article);
@@ -42,7 +57,7 @@ export function buildLoftHardware(factory,group,door,rows,ghost){
    }else if(key.startsWith('arm')){
     const sign=row.loft_side==='left'?1:-1,x=-sign*(spec.width/2-30.5);
     const lift=rows.find(p=>p.loft_side===row.loft_side&&!p.hf_part.startsWith('arm'));
-    const fixed=box(lift.article,'shelfSupport',25,101,256,x,spec.height-20-(high?140:117),-144);
+    const fixed=box(lift?.article??row.hf_generated,'shelfSupport',25,101,256,x,spec.height-20-(high?140:117),-144);
     const moving=box('175H3100','slideSteel',18,46,8,x,door.height+2-(high?205:186),-13);
     const main=box(row.article,'slideSteel',10,1000,14,0,0,0);
     const rod=box(row.article,'shelfSupport',14,1000,19,0,0,0);

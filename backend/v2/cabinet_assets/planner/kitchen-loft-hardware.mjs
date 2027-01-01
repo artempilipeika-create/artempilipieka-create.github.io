@@ -1,3 +1,4 @@
+import {compactValid} from './aventos-compact.mjs';
 import {singleLabel,singleParts,singleValid} from './aventos-single.mjs';
 import {hfLabel,hfParts,checkHFPart} from './hf-top.mjs';
 import {hkLabel,hkParts,checkHKPart} from './hk-top.mjs';
@@ -110,6 +111,10 @@ export function isLoftFront(door){
 export function loftFragmentIssue(parts){
  for(const row of parts){
   if(!row.host_blank_id||!row.joined_panel_id)return 'Проверьте крепление механизма к обеим деталям.';
+  if(row.kitchen_loft_hardware==='compact'){
+   if(!compactValid(row))return 'AVENTOS · проверьте монтажный файл, артикул и сторону.';
+   continue;
+  }
   if(row.kitchen_loft_hardware==='single-top'){
    if(!singleValid(row))return 'AVENTOS · не совпадают комплект или проём шкафа.';
    continue;

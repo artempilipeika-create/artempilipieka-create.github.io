@@ -672,7 +672,7 @@ function flushTallCabinet(adapter,spec,position){
 
 import {kitchenSamples} from './kitchen-samples.mjs';
 function nextKitchenName(items,modelId,key,hf=false,single=null){
- const stem=single?'Верхний шкаф Blum '+single.family+' top':hf?'Складной шкаф HF top':kitchenSamples[key]?.title??kitchenModels.find(model=>model.id===modelId).name;
+ const stem=single?'Верхний шкаф Blum '+single.family+(['HS','HL'].includes(single.family)?' top':''):hf?'Складной шкаф HF top':kitchenSamples[key]?.title??kitchenModels.find(model=>model.id===modelId).name;
  const used=new Set(items.map(item=>item.assistant_carcass?.name?.replace(/^ИИ · /u,'')));
  let index=1;
  while(used.has(stem+' '+index))index++;

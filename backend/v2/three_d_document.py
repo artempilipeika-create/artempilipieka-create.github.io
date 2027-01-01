@@ -786,6 +786,19 @@ def _panel_hardware(it):
     if it.get('blank_axis')=='front' and spec.get('front') and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key):
         if spec.get('kitchenModel')=='wall-loft':
             if single:=spec.get('kitchenSingle'):
+                if single['family'] in ('HK-S','HK-XS','HKi'):
+                    from .assistant_model import compact_lift_parts
+                    lift,count,hinges=compact_lift_parts(spec['width'],spec['height'],**single)
+                    def part(sku,title,n):return _row('Blum · '+title,n,'pcs',sku)
+                    if single['family']=='HKi':
+                        return [part(lift,'пара HKi, полуврезные',1),part('24K42E1','крепление фасада EXPANDO',2),
+                                part('24K8000','комплект заглушек',1)],None
+                    if single['family']=='HK-S':
+                        return [part(lift,'механизм HK-S',2),part('175H3100','крепление фасада',2),
+                                part('20K8A01','заглушка серая',2),part('','шуруп 4 × 35 для механизма',6)],None
+                    return [part(lift,'механизм HK-XS',count),part('20K5101','крепление к корпусу',count),
+                            part('20K4101','крепление фасада',count),part('71B3550','петля 110°',hinges),
+                            part('173L6100','ответная планка',hinges)],None
                 from .assistant_model import single_lift_parts
                 lift,arm=single_lift_parts(spec['width'],spec['height'],**single)
                 rows=[_row('Blum AVENTOS '+single['family']+' top · силовой механизм',2,'pcs',lift),

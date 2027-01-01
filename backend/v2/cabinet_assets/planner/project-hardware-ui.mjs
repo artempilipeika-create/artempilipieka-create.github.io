@@ -114,7 +114,8 @@ export function showProjectHardware(app){
   try{await app.aiKitchen.open(null,'size',false,'wall-hf-top')}
   catch(e){a.status(e.message)}
  }));
- for(const [label,key] of [['Фасад над шкафом · Blum HS top','wall-hs-top'],['Параллельный подъём · Blum HL top','wall-hl-top']]){
+ for(const [label,key] of [['Фасад над шкафом · Blum HS top','wall-hs-top'],['Параллельный подъём · Blum HL top','wall-hl-top'],
+   ['Малый фасад · Blum HK-S','wall-hk-s'],['Компактный подъёмник · Blum HK-XS','wall-hk-xs'],['Врезной подъёмник · Blum HKi','wall-hki']]){
   actions.append(btn(label,async()=>{
    form.close();
    try{await app.aiKitchen.open(null,'size',false,key)}

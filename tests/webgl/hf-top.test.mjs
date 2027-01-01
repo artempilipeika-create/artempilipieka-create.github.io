@@ -56,5 +56,6 @@ test('HF top · мощность двух фасадов, ручка и непо
  assert.throws(()=>hfChoice(cabinet(900,720,{choice:'22F2801'})),/22F2501/);
  for(const patch of [{width:1201},{height:479},{height:1201},{shelves:1},{depth:263},{thickness:16},{kitchenHK:{}},{kitchenLiftArticle:'115816'},
    {facadeGaps:{...s.facadeGaps,between:3}},{kitchenHF:{...s.kitchenHF,gramsM2:50000}}])assert.throws(()=>hfChoice({...s,...patch}),/HF top/);
- assert.throws(()=>hfChoice(cabinet(600,480)),/22F2201/);
+ assert.equal(hfChoice(cabinet(600,480)).article,'22F2201');
+ assert.throws(()=>hfChoice(cabinet(300,480)),/1350/);
 });

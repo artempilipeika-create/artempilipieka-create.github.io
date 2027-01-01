@@ -2172,6 +2172,14 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(payload.items.some(row=>row.kitchen_loft_hardware==='hk-top'))payload.minimum_importer='9.9.115';
   if(payload.items.some(row=>row.kitchen_loft_hardware==='hf-top'))payload.minimum_importer='9.9.118';
   if(payload.items.some(row=>row.kitchen_loft_hardware==='single-top'))payload.minimum_importer='9.9.119';
+  for(const it of state.items){
+    const meta=it.assistant_carcass,kit=meta?.spec?.kitchenSingle;
+    if(kit?.family!=='HKi'||it.item_id!==meta.group_id+':door-left')continue;
+    const dest=payload.items.find(row=>row.blank_item_id===it.item_id);
+    if(!dest)throw Error('Для HKi нужен фасад в той же выгрузке, что и корпус.');
+    dest.blum_hki={...kit};
+  }
+  if(payload.items.some(row=>row.blum_hki||row.hf_generated||row.kitchen_loft_hardware==='compact'))payload.minimum_importer='9.9.120';
   const wardrobeIds=state.items.filter(it=>{
     const s=it.assistant_carcass?.spec;
     return ['divided','shelves'].includes(s?.recipe)&&!s.kitchenModel&&!s.dresser&&!s.desk;
@@ -2202,7 +2210,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(hingeItems.some(it=>it.wardrobe_blum_part))guidance.push('Петли Blum и ответные планки выгружены отдельными деталями. Скачайте актуальный комплект фрагментов в «Инструментах производства».');
   if(hingeItems.some(it=>it.push_install))guidance.push('Типоны AKS и присадка включены в экспорт.');
   if(hingeItems.some(it=>it.kitchen_loft_hardware==='hk-top'))guidance.push('Blum AVENTOS HK top · комплект для станции 9.9.115.');
-  if(hingeItems.some(it=>it.kitchen_loft_hardware&&!['hk-top','hf-top','single-top'].includes(it.kitchen_loft_hardware)))guidance.push('Для антресолей нужны отдельные фрагменты петель PRIME 112602 и газлифтов AKS из библиотеки БАЗИС.');
+  if(hingeItems.some(it=>it.kitchen_loft_hardware&&!['hk-top','hf-top','single-top','compact'].includes(it.kitchen_loft_hardware)))guidance.push('Для антресолей нужны отдельные фрагменты петель PRIME 112602 и газлифтов AKS из библиотеки БАЗИС.');
   if(doorHardware.length)guidance.push('Ручки и профили: '+doorHardware.length+' шт.');
   if(liraProfiles.length)guidance.push('Профили LIRA · '+liraProfiles.length+' отр. Фрагменты входят в комплект AKS.');
   if(fittingItems.some(row=>row.fitting_id==='magic-corner'))guidance.push('Для магического угла выберите папку с фрагментами FOCUS и ICON от AKS.');

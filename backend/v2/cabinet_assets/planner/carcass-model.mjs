@@ -147,7 +147,7 @@ export function buildCarcass(input={},options={}){
   if(stepped)widths[0]=insideWidth;
   if(s.drawerBanks?.some(b=>b?.layout))s.drawerBanks=fitNicheBanks(s,s.drawerBanks);
   const {doors:flatDoors,banks,runs}=fittedLayout(s,widths,options);
-  const leaves=s.kitchenHF?hfLeaves(s,flatDoors):s.kitchenSingle?flatDoors.map(p=>({...p,faceOffset:19.5,label:'Blum '+s.kitchenSingle.family+' top · подъёмный фасад'})):flatDoors;
+  const leaves=s.kitchenHF?hfLeaves(s,flatDoors):s.kitchenSingle?flatDoors.map(p=>({...p,faceOffset:19.5,label:'Blum '+s.kitchenSingle.family+(['HS','HL'].includes(s.kitchenSingle.family)?' top':'')+' · подъёмный фасад'})):flatDoors;
   const envelope=surroundLayout(s,{doors:leaves,banks},options);
   const extension=key=>s.surround?.upper&&!s.surround.upper.sharedSides?0:envelope.extensions[key]??0;
   const recessed=leaves.filter(d=>d.faceOffset<=0);

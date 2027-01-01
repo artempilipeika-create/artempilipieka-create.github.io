@@ -1,0 +1,98 @@
+{
+  "20K2A01.02_left": {
+    "role": "hk-s",
+    "file": "MF_C120_20K2A01.02_left_9673276ec9.fr3d",
+    "sha": "9673276ec9dc97ce164b056cc7e2407f43b190b40784c392f39dbd516668f550",
+    "article": "20K2A01.02"
+  },
+  "20K2C01.02_left": {
+    "role": "hk-s",
+    "file": "MF_C120_20K2C01.02_left_9e55d8aa19.fr3d",
+    "sha": "9e55d8aa199772e2bfdd61d589c46bddb5f968d75c979baaf97446dffd19ca40",
+    "article": "20K2C01.02"
+  },
+  "20K2E01.02_left": {
+    "role": "hk-s",
+    "file": "MF_C120_20K2E01.02_left_349292e9eb.fr3d",
+    "sha": "349292e9eb8223b25124510a609140f283e7a47d04ee2d2d82c070d1a5947a75",
+    "article": "20K2E01.02"
+  },
+  "20K1101_left": {
+    "role": "hk-xs",
+    "file": "MF_C120_20K1101_left_823ce2262d.fr3d",
+    "sha": "823ce2262d87470307493a828d983071598c8cd235ecc078609b74833f1c8897",
+    "article": "20K1101"
+  },
+  "20K1301_left": {
+    "role": "hk-xs",
+    "file": "MF_C120_20K1301_left_5a42b07915.fr3d",
+    "sha": "5a42b079152c31fa8a735449edca7e8b17bf839de600f8b412cf6d992d94e1a8",
+    "article": "20K1301"
+  },
+  "20K1501_left": {
+    "role": "hk-xs",
+    "file": "MF_C120_20K1501_left_2eb09af75d.fr3d",
+    "sha": "2eb09af75dc491db4e6a586aacdb27991b5848fbc11053b49e420966f5b442e8",
+    "article": "20K1501"
+  },
+  "cap_left": {
+    "role": "cap",
+    "file": "MF_C120_cap_left_2af5f3124b.fr3d",
+    "sha": "2af5f3124b14d3b6c1fe8745330a246616bc1f281a6f9061b9bc0ee309b1e534",
+    "article": "20K8A01"
+  },
+  "20K2A01.02_right": {
+    "role": "hk-s",
+    "file": "MF_C120_20K2A01.02_right_072ad5fe45.fr3d",
+    "sha": "072ad5fe45f4cf89372c765dbba6e615686bf538e32ce35acbf34005a0fb1526",
+    "article": "20K2A01.02"
+  },
+  "20K2C01.02_right": {
+    "role": "hk-s",
+    "file": "MF_C120_20K2C01.02_right_2bb27aa954.fr3d",
+    "sha": "2bb27aa9549e1109d7ce55691ddec56038df30c624ce343bbc153116d8acf2b0",
+    "article": "20K2C01.02"
+  },
+  "20K2E01.02_right": {
+    "role": "hk-s",
+    "file": "MF_C120_20K2E01.02_right_423f13d80d.fr3d",
+    "sha": "423f13d80d5fde301dffd3a92ab82a1d7dbc75787f930bb7ffa7ead04787cb16",
+    "article": "20K2E01.02"
+  },
+  "20K1101_right": {
+    "role": "hk-xs",
+    "file": "MF_C120_20K1101_right_a232fa82fd.fr3d",
+    "sha": "a232fa82fdf358c0884ccb5388d43463286d1e33cfbac987da595abf2102ea89",
+    "article": "20K1101"
+  },
+  "20K1301_right": {
+    "role": "hk-xs",
+    "file": "MF_C120_20K1301_right_3c0d96420e.fr3d",
+    "sha": "3c0d96420eeffc7783b192d2053d851747bf0029cfce1345b4d46d371e5e11e9",
+    "article": "20K1301"
+  },
+  "20K1501_right": {
+    "role": "hk-xs",
+    "file": "MF_C120_20K1501_right_9c39675d56.fr3d",
+    "sha": "9c39675d56229d490b4730796e0d44acda6ac13fc25690cfae084b143a20f962",
+    "article": "20K1501"
+  },
+  "cap_right": {
+    "role": "cap",
+    "file": "MF_C120_cap_right_f12be3d061.fr3d",
+    "sha": "f12be3d061a966c6390fb439899da4ba8186f385c3c0daf25b7a1654f311545c",
+    "article": "20K8A01"
+  },
+  "hinge": {
+    "role": "hinge",
+    "file": "MF_C120_hinge_400cda9ec9.fr3d",
+    "sha": "400cda9ec987219eba4b3b72e3fe58a7469201fed5b54134121f8e3d3207dc6b",
+    "article": "71B3550"
+  },
+  "plate": {
+    "role": "plate",
+    "file": "MF_C120_plate_feb8436907.fr3d",
+    "sha": "feb8436907859f283fac8de452207c4bf0426644105394ed4d2559c4cb5f0871",
+    "article": "173L6100"
+  }
+}

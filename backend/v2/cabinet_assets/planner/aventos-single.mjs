@@ -1,3 +1,4 @@
+import {compactChoice,compactParts,compactLabel,compactRanges} from './aventos-compact.mjs';
 import assets from './aventos-single.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 // Blum TD-144/4 p.2, 5–6 and TD-145/3 p.2–3,5–7.
@@ -13,6 +14,7 @@ export const liftOptions={
   ['22L3801',390,540,2,12.25,203,176,425,245],['22L3901',480,580,2.5,14,256,214.5,517,297.5]]
 };
 export function singleChoice(spec){
+ if(Object.hasOwn(compactRanges,spec.kitchenSingle?.family))return compactChoice(spec);
  const {width:w,height:h,depth,facadeGaps:g,kitchenSingle:q,front}=spec;
  if(!q||!Object.hasOwn(liftOptions,q.family)||spec.kitchenModel!=='wall-loft'||spec.kitchenHF||spec.kitchenHK||spec.kitchenLiftArticle||
   front?.swing!=='left'||front.division||front.hinges||front.handles||front.topProfile||spec.thickness!==18||
@@ -37,10 +39,15 @@ export function singleChoice(spec){
  return {family,width,height,mass,lift,arm,z,a,b,c,bar:hl?w-151:null,available:[...new Set(fits.map(a=>a[0]))]};
 }
 export function singleLabel(spec){
+ if(Object.hasOwn(compactRanges,spec.kitchenSingle?.family))return compactLabel(compactChoice(spec));
  const r=singleChoice(spec);
  return 'Blum AVENTOS '+r.family+' top · '+r.width+' × '+r.height+' мм, '+r.mass.toFixed(2)+' кг · '+r.lift+' × 2 · '+r.arm+' × 2 · 20S4201 × 2'+(r.bar?' · стабилизатор 22Q1076U, рез '+r.bar+' мм. Запас сверху от '+Math.ceil(r.b)+' мм.':' · проверьте карниз и оставьте над шкафом 160 мм с запасом.')+' Проверьте зазор у стены от 5 мм.';
 }
 export function singlePose(spec,degrees){
+ if(Object.hasOwn(compactRanges,spec.kitchenSingle?.family)){
+  const r=compactChoice(spec),pitch=-Math.min(r.limit,Math.max(0,degrees))*Math.PI/180,c=Math.cos(pitch),s=Math.sin(pitch);
+  return {a:0,dx:0,pitch,dy:r.height*(1-c)+9*s,dz:9*(1-c)-r.height*s};
+ }
  const plan=singleChoice(spec),t=Math.max(0,Math.min(1,degrees/90));
  if(plan.bar){
   // Fit a circular sweep to the published closed, open and peak-reach dimensions.
@@ -76,8 +83,12 @@ export function singleParts(door,items){
    !close(roof.elevation_mm-door.elevation_mm,q.height-16))
   throw Error('Изменились размеры подъёмного шкафа.');
  const leaf=at(door),z=leaf.z-10.5,y=roof.elevation_mm,x=leaf.x-opening/2;
- if(![left,right].every((p,i)=>p.width===18&&p.depth>=264&&close(at(p).z+p.depth/2,z)&&close(at(p).x,x+(i?opening+9:-9)))||
+ if(![left,right].every((p,i)=>p.width===18&&p.depth>=(q.xs?125:q.compact&&!q.ki?200:264)&&close(at(p).z+p.depth/2,z)&&close(at(p).x,x+(i?opening+9:-9)))||
     !close(at(roof).x,leaf.x)||!close(at(roof).z+roof.depth/2,z))throw Error('Проверьте передний край крыши и ширину проёма.');
+ if(q.ki)return {parts:[],issue:''};
+ if(q.compact)return compactParts(q,id,(s,dy,dz)=>({
+   ...worldPoint({x:typeof s==='object'?leaf.x+s.at:leaf.x-s*opening/2,z:z+dz},rotation),y:y+dy
+ }),rotation,spec.kitchenSingle);
  const row=(article,title,offsetX=0,offsetZ=0)=>({
    name:'Blum '+q.family+' top · '+title,article,kitchen_loft_hardware:'single-top',
    source_file:assets[article].file,source_sha256:assets[article].sha,elastic_resize:false,

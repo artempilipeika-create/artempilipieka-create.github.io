@@ -2426,13 +2426,36 @@ class DrawerReturn(StrictModel):
 
 
 class KitchenSingleLift(StrictModel):
-    family: Literal['HS','HL']
-    choice: Literal['auto','22S2201','22S2501','22S2801','22L3201','22L3501','22L3801','22L3901']
+    family: Literal['HS','HL','HK-S','HK-XS','HKi']
+    side: Literal['auto','left','right','both'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    choice: Literal['auto','22S2201','22S2501','22S2801','22L3201','22L3501','22L3801','22L3901','20K2A01.02','20K2C01.02','20K2E01.02','20K1101','20K1301','20K1501','24K2300','24K2500','24K2700','24K2800']
     gramsM2: int = Field(strict=True,ge=1000,le=50000)
     handleG: int = Field(strict=True,ge=0,le=3000)
 
 
-def single_lift_parts(w,h,family,choice,gramsM2,handleG):
+def compact_lift_parts(w,h,family,choice,gramsM2,handleG,side=None):
+    if side not in (None,'auto') and family!='HK-XS':
+        raise ValueError('Выбор стороны допустим только для HK-XS.')
+    levels={
+        'HK-S':[('20K2A01.02',220,500),('20K2C01.02',400,1000),('20K2E01.02',960,2215)],
+        'HK-XS':[('20K1101',200,1000),('20K1301',500,1500),('20K1501',800,1800)],
+        'HKi':[('24K2300',420,1610),('24K2500',930,2800),('24K2700',1730,5200),('24K2800',2600,7800)]}
+    lf=h*((w-3)*(h-4)*gramsM2/1_000_000_000 + handleG/1000 + handleG/1000)
+    xs=family=='HK-XS'
+    pair=not xs or side=='both' or (side in (None,'auto') and lf>=1800)
+    k=2 if xs and pair else 1
+    fits=[sku for sku,a,b in levels[family] if a*k<=lf<=b*k and choice in ('auto',sku)]
+    if not fits or not (240 if xs else 200)<=h<=600 or lf/h-handleG/1000>18:
+        raise ValueError('Проверьте высоту и массу фасада для выбранного подъёмника.')
+    n=4 if w>=1200 or lf>=2700 else 3 if w>=900 or lf>=1800 else 2
+    return fits[-1],2 if pair else 1,n if xs else 0
+
+
+def single_lift_parts(w,h,family,choice,gramsM2,handleG,side=None):
+    if family in ('HK-S','HK-XS','HKi'):
+        return compact_lift_parts(w,h,family,choice,gramsM2,handleG,side)[:2]
+    if side:
+        raise ValueError('У механизма нет выбора стороны.')
     mass=(w-3)*(h-4)*gramsM2/1_000_000_000 + handleG/1000
     limits=([('22S2201',350,450,2,11.50),('22S2201',450,540,2.50,12.50),('22S2501',480,660,2.75,15.25),('22S2801',650,800,3.50,18.50)]
             if family=='HS' else [('22L3201',300,339,1.50,9),('22L3501',340,389,1.75,10),('22L3801',390,540,2,12.25),('22L3901',480,580,2.5,14)])
@@ -2445,7 +2468,7 @@ def single_lift_parts(w,h,family,choice,gramsM2,handleG):
 
 
 class KitchenHF(StrictModel):
-    choice: Literal['auto','22F2501','22F2801']
+    choice: Literal['auto','22F2201','22F2501','22F2801']
     gramsM2: int = Field(strict=True,ge=1000,le=50000)
     handleG: int = Field(strict=True,ge=0,le=3000)
 
@@ -2454,9 +2477,9 @@ def hf_top_parts(w,h,grams,handle):
     # Blum TD-142/3 EN 06.26, symmetrical pair, fixing with chipboard screws.
     mass=(w-3)*(h-8)*grams/1_000_000_000 + handle/1000
     lf=h*mass
-    if not 2700<=lf<=19300:
+    if not 1350<=lf<=19300:
         raise ValueError('Коэффициент мощности вне диапазона доступных HF top.')
-    return ('22F2801' if lf>=10000 else '22F2501',
+    return ('22F2801' if lf>=10000 else '22F2501' if lf>=2700 else '22F2201',
             '22F3201' if h<600 else '22F3501' if h<840 else '22F3901',
             4 if mass>=20 else 3 if w>=1200 or mass>=12 else 2)
 
@@ -3818,7 +3841,7 @@ class CarcassDesign(CarcassSpec):
             if (self.kitchenModel!='wall-loft' or self.kitchenLiftArticle or self.kitchenHK or self.kitchenHF or not self.front
                     or self.front.swing!='left' or self.front.division or self.shelves or self.kitchenHood
                     or self.kitchenVent or self.kitchenModusFit or self.thickness!=18 or self.surround
-                    or not 336<=self.width<=1200 or self.depth<264 or not g or (g.top,g.bottom,g.side)!=(2,2,1.5)):
+                    or not 336<=self.width<=1200 or self.depth<{'HK-S':200,'HK-XS':125,'HKi':271}.get(single.family,264) or not g or (g.top,g.bottom,g.side)!=(2,2,1.5)):
                 raise ValueError('Проверьте корпус и зазоры одного фасада HS / HL top.')
             single_lift_parts(self.width,self.height,**single.model_dump())
         if hf:=self.kitchenHF:

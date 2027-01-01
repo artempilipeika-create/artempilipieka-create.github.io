@@ -5,7 +5,7 @@ import {localPoint,worldPoint} from './blank-bindings.mjs';
 // Series photo © Blum, https://www.blum.com/hk/en/products/liftsystems/aventos-hf-top/assembly/
 // https://www.blum.com/images/600/400/4255898/corporate/media/bilder/produkte/klappensysteme/aventos-top/94b_hf-top_3:2.jpg
 export const hfImage='/account/planner/drawer-kit-photos/aventos-hf-top.jpg';
-export const hfOptions=[['22F2501',2700,13500],['22F2801',10000,19300]];
+export const hfOptions=[['22F2201',1350,6750],['22F2501',2700,13500],['22F2801',10000,19300]];
 export function hfChoice(spec){
  const {width:w,height:h,depth,facadeGaps:g,kitchenHF:q,front}=spec;
  if(!q||spec.kitchenModel!=='wall-loft'||spec.kitchenHK||spec.kitchenLiftArticle||
@@ -21,7 +21,7 @@ export function hfChoice(spec){
  const width=w-3,height=(h-8)/2,mass=2*width*height*q.gramsM2/1e9+q.handleG/1000,lf=h*mass;
  const match=hfOptions.filter(([,a,b])=>lf>=a&&lf<=b).at(-1);
  if(!match)throw Error('HF top · LF '+lf.toFixed(1)+
-  (lf>=1350&&lf<2700?' требует 22F2201. Монтажного файла в библиотеке нет.':' вне диапазона 2700–19300 для доступных механизмов.'));
+  ' вне диапазона 1350–19300 для доступных механизмов.');
  const [article]=match;
  if(q.choice!=='auto'&&q.choice!==article)throw Error('HF top · при LF '+lf.toFixed(1)+' выберите '+article+' или автоподбор. При пересечении диапазонов используем более мощный механизм.');
  const series=h<520?0:h<600?1:h<840?2:3;
@@ -33,7 +33,7 @@ export function hfChoice(spec){
 }
 export function hfLabel(s){
  const r=hfChoice(s);
- return 'Blum AVENTOS HF top · 2 × '+r.width+' × '+r.height+' мм · вместе с ручкой '+r.mass.toFixed(2)+' кг · LF '+r.lf.toFixed(1)+' · '+r.article+' × 2 · '+r.arm+' × 2 · '+r.count+' верхних и '+r.count+' средних петель. При 88° оставьте сверху 28 мм, спереди '+r.reach+' мм.';
+ return 'Blum AVENTOS HF top · 2 × '+r.width+' × '+r.height+' мм · вместе с ручкой '+r.mass.toFixed(2)+' кг · LF '+r.lf.toFixed(1)+' · '+r.article+(r.article==='22F2201'?' × 2 · монтажная модель · ':' × 2 · ')+r.arm+' × 2 · '+r.count+' верхних и '+r.count+' средних петель. При 88° оставьте сверху 28 мм, спереди '+r.reach+' мм.';
 }
 export function hfLeaves(spec,rows){
  const r=hfChoice(spec);
@@ -73,7 +73,8 @@ export function hfParts(door,items){
  }
  if(!upper)for(const [i,side] of ['left','right'].entries()){
   const X=x+(i?1:-1)*(spec.width/2-18);
-  add(r.article+'_'+r.series+'_'+side,'силовой механизм',posts[i],X,y+(r.series ? 0.5 : 0),z,side);
+  if(r.article==='22F2201')parts[parts.length-1].hf_generated=r.article;
+  else add(r.article+'_'+r.series+'_'+side,'силовой механизм',posts[i],X,y+(r.series ? 0.5 : 0),z,side);
   add('arm'+r.series+'_'+side,'рычаг + 175H3100',posts[i],X,mid,z+1.5,side);
  }
  return {parts,issue:''};
