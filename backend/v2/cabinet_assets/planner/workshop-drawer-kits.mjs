@@ -52,6 +52,7 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
   const found=kit?.missing?'Длина '+kit.length+' мм указана внешней ссылкой в БАЗИС.':'Доступная глубина '+Math.round(clearDepth)+' мм не подходит для этого комплекта.';
   throw Error(product.name+' · '+found);
  }
+ if(product.shelf&&mountWidth>kit.maxWidth)throw Error(product.name+' · для выдвижной полки нужен проём '+kit.minWidth+'–'+kit.maxWidth+' мм.');
  if(mountWidth<kit.minWidth||facadeHeight<kit.height){
   const needs=[];
   if(mountWidth<kit.minWidth)needs.push('по ширине '+Math.ceil(kit.minWidth-mountWidth)+' мм');
@@ -79,7 +80,10 @@ export function nativeMetalDrawers(items,resolveMaterial){
  for(const bottom of items.filter(it=>it.drawer_kit)){
   const install=bottom.drawer_kit,{product,size,kit}=drawerKit(install.system,install.depth,install.height);
   const bone=kit?.boards?.bottom;
-  const rear=items.find(it=>it.item_id===bottom.item_id.replace(/-bottom$/,'-rear'));
+  const rear=items.find(it=>it.item_id===bottom.item_id.replace(/-bottom$/,product.shelf?'-front':'-rear'));
+  if(product.shelf&&(!bone||bottom.width+bone.deduction<kit.minWidth||bottom.width+bone.deduction>kit.maxWidth||
+     !rear||rear.width!==bottom.width+bone.deduction-kit.boards.front.deduction))
+   throw Error('Проверьте ширину полки и передней планки Hettich.');
   if(!bone||!rear)throw Error(bottom.name+' · пересоберите шуфляду по выбранному комплекту.');
   const floorMaterial=resolveMaterial(bottom.body_variant_id),rearMaterial=resolveMaterial(rear.body_variant_id);
   const thin=install.system.startsWith('av-77');
@@ -97,7 +101,7 @@ export function nativeMetalDrawers(items,resolveMaterial){
        part.height!==panel.h||part.depth!==panel.d||part.blank_axis!==(floor?'horizontal':side?'side':'back'))
      throw Error(bottom.name+' · изменена геометрия ящика Hettich. Пересоберите комплект.');
     if(part.body_variant_id!==bottom.body_variant_id)
-     throw Error(bottom.name+' · для ящика Hettich нужен один декор ЛДСП 16 мм для пяти деталей.');
+     throw Error(bottom.name+' · для всего комплекта Hettich нужен один декор ЛДСП 16 мм.');
     suppress.add(part.item_id);
    }
   }

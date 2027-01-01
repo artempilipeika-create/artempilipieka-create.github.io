@@ -36,6 +36,29 @@ def test_runner_pin_is_specific_to_system_and_mount():
         HiddenDrawer(behind=1,system='legrabox-inner-m',guideLength=420)
 
 
+def test_width_changes_the_actual_rastex_count_and_kit_parts():
+    def counts(system,width,depth):
+        rows,note=hardware_for({'item_id':'qa:drawer-0-0-bottom','width':width,'module_type':'blank',
+            'assistant_carcass':{'group_id':'qa','spec':{'thickness':18}},
+            'drawer_kit':{'system':system,'depth':depth,'height':350}})
+        assert not note
+        return {r['article']:r['qty'] for r in rows}
+
+    for system,depth in [('ht-qv6',513),('ht-actro5',503),('ht-qv6-i',531),('ht-actro5-i',521),('ht-q25hd-i',431),('ht-q25-i',431)]:
+        for width,expected in [(599,12),(600,12),(601,14),(1099,14),(1100,14),(1101,16)]:
+            if width in (600,1100) and system.endswith('-i'):
+                expected += 2 if system=='ht-q25hd-i' else 1
+            parts=counts(system,width,depth)
+            assert parts['79462']==parts['9047644']==expected
+            assert parts['8*35-РБ']==expected-4
+    for system,depth,width in [('ht-actro5-shelf-i',521,546),('ht-qv6-shelf-i',531,748)]:
+        parts=counts(system,width,depth)
+        assert parts['79462']==parts['9047644']==parts['8*35-РБ']==3
+        assert parts['1008313']==8
+        if 'actro5' in system:
+            assert parts['9257733']==1
+
+
 def test_swapping_hettich_updates_the_cut_and_quantity():
     def bom(system,width,depth):
         rows,note=hardware_for({'item_id':'qa:drawer-0-0-bottom','width':width,'module_type':'blank',

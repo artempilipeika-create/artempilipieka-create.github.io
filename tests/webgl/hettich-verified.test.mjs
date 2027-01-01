@@ -70,11 +70,21 @@ test('Hettich source, name, length, machining kit and actual opening must stay i
    assert.equal(native.rows[0].target.width,width-36);
    assert.equal(native.rows[0].source_sha256,f.sha);
    assert.equal(part('bottom').depth,k.boards.bottom.d);
-   assert.equal(part('rear').height,k.boards.rear.h);
+   if(p.shelf){
+    assert.equal(part('rear'),undefined);
+    assert.equal(part('side-right'),undefined);
+    assert.equal(part('bottom').width,width-36-(id.includes('actro')?18:16));
+    assert.equal(part('front').width,part('bottom').width+12);
+    assert.equal(part('front').height,k.boards.front.h);
+    assert.equal(part('bottom').blank_edge_code,'1111');
+    assert.equal(part('front').blank_edge_code,'1111');
+    assert.throws(()=>fitMetalDrawer(id,opts(599,true,850,n)),/ширине/);
+    assert.throws(()=>fitMetalDrawer(id,opts(801,true,850,n)),/проём/);
+   }else assert.equal(part('rear').height,k.boards.rear.h);
    for(const role of Object.keys(k.boards))assert.ok(native.suppress.has(part(role).item_id));
    if(p.wooden){
     assert.equal(native.rows[0].metal_drawer_materials,undefined);
-    assert.equal(part('side-right').x-part('side-left').x,part('bottom').width+16);
+    if(!p.shelf)assert.equal(part('side-right').x-part('side-left').x,part('bottom').width+16);
     assert.equal(part('front').blank_thickness_mm,16);
    }
    if(f.guide){
@@ -83,7 +93,7 @@ test('Hettich source, name, length, machining kit and actual opening must stay i
    }
   }
  }
- assert.equal(pins.size,535);
+ assert.equal(pins.size,553);
 });
 test('Choosing another article changes floor stock, depth, cut width and rear height',()=>{
  for(const [id,dims] of [['av-77-q',[540,8,474,46]],['av-101',[540,16,479,54]],['ht-qv6',[524,16,500,50]],['ht-actro5',[522,16,490,50]]]){

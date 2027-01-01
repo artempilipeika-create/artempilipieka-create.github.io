@@ -49,7 +49,7 @@ export function* runnerAlternatives(card,match){
    if(next.kit.length!==kit.length)continue;
    seen.add(kit.length);
    for(const code of kitSearchCodes(next).filter(c=>!current.includes(c)&&match(c))){
-    const label=product.name+' · '+product.finish+' · '+kit.length+' мм · дно '+info.size;
+    const label=product.name+' · '+product.finish+' · '+kit.length+(product.shelf?' мм · полка ':' мм · дно ')+info.size;
     yield {code,label,brand:drawerMaker(id),kind:'Ящики',run:()=>{
      const now=config.fit(id,kit.length);
      if(!kitSearchCodes(now).includes(code)||runnerInfo(now).size!==info.size)throw Error('Размеры изменились. Повторите поиск.');

@@ -466,6 +466,19 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 rows.append(_row(f"AvanTech YOU · внутренняя панель {span-12:g} × {high:g} × 6 мм",1))
         for r in kit['hardware']:
             qty=r['quantity']
+            if (install['system'].startswith('ht-') and 'side-left' in kit['boards']
+                    and r['article'] in ('79462','9047644','8*35-РБ')):
+                # Each of the two width joints has 50 mm end margins.
+                # BAZIS adds a cam, stud and dowel for each extra 500 mm.
+                width=it['width']
+                qty += 2 * max(0, ceil((width - 600) / 500))
+                # Internal joints in the source files extend 0.02 mm on one
+                # edge (both for Quadro 25 HD). This changes the exact boundary.
+                if width>=600 and (width-600)%500==0 and install['system'].endswith('-i'):
+                    qty += 2 if install['system']=='ht-q25hd-i' else 1
+                if r['article']=='8*35-РБ':
+                    # The 275 mm donor has room for only one dowel per width joint.
+                    qty += 2
             if av and r['article']=='9257702':
                 # Individual side profiles. Hettich AvanTech YOU, rear stabilisers, p. 9.
                 cabinet_width=span+2*spec.get('thickness',18)

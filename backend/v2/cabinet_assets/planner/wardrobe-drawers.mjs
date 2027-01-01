@@ -538,7 +538,7 @@ export function buildDrawerBoards(spec,banks,add){
      const offset=side?(role==='side-left'?-1:1)*b.mountWidth/2:0;
      // Calibrated fragment origins can contain measurement noise below the project grid.
      const x=Math.round((b.center+offset+p.x)*2)/2,depth=Math.round((z+p.z+p.d/2)*2)/2;
-     const title={bottom:'Дно',rear:'Задняя стенка',front:'Передняя стенка','side-left':'Левая боковина','side-right':'Правая боковина'}[role];
+     const title={bottom:f.metal.product.shelf?'Выдвижная полка':'Дно',rear:'Задняя стенка',front:f.metal.product.shelf?'Передняя планка':'Передняя стенка','side-left':'Левая боковина','side-right':'Правая боковина'}[role];
      const stock=floor&&system.startsWith('av-77')?8:16;
      const board=add(id+role,title+' ЛДСП '+stock+' мм'+name,floor?'horizontal':side?'side':'back',
       side?p.h:kit.fragment?.original?w:Math.round(w),kit.fragment?.original?(floor||side?p.d:p.h):Math.round(floor?p.d:p.h),stock,x,mm(y+p.y),depth,p.edges??'0000');
