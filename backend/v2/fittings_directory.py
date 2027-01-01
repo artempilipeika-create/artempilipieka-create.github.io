@@ -3,6 +3,7 @@ from base64 import b64decode
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import re
+from hashlib import sha256
 import gzip
 import json
 from functools import lru_cache
@@ -41,6 +42,25 @@ def catalogue():
                 row[5]=True
                 row[8]=[code]
                 break
+    # The source list has identical captions across 16/18 mm and push variants.
+    # Pin the row and its complete parts list. Unrecognised revisions remain read-only.
+    table=json.loads((Path(__file__).parent/'cabinet_assets/planner/blum-boxes.json').read_bytes())
+    blum=[row for row in rows if row[0]=='Blum']
+    for system,profile in table['products'].items():
+        for kit in profile['kits']:
+            pos=kit['row']
+            if pos>=len(blum):
+                continue
+            row=blum[pos]
+            identity=json.dumps(row[2:4],ensure_ascii=False,separators=(',',':')).encode()
+            if sha256(identity).hexdigest()[:16]!=kit['identity']:
+                continue
+            codes=[table['hardware'][i]['article'].split()[0] for i in kit['hardware']]
+            row[8]=list(dict.fromkeys(code for code in codes if code in row[3] and re.match(r'^(?:378|770|780|320|57[68]\.|75[03]\.)',code)))
+            if row[8]:
+                row[5]=True
+                row[2]=f"{profile['name']} · {kit['length']} мм · {profile['finish']}"
+                row.append(system)
     return json.dumps(rows,ensure_ascii=False,separators=(',',':')).encode('utf-8')
 
 

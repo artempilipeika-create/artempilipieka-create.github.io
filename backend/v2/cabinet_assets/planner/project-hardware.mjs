@@ -27,7 +27,7 @@ export function articleOptions(kind,brand){
  const out=new Map();
  for(const [key,p] of Object.entries(metalDrawerSystems))if(drawerMaker(key)===brand&&!p.shelf)
   for(const size of p.sizes)for(const kit of size.kits)if(!kit.missing)
-   for(const sku of drawerCodes(kit))out.set(sku,(p.stock===18?sku.slice(0,4)+' · ':'')+kit.length+' мм'+(/^770[MCF]/.test(sku)?' · LEGRABOX · царга '+sku[3]:''));
+   for(const sku of drawerCodes(kit))out.set(sku,(p.box?p.series+' · ':p.stock===18?sku.slice(0,4)+' · ':'')+kit.length+' мм'+(/^770[MCF]/.test(sku)?' · LEGRABOX · царга '+sku[3]:''));
  return [...out].sort(([a],[b])=>a.localeCompare(b));
 }
 function changeHinges(s,built,brand,code,rows,skip){
@@ -66,11 +66,11 @@ function changeGlass(s,brand,code,rows,skip){
   rows.push({kind:'glass',title,from:glassName(old),to:glassName(next),sku:next.article,note:'Проверить зазор и положение опор'});
  }
 }
-function drawerOptions(s,bank,m,brand,code,touch){
+function drawerOptions(s,bank,m,brand,code,touch,system){
  const variants=[],len=m.kit.length;
  const kitchen=bank.kind==='external'&&['base-drawer-unit','tall-appliance'].includes(s.kitchenModel);
  for(const [id,p] of Object.entries(metalDrawerSystems)){
-  if(drawerMaker(id)!==brand||p.inside!==m.product.inside||p.shelf||p.hiddenOnly||
+  if(system&&id!==system||drawerMaker(id)!==brand||p.inside!==m.product.inside||p.shelf||p.hiddenOnly||
      (id==='slimbox-push')!==(m.system==='slimbox-push')||
      (touch!=null?Boolean(p.touch)!==touch:Boolean(p.touch)!==Boolean(m.product.touch)&&(!code||id.startsWith('blum-movento'))))continue;
   for(const size of p.sizes){
@@ -80,7 +80,7 @@ function drawerOptions(s,bank,m,brand,code,touch){
     const fit=fitMetalDrawer(id,{clearDepth:m.availableDepth,mountWidth:m.mountWidth,inside:p.inside,
      facadeHeight:m.facadeHeight,guideLength:kit.length,boxHeight});
     if(fit.kit!==kit||fit.kit.height>m.facadeHeight)continue;
-    const score=(Boolean(p.touch)===Boolean(m.product.touch)?0:2000)+Math.abs(kit.height-m.kit.height)+(id.startsWith('ht-')!==m.system.startsWith('ht-')?500:0)+
+    const score=(p.box&&!system?(p.stock===(m.product.stock??16)?0:120)+(p.series===m.product.series?-60:0)+(id.endsWith('-p')?25:0):0)+(Boolean(p.touch)===Boolean(m.product.touch)?0:2000)+Math.abs(kit.height-m.kit.height)+(id.startsWith('ht-')!==m.system.startsWith('ht-')?500:0)+
      (p.finish.split(' · ')[0]===m.product.finish.split(' · ')[0]?0:5)+(id.includes('-il')?60:0)+(id===m.system?-50:0);
     variants.push({key:id+'@'+kit.length,codes:drawerCodes(kit),score,fit,boxHeight,kitchen});
    }catch{/* This length, side height or mounting space does not fit. */}
@@ -88,7 +88,7 @@ function drawerOptions(s,bank,m,brand,code,touch){
  }
  return selections(brand,code,variants,m.system+'@'+len);
 }
-function changeDrawers(s,built,brand,code,rows,skip,touch){
+function changeDrawers(s,built,brand,code,rows,skip,touch,system){
  for(const [slot,bank] of (s.drawerBanks??[]).entries()){
   if(!bank)continue;
   if(bank.hidden||s.sinkDrawer){skip.push('Скрытый ящик или мойка · проверьте связанный комплект отдельно.');continue;}
@@ -96,8 +96,8 @@ function changeDrawers(s,built,brand,code,rows,skip,touch){
    const title='Секция '+(built.drawerBanks[slot].section+1)+' · ящик '+(index+1);
    const m=built.drawerBanks[slot].faces[index].metal;
    if(!m||m.product.shelf||face.dryer){skip.push(title+' · отдельная конструкция, нужен ручной подбор.');continue;}
-   if((touch==null||Boolean(m.product.touch)===touch)&&drawerMaker(m.system)===brand&&(!code||drawerCodes(m.kit).includes(exact(code))))continue;
-   const pick=drawerOptions(s,bank,m,brand,code,touch);
+   if((!system||system===m.system)&&(touch==null||Boolean(m.product.touch)===touch)&&drawerMaker(m.system)===brand&&(!code||drawerCodes(m.kit).includes(exact(code))))continue;
+   const pick=drawerOptions(s,bank,m,brand,code,touch,system);
    if(!pick){skip.push(title+' · нет совместимого комплекта для этого проёма и открывания'+(code?' по артикулу '+code:' длиной '+m.kit.length+' мм')+'.');continue;}
    const {fit,boxHeight,kitchen}=pick;
    delete face.boxHeight;
@@ -139,7 +139,11 @@ function verify(before,after,rows,parts,old){
    if(r.code&&!drawerCodes(fit.kit).includes(r.code))throw Error('После пересчёта изменился артикул комплекта.');
    const {size,back}=drawerBoardText(fit);
    r.note='Дно '+r.before.size+' → '+size;
-   if(fit.product.stock===18){
+   if(fit.product.box){
+    r.note+=' · ЛДСП '+fit.product.stock+' мм · оси на стойках '+fit.kit.pilots.join(', ')+' мм';
+    if(fit.kit.faceHoles.length)r.note+=' · фасад '+2*fit.kit.faceHoles.length+' отв.';
+    if(fit.kit.fragment.faceGap)r.note+=' · зазор '+fit.kit.fragment.faceGap+' мм';
+   }else if(fit.product.stock===18){
     r.note+=fit.kit.shop?' · Собирали в цехе':' · Проверено в БАЗИСе · Нужна пробная сборка';
     if(fit.kit.spring)r.note+=' · '+fit.kit.spring;
     if(fit.product.touch)r.note+=' · зазор '+fit.kit.fragment.faceGap+' мм';
@@ -168,13 +172,20 @@ export function planHardware(a,brands,codes={},excluded=new Set()){
     throw Error('Исполнение с исходным комплектом. Проверьте его в карточке изделия.');
    const built=buildCarcass(spec,{idPrefix:id});
    if(brands.hinges)changeHinges(spec,built,brands.hinges,codes.hinges,c.rows,c.skip);
-   if(brands.drawers)changeDrawers(spec,built,brands.drawers,codes.drawers,c.rows,c.skip,codes.blumTouch);
+   if(brands.drawers)changeDrawers(spec,built,brands.drawers,codes.drawers,c.rows,c.skip,codes.blumTouch,codes.blumSystem);
    if(brands.glass)changeGlass(spec,brands.glass,codes.glass,c.rows,c.skip);
    if(!c.rows.length)continue;
-   const stock=items.find(p=>p.drawer_kit&&p.blank_thickness_mm===16)?.body_variant_id;
+   const stock=items.find(p=>p.drawer_kit&&p.blank_thickness_mm===16)?.body_variant_id??spec.kitchenMaterials?.drawer;
    const temp=adapterFor(a,pending.next,items[0]);
    const result=prepareAssistantPlan(temp,{action:'update',spec},stock?{metalMaterialId:stock}:{});
    const parts=result.next.filter(p=>p.assistant_carcass?.group_id===id);
+   if(a.material&&c.rows.some(r=>r.kind==='drawers'&&metalDrawerSystems[r.sku]?.box)){
+    for(const it of parts.filter(p=>p.drawer_kit&&metalDrawerSystems[p.drawer_kit.system]?.box)){
+     const rear=parts.find(p=>p.item_id===it.item_id.replace(/-bottom$/,'-rear'));
+     if([it,rear].some(p=>!p?.body_variant_id||Number(a.material(p.body_variant_id)?.thickness)!==p.blank_thickness_mm))
+      throw Error('Для комплекта Blum выберите ЛДСП '+it.blank_thickness_mm+' мм в материалах шкафа.');
+    }
+   }
    verify(meta,parts[0].assistant_carcass,c.rows,parts,items);
    const report=hardwareReadiness({...temp.state,items:result.next});
    const issue=report.issues.find(x=>parts.some(p=>p.item_id===x.itemId)&&

@@ -1,3 +1,4 @@
+import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {groups,planHardware,applyHardware,articleOptions} from './project-hardware.mjs';
 import {drawerSeriesPhoto} from './drawer-system-cards.mjs';
 import {hingePhotoCard,fittingPhotoUrl} from './hardware-photos.mjs';
@@ -24,7 +25,7 @@ export function showProjectHardware(app){
  const excluded=new Set(),makers={},skus={},feedback=el('div','','mh-feedback');
  feedback.setAttribute('role','status');
  const info=el('p','Без артикула подбираем близкий комплект той же длины и с тем же типом открывания. Перед применением сверьте фото, отделку и размеры.','mh-info');
- let pending=null,blumTouch;
+ let pending=null,blumTouch,blumSystem;
  function reset(){
   pending=null;excluded.clear();results.replaceChildren();apply.disabled=true;
   feedback.textContent='Изменений в проекте пока нет.';
@@ -41,8 +42,8 @@ export function showProjectHardware(app){
    sku.value='';sku.disabled=!maker.value;
    options.replaceChildren(...articleOptions(key,maker.value).map(([v,label])=>new Option(label,v)));
   }
-  refresh();maker.onchange=()=>{if(key==='drawers')blumTouch=undefined;refresh();reset()};
-  sku.oninput=()=>{if(key==='drawers')blumTouch=undefined;reset()};
+  refresh();maker.onchange=()=>{if(key==='drawers')blumSystem=blumTouch=undefined;refresh();reset()};
+  sku.oninput=()=>{if(key==='drawers')blumSystem=blumTouch=undefined;reset()};
   area.append(label,maker,sku,options);fields.append(area);
  }
  const brands=()=>Object.fromEntries(groups.filter(([k])=>makers[k].value).map(([k])=>[k,makers[k].value]));
@@ -78,10 +79,18 @@ export function showProjectHardware(app){
   apply.disabled=!pending.count;
   apply.textContent=pending.count?'Применить замены ('+pending.count+')':'Применить замены';
  }
- function review(focus){
+ async function review(focus){
+  if(makers.drawers.value&&app.bridge?.request&&!focus){
+   const request=pending={};
+   apply.disabled=true;
+   feedback.textContent='Проверяю материалы для деталей ящика…';
+   try{await fetchDrawerBoardDefaults(app.bridge)}catch{/* A manually assigned material still takes priority. */}
+   if(!form.open||pending!==request)return;
+   pending=null;
+  }
   const top=body.scrollTop;
   try{
-   pending=planHardware(a,brands(),{...codes(),blumTouch},excluded);
+   pending=planHardware(a,brands(),{...codes(),blumTouch,blumSystem},excluded);
    render();
    if(focus){body.scrollTop=top;[...results.querySelectorAll('input')].find(x=>x.dataset.group===focus)?.focus({preventScroll:true});}
    else body.scrollTop=results.offsetTop-body.offsetTop;
@@ -105,6 +114,11 @@ export function showProjectHardware(app){
   makers[key].value=brand;makers[key].onchange();skus[key].value=code;skus[key].focus();
   if(key==='drawers'&&brand==='Blum'&&record?.[8]?.includes(code)){
    blumTouch=/TIP-ON/i.test(record[2]);
+   if(/^(tb|lb|mb)-/.test(record[9])){
+    blumSystem=record[9];
+    feedback.textContent=record[2]+' · '+code+'. Проверьте замены перед применением.';
+    return;
+   }
    feedback.textContent=code+' · '+(blumTouch?'TIP-ON · открывание нажатием':'BLUMOTION · с доводчиком')+'. Проверьте замены перед применением.';
   }
  }

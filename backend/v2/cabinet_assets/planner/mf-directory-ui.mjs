@@ -90,12 +90,24 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
   maker.value=initialBrand;
   const families=['MOVENTO','TANDEM','AVENTOS','LEGRABOX','TANDEMBOX','METABOX','CLIP','MODUL','TIP-ON','SERVO-DRIVE','ORGA-LINE','AMBIA-LINE','SPACE STEP'];
   const family=select('Все серии Blum',families);
+  const variants=select('Все варианты короба',[]),surface=select('Все отделки',[]),mode=select('Любое открывание и плита',[]);
+  const models=rows.filter(r=>r[0]==='Blum'&&/^(tb|lb|mb)-/.test(r[9]));
+  const labels=r=>{
+   const [name,finish]=r[2].split(/ · \d+ мм · /);
+   const [color,...mode]=(finish??'').split(' · ');
+   return [name.replace(/^Blum /,''),color,mode.join(' · ')];
+  };
+  let shown='';
+  const narrow=[variants,surface,mode];
+  for(const picker of narrow)picker.onchange=()=>refresh();
   const blumNote=el('div');blumNote.className='mf-blum-links';
   function showBlum(value,verified=false){
+   shown='';
    maker.value='Blum';group.value=search.value='';family.value=value;
    blocked.checked=known.checked=false;ready.checked=verified;refresh();
   }
   blumNote.append(button('Все модели Blum',()=>showBlum('')),
+   ...['TANDEMBOX','LEGRABOX','METABOX'].map(series=>button(series+' · подбор',()=>showBlum(series,true))),
    button('MOVENTO · подбор',()=>showBlum('MOVENTO',true)),
    button('TANDEM · подбор',()=>showBlum('TANDEM',true)),
    button('AVENTOS',()=>showBlum('AVENTOS')),
@@ -108,7 +120,8 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
   const blocked=el('input'),blockedLabel=el('label','Есть ограничение ');
   blocked.type='checkbox';blockedLabel.append(blocked);
   if(rows.some(r=>restrictions.has(r[9])))controls.append(blockedLabel);
-  controls.append(blumNote);
+  const refine=el('div');refine.className='mf-blum-links';refine.append(...narrow);
+  controls.append(blumNote,refine);
   area.append(pref,prices,info,controls,status,el('small',choose?'Нажмите артикул, чтобы проверить замену в открытом разделе. Варианты без подходящего крепления останутся в справочнике.':'Артикулы могут обозначать элементы комплекта. Метка конструктора означает наличие исходного фрагмента, совместимость проверяется в изделии.'),results,nav);
   const normal=s=>exact(s).replace(/[Х×]/g,'X').replace(/[^A-ZА-ЯЁ0-9+]/g,'');
   const index=rows.map(r=>[r,exact([r[0],r[1],r[2],caption(r),r[6]].join(' ')),r[3].map(normal),(r[8]??[]).map(normal)]);
@@ -117,6 +130,19 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
    family.hidden=maker.value!=='Blum';filterBlum.hidden=!family.hidden;
    blumNote.hidden=family.hidden;
    if(family.hidden)family.value='';
+   const selected=family.value;
+   refine.hidden=!['TANDEMBOX','LEGRABOX','METABOX'].includes(selected);
+   refine.style.display=refine.hidden?'none':'';
+   if(shown!==selected){
+    shown=selected;
+    const available=models.filter(r=>r[2].includes(selected)).map(labels);
+    narrow.forEach((select,i)=>{
+     select.length=1;
+     for(const label of [...new Set(available.map(a=>a[i]))].sort((a,b)=>a.localeCompare(b,'ru')))select.add(new Option(label,label));
+     select.selectedIndex=0;
+    });
+   }
+   const filterBox=!refine.hidden&&narrow.some(c=>c.value);
    page=start;const q=exact(synonyms.get(search.value.trim().toLowerCase())??search.value),hits=[];
    const series=family.value&&new RegExp('(^|[^A-Z])'+family.value+'([^A-Z]|$)');
    const key=normal(q);
@@ -125,6 +151,7 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
        blocked.checked&&!restrictions.has(r[9])||
        ready.checked&&(!verified.length||key&&codes.includes(key)&&!verified.includes(key))||
        !t.includes(q)&&(!key||!(ready.checked?verified:codes).some(c=>c.includes(key))))continue;
+    if(filterBox&&(!/^(tb|lb|mb)-/.test(r[9])||narrow.some((c,i)=>c.value&&labels(r)[i]!==c.value)))continue;
     hits.push([r,(q&&verified.includes(key)?16:q&&codes.includes(key)?8:0)+(p.brands[r[1]]===r[0]?2:0)+Number(r[5])]);
    }
    hits.sort((a,b)=>b[1]-a[1]);results.replaceChildren();nav.replaceChildren();
@@ -137,15 +164,19 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
     description.append(el('small',[brand,source&&source!==brand?'Поставщик '+source:'',how==='Папка марки'?'Марка по папке':'',kind,reason?'Замена ограничена':verified.length?'Проверено в БАЗИСе':ref?'В конструкторе':'Справочно'].filter(Boolean).join(' · ')),el('strong',name));
     if(brand==='Blum'&&verified.length){
      const preview=el('img');
-     const series=verified[0].startsWith('7')?'movento':'tandem';
+     const box=({tb:'tandembox',lb:'legrabox',mb:'metabox'})[flag?.split('-')[0]];
+     const series=box??(verified[0].startsWith('7')?'movento':'tandem');
      preview.src='/account/planner/drawer-kit-photos/blum-'+series+'.jpg';
      preview.alt='Фото серии '+series.toUpperCase();preview.title=preview.alt;preview.loading='lazy';
-     preview.dataset.source='https://www.blum.com/gb/en/products/runnersystems/'+series+'/'+(series==='tandem'?'programme':'overview')+'/';
+     preview.dataset.source=box?{"tandembox":"https://www.blum.com/eu/en/products/boxsystems/tandembox/tandembox-antaro/programme/","legrabox":"https://www.blum.com/gb/en/products/boxsystems/legrabox/programme/index.html","metabox":"https://www.blum.com/eu/en/products/boxsystems/metabox/programme/"}[box]:'https://www.blum.com/gb/en/products/runnersystems/'+series+'/'+(series==='tandem'?'programme':'overview')+'/';
      preview.style.cssText='float:left;width:90px;height:68px;object-fit:contain;margin:0 12px 4px 0;border-radius:6px';
      description.prepend(preview);
+     if(box)description.append(el('small','Фото серии · перед серией проверьте пробный ящик'));
+     else{
      description.append(el('small','Фото серии · '+(/TIP-ON/i.test(name)?'Открывание нажатием':'С доводчиком')));
      const factory=/^Направляющие Movento L=(450|500) /.test(name);
      description.append(el('small',factory?'Собирали в цехе · Martin Forest':'ЛДСП 18 мм · перед серией проверьте пробный ящик'));
+     }
     }
     if(note){
      const hint=el('small',note);

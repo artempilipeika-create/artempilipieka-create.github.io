@@ -1129,7 +1129,13 @@ class FurnitureItem(StrictModel):
             duct_side=group and group.spec.kitchenVent and self.blank_axis=='side' and re.fullmatch(r'vent-(?:mezz-)?[lr][0-4]',key)
             hood_shelf=group and group.spec.kitchenHood and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-(?:hood-floor|vent)-(?:left|right)(?:-[0-3])?',key)
             short_toe=self.kitchen_trim and self.kitchen_trim.part==-1 and self.item_id.endswith(':kitchen-toe')
-            if w<(10 if short_toe else 40) and not cap_upright and not quadro_strip:
+            short_box_back=False
+            if group and self.blank_axis=='back' and w==55-self.blank_thickness_mm and (rear:=re.fullmatch(r'drawer-(\d+)-(\d+)-rear',key)):
+                slot,index=map(int,rear.groups())
+                banks=group.spec.drawerBanks or []
+                faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
+                short_box_back=index<len(faces) and (faces[index].system or '').startswith(('lb-n-','mb-n-'))
+            if w<(10 if short_toe else 40) and not cap_upright and not quadro_strip and not short_box_back:
                 raise ValueError('Ширина заготовки от 40 мм.')
             bay_shelf=group and group.spec.kitchenDryer and group.spec.kitchenDryer.side and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-dryer-(?:floor|[0-4])', key)
             pad = group and group.spec.coupeMS161 and re.fullmatch(r'drawer-(\d+)-spacer-(left|right)-(nose|heel)', key)
@@ -1723,11 +1729,14 @@ class Scene(StrictModel):
     def check_hettich_boards(self):
         items={it.item_id:it for it in self.items}
         for floor in self.items:
-            if not (install:=floor.drawer_kit) or not (install.system.startswith(('ht-','av-')) or METAL_DRAWER_KITS.get(install.system,{}).get('stock')==18):
+            if not (install:=floor.drawer_kit) or not (install.system.startswith(('ht-','av-','tb-','lb-','mb-')) or METAL_DRAWER_KITS.get(install.system,{}).get('stock')==18):
                 continue
             kit=metal_drawer_kit(install.system,install.depth,install.height)
             opening=floor.width+kit['boards']['bottom']['deduction']
             stock=METAL_DRAWER_KITS[install.system].get('stock',16)
+            blum_box=METAL_DRAWER_KITS[install.system].get('box')
+            if blum_box and (opening%1 or not kit['minWidth']<=opening<=kit['maxWidth']):
+                raise ValueError('Проверьте ширину проёма для выбранного ящика Blum.')
             if stock==18 and (opening%1 or not kit['minWidth']<=opening<=kit['maxWidth']):
                 raise ValueError('MOVENTO · нужен проём от 364 до 964 мм с шагом 1 мм.')
             if opening<kit['minWidth']:
@@ -1739,7 +1748,9 @@ class Scene(StrictModel):
                 if (not panel or panel.blank_axis!=axis or panel.blank_thickness_mm!=(p['h'] if role=='bottom' else stock)
                         or panel.width!=(stock if side else opening-p['deduction']) or panel.height!=p['h'] or panel.depth!=p['d']):
                     raise ValueError('Размеры деталей ящика не соответствуют артикулу. Пересоберите ящик.')
-                if stock==18:
+                if blum_box and panel.blank_machining:
+                    raise ValueError('Обработка короба Blum уже задана фрагментом БАЗИС.')
+                if stock==18 and not blum_box:
                     cuts=panel.blank_machining or []
                     if (len(cuts)!=int(side) or side and (cuts[0].kind!='rabbet' or cuts[0].edge!='y0'
                             or cuts[0].width!=9 or cuts[0].depth!=2 or cuts[0].face!=int(role=='side-right'))

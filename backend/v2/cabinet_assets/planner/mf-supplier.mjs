@@ -68,5 +68,5 @@ export function runnerInfo(fit){
  const board=fit.kit.boards?.bottom;
  const codes=[...new Set((fit.kit.hardware||[]).filter(r=>r.article&&/^(направляющ|система ящиков|ящик )/i.test(r.name)).map(r=>r.article))];
  const size=board&&Number.isFinite(fit.mountWidth-board.deduction)&&Number.isFinite(board.d)?+(fit.mountWidth-board.deduction).toFixed(2)+' × '+board.d+' мм':'';
- return {size,codes};
+ return {size,codes:fit.kit.pilots?[fit.kit.hardware[0].article.split(/\s/)[0]]:codes};
 }

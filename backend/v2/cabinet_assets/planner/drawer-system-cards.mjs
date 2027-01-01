@@ -5,15 +5,18 @@ const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:t
 const root='/account/planner/';
 export function drawerSeriesPhoto(key){
  const photo=metalDrawerSystems[key]?.photo;
- if(key.startsWith('blum-'))return root+'drawer-kit-photos/'+photo+'.jpg';
+ if(key.startsWith('blum-')||metalDrawerSystems[key]?.box)return root+'drawer-kit-photos/'+photo+'.jpg';
  if(photo)return root+'drawer-kit-photos/'+photo+'.png';
  if(key.startsWith('legrabox'))return root+'drawer-kit-photos/'+key+'.jpeg';
  if(key.startsWith('aq'))return root+'drawer-kit-photos/aq.webp';
  return root+'drawer-kit-photos/slimbox.webp';
 }
-export const drawerMaker=id=>id.startsWith('av-')||id.startsWith('ht-')?'Hettich':id.startsWith('legrabox')||id.startsWith('blum-')?'Blum':id.startsWith('aq-')?'Westline':id.startsWith('slimbox')?'AKS':'';
+export const drawerMaker=id=>id.startsWith('av-')||id.startsWith('ht-')?'Hettich':id.startsWith('legrabox')||id.startsWith('blum-')||metalDrawerSystems[id]?.box?'Blum':id.startsWith('aq-')?'Westline':id.startsWith('slimbox')?'AKS':'';
 function filterCards(box){
  const maker=box.dataset.filterMaker||'';
+ const tabs=box.querySelector('[data-blum-series]');
+ if(tabs){tabs.hidden=maker!=='Blum';tabs.style.display=tabs.hidden?'none':'';}
+ const series=maker==='Blum'?box.dataset.blumFilter:'';
  const finishes=box.querySelector('[data-drawer-finishes]');
  if(finishes){finishes.hidden=maker!=='Hettich';finishes.style.display=finishes.hidden?'none':'';}
  const value=maker==='Hettich'?box.dataset.finishFilter:'';
@@ -21,6 +24,7 @@ function filterCards(box){
   const unavailable=card.dataset.unavailable==='true';
   card.hidden=(unavailable&&card.getAttribute('aria-pressed')!=='true')||
     Boolean(maker&&drawerMaker(card.dataset.drawerSystem)!==maker)||
+    Boolean(series&&!(metalDrawerSystems[card.dataset.drawerSystem]?.name??'').toUpperCase().includes(series==='TANDEM'?'TANDEM ':series))||
     Boolean(value&&!metalDrawerSystems[card.dataset.drawerSystem]?.finish.startsWith(value));
   card.style.display=card.hidden?'none':'';
  }
@@ -85,7 +89,7 @@ export function updateDrawerSystemFits(box,fit){
     // For example, a 500 mm pin has no exact match in the 551H range.
     // Preview a new length only on an alternative card. Never mutate the
     // selected drawer or an explicitly requested SKU when it does not fit.
-    if(!adjustable.has(box)||metalDrawerSystems[key]?.stock!==18||card.getAttribute('aria-pressed')==='true')throw problem;
+    if(!adjustable.has(box)||(metalDrawerSystems[key]?.stock!==18&&!metalDrawerSystems[key]?.box)||card.getAttribute('aria-pressed')==='true')throw problem;
     choice=fit(key,null);
     card.dataset.proposedLength=String(choice.kit.length);
    }
@@ -102,7 +106,11 @@ export function updateDrawerSystemFits(box,fit){
     if(size)detail.textContent+=' · дно '+size;
     if(back)detail.textContent+=' · задняя стенка '+back;
    }
-   if(choice.product.stock===18){
+   if(choice.product.box){
+    detail.textContent+=' · дно '+size+' · задняя стенка '+drawerBoardText(choice).back;
+    if(choice.product.series==='METABOX')detail.textContent+=' · ход на экране условный, 75%';
+    if(choice.kit.fragment.faceGap)detail.textContent+=' · зазор '+choice.kit.fragment.faceGap+' мм';
+   }else if(choice.product.stock===18){
     detail.textContent+=choice.kit.shop?' · Собирали в цехе':' · Проверено в БАЗИСе · Нужна пробная сборка';
     if(/^blum-tandem-55[01]/.test(choice.system))detail.textContent+=' · ход на экране условный, 75%';
     if(choice.kit.spring)detail.textContent+=' · '+choice.kit.spring;
@@ -143,6 +151,17 @@ export function drawerSystemCards(parent,{inside=false,selected='',apply,wood=tr
    filters.append(b);
   }
   box.append(filters);
+ }
+ if(makers.includes('Blum')){
+  const row=el('div');row.dataset.blumSeries='';row.className='drawer-maker-filter';row.hidden=true;row.style.display='none';
+  row.setAttribute('role','group');row.setAttribute('aria-label','Серия Blum');
+  for(const series of ['','TANDEMBOX','LEGRABOX','METABOX','MOVENTO','TANDEM']){
+   if(series&&!products.some(([,p])=>p.name.toUpperCase().includes(series==='TANDEM'?'TANDEM ':series)))continue;
+   const b=el('button',series||'Все серии');b.type='button';b.setAttribute('aria-pressed',String(!series));
+   b.onclick=()=>{box.dataset.blumFilter=series;for(const c of row.children)c.setAttribute('aria-pressed',String(c===b));filterCards(box)};
+   row.append(b);
+  }
+  box.append(row);
  }
  if(makers.includes('Hettich')){
   const row=el('div');row.dataset.drawerFinishes='';row.className='drawer-maker-filter';row.hidden=true;row.style.display='none';

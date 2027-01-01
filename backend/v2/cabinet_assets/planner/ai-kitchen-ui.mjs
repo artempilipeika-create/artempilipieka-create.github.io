@@ -3,9 +3,10 @@ import {metalDrawerSystems,drawerKit} from './workshop-drawer-kits.mjs';
 function drawerStock(f,bank){
  const source=bank?.faces.map(face=>face.metal?.system)??f.drawerSystems?.slice(0,f.workshop?.drawers)??[];
  const movento=source.some(key=>key?.startsWith('blum-'));
+ const boxes=source.some(key=>metalDrawerSystems[key]?.box&&metalDrawerSystems[key].stock===18);
  const other=Boolean(f.hiddenDrawer||f.sinkDrawer||['pantry','drawer-doors'].includes(f.kitchenSample)||
-  source.some(key=>key&&!key.startsWith('blum-'))||!movento&&f.drawerSeries);
- return {movento,other};
+  source.some(key=>key&&metalDrawerSystems[key]?.stock!==18)||!movento&&!boxes&&f.drawerSeries);
+ return {movento,other,boxes};
 }
 const moventoStock='Blum · Дно, боковины и задняя стенка из ЛДСП 18 мм в декоре корпуса. Четверть 9 × 2 мм, отверстия под зацепы Ø5 × 10 мм.';
 import {kitchenSamples,startSample,sampleMessage,sampleSystems} from './kitchen-samples.mjs';
@@ -1211,6 +1212,7 @@ export class AIKitchenUI{
     grid.append(list);
     const stock=drawerStock(f,actual);
     if(stock.movento)list.append(el('p',moventoStock));
+    if(stock.boxes)list.append(el('p','Дно и задняя стенка 18 мм в декоре корпуса. Обработка по выбранной модели Blum.'));
     if(stock.other&&!f.materials.drawer){
      const notice=el('div');notice.className='ai-span';
      notice.append(el('p',stock.movento?'ЛДСП 16 мм можно выбрать для остальных комплектов. Настройка не меняет короб MOVENTO.':'Авто: ЛДСП 16 мм по цвету каждого комплекта. При необходимости выберите свой материал.'),
@@ -1585,6 +1587,7 @@ export class AIKitchenUI{
    else grid.append(el('p','Корпус: '+(this.app.adapter.material(f.materials.body)?.name??'Белый 605 PO')));
    const stock=drawerStock(f);
    if(stock.movento)grid.append(el('p',moventoStock));
+   if(stock.boxes)grid.append(el('p','Дно и задняя стенка 18 мм в декоре корпуса. Обработка по выбранной модели Blum.'));
    if(stock.other){
     if(stock.movento)grid.append(el('p','Настройка ЛДСП 16 мм относится только к остальным комплектам.'));
     if(f.drawerSystems?.some(s=>s?.startsWith('av-77')))grid.append(el('p','AvanTech YOU H77 · дно Extravert 8 мм под цвет ящика. Декор 16 мм применяется к задней стенке.'));

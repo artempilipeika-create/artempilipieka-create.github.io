@@ -24,13 +24,33 @@ def test_directory_has_no_source_paths():
 def test_blum_assembly_status_never_spreads_to_shelves_or_sibling_models():
     rows=[row for row in json.loads(catalogue()) if row[0]=='Blum']
     assert len(rows)==2359
-    kits=[r for r in rows if r[8]]
+    kits=[r for r in rows if r[8] and len(r)==9]
     assert len(kits)==79
     assert len({sku for r in kits for sku in r[8]})==64
     assert all(r[5] and len(r[8])==1 and 'полка' not in r[2].lower() and 'Внутр.' not in r[2] for r in kits)
     assert sum('550F3000T' in r[8] for r in rows)==1
     assert sum('760H5000S' in r[8] for r in rows)==2
 
+
+def test_blum_box_directory_uses_exact_kit_rows_and_only_runner_or_side_skus():
+    from backend.v2.assistant_model import METAL_DRAWER_KITS as products
+    rows=[r for r in json.loads(catalogue()) if r[0]=='Blum']
+    seen=set()
+    for key,product in products.items():
+        if not product.get('box'):
+            continue
+        for kit in product['sizes'][0]['kits']:
+            pos=kit['row']
+            assert pos not in seen
+            seen.add(pos)
+            row=rows[pos]
+            assert row[9]==key and row[5] and row[8][0]==kit['hardware'][0]['article'].split()[0]
+            assert product['name'] in row[2] and product['finish'] in row[2]
+            assert all(code[4:7]==str(kit['length']) for code in row[8])
+            assert kit['fragment']['original']==kit['fragment']['sha']
+            assert kit['boards']['bottom']['h']==kit['boards']['rear']['d']==product['stock']
+    assert len(seen)>500
+    assert not any(r[8] for r in rows if 'мойку' in r[2])
 
 def test_mounting_notes_are_scoped_to_native_assembly():
     rows = json.loads(catalogue())
@@ -40,6 +60,9 @@ def test_mounting_notes_are_scoped_to_native_assembly():
         if len(row) == 9:
             continue
         assert len(row) == 10
+        if row[0]=='Blum' and row[9].startswith(('tb-','lb-','mb-')):
+            assert row[5] and row[8] and 'ЛДСП' in row[2]
+            continue
         if row[9] in restricted or row[9] == 'kd16':
             assert not row[8]
         else:

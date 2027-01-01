@@ -77,6 +77,10 @@ def hardware_catalogue():
                     if code == '770F5002S Z R+L V1 OG-M':
                         continue  # Purchased as two sides and covers in purchasing_rows().
                     add(code, item['name'], 'stock' if rates.get(code,{}).get('stockMm') else item['unit'])
+    for item in read('blum-boxes')['hardware']:
+        code = ' '.join((item.get('article') or '').split())
+        if code != '770F5002S Z R+L V1 OG-M':
+            add(code, item['name'], 'stock' if rates.get(code,{}).get('stockMm') else item['unit'])
     for sku, rate in rates.items():
         if sku not in seen:
             unit = 'stock' if rate.get('stockMm') else 'set' if rate['unit'].startswith('компл') else 'pcs'

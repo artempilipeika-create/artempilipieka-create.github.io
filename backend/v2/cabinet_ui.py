@@ -187,7 +187,7 @@ def router(*,track_usage=False,planner_build=None):
     fitting_cards=json.loads((ASSETS/'wardrobe-fittings.json').read_text()).values()
     planner_files.update('wardrobe-fitting-photos/'+part['photo']+'.webp' for p in fitting_cards for part in (p,*p.get('components',[])) if 'photo' in part)
     planner_files.update({'wardrobe-ready-layouts.mjs', 'wardrobe-ready-ui.mjs', 'dresser-layout.mjs', 'dresser-ui.mjs', 'questionnaire-showroom.mjs',
-                          'desk-layout.mjs', 'furniture-picker.mjs','penal-fronts.mjs','workshop-drawer-kits.mjs','workshop-drawer-kits.json','hettich-drawers.mjs','hettich-drawers.json','blum-movento.json','drawer-kit-photos/blum-movento.jpg','drawer-kit-photos/blum-tandem.jpg',
+                          'desk-layout.mjs', 'furniture-picker.mjs','penal-fronts.mjs','workshop-drawer-kits.mjs','workshop-drawer-kits.json','hettich-drawers.mjs','hettich-drawers.json','blum-movento.json','blum-boxes.json','blum-boxes.mjs','drawer-kit-photos/blum-tandembox.jpg','drawer-kit-photos/blum-legrabox.jpg','drawer-kit-photos/blum-metabox.jpg','drawer-kit-photos/blum-movento.jpg','drawer-kit-photos/blum-tandem.jpg',
                           'sink-drawer.mjs','sink-drawer-native.mjs','sink-drawer-kits.json','sink-drawer-geometry.json',
                           'drawer-system-cards.mjs','photo-draft.mjs','photo-wardrobe.mjs','photo-layouts.mjs','photo-assembly.mjs','photo-dimensions.mjs','tall-cargo-kits.json','tall-cargo.mjs'})
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'tall-cargo-kits.json').read_text()).values())

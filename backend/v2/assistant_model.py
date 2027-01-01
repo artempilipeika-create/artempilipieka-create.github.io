@@ -717,12 +717,14 @@ class ShelfLevel(StrictModel):
 StrictMillimetres = Annotated[int, Field(strict=True)] | Annotated[float, Field(strict=True)]
 METAL_DRAWER_KITS = json.loads((ASSETS/'workshop-drawer-kits.json').read_text())
 
-def _hettich_drawers():
-    table=json.loads((ASSETS/'hettich-drawers.json').read_text(encoding='utf-8'))
+def _profile_drawers(filename):
+    table=json.loads((ASSETS/filename).read_text(encoding='utf-8'))
     for system,profile in table['products'].items():
         variants=[]
         for entry in profile['kits']:
             fragment=entry['fragment'].copy()
+            if profile.get('box'):
+                fragment['original']=fragment['sha']
             if 'guide' in fragment:
                 fragment['guide']=table['guides'][fragment['guide']]
             variants.append(dict(entry,fragment=fragment,boards=table['boards'][entry['boards']],
@@ -732,7 +734,8 @@ def _hettich_drawers():
                           photoSource=table['photos'][profile['photo']])
 
 
-METAL_DRAWER_KITS.update(_hettich_drawers())
+METAL_DRAWER_KITS.update(_profile_drawers('hettich-drawers.json'))
+METAL_DRAWER_KITS.update(_profile_drawers('blum-boxes.json'))
 METAL_DRAWER_KITS.update(json.loads((ASSETS/'blum-movento.json').read_text(encoding='utf-8')))
 
 

@@ -4,7 +4,8 @@ import {localPoint,worldPoint} from './blank-bindings.mjs';
 
 import movento from './blum-movento.json' with {type:'json'};
 
-const catalogue={...standard,...movento,...hettichDrawers};
+import {blumBoxes} from './blum-boxes.mjs';
+const catalogue={...standard,...movento,...hettichDrawers,...blumBoxes};
 export const metalDrawerSystems=catalogue;
 const matches=([lo,hi],value)=>value>lo&&value<=hi;
 
@@ -54,7 +55,7 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
   const found=kit?.missing?'Длина '+kit.length+' мм указана внешней ссылкой в БАЗИС.':'Доступная глубина '+Math.round(clearDepth)+' мм не подходит для этого комплекта.';
   throw Error(product.name+' · '+found);
  }
- if(product.stock===18&&(!Number.isInteger(mountWidth)||mountWidth<kit.minWidth||mountWidth>kit.maxWidth))
+ if((product.box||product.stock===18)&&(!Number.isInteger(mountWidth)||mountWidth<kit.minWidth||mountWidth>kit.maxWidth))
   throw Error(product.name+' · для короба Martin Forest нужен проём от '+kit.minWidth+' до '+kit.maxWidth+' мм с шагом 1 мм.');
  if(product.shelf&&mountWidth>kit.maxWidth)throw Error(product.name+' · для выдвижной полки нужен проём '+kit.minWidth+'–'+kit.maxWidth+' мм.');
  if(mountWidth<kit.minWidth||facadeHeight<kit.height){
@@ -70,7 +71,7 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
 // A full-length guide never follows the overall depth of the cabinet.
 export function drawerLengthLabel(fit){
  const {kit,system,availableDepth:clearDepth=fit.clearDepth,size}=fit;
- const article=system.startsWith('blum-')?kit.hardware[0].article:kit.fragment?.original?kit.hardware.slice(0,2).map(h=>h.article).join(' / '):(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
+ const article=kit.pilots?[...new Set(kit.hardware.flatMap((p,i)=>i?p.also??[]:[p.article.split(/\s/)[0]]))].join(' / '):system.startsWith('blum-')?kit.hardware[0].article:kit.fragment?.original?kit.hardware.slice(0,2).map(h=>h.article).join(' / '):(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
  const label=kit.length+' мм'+(article?' · арт. '+article:'');
  if(system!=='legrabox-c'&&system!=='legrabox-inner-c'&&system!=='legrabox-inner-m'&&!system.startsWith('aq-inner-'))return label;
  const next=size.kits.find(k=>k.length===550);
@@ -108,6 +109,15 @@ export function nativeMetalDrawers(items,resolveMaterial){
   if(!thin&&(Number(floorMaterial?.thickness)!==stock||Number(rearMaterial?.thickness)!==stock))
    throw Error(bottom.name+' · выберите материал ЛДСП '+stock+' мм для дна и задней стенки.');
   const rotation=bottom.rotation??0,p=localPoint(bottom,rotation);
+  if(product.box){
+   const w=bottom.width+bone.deduction;
+   if(!Number.isInteger(w)||w<kit.minWidth||w>kit.maxWidth||
+      [bottom,rear].some((part,i)=>{
+       const b=i?kit.boards.rear:bone;
+       return part.blank_thickness_mm!==stock||part.width!==w-b.deduction||part.height!==b.h||part.depth!==b.d||
+        part.blank_axis!==(i?'back':'horizontal')||part.blank_machining?.length;
+      }))throw Error('Blum · размеры или обработка короба изменены. Пересоберите комплект.');
+  }
   if(product.wooden){
    const opening=bottom.width+bone.deduction;
    if(stock===18&&(!Number.isInteger(opening)||opening<kit.minWidth||opening>kit.maxWidth))
@@ -140,14 +150,15 @@ export function nativeMetalDrawers(items,resolveMaterial){
    ...(product.hiddenOnly||bottom.assistant_carcass?.spec?.drawerBanks?.[0]?.hidden&&bottom.item_id.endsWith(':drawer-0-2-bottom')?{hidden_drawer:true}:{}),
    name:product.name+' · '+kit.length+' мм · '+bottom.name,blank_item_id:bottom.item_id,
    source_file:source.source,source_sha256:source.sha,source_default:{width:source.frame[0],height:source.frame[1],depth:source.frame[2]},
-   target:{width:bottom.width+bone.deduction,height:kit.fragment&&stock!==18?source.frame[1]:size.nativeHeight,depth},
+   target:{width:bottom.width+bone.deduction,height:kit.fragment&&(stock!==18||product.box)?source.frame[1]:size.nativeHeight,depth},
    position:{...worldPoint(centre,rotation),y:bottom.elevation_mm-bone.y},rotation,elastic_resize:true,
    ...(kit.fragment&&!kit.fragment.original?{runner_article:kit.hardware[0].article.split(/\s/)[0]}:{}),
    // For an ordinary FR3D the station maps the generic back-panel slot
    // (hdf) to "Задняя стенка", preserving the descriptor's actual 16 mm.
    material_assignments:thin?{body:floorMaterial,hdf:rearMaterial}:{body:floorMaterial,drawer:floorMaterial,...(product.wooden?{front:floorMaterial}:{})},
    ...(!product.wooden&&!thin?{metal_drawer_materials:{bottom:floorMaterial,rear:rearMaterial}}:{}),
-   production_note:[bottom.production_note,rear.production_note].filter(Boolean).join('\n')
+   production_note:[bottom.production_note,rear.production_note,product.box?
+     'Blum · '+kit.hardware[0].article.split(/\s/)[0]+' · '+product.finish+' · стойки от переднего торца '+kit.pilots.join(', ')+' мм · разметка Ø2 × 10 мм · проверить пробную сборку':''].filter(Boolean).join('\n')
   });
   // Quadro YOU is mounted in its own elastic fragment. Its rail axis is
   // measured from the lower face of the box envelope, not from the floor.

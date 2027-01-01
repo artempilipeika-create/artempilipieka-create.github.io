@@ -2181,6 +2181,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   }
   if(payload.items.some(row=>row.blum_hki||row.hf_generated||row.kitchen_loft_hardware==='compact'))payload.minimum_importer='9.9.120';
   if(payload.items.some(row=>row.blum_board||row.blum_rail))payload.minimum_importer='9.9.122';
+  if(payload.items.some(row=>row.source_file?.startsWith('MF123_')))payload.minimum_importer='9.9.123';
   const wardrobeIds=state.items.filter(it=>{
     const s=it.assistant_carcass?.spec;
     return ['divided','shelves'].includes(s?.recipe)&&!s.kitchenModel&&!s.dresser&&!s.desk;
@@ -2204,7 +2205,8 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   const adjusted=payload.items.filter(x=>x.construction?.native_adjustment);
   const guidance=[];
   if(reviewNote)guidance.push(reviewNote);
-  if(payload.minimum_importer==='9.9.122')guidance.push('MOVENTO / TANDEM · станция Martin Forest 9.9.122 или новее. Для новых комплектов проверьте пробный ящик до запуска в серию.');
+  if(payload.minimum_importer==='9.9.123')guidance.push('TANDEMBOX / LEGRABOX / METABOX · станция Martin Forest 9.9.123 или новее. Проверьте пробный ящик до запуска в серию.');
+  else if(payload.minimum_importer==='9.9.122')guidance.push('MOVENTO / TANDEM · станция Martin Forest 9.9.122 или новее. Для новых комплектов проверьте пробный ящик до запуска в серию.');
   else if(payload.minimum_importer==='9.9.119')guidance.push('Blum HS / HL top · используйте станцию Martin Forest 9.9.119 с монтажными файлами.');
   else if(payload.minimum_importer==='9.9.118')guidance.push('Blum HF top · используйте станцию Martin Forest 9.9.118 с монтажными файлами.');
   else if(payload.minimum_importer==='9.9.115')guidance.push('Откройте через станцию Martin Forest 9.9.115 с монтажными файлами HK top.');

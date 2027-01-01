@@ -1,4 +1,5 @@
 // Select only real 16 mm catalogue variants; a manual panel assignment wins.
+import {blumBoxes} from './blum-boxes.mjs';
 import {hettichDrawers} from './hettich-drawers.mjs';
 import catalogue from './workshop-drawer-kits.json' with {type:'json'};
 
@@ -8,8 +9,9 @@ const identity=m=>[m?.brand,m?.manufacturer,m?.name,m?.article,m?.decor,m?.code,
 export function drawerBoardFinish(system){
  if(system==='sink-white')return 'white';
  if(system==='sink-grey'||system==='sink-black')return 'grey';
- const finish=(hettichDrawers[system]??catalogue[system])?.finish||'';
- return /орион|серый|графит|антрацит|серебристый/i.test(finish)?'grey':/белый/i.test(finish)?'white':null;
+ if(blumBoxes[system]?.stock===18)return null;
+ const finish=(hettichDrawers[system]??blumBoxes[system]??catalogue[system])?.finish||'';
+ return /орион|серый|графит|антрацит|серебристый|карбон/i.test(finish)?'grey':/белый/i.test(finish)?'white':null;
 }
 export function chooseDrawerBoard(items,finish){
  if(!['white','grey'].includes(finish))return null;

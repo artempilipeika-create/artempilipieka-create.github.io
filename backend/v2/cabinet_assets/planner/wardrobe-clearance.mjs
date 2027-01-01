@@ -330,7 +330,7 @@ export function drawerStroke(items,id,key){
   const {system,depth,height}=floor.drawer_kit;
   const length=drawerKit(system,depth,height).kit?.length??0;
   // Partial-extension preview only. Never shorten the stock or mounting depth.
-  return /^blum-tandem-55[01]/.test(system)?length*.75:length;
+  return /^(blum-tandem-55[01]|mb-)/.test(system)?length*.75:length;
  }
  const side=items.find(it=>it.assistant_carcass?.group_id===id&&it.item_id===id+':drawer-'+key+'-side-left');
  if(!side)return 0;

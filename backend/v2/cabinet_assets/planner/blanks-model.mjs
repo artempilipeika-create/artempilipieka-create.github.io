@@ -85,7 +85,9 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
    /^drawer-(\d+)-(\d+)-front$/.exec(key);
   const bank=strip&&spec?.drawerBanks?.[+strip[1]];
   const quadroStrip=bank?.kind==='internal'&&['ht-q25-shelf-i','ht-q25hd-shelf-i'].includes(bank.faces?.[+strip[2]]?.system);
-  const minWidth=toe?10:key==='trim-cap-upright'?22:quadroStrip?38:40;
+  const short=/^drawer-(\d+)-(\d+)-rear$/.exec(key);
+  const box=short&&spec?.drawerBanks?.[+short[1]]?.faces?.[+short[2]]?.system;
+  const minWidth=short&&b.axis==='back'&&/^(lb|mb)-n-/.test(box)&&b.width===55-b.thickness?b.width:toe?10:key==='trim-cap-upright'?22:quadroStrip?38:40;
   const kitchenFascia=b.axis==='front'&&/^kitchen-fascia-\d+$/.test(input.item_id);
   const bayShelf=b.axis==='horizontal'&&/^shelf-dryer-(?:floor|[0-4])$/.test(key);
   const turnPart=/^corner-(strip-edge-(body|face|end)|insert-(top|bottom))$/.test(key);
@@ -95,7 +97,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const minLength=toeReturn?57:toeEnd?(b.length===18?18:40):key==='oven-fixed'&&b.axis==='front'?40:/^vent-(?:mezz-)?[lr]\d$/.test(key)?40:bayShelf||/^shelf-(?:hood-floor|vent)-(?:left|right)(?:-\d+)?$/.test(key)?80:trimFace||returnStrip||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
   const drawerFace=b.axis==='front'&&(input.blank_edge_pull||drawerMember(input.item_id,'\\d+-face'));
   const mv=b.thickness===18&&/^drawer-(\d+)-(\d+)-(side-left|side-right|rear|bottom)$/.exec(key);
-  const workshopDrawer=mv&&spec?.drawerBanks?.[+mv[1]]?.faces?.[+mv[2]]?.system?.startsWith('blum-')&&onHalfMm(b.elevation);
+  const workshopDrawer=mv&&spec?.drawerBanks?.[+mv[1]]?.faces?.[+mv[2]]?.system?.match(/^(blum|tb|mb)-/)&&onHalfMm(b.elevation);
   const metalBoard=workshopDrawer||b.thickness===8&&drawerBottom(input.item_id)&&onHalfMm(b.elevation)||b.thickness===16&&(drawerMember(input.item_id,'\\d+-(bottom|rear)')||/^sink-(base|bridge|(left|right)-(bottom|rear))$/.test(key));
   const applianceShelf=/^(oven-support|micro-support|appliance-cap|appliance-back-(upper|lower)|appliance-insert)$/.test(key);
   const precise=value=>Number.isFinite(value)&&Math.abs(value*1000-Math.round(value*1000))<.000001;
