@@ -61,6 +61,7 @@ export const CARCASSES=Object.freeze([
 ]);
 
 import {SLIDING_RESERVE} from './modus-ms161.mjs';
+import {singleChoice} from './aventos-single.mjs';
 import {hfChoice,hfLeaves} from './hf-top.mjs';
 import {hkChoice} from './hk-top.mjs';
 export function carcassSpec(input={}){
@@ -69,6 +70,7 @@ export function carcassSpec(input={}){
   const s={recipe:recipe.id,width:recipe.w,height:recipe.h,depth:recipe.d,thickness:18,
     shelves:recipe.shelves,sections:recipe.sections,back:recipe.back,elevation:0,
     shelfSetback:designShelfSetback(input),shelfGap:designShelfGap(input),edgeThickness:1,edgePolicy:'front',...input};
+  if(s.kitchenSingle)singleChoice(s);
   if(s.kitchenHF)hfChoice(s);
   if(s.kitchenHK)hkChoice(s);
   if(s.coupeMS161){
@@ -145,7 +147,7 @@ export function buildCarcass(input={},options={}){
   if(stepped)widths[0]=insideWidth;
   if(s.drawerBanks?.some(b=>b?.layout))s.drawerBanks=fitNicheBanks(s,s.drawerBanks);
   const {doors:flatDoors,banks,runs}=fittedLayout(s,widths,options);
-  const leaves=s.kitchenHF?hfLeaves(s,flatDoors):flatDoors;
+  const leaves=s.kitchenHF?hfLeaves(s,flatDoors):s.kitchenSingle?flatDoors.map(p=>({...p,faceOffset:19.5,label:'Blum '+s.kitchenSingle.family+' top · подъёмный фасад'})):flatDoors;
   const envelope=surroundLayout(s,{doors:leaves,banks},options);
   const extension=key=>s.surround?.upper&&!s.surround.upper.sharedSides?0:envelope.extensions[key]??0;
   const recessed=leaves.filter(d=>d.faceOffset<=0);
@@ -553,7 +555,7 @@ export function buildCarcass(input={},options={}){
        throw Error('Для складной пары выберите одну основную дверь и корпус 18 мм без боковой планки со стороны сгиба.');
       const width=door.width+(fold?foldExtension:0),center=door.left+door.width/2-W/2+(fold?sign*foldExtension/2:0);
       if(fold&&width>600)throw Error('С учётом выноса 50 мм основная дверь шире 600 мм на '+(width-600)+' мм. Уменьшите корпус.');
-      if(!s.kitchenHK&&!s.kitchenHF)hingeLoad(width,door.height,special?Math.max(s.front.massKg??0,specialMass(special,width,door.height)):s.front.massKg,door.frame,vmud(s),special?'Blum':'AKS',s.front.hinges?.[door.key]?.modusHandle);
+      if(!s.kitchenHK&&!s.kitchenHF&&!s.kitchenSingle)hingeLoad(width,door.height,special?Math.max(s.front.massKg??0,specialMass(special,width,door.height)):s.front.massKg,door.frame,vmud(s),special?'Blum':'AKS',s.front.hinges?.[door.key]?.modusHandle);
       const pull=handlePlacement(door,s.front.handles?.[door.key],s.elevation+legHeight+door.bottom);
       if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge,s.kitchenModel))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
       const row=door.key.includes('upper-')?' верхний':door.key.includes('lower-')?' нижний':'';

@@ -1,0 +1,68 @@
+{
+  "22S3501": {
+    "file": "MF_HStop_22S3501_0866311a75d8.fr3d",
+    "sha": "0866311a75d84e4db1894914290bb118b793880e162fe9c982dcde096e9a882e",
+    "family": "HS",
+    "role": "arm"
+  },
+  "22S2201": {
+    "file": "MF_HStop_22S2201_b93ae945c24f.fr3d",
+    "sha": "b93ae945c24f037e078e2539e142420ab4561fb0c1138a47bb5ce5ce3c5278eb",
+    "family": "HS",
+    "role": "lift"
+  },
+  "22S2501": {
+    "file": "MF_HStop_22S2501_fb045551ce1c.fr3d",
+    "sha": "fb045551ce1cd3ac20301a04eedf1b069e84c905fdf4480e57f05fd1d8a492f5",
+    "family": "HS",
+    "role": "lift"
+  },
+  "22S2801": {
+    "file": "MF_HStop_22S2801_1379582e6b20.fr3d",
+    "sha": "1379582e6b20c19303ebca10ba8945f430ea0f563c32f3901f6026fe5ace7f18",
+    "family": "HS",
+    "role": "lift"
+  },
+  "22L3201": {
+    "file": "MF_HLtop_22L3201_b22ba6f25f25.fr3d",
+    "sha": "b22ba6f25f25f21630392ebe3b6fb8402a33f7075cf94a262bb8ab695a8f851a",
+    "family": "HL",
+    "role": "arm"
+  },
+  "22L3501": {
+    "file": "MF_HLtop_22L3501_6642539ee5d6.fr3d",
+    "sha": "6642539ee5d6ad1f675ace98b53950d2da464bb94ab430d53cca461b2dde4c6a",
+    "family": "HL",
+    "role": "arm"
+  },
+  "22L3801": {
+    "file": "MF_HLtop_22L3801_572cb4c57baf.fr3d",
+    "sha": "572cb4c57bafa49b38d8e29984f954e6f162011b56f50d54c126feab045ac64b",
+    "family": "HL",
+    "role": "arm"
+  },
+  "22L3901": {
+    "file": "MF_HLtop_22L3901_f1fb76d6e8ac.fr3d",
+    "sha": "f1fb76d6e8aca84b6a4ee4ce27b543aacb967ab7d2f1dfe6dbad258ed6d22a6e",
+    "family": "HL",
+    "role": "arm"
+  },
+  "22L2201": {
+    "file": "MF_HLtop_22L2201_32e75f010595.fr3d",
+    "sha": "32e75f0105955587e9cd9c4c3d6350b5cb67fcf58c8620d7c68596b968574ec5",
+    "family": "HL",
+    "role": "lift"
+  },
+  "22L2501": {
+    "file": "MF_HLtop_22L2501_ab6ab8d849c6.fr3d",
+    "sha": "ab6ab8d849c6576ebac88b2c3e191245c29e985324b4968eb28f68c1536b4163",
+    "family": "HL",
+    "role": "lift"
+  },
+  "22Q1076U": {
+    "file": "MF_HLtop_22Q1076U_5407834b832c.fr3d",
+    "sha": "5407834b832c7632d5aa4d1fc0bb380829137d0fa8f1379a6dd77b1bdd8bed9a",
+    "family": "HL",
+    "role": "stabiliser"
+  }
+}

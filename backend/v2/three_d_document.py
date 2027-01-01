@@ -785,6 +785,18 @@ def _panel_hardware(it):
         return [_row(AKS_PUSH[article]['name'],1,'pcs',article)],note
     if it.get('blank_axis')=='front' and spec.get('front') and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key):
         if spec.get('kitchenModel')=='wall-loft':
+            if single:=spec.get('kitchenSingle'):
+                from .assistant_model import single_lift_parts
+                lift,arm=single_lift_parts(spec['width'],spec['height'],**single)
+                rows=[_row('Blum AVENTOS '+single['family']+' top · силовой механизм',2,'pcs',lift),
+                      _row('Blum · рычаг',2,'pcs',arm),
+                      _row('Blum · крепление фасада',2,'pcs','20S4201')]
+                if single['family']=='HL':
+                    rows.extend([_row(f"Blum HL top · рез {spec['width']-151} мм",1,'pcs','22Q1076U'),
+                                 _row('Blum · держатель',1,'pcs','22Q0002'),
+                                 _row('Blum · заглушка',2,'pcs','22Q0003'),
+                                 _row('Blum · компенсатор',1,'pcs','22Q0004')])
+                return rows,None
             if hf:=spec.get('kitchenHF'):
                 from .assistant_model import hf_top_parts
                 lift,arm,n=hf_top_parts(spec['width'],spec['height'],hf['gramsM2'],hf['handleG'])

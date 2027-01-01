@@ -39,7 +39,7 @@ const mezzSide=it=>/^mezz-door-(?:[12]-)?(left|right)$/.exec(leafKey(it))?.[1];
 const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSide(leafKey(it))||
  mezzSide(it)&&(it.assistant_carcass.spec.liftFront??it.assistant_carcass.spec.surround?.upper)?.opening==='lift';
 export const viewingDoor=it=>doorSide(leafKey(it))||mezzSide(it);
-export const viewingDoorLabel=it=>it.assistant_carcass?.spec?.kitchenHF?'Blum HF top · складной фасад':mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);
+export const viewingDoorLabel=it=>it.assistant_carcass?.spec?.kitchenSingle?'Blum '+it.assistant_carcass.spec.kitchenSingle.family+' top':it.assistant_carcass?.spec?.kitchenHF?'Blum HF top · складной фасад':mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);
 export function angleLimit(it){
  if(it?.assistant_carcass?.spec?.kitchenHF)return 88;
  const choice=it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)];
@@ -59,7 +59,9 @@ export function foldPose(main,width,degrees){
  return {a,dx:p.dx+(c-1)*hingeX+s*hingeZ+(u-1)*x+v*z,
   dz:p.dz-s*hingeX+(c-1)*hingeZ-v*x+(u-1)*z};
 }
+import {singlePose} from './aventos-single.mjs';
 export function hingePose(it,degrees,downward=false){
+ if(it.assistant_carcass?.spec?.kitchenSingle)return singlePose(it.assistant_carcass.spec,degrees);
  // Optional viewing pose only. No hinge or drilling assembly is inferred.
  if(downward){
   const pitch=degrees*rad,z=it.depth/2;

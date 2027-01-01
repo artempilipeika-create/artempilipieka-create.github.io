@@ -1,3 +1,4 @@
+import {singleChoice} from './aventos-single.mjs';
 import * as THREE from './vendor/three.module.js';
 import {loftHardwarePoints} from './kitchen-loft-hardware.mjs';
 
@@ -10,6 +11,23 @@ export function buildLoftHardware(factory,group,door,rows,ghost){
   mesh.raycast=()=>{};
   return mesh;
  };
+ if(rows[0].kitchen_loft_hardware==='single-top'){
+  const spec=door.assistant_carcass.spec,r=singleChoice(spec);
+  const box=(article,mat,...dims)=>attach(factory.box(group,mat,...dims,null,ghost),article);
+  const links=[];
+  for(const sign of [-1,1]){
+   const x=sign*(spec.width/2-30.5);
+   const fixed=box(r.lift,'shelfSupport',25,101,255,x,spec.height-20-96,-142);
+   const moving=box('20S4201','slideSteel',19,116,7,x,spec.height-20-r.z-48,-13);
+   const main=box(r.arm,'slideSteel',10,1000,14,0,0,0);
+   links.push({fixed,moving,main,rod:null,shift:0,base:fixed.position.clone(),face:moving.position.clone(),hf:true});
+  }
+  if(r.bar){
+   const bar=box('22Q1076U','slideSteel',r.bar,13,13,0,spec.height-35,-70);
+   group.userData.liftBar={bar,rest:bar.position.clone()};
+  }
+  group.userData.loftHardware=links;poseLoftHardware(group,0,0,0);return;
+ }
  if(rows[0].kitchen_loft_hardware==='hf-top'){
   const spec=door.assistant_carcass.spec,high=spec.height>=520;
   const box=(article,mat,...dims)=>attach(factory.box(group,mat,...dims,null,ghost),article);
@@ -64,6 +82,11 @@ export function poseLoftHardware(group,pitch,dy,dz){
  const hardware=group.userData.loftHardware;
  if(!hardware)return;
  const offset=new THREE.Vector3(0,dy,dz),base=new THREE.Vector3(),tip=new THREE.Vector3(),ray=new THREE.Vector3();
+ const stab=group.userData.liftBar;
+ if(stab){
+  stab.bar.position.copy(stab.rest).sub(offset).applyAxisAngle(axis,-pitch);
+  stab.bar.rotation.x=-pitch;
+ }
  for(const h of hardware){
   h.fixed.position.copy(h.base).sub(offset).applyAxisAngle(axis,-pitch);
   h.fixed.rotation.x=-pitch;

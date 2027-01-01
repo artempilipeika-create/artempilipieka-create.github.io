@@ -1,3 +1,4 @@
+import {singleLabel,singleParts,singleValid} from './aventos-single.mjs';
 import {hfLabel,hfParts,checkHFPart} from './hf-top.mjs';
 import {hkLabel,hkParts,checkHKPart} from './hk-top.mjs';
 import prime from './wardrobe-prime-hinges.json' with {type:'json'};
@@ -109,6 +110,10 @@ export function isLoftFront(door){
 export function loftFragmentIssue(parts){
  for(const row of parts){
   if(!row.host_blank_id||!row.joined_panel_id)return 'Проверьте крепление механизма к обеим деталям.';
+  if(row.kitchen_loft_hardware==='single-top'){
+   if(!singleValid(row))return 'AVENTOS · не совпадают комплект или проём шкафа.';
+   continue;
+  }
   if(row.kitchen_loft_hardware==='hf-top'){
    if(!checkHFPart(row))return 'HF top · не совпадают артикул, сторона или монтажный файл.';
    continue;
@@ -141,6 +146,7 @@ export function springPlan(spec){
 }
 
 export function loftHardwareNote(spec){
+ if(spec.kitchenSingle)return singleLabel(spec);
  if(spec.kitchenHF)return hfLabel(spec);
  if(spec.kitchenHK)return hkLabel(spec);
  const choice=springPlan(spec);
@@ -151,6 +157,7 @@ export function loftHardwareNote(spec){
 export function planLoftHardware(door,items){
  if(!isLoftFront(door))return {parts:[],issue:''};
  const {group_id:id,spec}=door.assistant_carcass;
+ if(spec.kitchenSingle)return singleParts(door,items);
  if(spec.kitchenHF)return hfParts(door,items);
  if(spec.kitchenHK)return hkParts(door,items);
  const upper=!spec.kitchenModel&&(spec.liftFront??spec.surround?.upper);
