@@ -68,6 +68,7 @@ def router(*,track_usage=False,planner_build=None):
         'kitchen-switch-ui.mjs','kitchen-switch-model.mjs','kitchen-switch-source.mjs',
         'kitchen-stretch-ui.mjs','kitchen-stretch-model.mjs','kitchen-axis-controls.mjs',
         'kitchen-corner-pair.mjs','kitchen-apertures.mjs','kitchen-samples.mjs','kitchen-sample-ui.mjs',
+        'wingline-ui.mjs','wingline-l.mjs','wingline.css',
         'project-hardware.mjs','hk-top.mjs','hk-top.json','drawer-kit-photos/aventos-hk-top.jpg','project-hardware-ui.mjs','project-hardware.css','mf-workshop.css','mf-fold-ui.mjs','mf-fold-kit.mjs','mf-fold.mjs','mf-fold-motion.mjs','mf-supplier.mjs','mf-directory-ui.mjs',
         'kitchen-option-images/basket-114062.webp','kitchen-option-images/basket-114063.webp','kitchen-option-images/basket-115610.webp','kitchen-option-images/basket-115611.webp','kitchen-filling-geometry.mjs','kitchen-filling-ui.mjs','ai-kitchen-ui.mjs','ai-kitchen.css',
         'constructor-access.js','client-workspace.css','b3d-ui.mjs','b3d-ui.css',

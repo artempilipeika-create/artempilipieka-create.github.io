@@ -109,6 +109,12 @@ export function showProjectHardware(app){
   try{await app.aiKitchen.open(null,'size',false,'wall-hk-top')}
   catch(e){a.status(e.message)}
  }));
+ actions.append(btn('Hettich WingLine L · пробный шкаф',async()=>{
+  try{
+   const {showWingLine}=await import('./wingline-ui.mjs');
+   if(form.open)showWingLine(app.uiAbort?.signal);
+  }catch(e){feedback.textContent=e.message}
+ }));
  body.append(intro,fields,actions,info,results);
  footer.append(feedback,btn('Проверить замены',()=>review()),apply);
  reset();form.append(head,body,footer);document.head.append(link);document.body.append(form);

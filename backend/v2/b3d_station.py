@@ -448,13 +448,18 @@ def compare_upload(settings, request, scope, data, model):
 
 
 def studio_document(data):
+    return _design_document(data, wing=False)
+
+
+def _design_document(data, *, wing):
     """Build a bounded Studio design on the server. No client-supplied native operations."""
     import subprocess
     from .constructor_document import _renderer_env
 
-    require(set(data) == {'studio'} and isinstance(data['studio'], dict), 422)
+    key = 'wingline' if wing else 'studio'
+    require(set(data) == {key} and isinstance(data[key], dict), 422)
     try:
-        raw = json.dumps(data['studio'], ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+        raw = json.dumps(data[key], ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
     except (ValueError, RecursionError):
         require(False, 422)
     require(0 < len(raw) <= 16_384, 413)
@@ -462,12 +467,16 @@ def studio_document(data):
     require(node, 503)
     require(RENDER.acquire(blocking=False), 429)
     try:
-        entry = Path(__file__).with_name('studio_native.mjs')
+        entry = Path(__file__).with_name('wingline_native.mjs' if wing else 'studio_native.mjs')
         run = subprocess.run([node, str(entry)], input=raw, env=_renderer_env(),
                              capture_output=True, timeout=15, check=False)
         require(not run.returncode and 0 < len(run.stdout) <= 2_000_000, 422)
         model = json.loads(run.stdout)
-        require(model.get('editable_b3d') is True, 422)
+        if wing:
+            require('editable_b3d' not in model and model.get('wingline_l') == data[key]
+                    and model.get('minimum_importer') == '9.9.117', 422)
+        else:
+            require(model.get('editable_b3d') is True, 422)
         project(model)
         return model
     except (OSError, subprocess.TimeoutExpired, ValueError):
@@ -478,11 +487,11 @@ def studio_document(data):
 
 def enqueue(settings, request, uid, scope, data):
     studio = 'studio' in data
-    if studio:
+    if studio or 'wingline' in data:
         # Same per-user grants, worker and spool limits as the constructor.
         if scope:
             require(scope in permitted_scopes(settings, {scope}), 403)
-        data, reference = studio_document(data), None
+        data, reference = _design_document(data, wing=not studio), None
     else:
         data, reference = prepared_job(settings, request, scope, data)
     editable = data.get('editable_b3d') is True
