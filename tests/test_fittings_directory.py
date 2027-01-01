@@ -115,6 +115,29 @@ def test_hinge_switch_replaces_bill_of_materials_plate_and_picture():
     assert 'H302A02/2410' not in DOOR_HINGES
 
 
+@pytest.mark.parametrize('system', ['lb-m-c16','lb-m-i-c16','lb-f-o16'])
+def test_legrabox_500_purchasing_preserves_the_physical_kit(system):
+    from backend.v2.assistant_model import METAL_DRAWER_KITS
+    from backend.v2.sales_hardware import LEGRABOX_F500_PARTS, purchasing_rows
+    from backend.v2.sink_drawers import BLACK_M500_PAIR, BLACK_M500_SIDES, BLACK_COVERS
+    kit = next(k for k in METAL_DRAWER_KITS[system]['sizes'][0]['kits'] if k['length'] == 500)
+    physical = [dict(r,qty=r['quantity']) for r in kit['hardware']]
+    parts = {r['article']:r['qty'] for r in physical}
+    buy, _ = purchasing_rows(dict(module_type='blank', drawer_kit=dict(system=system)), physical)
+    assert {r['article']:r['qty'] for r in physical} == parts
+    if system == 'lb-f-o16':
+        assert parts.pop('770F5002S Z R+L V1 OG-M') == 1
+        parts.update({sku:n for sku,_,n in LEGRABOX_F500_PARTS})
+    else:
+        for code in BLACK_M500_SIDES:
+            assert parts.pop(code) == 1
+        for code in BLACK_COVERS:
+            assert parts.pop(code) == 2
+        parts[BLACK_M500_PAIR] = 1
+    assert len(buy) == len(parts)
+    assert {r['article']:r['qty'] for r in buy} == parts
+
+
 def test_preview_preserves_source_rows_and_zero():
     f = BytesIO()
     ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'

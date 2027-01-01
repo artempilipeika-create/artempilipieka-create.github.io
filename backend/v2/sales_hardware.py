@@ -115,7 +115,10 @@ def purchasing_rows(item, rows):
                 for row in rows:
                     if not row.get('article') and row['name']=='Шуруп 4х16' and row['unit']=='pcs':
                         row['article'] = '36936'
-    if install.get('system') == 'legrabox-f':
+    if install.get('system') in ('lb-m-c16','lb-m-i-c16'):
+        # The black M 500 pair includes both types of cap on ordinary and inner drawers too.
+        rows = list(sink_purchase_rows(rows))
+    if install.get('system') in ('legrabox-f','lb-f-o16'):
         for i, row in enumerate(rows):
             if row['unit']=='set' and ' '.join((row['article'] or '').split())=='770F5002S Z R+L V1 OG-M':
                 rows[i:i+1] = [dict(article=sku, name=name, unit='pcs',

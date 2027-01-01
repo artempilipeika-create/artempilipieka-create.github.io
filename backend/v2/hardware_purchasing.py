@@ -6,7 +6,7 @@ from pathlib import Path
 from .material_prices import hardware_price_key
 from .modus_estimate import MS_PURCHASES
 from .modus_frame_estimate import DIVIDER_RATES
-from .sink_drawers import KITS as SINK_KITS, sink_purchase_rows
+from .sink_drawers import BLACK_M500_SIDES, KITS as SINK_KITS, sink_purchase_rows
 
 
 BASE = Path(__file__).parent
@@ -79,7 +79,7 @@ def hardware_catalogue():
                     add(code, item['name'], 'stock' if rates.get(code,{}).get('stockMm') else item['unit'])
     for item in read('blum-boxes')['hardware']:
         code = ' '.join((item.get('article') or '').split())
-        if code != '770F5002S Z R+L V1 OG-M':
+        if code not in BLACK_M500_SIDES and code != '770F5002S Z R+L V1 OG-M':
             add(code, item['name'], 'stock' if rates.get(code,{}).get('stockMm') else item['unit'])
     for sku, rate in rates.items():
         if sku not in seen:
