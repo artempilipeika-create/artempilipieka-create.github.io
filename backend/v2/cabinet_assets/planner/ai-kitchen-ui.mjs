@@ -64,6 +64,7 @@ import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from './kitchen-loft.mjs';
 import {fitIssue,availableRows} from './hardware-fit.mjs';
+import {hkOptions,hkImage} from './hk-top.mjs';
 import {springPlan,loftHardwareNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
 import {KITCHEN_MEZZANINE_DEFAULT,currentKitchenSetup,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 
@@ -325,6 +326,8 @@ export class AIKitchenUI{
   catch(error){this.app.adapter.status(error.message);}
  }
  open(current,tab='size',wholeKitchen=false,newId=null,replaceSource=null,template=null){
+  const hkModule=newId==='wall-hk-top';
+  if(hkModule)newId='wall-loft';
   const trial=kitchenSamples[newId]?newId:null;
   if(trial)newId=kitchenSamples[trial].model;
   const createHood=newId==='wall-hood';
@@ -343,7 +346,11 @@ export class AIKitchenUI{
   if(createHood)enableHood(this.fields);
   if(this.fields.kitchenHood)delete this.fields.kitchenVent;
   if(current&&vmud(this.fields))resolveUpperCorner(this.app.adapter,this.fields,current);
-  if(id==='wall-loft'&&!current){
+  if(hkModule){
+   this.loftHosts=[];
+   Object.assign(this.fields,{swing:'left',width:800,height:400,elevation:1500,depth:330,shelves:0,autoShelves:false,
+    loftLift:undefined,hk:{choice:'auto',gramsM2:12600,handleG:0},facadeGaps:{side:1.5,top:2,bottom:2,between:3}});
+  }else if(id==='wall-loft'&&!current){
    this.loftHosts=kitchenLoftHosts(this.app.adapter).filter(host=>host.clearance>=150);
    if(!this.loftHosts.length)throw Error('Для антресоли нужен верхний шкаф с запасом высоты от 150 мм. Предусмотрите место в параметрах кухни.');
    const selected=this.app.adapter.selected;
@@ -615,7 +622,7 @@ export class AIKitchenUI{
   }else if(this.tab==='size'){
    if(f.id==='base-oven')this.ovenChoices(grid);
    const {width:widthLimits,height:heightLimits,depth:depthLimits}=cabinetSizeLimits(f.id);
-   if(f.id==='wall-loft'&&!this.current){
+   if(f.id==='wall-loft'&&!this.current&&this.loftHosts.length){
     select('loftHost','На крышку шкафа',f.loftHost,this.loftHosts.map(h=>[h.id,h.name]),id=>{
      this.fields=kitchenLoftFields(f,this.loftHosts.find(h=>h.id===id),this.loftProjection);
     });
@@ -676,7 +683,7 @@ export class AIKitchenUI{
     height.readOnly=locked||Boolean(f.workshop?.alignment?.upper||f.tallAlignment?.top||f.workshop?.mount?.fridge);
     if(isTall(f.id))grid.append(el('p','Низ корпуса на опорах '+kitchenFootHeight(f)+' мм'));
     else{
-     number('elevation','Низ от пола, мм',f.elevation,0,4800,v=>f.elevation=v).readOnly=locked||f.id==='wall-loft'&&!this.current;
+     number('elevation','Низ от пола, мм',f.elevation,0,4800,v=>f.elevation=v).readOnly=locked||f.id==='wall-loft'&&!this.current&&!!f.loftHost;
      if(this.inherited)select('upperTop','Примыкание к потолку',f.upperTop,[
        ['open','Оставить зазор'],['ceiling','До потолка'],
        ...(f.upperTop==='filler'?[['filler','Сохранённая фальшпанель']]:[]),
@@ -686,10 +693,29 @@ export class AIKitchenUI{
    }
    if(tall)this.tallControls(grid);
    if(f.id==='wall-loft'){
+    const separate=!this.current&&!f.loftHost;
+    if(!separate)select('liftType','Механизм подъёма',f.hk?'hk':'gas',[['gas','AKS · газлифт'],['hk','Blum · AVENTOS HK top']],v=>{
+     if(v==='gas'){delete f.hk;return;}
+     f.hk={choice:'auto',gramsM2:12600,handleG:0};
+     f.swing='left';delete f.loftLift;
+     f.facadeGaps={side:1.5,bottom:1.5,between:3,...f.facadeGaps,top:Math.max(f.facadeGaps?.top??0,2)};
+    });
+    if(f.hk){
+     const pic=el('figure');pic.className='fitting-card';
+     pic.append(Object.assign(el('img'),{src:hkImage,alt:'Механизм Blum AVENTOS HK top',width:144,height:96}),
+      el('figcaption','Blum AVENTOS HK top · фото серии'));
+     grid.append(pic);
+     select('hkChoice','Силовой механизм',f.hk.choice,[['auto','Автоподбор по массе'],...hkOptions.map(([k,t])=>[k,k+' · пара '+t.pair+' · LF '+t.lo+'–'+t.hi])],v=>f.hk.choice=v);
+     number('hkWeight','Масса 1 м² фасада, кг',f.hk.gramsM2/1000,1,50,v=>f.hk.gramsM2=Math.round(1000*v),0.001);
+     number('hkHandle','Масса ручки, г',f.hk.handleG,0,3000,v=>f.hk.handleG=v);
+     const note=el('p','Один фасад 18 мм. Сверьте массу 1 м² по материалу. Учитываем двойную массу ручки. Ручка в комплект не входит. Для верхнего зазора нужно от 2 мм. Ограничьте угол до 90° и проверьте свободное место перед шкафом.');
+     note.className='ai-span';grid.append(note);
+    }else{
     select('swing','Подъёмные фасады',f.swing,[['left','Один фасад'],['pair','Два фасада']],v=>f.swing=v);
     select('loftLift','Газлифт',f.loftLift??'',[['','По высоте проёма'],...availableRows(loftSpringOptions,f.loftLift,article=>{
      if(!springPlan({height:f.height,depth:f.depth,thickness:18,kitchenLiftArticle:article}))throw Error('Для газлифта '+article+' недостаточно места.');
     },grid)],v=>f.loftLift=v||undefined);
+    }
    }
    else if(dryer)this.dryerDoors(select);
    else if(f.sinkDrawer)grid.append(el('small','Снизу две двери, сверху выдвижной фасад. Изменить исполнение можно в разделе «Мойка».'));

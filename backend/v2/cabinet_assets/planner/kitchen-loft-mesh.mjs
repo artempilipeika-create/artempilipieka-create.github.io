@@ -12,6 +12,12 @@ export function buildLoftHardware(factory,group,door,rows,ghost){
  };
  group.userData.loftHardware=rows.map(row=>{
   const {base,face}=loftHardwarePoints(row,door),article=row.article;
+  if(row.kitchen_loft_hardware==='hk-top'){
+   const fixed=attach(factory.box(group,'shelfSupport',27,72,178,...base,null,ghost),article);
+   const moving=attach(factory.box(group,'slideSteel',22,106,4,face[0],face[1],face[2]-2,null,ghost),'20S4201');
+   const main=attach(factory.box(group,'slideSteel',8,1000,13,0,0,0,null,ghost),article);
+   return {fixed,moving,main,hk:true,base:fixed.position.clone(),face:moving.position.clone(),shift:0,rod:null};
+  }
   const hinge=row.kitchen_loft_hardware==='hinge', sign=row.loft_side==='right'?-1:1;
   const fixed=attach(factory.box(group,'shelfSupport',hinge?50:3,hinge?4:24,hinge?23:24,
    base[0],base[1]-(hinge?2:0),base[2],null,ghost),article);

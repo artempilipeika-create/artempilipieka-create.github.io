@@ -2169,6 +2169,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(payload.items.some(row=>row.blank?.thickness===16&&/:drawer-\d+-\d+-(?:side-left|side-right|front)$/.test(row.blank_item_id)||
     row.blank?.thickness===4&&/:drawer-\d+-\d+-bottom$/.test(row.blank_item_id)))payload.minimum_importer='9.9.102';
   if(payload.items.some(row=>row.blank?.openings))payload.minimum_importer='9.9.104';
+  if(payload.items.some(row=>row.kitchen_loft_hardware==='hk-top'))payload.minimum_importer='9.9.115';
   const wardrobeIds=state.items.filter(it=>{
     const s=it.assistant_carcass?.spec;
     return ['divided','shelves'].includes(s?.recipe)&&!s.kitchenModel&&!s.dresser&&!s.desk;
@@ -2192,10 +2193,12 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   const adjusted=payload.items.filter(x=>x.construction?.native_adjustment);
   const guidance=[];
   if(reviewNote)guidance.push(reviewNote);
-  if(payload.minimum_importer)guidance.push('Для этого файла нужен импортёр БАЗИС '+payload.minimum_importer+' или новее. Скачать его можно в разделе «Инструменты производства».');
+  if(payload.minimum_importer==='9.9.115')guidance.push('Откройте через станцию Martin Forest 9.9.115 с монтажными файлами HK top.');
+  else if(payload.minimum_importer)guidance.push('Для этого файла нужен импортёр БАЗИС '+payload.minimum_importer+' или новее. Скачать его можно в разделе «Инструменты производства».');
   if(hingeItems.some(it=>it.wardrobe_blum_part))guidance.push('Петли Blum и ответные планки выгружены отдельными деталями. Скачайте актуальный комплект фрагментов в «Инструментах производства».');
   if(hingeItems.some(it=>it.push_install))guidance.push('Типоны AKS и присадка включены в экспорт.');
-  if(hingeItems.some(it=>it.kitchen_loft_hardware))guidance.push('Для антресолей нужны отдельные фрагменты петель PRIME 112602 и газлифтов AKS из библиотеки БАЗИС.');
+  if(hingeItems.some(it=>it.kitchen_loft_hardware==='hk-top'))guidance.push('Blum AVENTOS HK top · комплект для станции 9.9.115.');
+  if(hingeItems.some(it=>it.kitchen_loft_hardware&&it.kitchen_loft_hardware!=='hk-top'))guidance.push('Для антресолей нужны отдельные фрагменты петель PRIME 112602 и газлифтов AKS из библиотеки БАЗИС.');
   if(doorHardware.length)guidance.push('Ручки и профили: '+doorHardware.length+' шт.');
   if(liraProfiles.length)guidance.push('Профили LIRA · '+liraProfiles.length+' отр. Фрагменты входят в комплект AKS.');
   if(fittingItems.some(row=>row.fitting_id==='magic-corner'))guidance.push('Для магического угла выберите папку с фрагментами FOCUS и ICON от AKS.');

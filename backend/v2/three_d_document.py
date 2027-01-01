@@ -785,6 +785,11 @@ def _panel_hardware(it):
         return [_row(AKS_PUSH[article]['name'],1,'pcs',article)],note
     if it.get('blank_axis')=='front' and spec.get('front') and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key):
         if spec.get('kitchenModel')=='wall-loft':
+            if hk:=spec.get('kitchenHK'):
+                from .assistant_model import hk_top_article
+                article=hk_top_article(it['width'],it['height'],hk['gramsM2'],hk['handleG'],spec['height'])
+                return [_row('Blum AVENTOS HK top · пара '+article[:-1]+'0',2,'pcs',article),
+                        _row('Blum · крепление деревянного фасада · пара 20S4200',2,'pcs','20S4201')],None
             rows=[_row('Петля накладная PRIME h2 · верхнее крепление',2,'pcs',LOFT_HARDWARE['hinge']['article'])]
             height=spec['height']-2*spec['thickness']
             mounts=LOFT_HARDWARE['mounts']

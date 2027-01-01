@@ -1,3 +1,4 @@
+import {hkLabel,hkParts,checkHKPart} from './hk-top.mjs';
 import prime from './wardrobe-prime-hinges.json' with {type:'json'};
 import kit from './kitchen-loft-hardware.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
@@ -106,6 +107,10 @@ export function isLoftFront(door){
 export function loftFragmentIssue(parts){
  for(const row of parts){
   if(!row.host_blank_id||!row.joined_panel_id)return 'Проверьте крепление механизма к обеим деталям.';
+  if(row.kitchen_loft_hardware==='hk-top'){
+   if(!checkHKPart(row))return 'HK top · не совпадают сторона и монтажный фрагмент.';
+   continue;
+  }
   let file,sha;
   if(row.kitchen_loft_hardware==='spring'){
    const s=kit.springs[row.article],side=row.loft_side;
@@ -130,6 +135,7 @@ export function springPlan(spec){
 }
 
 export function loftHardwareNote(spec){
+ if(spec.kitchenHK)return hkLabel(spec);
  const choice=springPlan(spec);
  return choice?'Газлифт AKS '+choice.article+' · '+choice.spring.force+' Н. Усилие сверяется по весу фасада.':
   'Для выбранного газлифта проверьте высоту проёма. Короткому AKS требуется от 185 мм в свету.';
@@ -138,6 +144,7 @@ export function loftHardwareNote(spec){
 export function planLoftHardware(door,items){
  if(!isLoftFront(door))return {parts:[],issue:''};
  const {group_id:id,spec}=door.assistant_carcass;
+ if(spec.kitchenHK)return hkParts(door,items);
  const upper=!spec.kitchenModel&&(spec.liftFront??spec.surround?.upper);
  const rotation=door.rotation??0, parts=[], prefix=id+(upper&&!spec.liftFront?':mezz-':':');
  const at=item=>localPoint(item,rotation);
@@ -199,6 +206,10 @@ export function loftHardwarePoints(row,door){
  const at=localPoint({x:row.position.x-door.x,z:row.position.z-door.z},door.rotation);
  const y=row.position.y-door.elevation_mm;
  if(row.kitchen_loft_hardware==='hinge')return {base:[at.x,y,at.z-37],face:[at.x,y-12,at.z]};
+ if(row.kitchen_loft_hardware==='hk-top'){
+  const sign=row.loft_side==='right'?-1:1;
+  return {base:[at.x+sign*14,y-39,at.z-93],face:[at.x+sign*12.5,y-110,at.z]};
+ }
  const spring=kit.springs[row.article],m=kit.mounts[spring.mount],sign=row.loft_side==='left'?1:-1;
  return {base:[at.x,y-m.fixedDrop,at.z-m.setback],face:[at.x+15*sign,y-m.movingDrop,at.z]};
 }

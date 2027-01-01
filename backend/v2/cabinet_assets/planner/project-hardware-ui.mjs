@@ -104,6 +104,11 @@ export function showProjectHardware(app){
   makers[key].value=brand;makers[key].onchange();skus[key].value=code;skus[key].focus();
  }
  actions.append(btn('Справочник фурнитуры',()=>browseArticles('',useArticle)),btn('Сохранить только марки',()=>commit(true)));
+ actions.append(btn('Новый верхний шкаф · Blum HK top',async()=>{
+  form.close();
+  try{await app.aiKitchen.open(null,'size',false,'wall-hk-top')}
+  catch(e){a.status(e.message)}
+ }));
  body.append(intro,fields,actions,info,results);
  footer.append(feedback,btn('Проверить замены',()=>review()),apply);
  reset();form.append(head,body,footer);document.head.append(link);document.body.append(form);

@@ -1,0 +1,62 @@
+{
+  "22K2701": {
+    "lo": 1730,
+    "hi": 5200,
+    "pair": "22K2700",
+    "left": {
+      "file": "MF_HKtop_22K2701_left_89b76a43b0fd.fr3d",
+      "sha": "89b76a43b0fdfcd915b447118671d3d600ddddbb6064aa5ad6eb70601aeafb39",
+      "original": "f7ced6425adf814e08d51bc03b88c94249a80db8a5a79bccc35f63a3c78359ea"
+    },
+    "right": {
+      "file": "MF_HKtop_22K2701_right_6a52d6d0f0a4.fr3d",
+      "sha": "6a52d6d0f0a4692fee731b92cca0cb3f45e704ebec8afbc67a5d35cb6bc96892",
+      "original": "591c3310e66b884ca7f89b114081f49c4f573b76861579961c5716d32da233dd"
+    }
+  },
+  "22K2901": {
+    "lo": 3200,
+    "hi": 9000,
+    "pair": "22K2900",
+    "left": {
+      "file": "MF_HKtop_22K2901_left_41e029ffdb6b.fr3d",
+      "sha": "41e029ffdb6bcfd89bf011b3883eb6782d61158b4d8771510faacf4d9b116f47",
+      "original": "7ded801a525499ab6cf9341198a2eec4dd508ca8de1756978674399ef8385dc5"
+    },
+    "right": {
+      "file": "MF_HKtop_22K2901_right_f84fc9275490.fr3d",
+      "sha": "f84fc9275490f61888f36a2616d2b8edcb2e5415e7e7d7fefd16c07193e5f243",
+      "original": "1e537b82f56dab4a212d8b47fdb13a753bb9d45122bd48085c62ebe56261d3d5"
+    }
+  },
+  "22K2301": {
+    "lo": 420,
+    "hi": 1610,
+    "pair": "22K2300",
+    "left": {
+      "file": "MF_HKtop_22K2301_left_5d8b00557157.fr3d",
+      "sha": "5d8b0055715712f183643f3b8282a39e5ff36dba42c67ecf06ef98e641dc6251",
+      "original": "b50a6822d4cd0a424dfd1559146edc004c954aee2c58444a18884e40302d47f7"
+    },
+    "right": {
+      "file": "MF_HKtop_22K2301_right_3ef8cac8dc53.fr3d",
+      "sha": "3ef8cac8dc5370190afa3b983bc872d8c2378632a504405789e863ad0e16aec8",
+      "original": "4898be45d3d1acb8db6f5c26199b14355aa93a14ad5a1a0c06b69c440ff5a4d8"
+    }
+  },
+  "22K2501": {
+    "lo": 930,
+    "hi": 2800,
+    "pair": "22K2500",
+    "left": {
+      "file": "MF_HKtop_22K2501_left_f519b06d38e4.fr3d",
+      "sha": "f519b06d38e48e68358cf063808de1f1773c0ee6b003ec417659c9e287124fc4",
+      "original": "f2c15579c2dd5313830872445dc2058c16898b2135412bf077495692220ae560"
+    },
+    "right": {
+      "file": "MF_HKtop_22K2501_right_d5d9a0817248.fr3d",
+      "sha": "d5d9a08172485218b6b767d85ca9ab3882aca5e90119091710a4c57a5b3276be",
+      "original": "a69308be6a72ed626628bd4a0e0169582fd949ad39f4b235c15f4b5acd455733"
+    }
+  }
+}

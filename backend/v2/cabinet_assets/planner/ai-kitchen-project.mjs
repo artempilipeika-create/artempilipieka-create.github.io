@@ -775,7 +775,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  const activeFields=cargo?.fields??(input.id==='tall-appliance'&&input.workshop.alignment?
   alignedPenalFields(input,draft.items,kitchenFootHeight(input),owned):input);
  const activeSpec=kitchenSpec(activeFields);
- if(activeFields.id==='wall-loft'&&!owned)rowPosition=kitchenLoftPosition(draft,activeFields.loftHost,activeSpec);
+ if(activeFields.id==='wall-loft'&&!owned&&(!activeFields.hk||activeFields.loftHost))rowPosition=kitchenLoftPosition(draft,activeFields.loftHost,activeSpec);
  const active=apply(activeSpec,owned,current?.metadata.name,fixture,owned&&replaceSource?undefined:rowPosition),activeItem=selected;
  if(worktopChoice)assignWorktop(draft.items,active,fields,worktopChoice);
  const datum=isBase(fields.id)?fields.height+kitchenFootHeight(fields):null;

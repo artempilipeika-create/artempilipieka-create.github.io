@@ -97,6 +97,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[],reviews=nul
  const loft=isLoftFront(it)?planLoftHardware(it,items):null;
  if(loft?.issue&&!spec.kitchenModel)throw Error(loft.issue);
  const upperNote=loft?(spec.kitchenModel?
+  spec.kitchenHK?loftHardwareNote(spec):
   ['Подъёмный фасад · верхние петли PRIME 112602.',loft.issue||loftHardwareNote(spec)].join(' '):
   'Беспружинные петли PRIME 112706. '+upperLiftNote(upper,spec.width)):
   upper&&!upper.handle&&!upper.frame&&!spec.kitchenModel&&/:mezz-door-/.test(it.item_id)?'Беспружинные петли PRIME 3D с планками.':'';
