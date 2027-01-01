@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fitMetalDrawer,nativeMetalDrawers} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
+import {fitMetalDrawer,nativeMetalDrawers,kitPartCount} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
 import {hettichDrawers,hettichPreview} from '../../backend/v2/cabinet_assets/planner/hettich-drawers.mjs';
 import {kitSearchCodes} from '../../backend/v2/cabinet_assets/planner/mf-supplier.mjs';
 import {drawerMaker,drawerSeriesPhoto} from '../../backend/v2/cabinet_assets/planner/drawer-system-cards.mjs';
@@ -94,6 +94,17 @@ test('Hettich source, name, length, machining kit and actual opening must stay i
   }
  }
  assert.equal(pins.size,553);
+});
+test('the wardrobe hardware list follows both BAZIS width joints without changing the saved kit',()=>{
+ for(const [system,atLimit] of [['ht-qv6',12],['ht-actro5-i',13],['ht-q25hd-i',14]]){
+  const fit=fitMetalDrawer(system,opts(800,system.endsWith('-i'),800,400));
+  for(const [width,n] of [[599,12],[600,atLimit],[601,14],[1100,atLimit+2],[1101,16],[599,12]]){
+   const quantity=sku=>kitPartCount(fit,fit.kit.hardware.find(h=>h.article===sku),width+fit.kit.boards.bottom.deduction);
+   assert.equal(quantity('79462'),n);
+   assert.equal(quantity('9047644'),n);
+   assert.equal(quantity('8*35-РБ'),n-4);
+  }
+ }
 });
 test('Choosing another article changes floor stock, depth, cut width and rear height',()=>{
  for(const [id,dims] of [['av-77-q',[540,8,474,46]],['av-101',[540,16,479,54]],['ht-qv6',[524,16,500,50]],['ht-actro5',[522,16,490,50]]]){

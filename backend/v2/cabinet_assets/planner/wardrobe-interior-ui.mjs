@@ -243,14 +243,15 @@ function hardwareDetails(box,current){
    }
    const fit=current.faces[0]?.metal;
    if(fit&&current.faces.every(face=>face.metal?.system===fit.system)){
-    const {bottom,rear}=fit.kit.boards;
+    const {bottom,rear,front}=fit.kit.boards,shelf=fit.product.shelf;
+    const wall=shelf?front:rear;
     box.append(el('p',fit.product.name+' · '+drawerLengthLabel(fit)),
-     el('p','ЛДСП 16 мм · дно '+(current.mountWidth-bottom.deduction)+' × '+bottom.d+
-       ' мм · задняя стенка '+(current.mountWidth-rear.deduction)+' × '+rear.h+' мм.'));
-    box.append(el('p','Комплектация одной шуфляды'));
+     el('p',(shelf?'Полка ':'Дно ')+(current.mountWidth-bottom.deduction)+' × '+bottom.d+' × '+bottom.h+
+       (shelf?' мм · передняя планка ':' мм · задняя стенка ')+(current.mountWidth-wall.deduction)+' × '+wall.h+' × '+wall.d+' мм.'));
+    box.append(el('p',shelf?'Комплектация одной полки':'Комплектация одной шуфляды'));
     for(const part of fit.kit.hardware){
      const length=part.cutDeduction!=null?' · в размер '+(current.mountWidth-part.cutDeduction)+' мм':'';
-     box.append(el('p',part.name+' · '+part.article+length+' · '+part.quantity+(part.unit==='set'?' компл.':' шт.')));
+     box.append(el('p',part.name+' · '+part.article+length+' · '+kitPartCount(fit,part,current.mountWidth)+(part.unit==='set'?' компл.':' шт.')));
     }
    }else{
     const sample=hidden?(push?'113663':'113647'):'114797',size=hidden?450:500;
@@ -861,7 +862,7 @@ function copyControls(ui,box,section,level){
 }
 
 import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
-import {fitMetalDrawer,drawerLengthLabel,metalDrawerSystems} from './workshop-drawer-kits.mjs';
+import {fitMetalDrawer,drawerLengthLabel,metalDrawerSystems,kitPartCount} from './workshop-drawer-kits.mjs';
 
 function nicheDrawerFit(bank,system,guideLength){
  if(!bank)throw Error('Проверьте размеры ниши.');

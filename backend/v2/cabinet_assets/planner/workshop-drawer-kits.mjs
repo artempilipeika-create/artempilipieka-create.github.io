@@ -75,6 +75,16 @@ export function drawerLengthLabel(fit){
   (kit.length<550&&missing>0?' · для 550 мм добавьте '+Math.ceil(missing)+' мм глубины':'');
 }
 
+// The width joints span the bottom minus two 50 mm end margins.
+// Keep the original kit immutable when calculating a cabinet-specific bill.
+export function kitPartCount(fit,part,span){
+ const {kit,system}=fit;
+ if(!system.startsWith('ht-')||!kit.boards['side-left']||!['79462','9047644','8*35-РБ'].includes(part.article))return part.quantity;
+ const width=span-kit.boards.bottom.deduction;
+ let count=part.quantity+2*Math.max(0,Math.ceil((width-600)/500));
+ if(width>=600&&(width-600)%500===0&&system.endsWith('-i'))count+=system==='ht-q25hd-i'?2:1;
+ return count+(part.article==='8*35-РБ'?2:0);
+}
 export function nativeMetalDrawers(items,resolveMaterial){
  const rows=[],suppress=new Set();
  for(const bottom of items.filter(it=>it.drawer_kit)){
