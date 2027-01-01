@@ -47,12 +47,22 @@ export function matchSheet(catalogue,{rows,issues}){
 export function kitSearchCodes(fit){
  const {kit}=fit;
  const codes=runnerInfo(fit).codes;
- if(!kit.fragment?.original)return codes;
+ if(!kit.fragment?.original){
+  const sides=kit.hardware?.filter(p=>/^LEGRABOX pure царга/i.test(p.name)&&/^770[MCF]\d{3}2S(?:\s|$)/.test(p.article))
+   .map(p=>p.article.split(/\s/)[0])??[];
+  return [...new Set([...codes,...sides])];
+ }
  const components=kit.hardware.flatMap(r=>[
   ...(/^Боковина (ящика|короба) AvanTech/i.test(r.name)&&r.article?[r.article]:[]),
   ...(r.also??[])
  ]);
  return [...new Set([...codes,...components])];
+}
+export function drawerBoardText(fit){
+ const rear=fit.kit.boards?.rear,w=fit.mountWidth-rear?.deduction;
+ const size=runnerInfo(fit).size;
+ const back=Number.isFinite(w)&&Number.isFinite(rear?.h)?+w.toFixed(2)+' × '+rear.h+' мм':'';
+ return {size,back};
 }
 export function runnerInfo(fit){
  const board=fit.kit.boards?.bottom;

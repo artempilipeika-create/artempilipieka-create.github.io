@@ -6,6 +6,41 @@ import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 
+import {fitMetalDrawer,metalDrawerSystems} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
+import {kitSearchCodes,drawerBoardText} from '../../backend/v2/cabinet_assets/planner/mf-supplier.mjs';
+
+test('Blum sides and AKS assemblies resolve with both board dimensions, excluding fasteners',()=>{
+ const found=new Set();
+ for(const [id,p] of Object.entries(metalDrawerSystems)){
+  if(!/^(slimbox|legrabox)/.test(id))continue;
+  for(const size of p.sizes)for(const kit of size.kits){
+   if(kit.missing)continue;
+   const facadeHeight=Math.max(kit.height,size.range[0]+1);
+   const fit=fitMetalDrawer(id,{clearDepth:kit.range[0]+1,mountWidth:564,facadeHeight,inside:p.inside,guideLength:kit.length});
+   assert.equal(fit.kit,kit);
+   const codes=kitSearchCodes(fit);
+   assert.ok(!codes.includes('81320'));
+   if(id.startsWith('legrabox')){
+    const side=codes.find(x=>x.startsWith('770'));
+    assert.equal(side,'770'+id.at(-1).toUpperCase()+kit.length+'2S');
+    found.add(side);
+   }else assert.ok(codes.some(s=>/^\d{5,6}$/.test(s)));
+   const {size:bottom,back}=drawerBoardText(fit);
+   assert.ok(bottom.endsWith(' мм')&&back.endsWith(' мм'));
+  }
+ }
+ assert.equal(found.size,18);
+});
+test('exact side code pins the LEGRABOX variant with a rear panel preview',()=>{
+ const plan=planHardware(example().adapter,{drawers:'Blum'},{drawers:'770m4502s'});
+ assert.ok(plan.count>0);
+ for(const row of plan.cabinets[2].rows){
+  assert.match(row.to,/царга 770M4502S/);
+  assert.match(row.note,/Задняя стенка .* → 526 × 63 мм/);
+  assert.equal(row.length,450);
+ }
+ assert.equal(planHardware(example().adapter,{drawers:'Blum'},{drawers:'770F6502S'}).count,0);
+});
 function example(){
  const items=[];
  for(const [i,id] of ['alpha','beta','gamma'].entries()){

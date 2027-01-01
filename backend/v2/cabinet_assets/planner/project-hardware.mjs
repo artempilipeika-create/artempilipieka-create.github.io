@@ -4,7 +4,7 @@ import {hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,intern
 import {fittings} from './shelf-choices.mjs';
 import {metalDrawerSystems,fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import {drawerMaker} from './drawer-system-cards.mjs';
-import {runnerInfo,exact,kitSearchCodes} from './mf-supplier.mjs';
+import {runnerInfo,exact,kitSearchCodes,drawerBoardText} from './mf-supplier.mjs';
 import {hardwareReadiness} from './hardware-readiness.mjs';
 
 export const groups=[
@@ -15,7 +15,8 @@ export const groups=[
 const nameOf=h=>[hingeBrand(h),h.article,h.angle?h.angle+'°':'',h.plate?.sku?'планка '+h.plate.sku:h.mountPlate].filter(Boolean).join(' · ');
 const glassBrand=h=>h.name.startsWith('Italiana')?'Italiana Ferramenta':'AKS';
 const glassName=h=>[h.name,h.article,h.finish,h.detail].filter(Boolean).join(' · ');
-const drawerName=m=>[m.product.name,m.product.finish,m.kit.length+' мм',runnerInfo(m).codes.join(' / ')].filter(Boolean).join(' · ');
+const drawerName=m=>[m.product.name,m.product.finish,m.kit.length+' мм',runnerInfo(m).codes.join(' / '),
+ kitSearchCodes(m).filter(s=>/^770[MCF]/.test(s)).map(s=>'царга '+s).join(' / ')].filter(Boolean).join(' · ');
 const digits=c=>exact(c).split(/\s/)[0];
 const drawerCodes=kit=>[...new Set(kitSearchCodes({kit}).map(digits))];
 const selections=(brand,code,list,old)=>list.filter(v=>!code||v.codes.includes(exact(code)))
@@ -26,7 +27,7 @@ export function articleOptions(kind,brand){
  const out=new Map();
  for(const [key,p] of Object.entries(metalDrawerSystems))if(drawerMaker(key)===brand&&!p.shelf)
   for(const size of p.sizes)for(const kit of size.kits)if(!kit.missing)
-   for(const sku of drawerCodes(kit))out.set(sku,kit.length+' мм');
+   for(const sku of drawerCodes(kit))out.set(sku,kit.length+' мм'+(/^770[MCF]/.test(sku)?' · LEGRABOX · царга '+sku[3]:''));
  return [...out].sort(([a],[b])=>a.localeCompare(b));
 }
 function changeHinges(s,built,brand,code,rows,skip){
@@ -104,7 +105,7 @@ function changeDrawers(s,built,brand,code,rows,skip){
    if(kitchen||bank.layout&&!s.kitchenModel)face.guideLength=fit.kit.length;
    if(boxHeight)face.boxHeight=boxHeight;
    rows.push({kind:'drawers',title,from:drawerName(m),to:drawerName(fit),sku:fit.system,slot,index,length:fit.kit.length,
-    note:'Дно '+runnerInfo(m).size+' → '+runnerInfo(fit).size});
+    code:code?exact(code):'',before:drawerBoardText(m),note:''});
   }
  }
 }
@@ -134,7 +135,10 @@ function verify(before,after,rows,parts,old){
   if(r.kind==='drawers'){
    const fit=built.drawerBanks[r.slot]?.faces[r.index]?.metal;
    if(fit?.system!==r.sku||fit.kit.length!==r.length)throw Error('После пересчёта изменился комплект ящика.');
-   r.note=r.note.split(' → ')[0]+' → '+runnerInfo(fit).size;
+   if(r.code&&!drawerCodes(fit.kit).includes(r.code))throw Error('После пересчёта изменился артикул комплекта.');
+   const {size,back}=drawerBoardText(fit);
+   r.note='Дно '+r.before.size+' → '+size;
+   if(back||r.before.back)r.note+=' · Задняя стенка '+(r.before.back||'в комплекте')+' → '+(back||'в комплекте');
   }
  }
 }

@@ -1,6 +1,6 @@
 import {metalDrawerSystems,drawerLengthLabel} from './workshop-drawer-kits.mjs';
 
-import {runnerInfo,kitSearchCodes} from './mf-supplier.mjs';
+import {runnerInfo,kitSearchCodes,drawerBoardText} from './mf-supplier.mjs';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const root='/account/planner/';
 export function drawerSeriesPhoto(key){
@@ -84,6 +84,13 @@ export function updateDrawerSystemFits(box,fit){
    card.dataset.runnerSize=size;
    card.dataset.runnerBrand=drawerMaker(card.dataset.drawerSystem);
    detail.textContent=drawerLengthLabel(choice)+(choice.kit.boards.bottom?.h===8?' · дно 8 мм':'');
+   if(['AKS','Blum'].includes(card.dataset.runnerBrand)){
+    const {size,back}=drawerBoardText(choice);
+    const side=kitSearchCodes(choice).find(s=>/^770[MCF]/.test(s));
+    if(side)detail.textContent+=' · царга '+side;
+    if(size)detail.textContent+=' · дно '+size;
+    if(back)detail.textContent+=' · задняя стенка '+back;
+   }
    const source=choice.kit.fragment??choice.product;
    if(source?.source)detail.title='Фрагмент БАЗИС · '+source.source;
    card.dataset.unavailable='false';card.hidden=false;card.disabled=false;card.style.display='';
