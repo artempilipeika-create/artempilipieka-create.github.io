@@ -139,8 +139,11 @@ def check_album_downloads(page, pid):
         content_type='application/pdf',headers={'X-MF-Album-Price':'{"pages":5}'}))
     for book in ('assembly-book','xray-2d','purchase'):
         page.route(root+book+'.pdf?version=*',lambda route:route.fulfill(body='test download',content_type='application/pdf'))
-    page.locator('#presentation-open').click()
+    page.get_by_role('button', name='Новое меню', exact=True).click()
+    page.get_by_role('button', name='Заказ', exact=True).click()
     album = page.locator('#kitchen-album-dialog')
+    expect(album.locator('[data-assembly-book]')).to_contain_text('Сборочные чертежи')
+    expect(album.locator('[data-consent]')).not_to_be_checked()
     # Three actual local cameras, with payment unavailable throughout the check.
     # Initial preview also renders the full cover and all three views on SwiftShader.
     expect(album.locator('[data-style]')).to_be_enabled(timeout=120000)
@@ -184,6 +187,7 @@ def check_album_downloads(page, pid):
         assert downloaded.value.suggested_filename == 'MF_'+name+'_A3.pdf'
         assert downloaded.value.path().read_bytes()==b'test download'
     album.get_by_role('button',name='Закрыть').click()
+    page.locator('#lb-phases').get_by_role('button', name='Все инструменты').click()
     print('All four A3 book downloads verified on one saved project',flush=True)
 
 
