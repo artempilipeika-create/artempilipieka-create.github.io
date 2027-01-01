@@ -26,12 +26,27 @@ import {KITCHEN_OAK_FRONT,currentKitchenSetup,normalizeKitchenPlanning,projectKi
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
+ // A thin AvanTech floor must not be copied to the cabinet's per-part
+ // overrides or inherited by a replacement kit with a different thickness.
+ if(item.blank_thickness_mm===8&&/^drawer-\d+-\d+-bottom$/.test(key))return 'thinFloor';
  if(item.blank_thickness_mm===16&&(/^drawer-\d+-\d+-(bottom|rear)$/.test(key)||key.startsWith('sink-')))return 'drawer';
+ const wood=/^drawer-(\d+)-(\d+)-(side-left|side-right|front)$/.exec(key);
+ if(wood&&item.blank_thickness_mm===16&&item.assistant_carcass?.spec.drawerBanks?.[+wood[1]]?.faces?.[+wood[2]]?.system?.startsWith('ht-'))return 'drawer';
  if(key==='back'||key.startsWith('appliance-back-')||key==='mezz-back'&&item.blank_thickness_mm<=4||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
  if(isCornerBodyBoard(item.assistant_carcass?.spec,key))return 'body';
  if(key==='corner-strip-edge-face')return 'front';
  return item.blank_axis==='front'?'front':'body';
+}
+export function resetDrawerFloorOverrides(target,spec,materials){
+ if(!materials?.parts||!target)return;
+ for(const previous of target.items){
+  const key=previous.item_id.slice(target.metadata.group_id.length+1);
+  const match=/^drawer-(\d+)-(\d+)-bottom$/.exec(key);
+  if(!match||!materials.parts[key]||materials.parts[key]!==previous.body_variant_id)continue;
+  const system=spec.drawerBanks?.[+match[1]]?.faces?.[+match[2]]?.system;
+  if((previous.blank_thickness_mm===8)!==Boolean(system?.startsWith('av-77')))delete materials.parts[key];
+ }
 }
 export function kitchenMaterials(current){
  const d=defaults(),saved=current?.metadata.spec.kitchenMaterials;
@@ -377,7 +392,7 @@ function applyKitchenFinishes(items,id,materials){
   const rules=it.assistant_carcass.spec.workRules;
   if(materials.parts[key])it.body_variant_id=materials.parts[key];
   else if(rules?.rear?.material&&role==='back'&&!key.startsWith('drawer-')&&rules.rear.thickness===it.blank_thickness_mm)it.body_variant_id=rules.rear.material;
-  else if(rules?.drawer?.bottom&&/^drawer-\d+-\d+-bottom$/.test(key)&&!it.assistant_carcass.spec.kitchenOverrides?.includes('drawers'))it.body_variant_id=rules.drawer.bottom;
+  else if(it.blank_thickness_mm!==8&&rules?.drawer?.bottom&&/^drawer-\d+-\d+-bottom$/.test(key)&&!it.assistant_carcass.spec.kitchenOverrides?.includes('drawers'))it.body_variant_id=rules.drawer.bottom;
   else if((it.blank_thickness_mm===18||role==='body'&&it.assistant_carcass.spec.thickness===16&&it.blank_thickness_mm===16)&&['body','front'].includes(role))it.body_variant_id=materials[role];
  }
 }
@@ -702,6 +717,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    const flush=keepDepth?null:flushTallCabinet(draft,spec,fitAt);
    if(flush){spec=flush.spec;requestedPosition=flush.position;}
   }
+  resetDrawerFloorOverrides(target,spec,m);
   const plan=prepareAssistantPlan(draft,{action:update?'update':'create',spec},{cabinetName:replaceSource?.name??name??target?.metadata.name,
    ...(replaceSource&&!update?{id:replaceSource.item_id}:{}),
    rowPosition:requestedPosition,defaultMaterial:m.body,bodyMaterialId:m.body,frontMaterialId:m.front,metalMaterialId:m.drawer,

@@ -475,6 +475,10 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    const previousKit=current?.items.find(i=>i.item_id===previousId?.replace(/-rear$/,'-bottom'))?.drawer_kit;
    const automatic=previousKit&&old?.body_variant_id===defaultDrawerBoard(previousKit.system);
    if(metalMaterialId!=null)item.body_variant_id=metalMaterialId;
+   else if(old&&old.blank_thickness_mm!==16){
+    const rear=current?.items.find(i=>i.item_id===previousId?.replace(/-bottom$/,'-rear')&&i.blank_thickness_mm===16);
+    item.body_variant_id=generated.body_variant_id??rear?.body_variant_id??null;
+   }
    else if((spec.kitchenModel||automatic)&&generated.body_variant_id)item.body_variant_id=generated.body_variant_id;
   }
   else if(drawerMember(item.item_id,'.+')){if(drawerMaterialId!==undefined)item.body_variant_id=drawerMaterialId;else if(spec.thickness===18&&bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
