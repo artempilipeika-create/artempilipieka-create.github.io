@@ -315,7 +315,7 @@ export function buildCarcass(input={},options={}){
       if(layers.backing)item.blank_backing_variant_id=layers.backing;
       if(layers.edges!=null)item.blank_edge_code=blankEdgeCode(item,layers.edges);
     }
-    const error=validateBlank(item,null,mount,s.kitchenKB,s.kitchenModusFit);if(error)throw Error(name+': '+error);
+    const error=validateBlank(item,null,mount,s.kitchenKB,s.kitchenModusFit,s);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
   };
   const edge=(special='1000')=>!s.edging&&s.edgePolicy==='all'?'1111':!s.edging&&s.edgePolicy==='none'?'0000':special;

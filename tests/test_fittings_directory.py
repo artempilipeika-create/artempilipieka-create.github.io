@@ -32,8 +32,11 @@ def test_mounting_notes_are_scoped_to_native_assembly():
         if row[9] in restricted or row[9] == 'kd16':
             assert not row[8]
         else:
-            assert row[9] in {'sensys', 'gap1', 'glass6', 'glass8', 'shelf41', 'shelf42'}
+            assert row[9] in {'sensys', 'gap1', 'glass6', 'glass8', 'shelf38', 'shelf41', 'shelf42'}
             assert row[8]
+    strips = [r for r in rows if len(r) == 10 and r[9] == 'shelf38']
+    assert len(strips) == 14 and all(r[0] == 'Hettich' and r[5] and len(r[8]) == 2 for r in strips)
+    assert len({sku for r in strips for sku in r[8]}) == 28
     shelves = [r for r in rows if '9047735' in r[3] and len(r) == 10]
     assert any(r[9] == 'outer' and not r[8] for r in shelves)
     assert any(r[9] == 'shelf41' and '9047735' in r[8] for r in shelves)

@@ -6,6 +6,7 @@ import {kitSearchCodes} from '../../backend/v2/cabinet_assets/planner/mf-supplie
 import {drawerMaker,drawerSeriesPhoto} from '../../backend/v2/cabinet_assets/planner/drawer-system-cards.mjs';
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {validateBlank} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {existsSync} from 'node:fs';
 import {materialRole,resetDrawerFloorOverrides,kitchenMaterials} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
@@ -93,7 +94,22 @@ test('Hettich source, name, length, machining kit and actual opening must stay i
    }
   }
  }
- assert.equal(pins.size,553);
+ assert.equal(pins.size,567);
+});
+test('38 mm is reserved for the installed Quadro 25 internal shelf strip',()=>{
+ for(const id of ['ht-q25-shelf-i','ht-q25hd-shelf-i']){
+  const front=build(id,300).find(x=>x.item_id.endsWith(':drawer-0-0-front'));
+  const spec=system=>({drawerBanks:[{kind:'internal',faces:[{system}]}]});
+  const issue=(patch={},s=spec(id))=>validateBlank({...front,...patch},null,null,null,null,s);
+  assert.equal(front.height,38);
+  assert.ok(!issue());
+  assert.ok(issue({},null));
+  assert.ok(issue({},spec('ht-qv6-shelf-i')));
+  assert.ok(issue({blank_width_mm:39,height:39}));
+  assert.ok(issue({blank_length_mm:559,width:559}));
+  assert.ok(issue({item_id:'qa:drawer-0-0-rear'}));
+ }
+
 });
 test('the wardrobe hardware list follows both BAZIS width joints without changing the saved kit',()=>{
  for(const [system,atLimit] of [['ht-qv6',12],['ht-actro5-i',13],['ht-q25hd-i',14]]){

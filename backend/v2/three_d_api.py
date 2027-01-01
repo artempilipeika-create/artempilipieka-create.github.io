@@ -899,12 +899,17 @@ class FurnitureItem(StrictModel):
             or group and group.spec.sinkDrawer and re.fullmatch(r'sink-(base|bridge|(left|right)-(bottom|rear))',key))
         upper_turn=bool(group and group.spec.kitchenModel=='wall-corner' and group.spec.workshop and group.spec.workshop.cornerFinish=='vmud' and key in ('back','corner-strip-edge-body','corner-strip-edge-face','corner-strip-edge-end','corner-insert-bottom','corner-insert-top'))
         appliance_back=bool(group and group.spec.kitchenModel=='tall-appliance' and key in ('appliance-back-upper','appliance-back-lower','appliance-insert'))
-        hettich_wall=False
+        hettich_wall=quadro_strip=False
         if group and self.blank_thickness_mm==16 and (match:=re.fullmatch(r'drawer-(\d+)-(\d+)-(side-left|side-right|front)',key)):
             slot,index=map(int,match.groups()[:2])
             banks=group.spec.drawerBanks or []
             faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
             hettich_wall=index<len(faces) and METAL_DRAWER_KITS.get(faces[index].system,{}).get('wooden',False)
+            quadro_strip=bool(hettich_wall and match[3]=='front' and self.blank_axis=='back'
+                and self.item_id.startswith(str(group.group_id)+':') and banks[slot].kind=='internal'
+                and faces[index].system in ('ht-q25-shelf-i','ht-q25hd-shelf-i')
+                and self.blank_width_mm==self.height==38 and self.depth==16
+                and self.width==self.blank_length_mm and 560<=self.width<=760)
         thin_av=self.blank_thickness_mm==8 and self.drawer_kit and self.drawer_kit.system.startswith('av-77')
         precise_part=metal_board or hettich_wall or thin_av or key in ('oven-support','micro-support','appliance-cap') or aligned_door or appliance_back
         if precise_part and any(not on_grid(v,1000) for v in vertical):
@@ -1118,7 +1123,7 @@ class FurnitureItem(StrictModel):
             duct_side=group and group.spec.kitchenVent and self.blank_axis=='side' and re.fullmatch(r'vent-(?:mezz-)?[lr][0-4]',key)
             hood_shelf=group and group.spec.kitchenHood and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-(?:hood-floor|vent)-(?:left|right)(?:-[0-3])?',key)
             short_toe=self.kitchen_trim and self.kitchen_trim.part==-1 and self.item_id.endswith(':kitchen-toe')
-            if w<(10 if short_toe else 40) and not cap_upright:
+            if w<(10 if short_toe else 40) and not cap_upright and not quadro_strip:
                 raise ValueError('Ширина заготовки от 40 мм.')
             bay_shelf=group and group.spec.kitchenDryer and group.spec.kitchenDryer.side and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-dryer-(?:floor|[0-4])', key)
             pad = group and group.spec.coupeMS161 and re.fullmatch(r'drawer-(\d+)-spacer-(left|right)-(nose|heel)', key)

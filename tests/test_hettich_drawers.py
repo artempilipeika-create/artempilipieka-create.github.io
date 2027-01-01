@@ -51,12 +51,39 @@ def test_width_changes_the_actual_rastex_count_and_kit_parts():
             parts=counts(system,width,depth)
             assert parts['79462']==parts['9047644']==expected
             assert parts['8*35-РБ']==expected-4
-    for system,depth,width in [('ht-actro5-shelf-i',521,546),('ht-qv6-shelf-i',531,748)]:
+    for system,depth,width in [('ht-actro5-shelf-i',521,546),('ht-qv6-shelf-i',531,748),('ht-q25-shelf-i',431,548),('ht-q25hd-shelf-i',331,548)]:
         parts=counts(system,width,depth)
         assert parts['79462']==parts['9047644']==parts['8*35-РБ']==3
         assert parts['1008313']==8
         if 'actro5' in system:
             assert parts['9257733']==1
+
+
+def test_narrow_front_belongs_to_a_quadro_internal_shelf():
+    from backend.v2.three_d_api import FurnitureItem
+    from pydantic import ValidationError
+
+    gid = '26b74941-08cd-4bcc-af2b-83b8de1e0a51'
+    face = dict(height=None, system='ht-q25hd-shelf-i', guideLength=300)
+    bank = dict(kind='internal',layout='equal',gap=30,faces=[face,face],height=706)
+    spec = dict(recipe='shelves',width=600,height=820,depth=550,thickness=18,back=False,
+                sections=1,shelves=1,sectionShelves=[1],drawerBanks=[bank],elevation=0,
+                shelfLevels=[[dict(mode='floor',mm=724)]],shelfChoices=[['board/cam_dowel']],
+                edgeThickness=1,edgePolicy='front',shelfGap=1,shelfSetback=5,dividerSetback=1)
+    group = dict(group_id=gid,spec=spec,position=dict(x=0,z=0,rotation=0,elevation_mm=0))
+    strip = dict(item_id=gid+':drawer-0-0-front',module_type='blank',name='Планка',
+                 width=560,height=38,depth=16,base='wall',base_height=0,body_height=38,
+                 layout='doors',drawers=0,handles='handleless',shelves=[],
+                 worktop_thickness=0,blank_axis='back',blank_edge_code='1111',blank_edge_thickness_mm=1,
+                 blank_length_mm=560,blank_width_mm=38,blank_thickness_mm=16,assistant_carcass=group)
+    assert FurnitureItem.model_validate(strip).height == 38
+    for patch in [dict(assistant_carcass=None), dict(width=559,blank_length_mm=559),
+                  dict(height=39,blank_width_mm=39,body_height=39), dict(item_id=gid+':drawer-0-0-rear')]:
+        with pytest.raises(ValidationError):
+            FurnitureItem.model_validate({**strip, **patch})
+    face['system'] = 'ht-qv6-shelf-i'
+    with pytest.raises(ValidationError):
+        FurnitureItem.model_validate(strip)
 
 
 def test_swapping_hettich_updates_the_cut_and_quantity():

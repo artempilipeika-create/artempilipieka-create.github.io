@@ -51,7 +51,7 @@ export function retainedBlankMaterial(item,previous,lookup){
   if(blankMaterialError(item,lookup(saved))&&selected&&Number(lookup(selected)?.thickness)===blankStockThickness(item))return selected;
   return saved;
 }
-export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount,kb=input.assistant_carcass?.spec.kitchenKB,installed=input.assistant_carcass?.spec.kitchenModusFit){
+export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount,kb=input.assistant_carcass?.spec.kitchenKB,installed=input.assistant_carcass?.spec.kitchenModusFit,spec=input.assistant_carcass?.spec){
   const b=normalizeBlank(input);
   const tape=tapeIssue(input,b.code,b.edgeThickness,b.thickness);if(tape)return tape;
   if(input.blank_install||input.blank_site_trim){
@@ -80,7 +80,12 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if((sidePart?.[2]||input.assistant_carcass?.spec?.surround?.[sidePart?.[1]]?.split)&&
     (trimFace||trimPost)&&(trimFace?b.width:b.length)>2780)return 'Длина одной части боковой планки не может превышать 2780 мм.';
   const toe=input.kitchen_trim?.part===-1&&b.axis==='front'&&key==='kitchen-toe';
-  const minWidth=toe?10:key==='trim-cap-upright'?22:40;
+  // This strip is cut and bored by the native shelf assembly, never exported as a loose blank.
+  const strip=b.width===38&&b.thickness===16&&b.axis==='back'&&b.length>=560&&b.length<=760&&
+   /^drawer-(\d+)-(\d+)-front$/.exec(key);
+  const bank=strip&&spec?.drawerBanks?.[+strip[1]];
+  const quadroStrip=bank?.kind==='internal'&&['ht-q25-shelf-i','ht-q25hd-shelf-i'].includes(bank.faces?.[+strip[2]]?.system);
+  const minWidth=toe?10:key==='trim-cap-upright'?22:quadroStrip?38:40;
   const kitchenFascia=b.axis==='front'&&/^kitchen-fascia-\d+$/.test(input.item_id);
   const bayShelf=b.axis==='horizontal'&&/^shelf-dryer-(?:floor|[0-4])$/.test(key);
   const turnPart=/^corner-(strip-edge-(body|face|end)|insert-(top|bottom))$/.test(key);
