@@ -1150,3 +1150,9 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 @media(max-width:640px){
  #planner-assistant-dialog .drawing-navigation .mf-sheet-history:not([hidden]){display:none}
 }
+
+#planner-workspace #planner-project-hardware{color:#18573e;background:#eff8ef;border-color:#6a967c}
+@media(min-width:761px){
+ #planner-workspace .mf3d-stagebar:has(#planner-project-hardware){overflow-x:auto;scrollbar-width:thin;gap:4px}
+ #planner-workspace .mf3d-stagebar:has(#planner-project-hardware) :is(#planner-assistant,#kitchen-row-open,#planner-fit-room){order:-1}
+}
