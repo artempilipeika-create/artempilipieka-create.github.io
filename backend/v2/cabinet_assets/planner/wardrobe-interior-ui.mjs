@@ -248,6 +248,7 @@ function hardwareDetails(box,current){
     box.append(el('p',fit.product.name+' · '+drawerLengthLabel(fit)),
      el('p',(shelf?'Полка ':'Дно ')+(current.mountWidth-bottom.deduction)+' × '+bottom.d+' × '+bottom.h+
        (shelf?' мм · передняя планка ':' мм · задняя стенка ')+(current.mountWidth-wall.deduction)+' × '+wall.h+' × '+wall.d+' мм.'));
+    if(fit.product.innerBoard)box.append(el('p','Внутренняя панель '+(current.mountWidth-front.deduction)+' × '+front.h+' × 16 мм. Размер с кромкой 1 мм по периметру.'));
     box.append(el('p',shelf?'Комплектация одной полки':'Комплектация одной шуфляды'));
     for(const part of fit.kit.hardware){
      const length=part.cutDeduction!=null?' · в размер '+(current.mountWidth-part.cutDeduction)+' мм':'';

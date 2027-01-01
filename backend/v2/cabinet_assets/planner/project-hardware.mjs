@@ -148,6 +148,10 @@ function verify(before,after,rows,parts,old){
     if(fit.kit.spring)r.note+=' · '+fit.kit.spring;
     if(fit.product.touch)r.note+=' · зазор '+fit.kit.fragment.faceGap+' мм';
    }
+   if(fit.product.innerBoard){
+    const panel=fit.kit.boards.front;
+    r.note+=' · передняя панель '+(fit.mountWidth-panel.deduction)+' × '+panel.h+' × 16 мм с кромкой 1 мм';
+   }
    if(back||r.before.back)r.note+=' · Задняя стенка '+(r.before.back||'в комплекте')+' → '+(back||'в комплекте');
   }
  }

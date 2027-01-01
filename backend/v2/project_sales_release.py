@@ -327,6 +327,11 @@ def align_native(native, rows, scene, quote):
                 rear=by_id.get(item['blank_item_id'].removesuffix('-bottom')+'-rear')
                 if rear and rear['module']==part['module']:
                     item['assembly_module']['rear_part']=slots[rear['position']]
+                if item.get('source_file','').startswith('MF125_mb-'):
+                    front=by_id.get(item['blank_item_id'].removesuffix('-bottom')+'-front')
+                    if not front or front['module']!=part['module']:
+                        raise ValueError('Проверьте переднюю панель METABOX в спецификации.')
+                    item['assembly_module']['front_part']=slots[front['position']]
         elif meta:
             group = owners.get(meta.get('item'))
             if group in group_numbers:

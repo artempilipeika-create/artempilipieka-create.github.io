@@ -118,6 +118,15 @@ export function nativeMetalDrawers(items,resolveMaterial){
         part.blank_axis!==(i?'back':'horizontal')||part.blank_machining?.length;
       }))throw Error('Blum · размеры или обработка короба изменены. Пересоберите комплект.');
   }
+  const inner=product.innerBoard&&items.find(it=>it.item_id===bottom.item_id.replace(/-bottom$/,'-front'));
+  if(product.innerBoard){
+   const f=kit.boards.front, opening=bottom.width+bone.deduction;
+   if(!inner||inner.width!==opening-f.deduction||inner.height!==f.h||inner.depth!==16||inner.blank_thickness_mm!==16||
+      inner.blank_axis!=='back'||inner.blank_edge_code!=='1111'||inner.blank_edge_thickness_mm!==1||inner.blank_machining?.length||
+      inner.body_variant_id!==bottom.body_variant_id)
+    throw Error('METABOX · восстановите внутреннюю панель из ЛДСП 16 мм с кромкой 1 мм по периметру.');
+   suppress.add(inner.item_id);
+  }
   if(product.wooden){
    const opening=bottom.width+bone.deduction;
    if(stock===18&&(!Number.isInteger(opening)||opening<kit.minWidth||opening>kit.maxWidth))
@@ -157,7 +166,8 @@ export function nativeMetalDrawers(items,resolveMaterial){
    // (hdf) to "Задняя стенка", preserving the descriptor's actual 16 mm.
    material_assignments:thin?{body:floorMaterial,hdf:rearMaterial}:{body:floorMaterial,drawer:floorMaterial,...(product.wooden?{front:floorMaterial}:{})},
    ...(!product.wooden&&!thin?{metal_drawer_materials:{bottom:floorMaterial,rear:rearMaterial}}:{}),
-   production_note:[bottom.production_note,rear.production_note,product.box?
+   production_note:[bottom.production_note,rear.production_note,inner?.production_note,
+    inner?'METABOX · внутренняя панель '+inner.width+' × '+inner.height+' × 16 мм с кромкой 1 мм по периметру · крепления ZIF':'',product.box?
      'Blum · '+kit.hardware[0].article.split(/\s/)[0]+' · '+product.finish+' · стойки от переднего торца '+kit.pilots.join(', ')+' мм · разметка Ø2 × 10 мм · проверить пробную сборку':''].filter(Boolean).join('\n')
   });
   // Quadro YOU is mounted in its own elastic fragment. Its rail axis is

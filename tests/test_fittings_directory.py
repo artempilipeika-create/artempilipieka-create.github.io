@@ -171,10 +171,12 @@ def test_blum_tip_on_means_motion_not_assembly_type():
 def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
     rows = [r for r in json.loads(catalogue()) if r[0] == 'Blum']
     blocked = [r for r in rows if len(r) == 10 and r[9].startswith('box-')]
-    assert len(blocked) == 239 and not any(r[8] for r in blocked)
-    assert sum(r[9] == 'box-inner' for r in blocked) == 32
+    assert len(blocked) == 223 and not any(r[8] for r in blocked)
+    assert sum(r[9] == 'box-inner' for r in blocked) == 16
     assert sum(r[9] == 'box-sink' for r in blocked) == 47
     assert sum(r[9] == 'box-length' for r in blocked) == 15
     ready = [r for r in rows if len(r)==10 and r[8]]
-    assert len(ready) == 679
+    assert len(ready) == 695
+    assert sum(r[9].startswith('mb-') and 'внутренний' in r[2] and 'ЛДСП 16 мм' in r[2] for r in ready) == 16
+    assert all('18 мм' in r[2] for r in blocked if r[9] == 'box-inner')
     assert any(set(r[3]) & set(b[8]) for r in blocked for b in ready)

@@ -895,7 +895,14 @@ class FurnitureItem(StrictModel):
             raise ValueError('Для фасада шуфляды допустима точность до 0,001 мм.')
         door=bool(self.blank_axis=='front' and group and group.spec.front and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key))
         aligned_door=bool(door and group.spec.workshop and group.spec.workshop.alignment and key.startswith(('door-upper-','door-lower-')))
-        metal_board=self.blank_thickness_mm==16 and bool(re.fullmatch(r'drawer-\d+-\d+-(bottom|rear)',key)
+        inner_match=re.fullmatch(r'drawer-(\d+)-(\d+)-front',key)
+        inner_panel=False
+        if inner_match and group:
+            slot,index=map(int,inner_match.groups())
+            banks=group.spec.drawerBanks or []
+            faces=banks[slot].faces if slot<len(banks) and banks[slot] else []
+            inner_panel=index<len(faces) and METAL_DRAWER_KITS.get(faces[index].system,{}).get('innerBoard',False)
+        metal_board=self.blank_thickness_mm==16 and bool(inner_panel or re.fullmatch(r'drawer-\d+-\d+-(bottom|rear)',key)
             or group and group.spec.sinkDrawer and re.fullmatch(r'sink-(base|bridge|(left|right)-(bottom|rear))',key))
         upper_turn=bool(group and group.spec.kitchenModel=='wall-corner' and group.spec.workshop and group.spec.workshop.cornerFinish=='vmud' and key in ('back','corner-strip-edge-body','corner-strip-edge-face','corner-strip-edge-end','corner-insert-bottom','corner-insert-top'))
         appliance_back=bool(group and group.spec.kitchenModel=='tall-appliance' and key in ('appliance-back-upper','appliance-back-lower','appliance-insert'))
@@ -1748,6 +1755,8 @@ class Scene(StrictModel):
                 if (not panel or panel.blank_axis!=axis or panel.blank_thickness_mm!=(p['h'] if role=='bottom' else stock)
                         or panel.width!=(stock if side else opening-p['deduction']) or panel.height!=p['h'] or panel.depth!=p['d']):
                     raise ValueError('Размеры деталей ящика не соответствуют артикулу. Пересоберите ящик.')
+                if blum_box and role=='front' and (panel.blank_edge_code!='1111' or panel.blank_edge_thickness_mm!=1 or panel.body_variant_id!=floor.body_variant_id):
+                    raise ValueError('Для внутренней панели METABOX нужна кромка 1 мм и тот же материал, что у дна.')
                 if blum_box and panel.blank_machining:
                     raise ValueError('Обработка короба Blum уже задана фрагментом БАЗИС.')
                 if stock==18 and not blum_box:

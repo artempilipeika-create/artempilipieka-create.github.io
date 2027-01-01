@@ -301,7 +301,7 @@ export function buildCarcass(input={},options={}){
     if((key==='back'||key==='back-right'||key.startsWith('appliance-back-'))&&rules?.rear?.material&&rules.rear.thickness===T)item.body_variant_id=rules.rear.material;
     if(/^drawer-\d+-\d+-bottom$/.test(key)&&rules?.drawer?.bottom&&T===(rules.drawer.family==='ball'?3:rules.drawer.family.startsWith('prime')?18:16))item.body_variant_id=rules.drawer.bottom;
     else if(T===16&&(/^drawer-\d+-\d+-(bottom|rear)$/.test(key)||
-     /^drawer-\d+-\d+-(front|side-left|side-right)$/.test(key)&&s.drawerBanks?.[+key.split('-')[1]]?.faces?.[+key.split('-')[2]]?.system?.startsWith('ht-')))item.body_variant_id=options.metalMaterialId??(rules?.drawer?.family&&!['module','prime','prime-push','ball'].includes(rules.drawer.family)?rules.drawer.bottom:null)??null;
+     /^drawer-\d+-\d+-(front|side-left|side-right)$/.test(key)&&s.drawerBanks?.[+key.split('-')[1]]?.faces?.[+key.split('-')[2]]?.system?.match(/^(?:ht-|mb-[mkh]-i-c16$)/)))item.body_variant_id=options.metalMaterialId??(rules?.drawer?.family&&!['module','prime','prime-push','ball'].includes(rules.drawer.family)?rules.drawer.bottom:null)??null;
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
     if(finish?.material)item.body_variant_id=finish.material;
     if(individual?.material)item.body_variant_id=individual.material;
