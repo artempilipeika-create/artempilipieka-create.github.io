@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from tests.webgl.navigation import click_bazis_export
 from tests.webgl.synthetic_projects import SyntheticProjects
 
-ORIGIN = 'https://www.martinforest.by' if os.getenv('MF_QA_LIVE')=='true' else 'https://martin-forest-v2-staging-production.up.railway.app'
+ORIGIN = 'https://www.martinforest.by' if os.getenv('MF_QA_LIVE')=='true' and ('--live' in sys.argv or os.getenv('MF_QA_SUITE')=='ready-solutions') else 'https://martin-forest-v2-staging-production.up.railway.app'
 
 
 def exercise(live=False, scenario=None, materials=(), capabilities=None):
@@ -91,6 +91,14 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             expect(page.locator('#lb-lib').get_by_role('button',name='Собрать мебель',exact=True)).to_be_visible()
             page.locator('#lb-lib').get_by_role('button',name='Кухня',exact=True).click()
             expect(page.locator('#lb-grid [data-lab="add:base-swing"]')).to_be_visible()
+            if live and scenario and scenario.__name__=='verify_inline_cards':
+                gallery=page.locator('#lb-grid [data-lab^="add:"] img')
+                expect(gallery).to_have_count(36)
+                assert gallery.evaluate_all("""async images=>{
+                    await Promise.all(images.map(i=>i.decode()));
+                    return images.every(i=>i.naturalWidth>0 && i.naturalHeight>0);
+                }""")
+                print('All 36 production kitchen thumbnails loaded in the new menu',flush=True)
             page.locator('#lb-dialog').get_by_role('button',name='Закрыть окно').click()
             if live and scenario and scenario.__name__=='verify_inline_cards':
                 for name in ('studio-menu.mjs','studio-menu.css','studio-icons.mjs','kitchen-album-ui.mjs'):
