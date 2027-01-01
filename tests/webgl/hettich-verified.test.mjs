@@ -8,6 +8,30 @@ import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {existsSync} from 'node:fs';
+import {materialRole,resetDrawerFloorOverrides,kitchenMaterials} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+test('The 8 mm H77 floor is independent of the carcass and the rear, even after reopening',()=>{
+ const key='drawer-0-0-bottom',rear='drawer-0-0-rear';
+ const spec=system=>({drawerBanks:[{faces:[{system}]}]});
+ const group=(system,t,id)=>({metadata:{spec:{...spec(system),kitchenMaterials:{body:'18',front:'18',parts:{}}},group_id:'qa'},
+  items:[{item_id:'qa:'+key,body_variant_id:id,blank_thickness_mm:t},
+         {item_id:'qa:'+rear,body_variant_id:'grey',blank_thickness_mm:16}]});
+ for(const [a,thickness,b] of [['av-77-q',8,'av-187-il-a-q'],['av-187-il-a-q',16,'av-77-q']]){
+  const open=group(a,thickness,'custom');
+  assert.equal(materialRole(key,open.items[0]),thickness===8?'thinFloor':'drawer');
+  assert.equal(materialRole(rear,open.items[1]),'drawer');
+  assert.deepEqual(kitchenMaterials(open).parts,{});
+  const m={parts:{[key]:'custom',[rear]:'manual'}};
+  resetDrawerFloorOverrides(open,spec(a),m);
+  assert.equal(m.parts[key],'custom');
+  resetDrawerFloorOverrides(open,spec(b),m);
+  assert.deepEqual(m.parts,{[rear]:'manual'});
+  m.parts[key]='new';
+  resetDrawerFloorOverrides(open,spec(b),m);
+  assert.equal(m.parts[key],'new');
+ }
+ const item={blank_thickness_mm:16,assistant_carcass:{spec:spec('ht-actro5')}};
+ for(const role of ['front','side-left','side-right'])assert.equal(materialRole('drawer-0-0-'+role,item),'drawer');
+});
 const opts=(width,inside,depth,length)=>({mountWidth:width-36,inside,clearDepth:depth,guideLength:length,facadeHeight:350});
 function build(id,n,width=600){
  const depth=Math.max(550,n+60);
