@@ -20,12 +20,12 @@ function kitchen(system,guideLength,width=600,height=780,rotation=0){
  return placeCarcass(built,position).map(p=>({...p,assistant_carcass:{spec,position,name:'qa',group_id:'qa'}}));
 }
 
-test('Martin Forest MOVENTO uses only actual 760H pairs and clamps the nominal depth including adjusters',()=>{
+test('Martin Forest MOVENTO uses only actual 760H pairs from the two workshop-proven lengths',()=>{
  assert.equal(drawerMaker(mv),'Blum');
  assert.match(drawerSeriesPhoto(mv),/blum-movento.jpg$/);
  const files=new Set();
- for(const length of [250,270,300,350,400,450,500,550,600]){
-  const min=length+(length===600?6:3);
+ for(const length of [450,500]){
+  const min=length+3;
   assert.throws(()=>fit(length,300,564,min-1));
   assert.equal(fit(null,300,564,min).kit.length,length);
   for(const [facade,h] of [[180,150],[230,185],[350,250]]){
@@ -38,9 +38,12 @@ test('Martin Forest MOVENTO uses only actual 760H pairs and clamps the nominal d
    files.add(f.kit.fragment.sha);
   }
  }
- assert.equal(files.size,9);
+ assert.equal(files.size,2);
+ assert.equal(fit(null,300,564,502).kit.length,450);
+ assert.equal(fit(null,300,564,720).kit.length,500);
+ assert.throws(()=>fit(null,300,564,452));
  for(const width of [363,646.5,965])assert.throws(()=>fit(500,350,width));
- for(const length of [320,520,700])assert.throws(()=>fit(length));
+ for(const length of [250,270,300,320,350,400,520,550,600,700])assert.throws(()=>fit(length));
  const f=fit(500),bolts=f.kit.hardware.find(p=>p.name.startsWith('Конфирмат'));
  assert.deepEqual([646,647].map(w=>kitPartCount(f,bolts,w)),[2,3]);
 });
