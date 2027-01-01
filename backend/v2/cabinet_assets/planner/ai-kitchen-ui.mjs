@@ -427,7 +427,7 @@ export class AIKitchenUI{
    for(const [code,label] of pullIndex())yield [code,label,'Ручки',()=>this.switchTab('handles')];
   }
   if(this.tab!=='hardware'){
-   for(const p of kitchenHinges(id))yield [p.article,'Петля '+p.series,'Фурнитура · Петли',()=>this.switchTab('hardware')];
+   for(const p of kitchenHinges(id,this.fields.facadeGaps?.side))yield [p.article,'Петля '+p.series,'Фурнитура · Петли',()=>this.switchTab('hardware')];
    if(!id.startsWith('wall-'))for(const p of kitchenFeet)yield [p.article,p.name+' '+(p.finish??''),'Фурнитура · Опоры',()=>this.switchTab('hardware')];
   }
   if(this.tab!=='inside'){

@@ -171,6 +171,21 @@ test('each kitchen cabinet supports zero to three removable shelves with the cor
   assert.equal(kitchenFields(model.id,spec).hinge,fields.hinge);
  }
 });
+test('mounted hinges require the actual side gap, including after a kitchen edit',()=>{
+ const has=(sku,gap)=>kitchenHinges('base-swing',gap).some(p=>p.article===sku);
+ assert.equal(has('H306A02'),false);
+ assert.equal(has('H306A02',1),true);
+ assert.equal(has('9071205',1),false);
+ assert.equal(has('9071205',1.5),true);
+ const fields={...kitchenFields('base-swing'),swing:'right',hinge:'H306A02'};
+ assert.throws(()=>kitchenSpec(fields),/совместимую/);
+ const spec=kitchenSpec({...fields,facadeGaps:{side:1,top:2,bottom:2,between:3}});
+ const again=kitchenSpec(kitchenFields('base-swing',spec));
+ assert.equal(again.front.hinges['door-right'].article,'H306A02');
+ assert.equal(again.facadeGaps.side,1);
+ const result=buildCarcass(again,{idPrefix:'mount'});
+ assert.equal(result.items.find(t=>t.item_id==='mount:door-right').width,again.width-2);
+});
 test('door compatibility, handedness and hinge SKU survive a round trip',()=>{
  for(const m of kitchenModels.filter(m=>!m.defaultWidth&&!['base-basket','wall-loft'].includes(m.id)))for(const hinge of kitchenHinges(m.id)){
   const f={...kitchenFields(m.id),swing:'right',hinge:hinge.article};

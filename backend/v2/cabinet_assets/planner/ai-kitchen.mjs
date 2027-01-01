@@ -59,9 +59,10 @@ export function boardFixingChoices(values,fixing){
  if(!Object.hasOwn(kitchenShelfFixings,fixing))throw Error('Выберите крепление полки из ЛДСП.');
  return values.map(value=>value.startsWith('board/')?'board/'+fixing:value);
 }
-export function kitchenHinges(id){
+export function kitchenHinges(id,sideGap=1.5){
  if(id==='base-corner')return Object.values(hingeCatalogue).filter(p=>p.kind==='blind');
- return Object.values(hingeCatalogue).filter(p=>Boolean(p.frame)===isVitrine(id)&&['overlay','inset'].includes(p.kind));
+ return Object.values(hingeCatalogue).filter(p=>Boolean(p.frame)===isVitrine(id)&&['overlay','inset'].includes(p.kind)&&
+  (!p.mounts||(p.sideGapMm??1.5)===sideGap));
 }
 function legacyRearGap(f){
  if(f.rearGap!=null)return f.rearGap;
@@ -193,7 +194,7 @@ export function kitchenSpec(f){
  if(f.id==='tall-cargo'&&f.swing==='pair')throw Error('Для верхней секции выберите петли слева или справа.');
  const appliance=['base-oven','base-dishwasher','tall-appliance','tall-fridge'].includes(f.id);
  if(!Number.isInteger(f.shelves)||f.shelves<0||f.shelves>3||sink&&f.shelves)throw Error(sink?'В шкафу под мойку оставьте место для коммуникаций.':'Выберите от нуля до трёх полок.');
- if(!['left','right','pair'].includes(f.swing)||!kitchenHinges(vmud(f)?'base-corner':f.id).some(p=>p.article===f.hinge))throw Error('Выберите совместимую петлю и сторону открывания.');
+ if(!['left','right','pair'].includes(f.swing)||!kitchenHinges(vmud(f)?'base-corner':f.id,f.facadeGaps?.side).some(p=>p.article===f.hinge))throw Error('Выберите совместимую петлю и сторону открывания.');
  const kb=f.kitchenKB;
  if(kb){
   if(!kbModel(f.id)||f.elevation<20)throw Error('Для профиля KB нужен прямой верхний шкаф с местом под свес 20 мм.');
