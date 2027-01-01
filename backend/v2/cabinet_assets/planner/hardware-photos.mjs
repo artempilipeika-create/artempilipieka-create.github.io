@@ -187,7 +187,8 @@ export function hingePhotoCard(article){
  if(fit?.mounts){
   if(fit.photo){
    const img=document.createElement('img');img.src=fit.photo;img.alt=hinge[1];img.loading='lazy';
-   caption.textContent=[fit.brand+' '+fit.series,fit.angle?fit.angle+'°':'',article,fit.sideGapMm?'зазор '+fit.sideGapMm+' мм':''].filter(Boolean).join(' · ');
+   const fixing={screw:'шурупы',press:'запрессовка',euro:'евровинты на планке'}[fit.fixing];
+   caption.textContent=[fit.brand+' '+fit.series,fit.angle?fit.angle+'°':'',article,fixing,fit.mountPlate?'планка '+fit.mountPlate:'',fit.sideGapMm?'зазор '+fit.sideGapMm+' мм':''].filter(Boolean).join(' · ');
    figure.title=fit.drillLabel+(fit.mountPlate?' · планка '+fit.mountPlate:'');
    figure.append(img,caption);return figure;
   }

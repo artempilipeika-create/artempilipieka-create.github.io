@@ -23,7 +23,7 @@ def test_directory_has_no_source_paths():
 
 def test_mounting_notes_are_scoped_to_native_assembly():
     rows = json.loads(catalogue())
-    restricted = {'read', 'cup', 'outer', 'strip'}
+    restricted = {'read', 'cup', 'h2410', 'outer', 'strip'}
     for row in rows:
         assert set(row[8]).issubset(row[3])
         if len(row) == 9:
@@ -32,8 +32,11 @@ def test_mounting_notes_are_scoped_to_native_assembly():
         if row[9] in restricted or row[9] == 'kd16':
             assert not row[8]
         else:
-            assert row[9] in {'sensys', 'gap1', 'glass6', 'glass8', 'shelf38', 'shelf41', 'shelf42'}
+            assert row[9] in {'sensys', 'sensys95', 'h2510', 'gap1', 'glass6', 'glass8', 'shelf38', 'shelf41', 'shelf42'}
             assert row[8]
+    assert {s for r in rows if len(r) == 10 and r[9] == 'sensys95' for s in r[8]} == {'9090260','9090261'}
+    assert any('H302A02/2410' in r[3] and not r[8] and r[9]=='h2410' for r in rows)
+    assert any(r[8]==['H302A02/2510'] and r[9]=='h2510' for r in rows)
     strips = [r for r in rows if len(r) == 10 and r[9] == 'shelf38']
     assert len(strips) == 14 and all(r[0] == 'Hettich' and r[5] and len(r[8]) == 2 for r in strips)
     assert len({sku for r in strips for sku in r[8]}) == 28
@@ -42,6 +45,40 @@ def test_mounting_notes_are_scoped_to_native_assembly():
     assert any(r[9] == 'shelf41' and '9047735' in r[8] for r in shelves)
     assert any(r[0] == 'BOYARD' and 'H319A02' in r[3] and r[9] == 'cup' for r in rows)
     assert any('9071205' in r[8] and r[9] == 'sensys' for r in rows)
+
+
+def test_slash_codes_are_searchable_without_activating_unqualified_mounts():
+    rows = json.loads(catalogue())
+    for maker, code in [('BOYARD','H641C02/2110'), ('BOYARD','N330BL.2/100'), ('Gamet','UG4104/128')]:
+        assert any(r[0] == maker and code in r[3] and code not in r[8] for r in rows)
+
+
+def test_hinge_switch_replaces_bill_of_materials_plate_and_picture():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from backend.v2.cabinet_ui import router
+    from backend.v2.customer_hardware_pdf import pictures
+    from backend.v2.three_d_document import hardware_for
+    from backend.v2.assistant_model import DOOR_HINGES
+
+    app = FastAPI()
+    app.include_router(router())
+    client = TestClient(app)
+    images, sources = pictures()
+    spec = dict(width=540, height=720, thickness=18, front=dict(swing='left',offset=90))
+    door = dict(item_id='qa:door-left',module_type='blank',blank_axis='front',width=537,height=717,depth=18,
+                assistant_carcass=dict(group_id='qa',spec=spec))
+    for sku,plate in [('9090260','9071577'),('9090261','9071698'),('H301A02/0910/BN',None),
+                      ('H302A02/2510',None),('ZM-DCHC09-3DBEO',None),('ZM-DCHC09-3DZEO',None)]:
+        spec['front']['hinges'] = {'door-left':dict(article=sku,manual=True)}
+        rows,note = hardware_for(door)
+        assert not note
+        assert [(r['article'],r['qty']) for r in rows] == [(sku,2)] + ([(plate,2)] if plate else [])
+        fit = DOOR_HINGES[sku]
+        response = client.get(fit['photo'])
+        assert response.status_code == 200 and response.content == images[sku].read_bytes()
+        assert sources[sku] == fit['photoSource']
+    assert 'H302A02/2410' not in DOOR_HINGES
 
 
 def test_preview_preserves_source_rows_and_zero():

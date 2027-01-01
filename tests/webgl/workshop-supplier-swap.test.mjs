@@ -48,8 +48,11 @@ test('pinned mounts use the selected hinge hand and glass support at every cabin
  const supports=fittings.filter(h=>h.name==='Italiana Ferramenta GRACE');
  assert.equal(supports.length,12);
  const hinges=Object.values(hingeCatalogue).filter(h=>h.mounts);
- assert.deepEqual(hinges.map(h=>h.article),['9071205','9071208','H301A02/0910','H301A51/0910','ZM-CNHC09BR2','F028138338','H306A02','ZM-HCSL09-3DBEO','F028138366']);
- for(const [i,support] of supports.entries()){
+ assert.deepEqual(hinges.map(h=>h.article),['9071205','9071208','9090260','9090261','H301A02/0910','H301A51/0910','ZM-CNHC09BR2','F028138338','H306A02','ZM-HCSL09-3DBEO','F028138366','H301A02/0910/BN','H302A02/2510','ZM-DCHC09-3DBEO','ZM-DCHC09-3DZEO']);
+ assert.equal(hingeCatalogue['H302A02/2410'],undefined);
+ for(const id of ['9090260','9090261'])assert.equal(hingeCatalogue[id].angle,95);
+ for(let i=0;i<Math.max(hinges.length,supports.length);i++){
+  const support=supports[i%supports.length];
   const fit=hinges[i%hinges.length],article=fit.article;
   const [thickness]=support.sizes;
   assert.throws(()=>choice((thickness===8?'6/':'8/')+support.article,18));

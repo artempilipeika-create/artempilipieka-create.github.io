@@ -53,6 +53,11 @@ def pictures():
     sources.update({sku:product['url'] for sku,product in aks_push.items()})
     hinges = json.loads((ASSETS / 'wardrobe-prime-hinges.json').read_bytes())
     sources.update({p['article']:p['url'] for p in hinges if p.get('url')})
+    for hinge in hinges:
+        if hinge.get('mounts') and hinge.get('photo', '').startswith('/account/planner/drawer-kit-photos/'):
+            article = hinge['article']
+            images[article] = ASSETS / 'drawer-kit-photos' / hinge['photo'].rsplit('/', 1)[-1]
+            sources[article] = hinge['photoSource']
     for part in json.loads((ASSETS/'kitchen-corner-hinges.json').read_text()):
         images[part['article']]=ASSETS/'shelf-images'/(part['article']+'.webp')
         sources[part['article']]=part['supplier']
