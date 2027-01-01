@@ -140,6 +140,14 @@ export class AssistantUI{
   this.button=button('Собрать мебель',this.furniture.show);this.button.id='planner-assistant';this.button.className='secondary';
   this.photoButton=button('Сделать по фото',this.photo.show);this.photoButton.id='planner-photo-draft';this.photoButton.className='secondary';
   document.getElementById('planner-tools').append(this.button);
+  const hardware=button('Фурнитура проекта',async()=>{
+   try{(await import('./project-hardware-ui.mjs')).showProjectHardware(this.app)}
+   catch(error){this.app.adapter.status(error.message)}
+  });
+  hardware.id='planner-project-hardware';hardware.className='secondary';
+  this.hardware=hardware;
+  hardware.style.order='-1';
+  document.getElementById('planner-tools').prepend(hardware);
   document.querySelector('.studio-menu > .studio-menu-panel').prepend(this.photoButton);
   this.dialog=el('dialog');this.dialog.id='planner-assistant-dialog';this.dialog.className='assistant-wizard';this.dialog.setAttribute('aria-labelledby','assistant-title');
   const head=el('div');head.className='assistant-head';const title=el('h2','Собрать шкаф');title.id='assistant-title';head.append(title,button('Закрыть',()=>this.dialog.close()));
@@ -1858,6 +1866,6 @@ export class AssistantUI{
   if(ok){this.pending=null;this.dialog.close();this.app.scene.cabinetSelection=this.app.adapter.selected?.assistant_carcass?.group_id;this.app.sync();this.app.scene.fit('selected');this.app.adapter.status(label+' собран по анкете. Действие можно отменить одним шагом.');}
   else{this.invalidate();this.controls();this.output.textContent='Не удалось применить. Проверьте сообщение конструктора и повторите проверку анкеты.';}
  }
- dispose(){this.library?.dispose();this.rowEditor?.dispose();this.livePreview?.dispose();this.disposed=true;this.unsubscribe?.();this.button?.remove();this.photoButton?.remove();this.photo?.dispose();this.furniture?.dialog.remove();this.dialog?.remove();this.style?.remove();}
+ dispose(){this.library?.dispose();this.rowEditor?.dispose();this.livePreview?.dispose();this.disposed=true;this.unsubscribe?.();this.hardware?.remove();this.button?.remove();this.photoButton?.remove();this.photo?.dispose();this.furniture?.dialog.remove();this.dialog?.remove();this.style?.remove();}
 }
 import {withStar,favourites} from './favourites.mjs';

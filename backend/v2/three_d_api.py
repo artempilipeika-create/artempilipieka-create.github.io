@@ -1640,7 +1640,14 @@ OffcutKey = Annotated[str, Field(pattern=r'^sheet:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[
 OffcutList = Annotated[list[EstimateOffcut], Field(min_length=1,max_length=100)]
 
 
+class HardwareBrands(StrictModel):
+    hinges: Literal['Hettich','BOYARD','GTV','Grass','AKS','Blum'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    drawers: Literal['Hettich','AKS','Blum','Westline'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    glass: Literal['Italiana Ferramenta','AKS'] | None = Field(default=None, exclude_if=lambda v:v is None)
+
+
 class Scene(StrictModel):
+    hardwareBrands: HardwareBrands | None = Field(default=None,exclude_if=lambda v:v is None)
     rtsSchedule: dict[Literal['RTS 01 A00','RTS 01 A21','RTS 01 A26','RTS 02 A21','RTS 02 A26','RTS 03 A26','RTS 04 A26'],
                       Annotated[int,Field(strict=True,ge=1,le=100)]] | None = Field(default=None,min_length=1,exclude_if=lambda v:v is None)
     kitchenModus: list[KitchenModus] | None = Field(default=None,min_length=1,max_length=150,exclude_if=lambda v:v is None)

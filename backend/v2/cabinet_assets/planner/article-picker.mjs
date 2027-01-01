@@ -106,6 +106,10 @@ export function articleSearch(parent,scope=parent,directory){
   list.replaceChildren();list.hidden=!q;if(!q)return;
   if(q.length<2){list.textContent='Введите хотя бы два символа.';return;}
   const hits=[],seen=new Set(),pref=profile();
+  const brands=globalThis.MF_PLANNER_BRIDGE?.state?.()?.hardwareBrands??{};
+  if(brands.hinges)pref.brands['Петли']=brands.hinges;
+  if(brands.drawers)pref.brands['Ящики']=pref.brands['Направляющие']=brands.drawers;
+  if(brands.glass)pref.brands['Полкодержатели']=brands.glass;
   for(const item of options(scope,q)){
    const {code,label,context}=item,score=articleScore(q,code,label);
    const id=context+'|'+code;

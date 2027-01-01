@@ -1,0 +1,206 @@
+import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs';
+import {buildCarcass} from './carcass-model.mjs';
+import {hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout} from './wardrobe-hinge-layout.mjs';
+import {fittings} from './shelf-choices.mjs';
+import {metalDrawerSystems,fitMetalDrawer} from './workshop-drawer-kits.mjs';
+import {drawerMaker} from './drawer-system-cards.mjs';
+import {runnerInfo,exact,kitSearchCodes} from './mf-supplier.mjs';
+import {hardwareReadiness} from './hardware-readiness.mjs';
+
+export const groups=[
+ ['hinges','Петли',['Blum','Hettich','BOYARD','AKS','GTV','Grass']],
+ ['drawers','Ящики и направляющие',['Blum','Hettich','AKS','Westline']],
+ ['glass','Держатели стекла',['Italiana Ferramenta','AKS']]
+];
+const nameOf=h=>[hingeBrand(h),h.article,h.angle?h.angle+'°':'',h.plate?.sku?'планка '+h.plate.sku:h.mountPlate].filter(Boolean).join(' · ');
+const glassBrand=h=>h.name.startsWith('Italiana')?'Italiana Ferramenta':'AKS';
+const glassName=h=>[h.name,h.article,h.finish,h.detail].filter(Boolean).join(' · ');
+const drawerName=m=>[m.product.name,m.product.finish,m.kit.length+' мм',runnerInfo(m).codes.join(' / ')].filter(Boolean).join(' · ');
+const digits=c=>exact(c).split(/\s/)[0];
+const drawerCodes=kit=>[...new Set(kitSearchCodes({kit}).map(digits))];
+const selections=(brand,code,list,old)=>list.filter(v=>!code||v.codes.includes(exact(code)))
+ .sort((a,b)=>a.score-b.score||a.key.localeCompare(b.key)).find(v=>v.key!==old);
+export function articleOptions(kind,brand){
+ if(kind==='hinges')return Object.values(hingeCatalogue).filter(h=>hingeBrand(h)===brand&&!h.frame&&h.kind!=='blind'&&h.article!=='71T0550').map(h=>[h.article,h.series]);
+ if(kind==='glass')return fittings.filter(h=>h.kind==='glass'&&h.sizes.length&&glassBrand(h)===brand).map(h=>[h.article,h.name+' · '+h.finish]);
+ const out=new Map();
+ for(const [key,p] of Object.entries(metalDrawerSystems))if(drawerMaker(key)===brand&&!p.shelf)
+  for(const size of p.sizes)for(const kit of size.kits)if(!kit.missing)
+   for(const sku of drawerCodes(kit))out.set(sku,kit.length+' мм');
+ return [...out].sort(([a],[b])=>a.localeCompare(b));
+}
+function changeHinges(s,built,brand,code,rows,skip){
+ const f=s.front;
+ for(const key of new Set(built.hingeLocations.map(h=>h.key))){
+  const h=settingFor(f,key),p=hingeProduct(f,key);
+  const title='Петли · '+(key.endsWith('left')?'левая дверь':key.endsWith('right')?'правая дверь':'дверь')+' · '+built.hingeLocations.filter(x=>x.key===key).length+' шт.';
+  if(hingeBrand(p)===brand&&(!code||exact(code)===exact(p.article)))continue;
+  if(h.special||h.modusFrame||h.cover||h.limiter||h.railWidth||p.frame||p.factory||p.kind==='blind'||p.article==='71T0550'){
+   skip.push(title+' · специальное крепление или аксессуар, нужен ручной подбор.');continue;
+  }
+  const pullout=internalPullout(s,key);
+  const options=Object.values(hingeCatalogue).filter(q=>hingeBrand(q)===brand&&!q.frame&&q.kind===p.kind&&
+    compatibleHinge(q,h.push)&&q.closing===p.closing&&q.article!=='71T0550'&&
+    (!(pullout||p.angle>=150)||q.angle>=150)&&(!q.sideGapMm||s.facadeGaps?.side===q.sideGapMm))
+    .map(q=>({key:q.article,codes:[q.article],score:(q.angle>=150&&!pullout&&!(p.angle>=150)?1000:0)+
+      (p.fixing===q.fixing?0:30)+Math.abs((p.angle||110)-(q.angle||110))+(q.finish==='ONS'?50:0)+(q.defaultPlate?5:0)}));
+  const match=selections(brand,code,options,p.article);
+  if(!match){skip.push(title+' · '+p.article+' · нет аналога с тем же наложением, открыванием и зазором.');continue;}
+  const {automatic,plate,...rest}=h;
+  (f.hinges??={})[key]={...rest,article:match.key,manual:true};
+  const next=hingeProduct(f,key);
+  rows.push({kind:'hinges',title,from:nameOf(p),to:nameOf(next),sku:next.article,key,
+    note:next.drillLabel||'Присадка чашки и планки по монтажному комплекту'});
+ }
+}
+function changeGlass(s,brand,code,rows,skip){
+ for(const [i,section] of (s.shelfChoices??[]).entries())for(const [j,value] of (section??[]).entries()){
+  const [thick,article]=String(value).split('/'),old=fittings.find(h=>h.article===article);
+  if(!old||old.kind!=='glass'||glassBrand(old)===brand&&(!code||exact(code)===exact(article)))continue;
+  const title='Стекло '+thick+' мм · секция '+(i+1)+' · полка '+(j+1);
+  const fits=fittings.filter(h=>h.kind==='glass'&&glassBrand(h)===brand&&h.sizes.includes(+thick)&&(!code||exact(h.article)===exact(code)));
+  const next=fits.find(h=>h.finish===old.finish)??fits[0];
+  if(!next){skip.push(title+' · нет крепления этой толщины.');continue;}
+  section[j]=thick+'/'+next.article;
+  rows.push({kind:'glass',title,from:glassName(old),to:glassName(next),sku:next.article,note:'Проверить зазор и положение опор'});
+ }
+}
+function drawerOptions(s,bank,m,brand,code){
+ const variants=[],len=m.kit.length;
+ const kitchen=bank.kind==='external'&&['base-drawer-unit','tall-appliance'].includes(s.kitchenModel);
+ for(const [id,p] of Object.entries(metalDrawerSystems)){
+  if(drawerMaker(id)!==brand||p.inside!==m.product.inside||p.shelf||p.hiddenOnly||
+     (id==='slimbox-push')!==(m.system==='slimbox-push'))continue;
+  for(const size of p.sizes){
+   const boxHeight=kitchen&&id==='slimbox'?size.nativeHeight:undefined;
+   const kits=size.kits.filter(k=>!k.missing&&(code?drawerCodes(k).includes(exact(code)):k.length===len));
+   for(const kit of kits)try{
+    const fit=fitMetalDrawer(id,{clearDepth:m.availableDepth,mountWidth:m.mountWidth,inside:p.inside,
+     facadeHeight:m.facadeHeight,guideLength:kit.length,boxHeight});
+    if(fit.kit!==kit||fit.kit.height>m.facadeHeight)continue;
+    const score=Math.abs(kit.height-m.kit.height)+(id.startsWith('ht-')!==m.system.startsWith('ht-')?500:0)+
+     (p.finish.split(' · ')[0]===m.product.finish.split(' · ')[0]?0:5)+(id.includes('-il')?60:0)+(id===m.system?-50:0);
+    variants.push({key:id+'@'+kit.length,codes:drawerCodes(kit),score,fit,boxHeight,kitchen});
+   }catch{/* This length, side height or mounting space does not fit. */}
+  }
+ }
+ return selections(brand,code,variants,m.system+'@'+len);
+}
+function changeDrawers(s,built,brand,code,rows,skip){
+ for(const [slot,bank] of (s.drawerBanks??[]).entries()){
+  if(!bank)continue;
+  if(bank.hidden||s.sinkDrawer){skip.push('Скрытый ящик или мойка · проверьте связанный комплект отдельно.');continue;}
+  for(const [index,face] of bank.faces.entries()){
+   const title='Секция '+(built.drawerBanks[slot].section+1)+' · ящик '+(index+1);
+   const m=built.drawerBanks[slot].faces[index].metal;
+   if(!m||m.product.shelf||face.dryer){skip.push(title+' · отдельная конструкция, нужен ручной подбор.');continue;}
+   if(drawerMaker(m.system)===brand&&(!code||drawerCodes(m.kit).includes(exact(code))))continue;
+   const pick=drawerOptions(s,bank,m,brand,code);
+   if(!pick){skip.push(title+' · нет совместимого комплекта для этого проёма и открывания'+(code?' по артикулу '+code:' длиной '+m.kit.length+' мм')+'.');continue;}
+   const {fit,boxHeight,kitchen}=pick;
+   delete face.boxHeight;
+   face.system=fit.system;
+   if(kitchen)face.manualBox=true;
+   if(kitchen||bank.layout&&!s.kitchenModel)face.guideLength=fit.kit.length;
+   if(boxHeight)face.boxHeight=boxHeight;
+   rows.push({kind:'drawers',title,from:drawerName(m),to:drawerName(fit),sku:fit.system,slot,index,length:fit.kit.length,
+    note:'Дно '+runnerInfo(m).size+' → '+runnerInfo(fit).size});
+  }
+ }
+}
+
+const stamp=a=>JSON.stringify([assistantStamp(a),a.state?.hardwareBrands]);
+const adapterFor=(a,items,selected)=>({
+ projectId:a.projectId,room:a.room,selected,items,state:{...a.state,items},
+ material:id=>a.material?.(id),validate:(...args)=>a.validate(...args)
+});
+function verify(before,after,rows,parts,old){
+ if(!sameAssistantSpec(before.position,after.position)||!sameAssistantSpec(before.row,after.row))
+  throw Error('Изменится положение шкафа. Проверьте ряд вручную.');
+ for(const item of old){
+  const next=parts.find(p=>p.item_id===item.item_id);
+  if(!next&&(item.production_note||item.part_label||item.blank_machining?.length||item.blank_grain))
+   throw Error('Деталь с ручной обработкой или заметкой требует отдельной проверки.');
+  if(next&&item.blank_thickness_mm===next.blank_thickness_mm&&item.body_variant_id&&item.body_variant_id!==next.body_variant_id)
+   throw Error('Проверьте материал детали «'+item.name+'».');
+ }
+ const built=buildCarcass(after.spec,{idPrefix:before.group_id});
+ if(built.drawerIssues.length)throw Error(built.drawerIssues.join(' '));
+ for(const r of rows){
+  if(r.kind==='hinges'){
+   const axes=built.hingeLocations.filter(x=>x.key===r.key);
+   if(!axes.length||axes.some(x=>x.article!==r.sku))throw Error('Перепроверьте выбор петли и её оси.');
+  }
+  if(r.kind==='drawers'){
+   const fit=built.drawerBanks[r.slot]?.faces[r.index]?.metal;
+   if(fit?.system!==r.sku||fit.kit.length!==r.length)throw Error('После пересчёта изменился комплект ящика.');
+   r.note=r.note.split(' → ')[0]+' → '+runnerInfo(fit).size;
+  }
+ }
+}
+export function planHardware(a,brands,codes={},excluded=new Set()){
+ const pending={stamp:stamp(a),brands:{...brands},next:structuredClone(a.items),cabinets:[],count:0};
+ const groups=new Map();
+ for(const it of a.items){
+  const meta=it.assistant_carcass;
+  if(meta)groups.set(meta.group_id,meta);
+  else if(it.bazis_file||!['blank','modus_partition','modus_ms161','modus_pa02'].includes(it.module_type))
+   pending.cabinets.push({name:it.name||'Модуль',skip:[it.bazis_file?'Исходный модуль БАЗИС. Сохраняем заводской комплект.':'Нет параметров для пересборки.'],rows:[]});
+ }
+ for(const [id,meta] of groups){
+  const items=pending.next.filter(i=>i.assistant_carcass?.group_id===id);
+  const c={id,name:meta.name||items[0]?.name?.split(' · ')[0]||'Шкаф',rows:[],skip:[]};
+  pending.cabinets.push(c);
+  if(excluded.has(id)){c.excluded=true;continue;}
+  try{
+   const spec=structuredClone(meta.spec);
+   if(items.some(p=>p.draft_execution||p.bazis_file)||spec.kitchenSample)
+    throw Error('Исполнение с исходным комплектом. Проверьте его в карточке изделия.');
+   const built=buildCarcass(spec,{idPrefix:id});
+   if(brands.hinges)changeHinges(spec,built,brands.hinges,codes.hinges,c.rows,c.skip);
+   if(brands.drawers)changeDrawers(spec,built,brands.drawers,codes.drawers,c.rows,c.skip);
+   if(brands.glass)changeGlass(spec,brands.glass,codes.glass,c.rows,c.skip);
+   if(!c.rows.length)continue;
+   const stock=items.find(p=>p.drawer_kit&&p.blank_thickness_mm===16)?.body_variant_id;
+   const temp=adapterFor(a,pending.next,items[0]);
+   const result=prepareAssistantPlan(temp,{action:'update',spec},stock?{metalMaterialId:stock}:{});
+   const parts=result.next.filter(p=>p.assistant_carcass?.group_id===id);
+   verify(meta,parts[0].assistant_carcass,c.rows,parts,items);
+   const report=hardwareReadiness({...temp.state,items:result.next});
+   const issue=report.issues.find(x=>parts.some(p=>p.item_id===x.itemId)&&
+    (x.severity==='error'||x.code.startsWith('opening')));
+   if(issue)throw Error(issue.message);
+   const other=x=>x.filter(p=>p.assistant_carcass?.group_id!==id);
+   if(!sameAssistantSpec(other(pending.next),other(result.next))){
+    const tidy=list=>list.map(it=>{
+     const x=structuredClone(it);
+     if(x.assistant_carcass)delete x.assistant_carcass.name;
+     if(x.body_variant_id==null)delete x.body_variant_id;
+     return x;
+    }).sort((a,b)=>a.item_id.localeCompare(b.item_id));
+    if(!sameAssistantSpec(tidy(other(pending.next)),tidy(other(result.next))))throw Error('Изменятся соседние детали. Проверьте стыки в редакторе ряда.');
+   }
+   const first=pending.next.indexOf(items[0]);
+   pending.next=other(pending.next);
+   pending.next.splice(first,0,...parts);
+   pending.count+=c.rows.length;
+  }catch(e){c.error=e.message;c.rows=[];}
+ }
+ return pending;
+}
+export function applyHardware(app,plan){
+ const a=app.adapter;
+ if(stamp(a)!==plan.stamp)throw Error('Проект изменился. Подготовьте список ещё раз.');
+ if(app.workspace?.isReadOnlyClient())throw Error('Вернитесь в режим редактирования.');
+ if(plan.count)for(const p of plan.next){
+  const issue=a.validate(p,plan.next,{checkMaterial:false});
+  if(issue)throw Error(p.name+' · '+issue);
+ }
+ app.history.run('Фурнитура проекта',()=>{
+  if(plan.count)a.state.items=structuredClone(plan.next);
+  if(Object.keys(plan.brands).length)a.state.hardwareBrands={...plan.brands};
+  else delete a.state.hardwareBrands;
+  if(a.selected&&!a.items.some(p=>p.item_id===a.selected.item_id))a.select(a.items[0]?.item_id);
+  a.notify();
+ });
+}

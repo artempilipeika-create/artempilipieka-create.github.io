@@ -15,7 +15,7 @@ const names={
  surround:'Обрамление',doorFittings:'Фурнитура фасадов',doorCount:'Створки',bazis_file:'Модель БАЗИС',
  article:'Артикул',offset:'Отступ',system:'Система',mode:'Режим',mm:'мм',variant:'Вариант',color:'Цвет',
  locked:'Фиксация',production_note:'Примечание',plinths:'Цоколи',wallPanels:'Стеновые панели',
- kitchenParameters:'Параметры кухни',displaySettings:'Вид',installationCents:'Монтаж, коп.',layout:'Схема',
+ kitchenParameters:'Параметры кухни',hardwareBrands:'Фурнитура проекта',displaySettings:'Вид',installationCents:'Монтаж, коп.',layout:'Схема',
  assemblyCents:'Сборка, коп.',deliveryCents:'Доставка, коп.',estimateOffcuts:'Остатки плит',
  estimateSheetCounts:'Листы по карте цеха',
 };
