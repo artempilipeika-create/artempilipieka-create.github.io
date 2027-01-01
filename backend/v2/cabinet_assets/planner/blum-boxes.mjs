@@ -38,7 +38,10 @@ export function blumBoxPreview(view,group,product,kit,width,ghost){
     part('rail',col,12,12,depth,off,top-52,-tip-depth/2);
   }
  }
- if(product.inside){
+ if(product.innerBoard){
+  // The cut front is its own board. Only the two ZIF holders are metal-kit visuals.
+  for(const sign of [-1,1])part('holder',col,18,kit.boards.front.h,17,sign*(span/2-23),kit.boards.front.y+kit.boards.front.h/2,-11);
+ }else if(product.inside){
   const high=kit.boards.rear.h,low=Math.min(high,85);
   part('front',col,span-18,low,5,0,base+low/2,-2.5);
   if(high>low+12)part('front-top',product.glass?'glass':col,span-18,product.glass?high-low:12,5,0,base+(product.glass?(low+high)/2:high-6),-2.5);

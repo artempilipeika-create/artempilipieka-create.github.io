@@ -327,6 +327,11 @@ def align_native(native, rows, scene, quote):
                 rear=by_id.get(item['blank_item_id'].removesuffix('-bottom')+'-rear')
                 if rear and rear['module']==part['module']:
                     item['assembly_module']['rear_part']=slots[rear['position']]
+                if item.get('source_file','').startswith('MF125_mb-'):
+                    front=by_id.get(item['blank_item_id'].removesuffix('-bottom')+'-front')
+                    if not front or front['module']!=part['module']:
+                        raise ValueError('Проверьте переднюю панель METABOX в спецификации.')
+                    item['assembly_module']['front_part']=slots[front['position']]
         elif meta:
             group = owners.get(meta.get('item'))
             if group in group_numbers:
@@ -334,7 +339,8 @@ def align_native(native, rows, scene, quote):
     # Keep the workshop positions through import. BAZIS's optional automatic
     # renumbering can replace them with sequential integers from local preferences.
     native['hierarchical_positions'] = False
-    if native.get('minimum_importer') not in ('9.9.92', '9.9.93', '9.9.94', '9.9.95', '9.9.96', '9.9.97', '9.9.98', '9.9.99', '9.9.100', '9.9.101', '9.9.102', '9.9.104'):
+    if native.get('minimum_importer') not in ('9.9.92', '9.9.93', '9.9.94', '9.9.95', '9.9.96', '9.9.97', '9.9.98', '9.9.99', '9.9.100', '9.9.101', '9.9.102', '9.9.104',
+                                              '9.9.115', '9.9.118', '9.9.119', '9.9.120', '9.9.122', '9.9.123', '9.9.125'):
         native['minimum_importer'] = RELEASE_IMPORTER
     native['production_release'] = {
         'quote_number':quote['number'], 'project_version':quote['snapshot']['project_version'],

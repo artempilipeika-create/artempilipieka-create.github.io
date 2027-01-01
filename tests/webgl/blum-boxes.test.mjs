@@ -37,7 +37,7 @@ test('Blum metal boxes bind every side, opening mode, length and board gauge to 
    assert.throws(()=>fitMetalDrawer(id,{...opts,mountWidth:k.maxWidth+1}));
    assert.throws(()=>fitMetalDrawer(id,{...opts,inside:!opts.inside}));
    assert.equal(ids.has(k.fragment.sha),false);ids.add(k.fragment.sha);
-   assert.equal(k.pilots.includes(37),true);
+   assert.equal(k.pilots.includes(p.innerBoard?39:37),true);
    assert.equal(k.pilots.length,new Set(k.pilots).size);
    assert.equal(k.faceHoles.length===0,p.inside);
    const codes=kitSearchCodes(fit);
@@ -48,15 +48,25 @@ test('Blum metal boxes bind every side, opening mode, length and board gauge to 
    for(const floor of floors){
     assert.equal(floor.height,p.stock,id);
     assert.equal(floor.width,564-({TANDEMBOX:75,LEGRABOX:35,METABOX:31})[p.series],id);
-    assert.equal(floor.depth,n-({TANDEMBOX:p.stock+8,LEGRABOX:10,METABOX:2})[p.series],id);
+    assert.equal(floor.depth,n-({TANDEMBOX:p.stock+8,LEGRABOX:10,METABOX:p.innerBoard?18:2})[p.series],id);
    }
    const {rows,suppress}=nativeMetalDrawers(items,material);
-   assert.equal(suppress.size,4);assert.equal(rows.length,2);
+   assert.equal(suppress.size,p.innerBoard?6:4);assert.equal(rows.length,2);
    for(const r of rows){
     assert.equal(r.source_sha256,k.fragment.sha);
     assert.equal(r.source_file,k.fragment.source);
     assert.equal(r.metal_drawer_materials.rear.thickness,p.stock);
     assert.equal(r.target.width,564);
+   }
+   if(p.innerBoard){
+    const front=items.find(it=>it.item_id.endsWith(':drawer-0-0-front'));
+    assert.equal(p.stock,16);
+    assert.deepEqual([front.width,front.height,front.depth,front.blank_edge_code,front.blank_edge_thickness_mm],[500,p.sideHeight-25,16,'1111',1]);
+    assert.ok(suppress.has(front.item_id));
+    if(n===550)assert.deepEqual(k.pilots,[39,167,519]);
+    front.width-=2;
+    assert.throws(()=>nativeMetalDrawers(items,material),/внутреннюю панель/);
+    front.width+=2;
    }
    const rear=items.find(it=>it.item_id.endsWith(':drawer-0-0-rear'));rear.height++;
    assert.throws(()=>nativeMetalDrawers(items,material),/обработка/);
