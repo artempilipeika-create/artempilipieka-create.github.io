@@ -384,7 +384,9 @@ export class PlannerScene{
     for(const leaf of picked?[picked]:leaves){
       const meta=leaf.assistant_carcass,s=meta?.spec;
       const upper=meta&&leaf.item_id.startsWith(meta.group_id+':mezz-door-')&&(s?.liftFront??s?.surround?.upper);
-      const result=session.swing(leaf,0,upper?.liftAngle??90);m.angles.set(leaf.item_id,result.degrees);
+      const result=session.swing(leaf,0,s?.kitchenHF?88:upper?.liftAngle??90);
+      if(s?.kitchenHF)for(const half of leaves)m.angles.set(half.item_id,result.degrees);
+      else m.angles.set(leaf.item_id,result.degrees);
       if(result.contact&&!m.contact)this.reportDoorContact(result);
     }
     if(immediate){
@@ -417,6 +419,8 @@ export class PlannerScene{
     const session=this.wardrobeChecks();
     const result=session.swing(item,m.degrees(m.leaf),Math.max(0,Math.min(m.downward?.has(m.leaf)?90:angleLimit(item),value)));
     m.setDegrees(m.leaf,result.degrees);m.contact=null;m.message='';
+    if(item.assistant_carcass?.spec.kitchenHF)for(const p of this.adapter.items)
+      if(cabinetId(p)===m.id&&viewingDoor(p))m.angles.set(p.item_id,result.degrees);
     if(result.contact)this.reportDoorContact(result);
     else if(m.requested)this.checkDrawerTravel(session,m.requested);
     this.onWardrobeChanged?.();this.invalidate();

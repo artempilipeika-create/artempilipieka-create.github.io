@@ -64,6 +64,7 @@ import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from './kitchen-loft.mjs';
 import {fitIssue,availableRows} from './hardware-fit.mjs';
+import {hfImage,hfOptions} from './hf-top.mjs';
 import {hkOptions,hkImage} from './hk-top.mjs';
 import {springPlan,loftHardwareNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
 import {KITCHEN_MEZZANINE_DEFAULT,currentKitchenSetup,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
@@ -326,7 +327,7 @@ export class AIKitchenUI{
   catch(error){this.app.adapter.status(error.message);}
  }
  open(current,tab='size',wholeKitchen=false,newId=null,replaceSource=null,template=null){
-  const hkModule=newId==='wall-hk-top';
+  const hfModule=newId==='wall-hf-top',hkModule=newId==='wall-hk-top'||hfModule;
   if(hkModule)newId='wall-loft';
   const trial=kitchenSamples[newId]?newId:null;
   if(trial)newId=kitchenSamples[trial].model;
@@ -350,6 +351,10 @@ export class AIKitchenUI{
    this.loftHosts=[];
    Object.assign(this.fields,{swing:'left',width:800,height:400,elevation:1500,depth:330,shelves:0,autoShelves:false,
     loftLift:undefined,hk:{choice:'auto',gramsM2:12600,handleG:0},facadeGaps:{side:1.5,top:2,bottom:2,between:3}});
+   if(hfModule){
+    this.fields.hf=this.fields.hk;delete this.fields.hk;
+    this.fields.height=720;this.fields.facadeGaps.between=4;
+   }
   }else if(id==='wall-loft'&&!current){
    this.loftHosts=kitchenLoftHosts(this.app.adapter).filter(host=>host.clearance>=150);
    if(!this.loftHosts.length)throw Error('Для антресоли нужен верхний шкаф с запасом высоты от 150 мм. Предусмотрите место в параметрах кухни.');
@@ -359,7 +364,13 @@ export class AIKitchenUI{
    this.loftProjection=setup.projection;
    this.fields=kitchenLoftFields({...this.fields,height:template?this.fields.height:setup.height},host,this.loftProjection);
   }else this.loftHosts=[];
-  for(const tab of ['handles','hardware','light'])this.tabs.querySelector('[data-tab='+tab+']').hidden=id==='wall-loft';
+  for(const tab of ['handles','hardware','light','shelves']){
+   const node=this.tabs.querySelector('[data-tab='+tab+']');
+   if(!node)continue;
+   node.hidden=id==='wall-loft'&&(tab!=='shelves'||!!this.fields.hf);
+   node.style.display=node.hidden?'none':'';
+  }
+  if(this.fields.hf&&tab==='shelves')tab='size';
   if(id==='wall-loft'&&['handles','hardware','light'].includes(tab))tab='size';
   if(replaceSource){
    const f=this.fields,settings=kitchenSettings(replaceSource),v=globalThis.MF_DRAWERS.familyInfo(replaceSource);
@@ -420,7 +431,7 @@ export class AIKitchenUI{
     this.reviewNote.append(label);
    }
   }
-  this.title.textContent=current?.metadata.name??replaceSource?.name??kitchenSamples[trial]?.title??modelFor(id).name;
+  this.title.textContent=this.fields.hf?'Складной верхний шкаф · Blum AVENTOS HF top':current?.metadata.name??replaceSource?.name??kitchenSamples[trial]?.title??modelFor(id).name;
   this.dialog.querySelector('.ai-remove-cabinet').hidden=!current;
   this.trims.hidden=!current;
   this.saveButton.textContent=current||replaceSource?'Применить изменения':'Добавить в проект';if(!this.dialog.open)this.dialog.showModal();this.render();
@@ -694,13 +705,31 @@ export class AIKitchenUI{
    if(tall)this.tallControls(grid);
    if(f.id==='wall-loft'){
     const separate=!this.current&&!f.loftHost;
-    if(!separate)select('liftType','Механизм подъёма',f.hk?'hk':'gas',[['gas','AKS · газлифт'],['hk','Blum · AVENTOS HK top']],v=>{
+    if(!separate)select('liftType','Механизм подъёма',f.hf?'hf':f.hk?'hk':'gas',[['gas','AKS · газлифт'],['hk','Blum · AVENTOS HK top'],['hf','Blum · AVENTOS HF top · складной']],v=>{
+     const prior=f.hf||f.hk;
+     delete f.hf;
+     if(v==='hf'){
+      delete f.hk;delete f.loftLift;
+      f.hf={gramsM2:prior?.gramsM2??12600,handleG:prior?.handleG??0,choice:'auto'};
+      f.swing='left';f.shelves=0;f.autoShelves=false;
+      f.facadeGaps={side:1.5,top:2,bottom:2,between:4};return;
+     }
      if(v==='gas'){delete f.hk;return;}
      f.hk={choice:'auto',gramsM2:12600,handleG:0};
      f.swing='left';delete f.loftLift;
      f.facadeGaps={side:1.5,bottom:1.5,between:3,...f.facadeGaps,top:Math.max(f.facadeGaps?.top??0,2)};
     });
-    if(f.hk){
+    if(f.hf){
+     const pic=el('figure');pic.className='fitting-card';
+     pic.append(Object.assign(el('img'),{src:hfImage,alt:'Силовой механизм Blum AVENTOS HF top',width:144,height:96}),
+      el('figcaption','Blum HF top · '+(f.hf.choice==='auto'?'22F2501 / 22F2801':f.hf.choice)+' · фото серии'));
+     grid.append(pic);
+     select('hfChoice','Силовой механизм',f.hf.choice,[['auto','Автоподбор по массе'],...hfOptions.map(([k,a,b])=>[k,k+' · LF '+a+'–'+b])],v=>f.hf.choice=v);
+     number('hfWeight','Масса 1 м² фасада, кг',f.hf.gramsM2/1000,1,50,v=>f.hf.gramsM2=Math.round(1000*v),0.001);
+     number('hfHandle','Масса ручки, г',f.hf.handleG,0,3000,v=>f.hf.handleG=v);
+     const note=el('p','HF top складывает два равных фасада 18 мм вверх. Высота 480–1200 мм. Взвесьте материал с отделкой. Ручку учитываем один раз, отдельно от комплекта. Настройте ограничитель на 88°. В 3D показан пример движения.');
+     note.className='ai-span';grid.append(note);
+    }else if(f.hk){
      const pic=el('figure');pic.className='fitting-card';
      pic.append(Object.assign(el('img'),{src:hkImage,alt:'Механизм Blum AVENTOS HK top',width:144,height:96}),
       el('figcaption','Blum AVENTOS HK top · фото серии'));
@@ -2396,7 +2425,7 @@ export class AIKitchenUI{
     if(this.current?.metadata.spec.kitchenHood){a.state.items=routeDraft(a,id).items;a.notify();}
     return saved;
    });
-   if(gid){this.dialog.close();this.app.scene.cabinetSelection=gid;this.app.sync();if(!id)this.app.scene.fit('selected');a.status(id||this.replaceSource?'Изменения применены.':fields.id==='wall-loft'?'Антресоль добавлена.':fields.id.startsWith('wall-')?'Верхний шкаф добавлен.':isBase(fields.id)?'Нижний шкаф добавлен.':'Пенал добавлен.');}
+   if(gid){this.dialog.close();this.app.scene.cabinetSelection=gid;this.app.sync();if(!id)this.app.scene.fit('selected');a.status(id||this.replaceSource?'Изменения применены.':fields.hf?'Добавлен складной шкаф Blum HF top.':fields.id==='wall-loft'?'Антресоль добавлена.':fields.id.startsWith('wall-')?'Верхний шкаф добавлен.':isBase(fields.id)?'Нижний шкаф добавлен.':'Пенал добавлен.');}
   }catch(error){this.status.textContent=error.message;}
   finally{if(this.fields===original&&this.dialog.open)this.saveButton.disabled=false;}
  }

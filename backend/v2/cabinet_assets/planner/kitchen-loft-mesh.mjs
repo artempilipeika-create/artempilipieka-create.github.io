@@ -10,6 +10,29 @@ export function buildLoftHardware(factory,group,door,rows,ghost){
   mesh.raycast=()=>{};
   return mesh;
  };
+ if(rows[0].kitchen_loft_hardware==='hf-top'){
+  const spec=door.assistant_carcass.spec,high=spec.height>=520;
+  const box=(article,mat,...dims)=>attach(factory.box(group,mat,...dims,null,ghost),article);
+  const links=[];
+  for(const row of rows){
+   const key=row.hf_part;
+   if(key==='hinge'||key==='centre'){
+    const a=-(door.rotation??0)*Math.PI/180;
+    const x=(row.position.x-door.x)*Math.cos(a)-(row.position.z-door.z)*Math.sin(a);
+    box(row.article,'slideSteel',51,38,7,x,door.height-22.5,-12);
+    if(key==='hinge')box('173L6100','slideSteel',49,39,6,x,37,-12);
+   }else if(key.startsWith('arm')){
+    const sign=row.loft_side==='left'?1:-1,x=-sign*(spec.width/2-30.5);
+    const lift=rows.find(p=>p.loft_side===row.loft_side&&!p.hf_part.startsWith('arm'));
+    const fixed=box(lift.article,'shelfSupport',25,101,256,x,spec.height-20-(high?140:117),-144);
+    const moving=box('175H3100','slideSteel',18,46,8,x,door.height+2-(high?205:186),-13);
+    const main=box(row.article,'slideSteel',10,1000,14,0,0,0);
+    const rod=box(row.article,'shelfSupport',14,1000,19,0,0,0);
+    links.push({fixed,moving,main,rod,shift:0,barrel:.19,base:fixed.position.clone(),face:moving.position.clone(),hf:true});
+   }
+  }
+  group.userData.loftHardware=links;poseLoftHardware(group,0,0,0);return;
+ }
  group.userData.loftHardware=rows.map(row=>{
   const {base,face}=loftHardwarePoints(row,door),article=row.article;
   if(row.kitchen_loft_hardware==='hk-top'){
@@ -45,6 +68,7 @@ export function poseLoftHardware(group,pitch,dy,dz){
   h.fixed.position.copy(h.base).sub(offset).applyAxisAngle(axis,-pitch);
   h.fixed.rotation.x=-pitch;
   base.copy(h.base);base.x+=h.shift;
+  if(h.hf){base.z+=.123;base.y-=.03;}
   base.sub(offset).applyAxisAngle(axis,-pitch);
   tip.copy(h.face);tip.z-=.006;
   ray.copy(tip).sub(base);

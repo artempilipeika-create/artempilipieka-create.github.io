@@ -109,6 +109,11 @@ export function showProjectHardware(app){
   try{await app.aiKitchen.open(null,'size',false,'wall-hk-top')}
   catch(e){a.status(e.message)}
  }));
+ actions.append(btn('Складной верхний шкаф · Blum HF top',async()=>{
+  form.close();
+  try{await app.aiKitchen.open(null,'size',false,'wall-hf-top')}
+  catch(e){a.status(e.message)}
+ }));
  actions.append(btn('Hettich WingLine L · пробный шкаф',async()=>{
   try{
    const {showWingLine}=await import('./wingline-ui.mjs');

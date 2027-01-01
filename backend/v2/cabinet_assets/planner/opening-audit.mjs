@@ -20,6 +20,7 @@ export function testOpenings({group,items,entries,room,id,s,position,placed,buil
  const issues=[...new Set([...(built.drawerIssues??[]),...(built.rodIssues??[])])];
  if(built.hingeConflicts?.length&&!issues.length)issues.push('Проверьте пересечения петель с наполнением.');
  for(const leaf of group.filter(viewingDoor)){
+  if(s.kitchenHF&&leaf.item_id.endsWith(':door-lower-left'))continue;
   const upper=leaf.item_id.startsWith(id+':mezz-door-')&&(s.liftFront??s.surround?.upper);
   const limit=upper?.opening==='lift'?Math.min(upper.liftAngle??90,angleLimit(leaf)):angleLimit(leaf);
   const {degrees,contact}=session.swing(leaf,0,limit);

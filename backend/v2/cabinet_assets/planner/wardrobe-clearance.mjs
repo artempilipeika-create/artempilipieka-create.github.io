@@ -39,8 +39,9 @@ const mezzSide=it=>/^mezz-door-(?:[12]-)?(left|right)$/.exec(leafKey(it))?.[1];
 const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSide(leafKey(it))||
  mezzSide(it)&&(it.assistant_carcass.spec.liftFront??it.assistant_carcass.spec.surround?.upper)?.opening==='lift';
 export const viewingDoor=it=>doorSide(leafKey(it))||mezzSide(it);
-export const viewingDoorLabel=it=>mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);
+export const viewingDoorLabel=it=>it.assistant_carcass?.spec?.kitchenHF?'Blum HF top · складной фасад':mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);
 export function angleLimit(it){
+ if(it?.assistant_carcass?.spec?.kitchenHF)return 88;
  const choice=it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)];
  if(choice?.limiter)return 92;
  if(frameInfo(choice?.modusFrame)?.factory)return frameInfo(choice.modusFrame).angle;
@@ -65,6 +66,15 @@ export function hingePose(it,degrees,downward=false){
   return {a:0,pitch,dx:0,dy:z*Math.sin(pitch),dz:z*(1-Math.cos(pitch))};
  }
  const side=mezzSide(it);
+ if(it.assistant_carcass?.spec?.kitchenHF){
+  // Symmetric bi-fold envelope. Top front pivots about the top edge.
+  // Both halves share the same hinge axis at the back of the 4 mm seam.
+  const a=-Math.min(88,Math.max(0,degrees))*rad,z=it.depth/2,h=it.height;
+  const c=Math.cos(a),s=Math.sin(a),dy=h*(1-c)+z*s,dz=z*(1-c)-h*s;
+  if(leafKey(it)==='door-upper-left')return {a:0,dx:0,pitch:a,dy,dz};
+  const b=-a*.48,C=Math.cos(b),S=Math.sin(b);
+  return {a:0,dx:0,pitch:b,dy:dy+h+4-2*c+z*s-(h+2)*C-z*S,dz:dz-2*s-z*c-(h+2)*S+z*C};
+ }
  if(lifts(it)){
   const pitch=-degrees*rad,c=Math.cos(pitch),sn=Math.sin(pitch),z=it.depth/2,h=it.height;
   return {a:0,pitch,dx:0,dy:h*(1-c)+z*sn,dz:z*(1-c)-h*sn};
@@ -383,7 +393,8 @@ export function clearanceSession(items,entries,room,motion){
   }
   return parts;
  }
- const doors=(except,skip)=>leaves.filter(it=>it!==except&&!skip?.has('door:'+it.item_id)).flatMap(it=>movingLeaf(it,own(it)?motion.degrees(it.item_id):held(it)?.degrees(it.item_id)??0));
+ const sameHF=(a,b)=>a?.assistant_carcass?.spec?.kitchenHF&&a.assistant_carcass.group_id===b?.assistant_carcass?.group_id;
+ const doors=(except,skip)=>leaves.filter(it=>it!==except&&!sameHF(except,it)&&!skip?.has('door:'+it.item_id)).flatMap(it=>movingLeaf(it,own(it)?motion.degrees(it.item_id):held(it)?.degrees(it.item_id)??0));
  // Other cabinets may use integrated fronts, rather than individual door blanks.
  const neighboring=items.filter(it=>it.module_type!=='blank'&&!own(it)&&!it.assistant_carcass&&it.width&&it.depth&&it.height);
  const walls=roomSolids(room,audit||Boolean(motion.pinned)||leaves.some(lifts));
@@ -725,7 +736,8 @@ export function clearanceSession(items,entries,room,motion){
     x[0]<leaf.x+reach&&x[1]>leaf.x-reach&&z[0]<leaf.z+reach&&z[1]>leaf.z-reach);
    if(!obstacles.length)return {degrees:to,contact:null};
   }
-  const at=deg=>first(movingLeaf(leaf,deg),obstacles,zero);
+  const pair=leaf.assistant_carcass?.spec?.kitchenHF?leaves.filter(p=>sameHF(leaf,p)):[leaf];
+  const at=deg=>first(pair.flatMap(p=>movingLeaf(p,deg)),obstacles,zero);
   const distance=to-from;
   if(!distance)return {degrees:to,contact:at(to)};
   // Sample the sweep at sub-millimetre angular increments at the outer corner,

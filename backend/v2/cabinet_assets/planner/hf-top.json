@@ -1,0 +1,158 @@
+{
+  "hinge": {
+    "article": "70T5550.TL",
+    "file": "MF_HFtop_hinge_a6e0de720d82.fr3d",
+    "sha": "a6e0de720d82b792ba3a7a85731d7bc61fefc4a56cc23bbca40e85223ed47c30",
+    "original": "a6e0de720d82b792ba3a7a85731d7bc61fefc4a56cc23bbca40e85223ed47c30"
+  },
+  "centre": {
+    "article": "78Z5500T",
+    "file": "MF_HFtop_centre_d23568c171c9.fr3d",
+    "sha": "d23568c171c9ef9b0e41c352dbfc28757146affba03edcf47e8c1993cf9d421e",
+    "original": "d23568c171c9ef9b0e41c352dbfc28757146affba03edcf47e8c1993cf9d421e"
+  },
+  "arm0_left": {
+    "article": "22F3201",
+    "file": "MF_HFtop_arm0_left_5084d21aa596.fr3d",
+    "sha": "5084d21aa596bed353016a09a70d878b8da2d64db899713f4b83488e4b9435fb",
+    "original": "5084d21aa596bed353016a09a70d878b8da2d64db899713f4b83488e4b9435fb"
+  },
+  "22F2801_0_left": {
+    "article": "22F2801",
+    "file": "MF_HFtop_22F2801_0_left_8d72f2b8e133.fr3d",
+    "sha": "8d72f2b8e1339771e4ee40641f3f4309cb5abc5f29c7b16ac27f5c7430ab8c18",
+    "original": "8d72f2b8e1339771e4ee40641f3f4309cb5abc5f29c7b16ac27f5c7430ab8c18"
+  },
+  "22F2501_0_left": {
+    "article": "22F2501",
+    "file": "MF_HFtop_22F2501_0_left_2c9a36be34fe.fr3d",
+    "sha": "2c9a36be34fed538ab89a33b75f3799eee5fafcfe4d31b23e898feea6836caf2",
+    "original": "2c9a36be34fed538ab89a33b75f3799eee5fafcfe4d31b23e898feea6836caf2"
+  },
+  "arm0_right": {
+    "article": "22F3201",
+    "file": "MF_HFtop_arm0_right_3b6d6d893e33.fr3d",
+    "sha": "3b6d6d893e3310d830b63d769e780e5af44e6c1a1fdb2c438bed04e9e6eb7c44",
+    "original": "3b6d6d893e3310d830b63d769e780e5af44e6c1a1fdb2c438bed04e9e6eb7c44"
+  },
+  "22F2801_0_right": {
+    "article": "22F2801",
+    "file": "MF_HFtop_22F2801_0_right_524f10f14b24.fr3d",
+    "sha": "524f10f14b24d258ea7d94b1730b41cc72c24cc991fbc63490bf0506884cfdf7",
+    "original": "524f10f14b24d258ea7d94b1730b41cc72c24cc991fbc63490bf0506884cfdf7"
+  },
+  "22F2501_0_right": {
+    "article": "22F2501",
+    "file": "MF_HFtop_22F2501_0_right_444780907852.fr3d",
+    "sha": "444780907852cf3f64a11a7bd5faa48c948bd70b2adfb97c3e4e5684258abb45",
+    "original": "444780907852cf3f64a11a7bd5faa48c948bd70b2adfb97c3e4e5684258abb45"
+  },
+  "arm1_left": {
+    "article": "22F3201",
+    "file": "MF_HFtop_arm1_left_7faee013f4f1.fr3d",
+    "sha": "7faee013f4f19bbcc160ca0962fb6732964f07f88f698be37d5c673dae921dba",
+    "original": "7faee013f4f19bbcc160ca0962fb6732964f07f88f698be37d5c673dae921dba"
+  },
+  "22F2801_1_left": {
+    "article": "22F2801",
+    "file": "MF_HFtop_22F2801_1_left_b597db46944d.fr3d",
+    "sha": "b597db46944d733cdb00aed381e911bf78f4939cc4a0867e05cf28cf3a439b87",
+    "original": "b597db46944d733cdb00aed381e911bf78f4939cc4a0867e05cf28cf3a439b87"
+  },
+  "22F2501_1_left": {
+    "article": "22F2501",
+    "file": "MF_HFtop_22F2501_1_left_4ef6166c9f3f.fr3d",
+    "sha": "4ef6166c9f3f862eb62c1b845e5104ceefd102d9b83ef7efd97a74b6acfeb9f2",
+    "original": "4ef6166c9f3f862eb62c1b845e5104ceefd102d9b83ef7efd97a74b6acfeb9f2"
+  },
+  "arm1_right": {
+    "article": "22F3201",
+    "file": "MF_HFtop_arm1_right_746e0598466a.fr3d",
+    "sha": "746e0598466aa996721bc13433ddcc716a9425fd489a8754f017860765ec8997",
+    "original": "746e0598466aa996721bc13433ddcc716a9425fd489a8754f017860765ec8997"
+  },
+  "22F2801_1_right": {
+    "article": "22F2801",
+    "file": "MF_HFtop_22F2801_1_right_3f50b8ba0994.fr3d",
+    "sha": "3f50b8ba09947f0ed91f8849491276507a9699d6d45d642ce7153a553ec64ebc",
+    "original": "3f50b8ba09947f0ed91f8849491276507a9699d6d45d642ce7153a553ec64ebc"
+  },
+  "22F2501_1_right": {
+    "article": "22F2501",
+    "file": "MF_HFtop_22F2501_1_right_6e0e6ee68d74.fr3d",
+    "sha": "6e0e6ee68d74d931aa0235b1e5725eb60ca914d055e1b63b954874f9f69144ec",
+    "original": "6e0e6ee68d74d931aa0235b1e5725eb60ca914d055e1b63b954874f9f69144ec"
+  },
+  "arm2_left": {
+    "article": "22F3501",
+    "file": "MF_HFtop_arm2_left_1e4349b5961b.fr3d",
+    "sha": "1e4349b5961bea1b0b66e3626669ddfe8c72da7e65b697d983290d800d4c8415",
+    "original": "1e4349b5961bea1b0b66e3626669ddfe8c72da7e65b697d983290d800d4c8415"
+  },
+  "22F2801_2_left": {
+    "article": "22F2801",
+    "file": "MF_HFtop_22F2801_2_left_9640af54b6c6.fr3d",
+    "sha": "9640af54b6c64b247deb59cc2ca74ff3f1c89600967b7e00ccd9d3e63c7ad730",
+    "original": "9640af54b6c64b247deb59cc2ca74ff3f1c89600967b7e00ccd9d3e63c7ad730"
+  },
+  "22F2501_2_left": {
+    "article": "22F2501",
+    "file": "MF_HFtop_22F2501_2_left_5be2b781e267.fr3d",
+    "sha": "5be2b781e267287ea79521525501249acd3fd1af7424fd7a586ae87171a58af9",
+    "original": "5be2b781e267287ea79521525501249acd3fd1af7424fd7a586ae87171a58af9"
+  },
+  "arm2_right": {
+    "article": "22F3501",
+    "file": "MF_HFtop_arm2_right_6a3f0da2082c.fr3d",
+    "sha": "6a3f0da2082cfe0c6cd6de199bdae1670c7d6805b76fbc95a12986a702553a4c",
+    "original": "6a3f0da2082cfe0c6cd6de199bdae1670c7d6805b76fbc95a12986a702553a4c"
+  },
+  "22F2801_2_right": {
+    "article": "22F2801",
+    "file": "MF_HFtop_22F2801_2_right_074181cfe173.fr3d",
+    "sha": "074181cfe17327cb1c633a9799ff0c1341c6a444580607d924617de65766017f",
+    "original": "074181cfe17327cb1c633a9799ff0c1341c6a444580607d924617de65766017f"
+  },
+  "22F2501_2_right": {
+    "article": "22F2501",
+    "file": "MF_HFtop_22F2501_2_right_ea7f840aef8d.fr3d",
+    "sha": "ea7f840aef8d54f2ba7b6bd0a28a7fff65fb69fb41ef8f3b8e2e5d3d7eb14749",
+    "original": "ea7f840aef8d54f2ba7b6bd0a28a7fff65fb69fb41ef8f3b8e2e5d3d7eb14749"
+  },
+  "arm3_left": {
+    "article": "22F3901",
+    "file": "MF_HFtop_arm3_left_b6bf02b79949.fr3d",
+    "sha": "b6bf02b7994919167dd367744f486818a591cbd63f4686a984390d7b69b03518",
+    "original": "b6bf02b7994919167dd367744f486818a591cbd63f4686a984390d7b69b03518"
+  },
+  "22F2801_3_left": {
+    "article": "22F2801",
+    "file": "MF_HFtop_22F2801_3_left_ba2c0ca15d13.fr3d",
+    "sha": "ba2c0ca15d13072e11592bbcff3bbca1daa7166883233fa490a3454c8d8157b7",
+    "original": "ba2c0ca15d13072e11592bbcff3bbca1daa7166883233fa490a3454c8d8157b7"
+  },
+  "22F2501_3_left": {
+    "article": "22F2501",
+    "file": "MF_HFtop_22F2501_3_left_ad9d63ff9ea6.fr3d",
+    "sha": "ad9d63ff9ea6a244a89aeac58d2077abab0dbe866be134626b1dc62919b5d130",
+    "original": "ad9d63ff9ea6a244a89aeac58d2077abab0dbe866be134626b1dc62919b5d130"
+  },
+  "arm3_right": {
+    "article": "22F3901",
+    "file": "MF_HFtop_arm3_right_6b2ab66ebc0e.fr3d",
+    "sha": "6b2ab66ebc0e3b2b243cdff7b563bf6cb87ab2a666cb9221c75c558bfd640716",
+    "original": "6b2ab66ebc0e3b2b243cdff7b563bf6cb87ab2a666cb9221c75c558bfd640716"
+  },
+  "22F2801_3_right": {
+    "article": "22F2801",
+    "file": "MF_HFtop_22F2801_3_right_082d1bd65bca.fr3d",
+    "sha": "082d1bd65bca5548ff87160edb8f367a69824aadbcea0d14f38d9b6fe107f93a",
+    "original": "082d1bd65bca5548ff87160edb8f367a69824aadbcea0d14f38d9b6fe107f93a"
+  },
+  "22F2501_3_right": {
+    "article": "22F2501",
+    "file": "MF_HFtop_22F2501_3_right_4b726a1aa825.fr3d",
+    "sha": "4b726a1aa825425b4fd4994a4a011d368bf76a88ff7d219db777c4af16227f75",
+    "original": "4b726a1aa825425b4fd4994a4a011d368bf76a88ff7d219db777c4af16227f75"
+  }
+}

@@ -149,6 +149,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
    ...(s?{build:kitchenBuild(s)}:{}),kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition?{...s.kitchenHandlePosition}:null,edging:s?.edging,
    upperTop:s?.kitchenUpperTop??'open',topFiller:s?.surround?.cap?.height??0,wallFlush:s?.kitchenWallFlush??false,
    ...(s?.kitchenTallAlignment?{tallAlignment:{...s.kitchenTallAlignment}}:{}),
+   ...(id==='wall-loft'&&s?.kitchenHF?{hf:structuredClone(s.kitchenHF)}:{}),
    ...(id==='wall-loft'&&s?.kitchenHK?{hk:structuredClone(s.kitchenHK)}:{}),
    ...(id==='wall-loft'&&s?.kitchenLiftArticle?{loftLift:s.kitchenLiftArticle}:{}),
    ...(s?.surround?.upper?.spring?{upperSpring:s.surround.upper.spring}:{}),
@@ -210,7 +211,7 @@ export function kitchenSpec(f){
  const needsBasket=['base-basket','base-cargo','base-geo'].includes(f.id)||f.id==='base-sink'&&f.basketKey;
  const basket=needsBasket?selectedBasket(f):null;
  if(needsBasket&&(!basket||f.shelves!==0))throw Error('Для корзин нужен свободный корпус.');
- if(f.width>600&&f.swing!=='pair'&&!basket?.attached&&doors&&!isCorner(f.id)&&!(loft&&f.hk))throw Error('Для корпуса шире 600 мм выберите две двери.');
+ if(f.width>600&&f.swing!=='pair'&&!basket?.attached&&doors&&!isCorner(f.id)&&!(loft&&(f.hk||f.hf)))throw Error('Для корпуса шире 600 мм выберите две двери.');
  if(f.width>1200)throw Error('Ширина модуля с двумя дверями до 1200 мм.');
  const s={kitchenModel:f.id,kitchenStandard:f.id==='base-corner'?5:f.id==='tall-appliance'?appliancePenalStandard:hasWorkshopDrawers(f.id)?3:2,...(autoShelves?{kitchenAutoShelves:true}:{}),...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:kb?kbThickness(kb.sku):f.bodyThickness??18,...(kb?{kitchenKB:{...kb}}:{}),shelves:f.shelves,
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
@@ -233,6 +234,7 @@ export function kitchenSpec(f){
  if(f.id.startsWith('wall-')&&f.hanger)s.hanger=f.hanger;
  if(loft&&f.loftLift)s.kitchenLiftArticle=f.loftLift;
  if(loft&&f.hk)s.kitchenHK=structuredClone(f.hk);
+ if(loft&&f.hf)s.kitchenHF=structuredClone(f.hf);
  if(base){
   const depth=f.worktopDepth??600;
   if(!Number.isInteger(depth)||depth<200||depth>1200)throw Error('Глубина столешницы должна быть от 200 до 1200 мм.');

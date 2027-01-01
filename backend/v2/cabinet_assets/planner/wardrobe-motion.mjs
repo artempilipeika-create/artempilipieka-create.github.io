@@ -293,7 +293,9 @@ export class WardrobeMotion{
       if(!leaf&&!key)continue;
       let angle=0,pitch=0,dx=0,dy=0,dz=0;
       if(leaf&&active){
-        const p=main?foldPose(main,it.depth,this.degrees(main.item_id)*smooth(this.door)):hingePose(it,this.degrees(it.item_id)*smooth(this.door),this.downward.has(it.item_id));
+        const meta=it.assistant_carcass;
+        const key=meta?.spec?.kitchenHF?meta.group_id+':door-upper-left':it.item_id;
+        const p=main?foldPose(main,it.depth,this.degrees(main.item_id)*smooth(this.door)):hingePose(it,this.degrees(key)*smooth(this.door),this.downward.has(it.item_id));
         angle=p.a;pitch=p.pitch??0;dx=p.dx*unit;dy=(p.dy??0)*unit;dz=p.dz*unit;
       }
       const slide=active&&key&&this.joint?this.jointTravel(key)*unit:

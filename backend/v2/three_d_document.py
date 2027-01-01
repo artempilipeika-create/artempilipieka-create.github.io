@@ -785,6 +785,19 @@ def _panel_hardware(it):
         return [_row(AKS_PUSH[article]['name'],1,'pcs',article)],note
     if it.get('blank_axis')=='front' and spec.get('front') and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key):
         if spec.get('kitchenModel')=='wall-loft':
+            if hf:=spec.get('kitchenHF'):
+                from .assistant_model import hf_top_parts
+                lift,arm,n=hf_top_parts(spec['width'],spec['height'],hf['gramsM2'],hf['handleG'])
+                if key=='door-upper-left':
+                    return [_row('Blum CLIP top 120° без пружины',n,'pcs','70T5550.TL'),
+                            _row('Blum · планка верхней петли',n,'pcs','173L6100')],None
+                if key!='door-lower-left':
+                    raise ValueError('Для HF top требуются две створки.')
+                return [_row('Blum AVENTOS HF top · силовой механизм',2,'pcs',lift),
+                        _row('Blum HF top · рычаг',2,'pcs',arm),
+                        _row('Blum · крепление рычага',2,'pcs','175H3100'),
+                        _row('Blum · средняя петля',n,'pcs','78Z5500T'),
+                        _row('Blum · планка средней петли',n,'pcs','173L6100')],None
             if hk:=spec.get('kitchenHK'):
                 from .assistant_model import hk_top_article
                 article=hk_top_article(it['width'],it['height'],hk['gramsM2'],hk['handleG'],spec['height'])

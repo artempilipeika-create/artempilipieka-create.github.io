@@ -1,3 +1,4 @@
+import {hfLabel,hfParts,checkHFPart} from './hf-top.mjs';
 import {hkLabel,hkParts,checkHKPart} from './hk-top.mjs';
 import prime from './wardrobe-prime-hinges.json' with {type:'json'};
 import kit from './kitchen-loft-hardware.json' with {type:'json'};
@@ -99,6 +100,7 @@ export function upperLiftNote(u,width){
 export function isLoftFront(door){
  const meta=door.assistant_carcass;
  if(door.blank_axis==='front'&&meta&&!meta.spec.kitchenModel&&(meta.spec.liftFront??meta.spec.surround?.upper)?.opening==='lift'&&door.item_id.startsWith(meta.group_id+':mezz-door-'))return true;
+ if(meta?.spec.kitchenHF)return door.blank_axis==='front'&&/^door-(upper|lower)-left$/.test(door.item_id.slice(meta.group_id.length+1));
  return door.blank_axis==='front'&&meta?.spec.kitchenModel==='wall-loft'&&
   /^door-(left|right)$/.test(door.item_id.slice(meta.group_id.length+1));
 }
@@ -107,6 +109,10 @@ export function isLoftFront(door){
 export function loftFragmentIssue(parts){
  for(const row of parts){
   if(!row.host_blank_id||!row.joined_panel_id)return 'Проверьте крепление механизма к обеим деталям.';
+  if(row.kitchen_loft_hardware==='hf-top'){
+   if(!checkHFPart(row))return 'HF top · не совпадают артикул, сторона или монтажный файл.';
+   continue;
+  }
   if(row.kitchen_loft_hardware==='hk-top'){
    if(!checkHKPart(row))return 'HK top · не совпадают сторона и монтажный фрагмент.';
    continue;
@@ -135,6 +141,7 @@ export function springPlan(spec){
 }
 
 export function loftHardwareNote(spec){
+ if(spec.kitchenHF)return hfLabel(spec);
  if(spec.kitchenHK)return hkLabel(spec);
  const choice=springPlan(spec);
  return choice?'Газлифт AKS '+choice.article+' · '+choice.spring.force+' Н. Усилие сверяется по весу фасада.':
@@ -144,6 +151,7 @@ export function loftHardwareNote(spec){
 export function planLoftHardware(door,items){
  if(!isLoftFront(door))return {parts:[],issue:''};
  const {group_id:id,spec}=door.assistant_carcass;
+ if(spec.kitchenHF)return hfParts(door,items);
  if(spec.kitchenHK)return hkParts(door,items);
  const upper=!spec.kitchenModel&&(spec.liftFront??spec.surround?.upper);
  const rotation=door.rotation??0, parts=[], prefix=id+(upper&&!spec.liftFront?':mezz-':':');

@@ -2425,6 +2425,23 @@ class DrawerReturn(StrictModel):
         return self
 
 
+class KitchenHF(StrictModel):
+    choice: Literal['auto','22F2501','22F2801']
+    gramsM2: int = Field(strict=True,ge=1000,le=50000)
+    handleG: int = Field(strict=True,ge=0,le=3000)
+
+
+def hf_top_parts(w,h,grams,handle):
+    # Blum TD-142/3 EN 06.26, symmetrical pair, fixing with chipboard screws.
+    mass=(w-3)*(h-8)*grams/1_000_000_000 + handle/1000
+    lf=h*mass
+    if not 2700<=lf<=19300:
+        raise ValueError('Коэффициент мощности вне диапазона доступных HF top.')
+    return ('22F2801' if lf>=10000 else '22F2501',
+            '22F3201' if h<600 else '22F3501' if h<840 else '22F3901',
+            4 if mass>=20 else 3 if w>=1200 or mass>=12 else 2)
+
+
 class KitchenHK(StrictModel):
     choice: Literal['auto','22K2301','22K2501','22K2701','22K2901']
     gramsM2: int = Field(strict=True,ge=1000,le=50000)
@@ -2442,6 +2459,7 @@ def hk_top_article(width,height,grams,handle,kh):
 
 
 class CarcassDesign(CarcassSpec):
+    kitchenHF: KitchenHF | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenHK: KitchenHK | None = Field(default=None, exclude_if=lambda v:v is None)
     drawerReturns: list[DrawerReturn] | None = Field(default=None,min_length=1,max_length=44,exclude_if=lambda v:v is None)
     builtIn: BuiltInFrame | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -3775,6 +3793,17 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Фальшпетли устанавливаются на фальшпланку угловой тумбы.')
         if self.workshop is not None:
             self.validate_workshop()
+        if hf:=self.kitchenHF:
+            g=self.facadeGaps
+            if (self.kitchenModel!='wall-loft' or self.kitchenLiftArticle or self.kitchenHK or not self.front
+                    or self.front.swing!='left' or self.front.division or self.shelves or self.kitchenHood
+                    or self.kitchenVent or self.kitchenModusFit or self.thickness!=18 or self.surround
+                    or not 480<=self.height<=1200 or not 300<=self.width<=1200 or self.depth<264 or not g
+                    or (g.top,g.bottom,g.side,g.between)!=(2,2,1.5,4)):
+                raise ValueError('Проверьте корпус и зазоры двух фасадов HF top.')
+            selected,_,_=hf_top_parts(self.width,self.height,hf.gramsM2,hf.handleG)
+            if hf.choice not in ('auto',selected):
+                raise ValueError('Уточните механизм HF top по массе двух фасадов.')
         if hk:=self.kitchenHK:
             g=self.facadeGaps
             if (self.kitchenModel!='wall-loft' or self.kitchenLiftArticle or not self.front or self.front.swing!='left'
@@ -3797,7 +3826,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Антресоль проектируется отдельным корпусом с подъёмным фасадом.')
             allowed_boards = (16,18) if (self.kitchenModel in ('base-swing','base-sink','wall-swing') and not kb
                               and not self.sinkDrawer and not self.kitchenBasket and not self.kitchenModusFit and not self.surround) else (16 if kb and kb.sku=='KB 94' else 18,)
-            if self.thickness not in allowed_boards or self.shelves > 3 or self.width > 1200 or self.width > 600 and self.front.swing != 'pair' and not attached and not self.kitchenHK:
+            if self.thickness not in allowed_boards or self.shelves > 3 or self.width > 1200 or self.width > 600 and self.front.swing != 'pair' and not attached and not self.kitchenHK and not self.kitchenHF:
                 raise ValueError('Проверьте толщину корпуса, допустимы до трёх полок и до 600 мм на одну дверь.')
             if bool(self.feet) != lower or not self.allowed_caps('overlay' if lower else 'none' if dryer and kit['profile'] else None):
                 raise ValueError('Проверьте дно, царги и опоры кухонного модуля ИИ.')
