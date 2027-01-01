@@ -21,9 +21,10 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   if(document.getElementById('kitchen-album-dialog'))return;
   const d=document.createElement('dialog');d.id='kitchen-album-dialog';d.className='mf-sales-dialog mf-kitchen-album';
   d.setAttribute('aria-labelledby','kitchen-album-title');
+  const orderView=document.body?.classList?.contains?.('lb-active') && !document.body.classList.contains('planner-client');
   const mode=albumSubject(snapshot()?.scene?.items),wardrobe=mode==='wardrobe';
   const title={wardrobe:'Альбом шкафа',kitchen:'Альбом вашей кухни',mixed:'Альбом проекта'}[mode];
-  d.innerHTML=`<div class="mf-sales-heading"><div><small data-brand-header>MARTIN FOREST</small><h2 id="kitchen-album-title">${title}</h2></div><button type="button" data-close aria-label="Закрыть">×</button></div>
+  d.innerHTML=`<div class="mf-sales-heading"><div><small data-brand-header>MARTIN FOREST</small><h2 id="kitchen-album-title">${orderView?'Заказ · ':''}${title}</h2></div><button type="button" data-close aria-label="Закрыть">×</button></div>
     <div data-draft-warning class="mf-photo-check" role="alert" hidden>
       <strong>Не удалось сохранить проект на сервере</strong>
       <p data-problem></p>
@@ -31,7 +32,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     </div>
     <nav class="mf-docs" aria-label="Документы проекта">
       <button type="button" class="secondary" data-client-book disabled><strong>01 · Для заказчика</strong><small>5 листов · текущий вид 3D</small></button>
-      <button type="button" class="secondary" data-assembly-book disabled hidden><strong>02 · Сборка</strong><small>Детали, узлы и монтаж</small></button>
+      <button type="button" class="secondary" data-assembly-book disabled hidden><strong>${orderView?'02 · Сборочные чертежи':'02 · Сборка'}</strong><small>Детали, узлы и монтаж</small></button>
       <button type="button" class="secondary" data-xray-book disabled hidden><strong>03 · Прозрачные 2D</strong><small>Виды и размеры в свету</small></button>
       <button type="button" class="secondary" data-purchase-book disabled><strong>04 · Закупка</strong><small>Артикулы, фасовки и цены</small></button>
       <button type="button" class="secondary" data-manual-book disabled hidden><strong>05 · Ручная сборка · А4</strong><small>Уровни, выборки и крепёж</small></button>
@@ -109,7 +110,17 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     ['[data-manual-book]','manual-assembly.pdf','05_Manual_Assembly',true,'A4'],
     ['[data-steps-book]','assembly-steps.pdf','06_Step_by_step',true,'A4']
   ];
+  // Keep the original brief, checks and explicit order confirmation.
+  const prepare=orderView&&document.getElementById('to-order');
+  let next;
+  if(prepare&&!prepare.hidden){
+    next=document.createElement('button');next.type='button';next.className='secondary';
+    next.textContent='Подготовить заказ';next.disabled=true;
+    next.onclick=()=>{if(!prepare.disabled&&!prepare.hidden){close();prepare.click();}};
+    q('.mf-sales-actions').append(next);
+  }
   const refresh=()=>{
+    if(next)next.disabled=busy||draftOnly||!frozen||prepare.disabled||prepare.hidden;
     for(const [key,,,restricted] of books){
       const el=q(key);
       el.hidden=restricted&&!workshopAllowed;

@@ -87,6 +87,11 @@ class PlannerApplication {
     this.voiceKitchen=new VoiceKitchen(this);
     this.projectSales=new ProjectSalesUI(this);this.projectSales.sync();
     this.workspace.installToolbarMenus();
+    // Load the navigation only after the account, workspace and project controls exist.
+    try{
+      const {installStudioMenu}=await import('./studio-menu.mjs');
+      if(!this.uiAbort.signal.aborted)this.disposeStudioMenu=installStudioMenu(this);
+    }catch(error){console.warn('Studio menu',error);}
     await this.quickEstimate.openHomepageDraft();
     const params=new URLSearchParams(location.search);
     const product=params.get('product');
@@ -593,7 +598,7 @@ class PlannerApplication {
     if(selected)this.scene.highlight(placementError(selected,this.adapter.items,this.adapter.room));
     get('studio-empty-scene').hidden=Boolean(count||this.adapter.room.features?.some(f=>f.kind==='window'||ROOM_APPLIANCES.includes(f.kind)));this.paintMode();this.equipment?.sync();this.executions?.sync();
   }
-  dispose(){this.lightPanel?.dispose();this.voiceKitchen?.dispose();this.readySolutions?.dispose();this.quickEstimate?.dispose();this.projectSales?.dispose();this.estimate?.dispose();this.aiKitchen?.dispose();this.assistant?.dispose();this.blanks?.dispose();this.modus?.dispose();this.executions?.dispose();this.equipment?.dispose();this.kitchenTrims?.dispose();this.presentation?.dispose();this.dimensions?.dispose();this.safety?.dispose();this.roomSetup?.dispose();this.workspace?.dispose();this.unsubscribe?.();this.uiAbort?.abort();this.interaction?.dispose();this.scene?.dispose();this.ready=false;document.body.dataset.plannerReady='false';}
+  dispose(){this.disposeStudioMenu?.();this.lightPanel?.dispose();this.voiceKitchen?.dispose();this.readySolutions?.dispose();this.quickEstimate?.dispose();this.projectSales?.dispose();this.estimate?.dispose();this.aiKitchen?.dispose();this.assistant?.dispose();this.blanks?.dispose();this.modus?.dispose();this.executions?.dispose();this.equipment?.dispose();this.kitchenTrims?.dispose();this.presentation?.dispose();this.dimensions?.dispose();this.safety?.dispose();this.roomSetup?.dispose();this.workspace?.dispose();this.unsubscribe?.();this.uiAbort?.abort();this.interaction?.dispose();this.scene?.dispose();this.ready=false;document.body.dataset.plannerReady='false';}
 }
 export const planner=new PlannerApplication();
 import {PartRegister} from './part-register-ui.mjs';

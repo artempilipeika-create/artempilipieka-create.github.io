@@ -86,6 +86,15 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             page.goto(ORIGIN+'/constructor',wait_until='domcontentloaded')
             page.locator('#planner-assistant').wait_for(state='attached',timeout=45000)
             page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+            expect(page.locator('#lb-lib')).to_be_visible(timeout=45000)
+            expect(page.locator('#presentation-open')).to_have_accessible_name('Заказ')
+            expect(page.locator('#lb-lib').get_by_role('button',name='Собрать мебель',exact=True)).to_be_visible()
+            page.locator('#lb-lib').get_by_role('button',name='Кухня',exact=True).click()
+            expect(page.locator('#lb-grid [data-lab="add:base-swing"]')).to_be_visible()
+            page.locator('#lb-dialog').get_by_role('button',name='Закрыть окно').click()
+            # Exercise the full toolbar used by the legacy questionnaire scenarios.
+            page.locator('#lb-phases').get_by_role('button',name='Все инструменты').click()
+            expect(page.locator('#lb-phases')).to_be_hidden()
             if scenario:
                 scenario(page, projects, pid)
                 assert not errors, errors
