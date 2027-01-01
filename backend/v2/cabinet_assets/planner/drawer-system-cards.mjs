@@ -78,13 +78,23 @@ export function updateDrawerSystemFits(box,fit){
  for(const card of box.querySelectorAll('button[data-drawer-system]:not([data-drawer-system=""])')){
   const detail=card.querySelector('[data-drawer-fit]');
   try{
-   const choice=fit(card.dataset.drawerSystem);
+   const key=card.dataset.drawerSystem;
+   delete card.dataset.proposedLength;
+   let choice;
+   try{choice=fit(key)}catch(problem){
+    // For example, a 500 mm pin has no exact match in the 551H range.
+    // Preview a new length only on an alternative card. Never mutate the
+    // selected drawer or an explicitly requested SKU when it does not fit.
+    if(!adjustable.has(box)||metalDrawerSystems[key]?.stock!==18||card.getAttribute('aria-pressed')==='true')throw problem;
+    choice=fit(key,null);
+    card.dataset.proposedLength=String(choice.kit.length);
+   }
    const {size}=runnerInfo(choice);
    card.dataset.runnerSkus=JSON.stringify(kitSearchCodes(choice));
    card.dataset.runnerLength=String(choice.kit.length);
    card.dataset.runnerSize=size;
    card.dataset.runnerBrand=drawerMaker(card.dataset.drawerSystem);
-   detail.textContent=drawerLengthLabel(choice)+(choice.kit.boards.bottom?.h===8?' · дно 8 мм':'');
+   detail.textContent=(card.dataset.proposedLength?'Смена длины · ':'')+drawerLengthLabel(choice)+(choice.kit.boards.bottom?.h===8?' · дно 8 мм':'');
    if(['AKS','Blum'].includes(card.dataset.runnerBrand)){
     const {size,back}=drawerBoardText(choice);
     const side=kitSearchCodes(choice).find(s=>/^770[MCF]/.test(s));
@@ -157,7 +167,7 @@ export function drawerSystemCards(parent,{inside=false,selected='',apply,wood=tr
   b.append(img,el('strong',(drawerMaker(key)==='Westline'?'Westline ':'')+p.name),el('small',p.finish+(key?' · Фото серии':'')));
   if(fit&&key){const detail=el('small');detail.dataset.drawerFit='';b.append(detail);}
   if(hidden)b.setAttribute('aria-label',p.name+' · '+p.finish);
-  b.onclick=()=>apply(key||null);list.append(b);
+  b.onclick=()=>b.dataset.proposedLength?apply(key,Number(b.dataset.proposedLength)):apply(key||null);list.append(b);
  }
  box.append(list);parent.append(box);
  if(fit)updateDrawerSystemFits(box,fit);

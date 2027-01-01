@@ -90,15 +90,25 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
   maker.value=initialBrand;
   const families=['MOVENTO','TANDEM','AVENTOS','LEGRABOX','TANDEMBOX','METABOX','CLIP','MODUL','TIP-ON','SERVO-DRIVE','ORGA-LINE','AMBIA-LINE','SPACE STEP'];
   const family=select('Все серии Blum',families);
-  const blumNote=el('small','Все модели из библиотеки мастерской. Для автоматической замены направляющих выберите «Проверено в БАЗИСе».');
+  const blumNote=el('div');blumNote.className='mf-blum-links';
+  function showBlum(value,verified=false){
+   maker.value='Blum';group.value=search.value='';family.value=value;
+   blocked.checked=known.checked=false;ready.checked=verified;refresh();
+  }
+  blumNote.append(button('Все модели Blum',()=>showBlum('')),
+   button('MOVENTO · подбор',()=>showBlum('MOVENTO',true)),
+   button('TANDEM · подбор',()=>showBlum('TANDEM',true)),
+   button('AVENTOS',()=>showBlum('AVENTOS')),
+   button('Петли',()=>{showBlum('');group.value='Петли';refresh()}));
   const more=el('a','Каталог производителя ↗');
   Object.assign(more,{target:'_blank',rel:'noopener noreferrer',href:'https://publications.blum.com/2026/catalogue/en/'});
   blumNote.append(' ',more);
   const filterBlum=button('Blum · весь каталог',()=>{maker.value='Blum';group.value=family.value=search.value='';known.checked=ready.checked=blocked.checked=false;refresh()});
-  controls.append(search,maker,group,family,filterBlum,lbl,only,blumNote);
+  controls.append(search,maker,group,family,filterBlum,lbl,only);
   const blocked=el('input'),blockedLabel=el('label','Есть ограничение ');
   blocked.type='checkbox';blockedLabel.append(blocked);
   if(rows.some(r=>restrictions.has(r[9])))controls.append(blockedLabel);
+  controls.append(blumNote);
   area.append(pref,prices,info,controls,status,el('small',choose?'Нажмите артикул, чтобы проверить замену в открытом разделе. Варианты без подходящего крепления останутся в справочнике.':'Артикулы могут обозначать элементы комплекта. Метка конструктора означает наличие исходного фрагмента, совместимость проверяется в изделии.'),results,nav);
   const normal=s=>exact(s).replace(/[Х×]/g,'X').replace(/[^A-ZА-ЯЁ0-9+]/g,'');
   const index=rows.map(r=>[r,exact([r[0],r[1],r[2],caption(r),r[6]].join(' ')),r[3].map(normal),(r[8]??[]).map(normal)]);
@@ -126,6 +136,14 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
     const row=el('article'),description=el('div'),sku=el('div');
     description.append(el('small',[brand,source&&source!==brand?'Поставщик '+source:'',how==='Папка марки'?'Марка по папке':'',kind,reason?'Замена ограничена':verified.length?'Проверено в БАЗИСе':ref?'В конструкторе':'Справочно'].filter(Boolean).join(' · ')),el('strong',name));
     if(brand==='Blum'&&verified.length){
+     const preview=el('img');
+     const series=verified[0].startsWith('7')?'movento':'tandem';
+     preview.src='/account/planner/drawer-kit-photos/blum-'+series+'.jpg';
+     preview.alt='Фото серии '+series.toUpperCase();preview.title=preview.alt;preview.loading='lazy';
+     preview.dataset.source='https://www.blum.com/gb/en/products/runnersystems/'+series+'/'+(series==='tandem'?'programme':'overview')+'/';
+     preview.style.cssText='float:left;width:90px;height:68px;object-fit:contain;margin:0 12px 4px 0;border-radius:6px';
+     description.prepend(preview);
+     description.append(el('small','Фото серии · '+(/TIP-ON/i.test(name)?'Открывание нажатием':'С доводчиком')));
      const factory=/^Направляющие Movento L=(450|500) /.test(name);
      description.append(el('small',factory?'Собирали в цехе · Martin Forest':'ЛДСП 18 мм · перед серией проверьте пробный ящик'));
     }
@@ -136,7 +154,10 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
     }
     for(const code of ready.checked?verified:codes){
      const label=[code,verified.includes(code)?'подбор':'',priceFor(p,brand,code)].filter(Boolean).join(' · ');
-     sku.append(choose&&!reason&&flag!=='kd16'?button(label,()=>choose(code,brand,record)):el('small',label));
+     // Reference-only Blum assemblies can share an article with a working
+     // kit (e.g. shelf vs drawer). Never offer that assembly as a swap.
+     const reference=brand==='Blum'&&(!ref||verified.length&&!verified.includes(code));
+     sku.append(choose&&!reference&&!reason&&flag!=='kd16'?button(label,()=>choose(code,brand,record)):el('small',label));
     }
     if(!codes.length)sku.textContent='Без артикула';
     row.append(description,sku);results.append(row);

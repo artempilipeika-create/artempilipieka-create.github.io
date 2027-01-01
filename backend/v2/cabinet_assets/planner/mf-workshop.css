@@ -16,6 +16,11 @@
  .mf-directory input[type=search]{flex:1 1 200px;min-width:120px}.mf-directory summary,.mf-directory button{cursor:pointer;font-weight:600}
  .mf-directory details{background:#f2f6f2;border-radius:9px;padding:12px;margin:6px 0}
  .mf-directory article{display:grid;grid-template-columns: minmax(0,1fr) auto;gap:10px;border-top:1px solid #dce5df;padding:12px 0;overflow-wrap:anywhere}
+ .mf-directory .mf-blum-links:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%;margin-bottom:4px}
+ .mf-directory .mf-blum-links button{font-size:13px;font-weight:600;background:#eff6f2}
+ .mf-directory .mf-blum-links a{font-size:13px;color:#245d49;margin-left:auto}
+ .mf-directory .mf-line label{display:inline-flex;align-items:center;gap:5px}
+ .mf-directory .mf-line input[type=checkbox]{margin:0;width:17px;height:17px;accent-color:#1d644b}
  .mf-directory article small{display:block;color:#526960;font-size:13px}.mf-directory article button{padding:5px 8px;margin:2px}
  .mf-directory button:hover{background:#e5f1e7}.mf-directory button:disabled{opacity:.55}
  .mf-directory pre{max-height:200px;overflow:auto;white-space:pre-wrap;font:13px/1.6 system-ui}
