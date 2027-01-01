@@ -59,24 +59,28 @@ test('Hettich source, name, length, machining kit and actual opening must stay i
    }
   }
  }
- assert.equal(pins.size,535);
+ assert.equal(pins.size,240);
+ for (const id of ['ht-qv6','ht-qv6-i','ht-q25hd','ht-q25','ht-q25hd-i','ht-q25-i'])
+  assert.equal(hettichDrawers[id],undefined);
+ for (const id of ['av-187-i-g-il-a-q','av-77-q'])
+  assert.deepEqual(hettichDrawers[id].sizes[0].kits.map(k=>k.length),[500]);
 });
 test('Choosing another article changes floor stock, depth, cut width and rear height',()=>{
- for(const [id,dims] of [['av-77-q',[540,8,474,46]],['av-101',[540,16,479,54]],['ht-qv6',[524,16,500,50]],['ht-actro5',[522,16,490,50]]]){
+ for(const [id,dims] of [['av-77-q',[540,8,474,46]],['av-101',[540,16,479,54]],['ht-actro5',[522,16,490,50]]]){
   const items=build(id,500);
   const a=items.find(v=>v.drawer_kit),rear=items.find(v=>v.item_id.endsWith('0-0-rear'));
   assert.deepEqual([a.width,a.height,a.depth,rear.height],dims);
   if(id==='av-77-q')assert.throws(()=>nativeMetalDrawers(items,()=>({thickness:16})),/8 мм/);
  }
- assert.throws(()=>fitMetalDrawer('ht-q25hd',opts(600,false,680,500)),/нет направляющей/);
- assert.equal(fitMetalDrawer('ht-q25hd',opts(600,false,530)).kit.length,450);
+ assert.throws(()=>fitMetalDrawer('av-77-q',opts(600,false,680,450)),/нет направляющей/);
+ assert.equal(fitMetalDrawer('av-77-q',opts(600,false,530)).kit.length,500);
  assert.ok(kitSearchCodes(fitMetalDrawer('ht-actro5',opts(600,false,503,500))).includes('9257095'));
  assert.ok(kitSearchCodes(fitMetalDrawer('av-187-il-a-q',opts(600,false,403,400))).includes('9257161'));
- assert.throws(()=>fitMetalDrawer('av-101-i',opts(600,true,511,500)),/не хватает/);
- assert.equal(fitMetalDrawer('av-101-i',opts(600,true,512,500)).kit.length,500);
+ assert.throws(()=>fitMetalDrawer('av-187-i-g-il-a-q',opts(600,true,511,500)),/не хватает/);
+ assert.equal(fitMetalDrawer('av-187-i-g-il-a-q',opts(600,true,512,500)).kit.length,500);
 });
 test('The preview shows glass at measured dimensions, wooden sides are not duplicated',()=>{
- for(const id of ['av-187-i-g-il-a-q','ht-qv6']){
+ for(const id of ['av-187-i-g-il-a-q','ht-actro5']){
   const fit=fitMetalDrawer(id,opts(600,hettichDrawers[id].inside,550,500)),meshes=[];
   const view={box(group,role,w,h,d,x,y,z){const obj={role,w,h,d,position:{x,y,z},userData:{}};meshes.push(obj);return obj;}};
   hettichPreview(view,{},id,fit.product,fit.kit,fit.mountWidth-fit.kit.boards.bottom.deduction,false);

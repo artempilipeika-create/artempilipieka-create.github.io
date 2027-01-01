@@ -28,8 +28,8 @@ def test_runner_pin_is_specific_to_system_and_mount():
     from backend.v2.assistant_model import DrawerFace, HiddenDrawer
     from pydantic import ValidationError
 
-    assert DrawerFace(height=357,system='ht-qv6-i',guideLength=420).guideLength==420
-    for system,n in [('ht-qv6',420),('ht-qv6',450),('ht-q25hd',500),('av-101',750),('legrabox-c',420)]:
+    assert DrawerFace(height=357,system='ht-actro5-i',guideLength=750).guideLength==750
+    for system,n in [('ht-qv6-i',420),('ht-qv6',420),('ht-qv6',450),('ht-q25hd',500),('av-101',750),('legrabox-c',420)]:
         with pytest.raises(ValidationError):
             DrawerFace(height=357,system=system,guideLength=n)
     with pytest.raises(ValidationError):
@@ -43,14 +43,14 @@ def test_swapping_hettich_updates_the_cut_and_quantity():
             'drawer_kit':{'system':system,'depth':depth,'height':350}})
         assert not note
         return rows
-    r=bom('av-187-i-g-il-a-q',540,412)
-    assert any('277 × 130 × 10' in i['name'] and i['qty']==2 for i in r)
+    r=bom('av-187-i-g-il-a-q',540,512)
+    assert any('377 × 130 × 10' in i['name'] and i['qty']==2 for i in r)
     assert any('498 × 130 × 10' in i['name'] and i['qty']==1 for i in r)
-    assert any(i['article']=='9256864' for i in r)
+    assert any(i['article']=='9256872' for i in r)
     assert next(i for i in r if i['article']=='9257702')['qty']==2
     v=bom('av-101',740,503)
     assert next(i for i in v if i['article']=='9257702')['qty']==3
     assert all('стекло' not in i['name'] for i in v)
-    v=bom('ht-qv6',524,513)
+    v=bom('ht-actro5',522,503)
     assert next(i for i in v if i['article']=='12867')['qty']==2
-    assert {'9047770','9047771'}.issubset({i['article'] for i in v})
+    assert {'9257079','9257080'}.issubset({i['article'] for i in v})
