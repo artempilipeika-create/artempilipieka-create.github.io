@@ -93,11 +93,11 @@ export function shelfQuestionnaire(ui,parent,section){
    b.setAttribute('aria-label',family+' · '+h.finish+' · '+h.article);
    const grace=family.startsWith('Italiana'),img=grace?element('img'):fittingImage(h.article,family+' · '+h.finish+' · '+h.article);
    if(grace){
-    const pin=h.detail.startsWith('со штоком');
-    img.src='/account/planner/drawer-kit-photos/grace-'+(pin?'pin':'screw')+'.svg';
-    img.alt=h.detail;
+    // Supplier colour photographs · https://www.italianaferramenta.it/en/catalog/grace-211
+    img.src='/account/planner/drawer-kit-photos/grace-'+h.article.slice(-2)+'.jpg';
+    img.alt='GRACE · '+h.finish;img.loading='lazy';
    }
-   b.append(img,element('strong',family),element('small',h.finish+' · '+h.article));b.onclick=()=>set(draft+'/'+h.article);card.append(b);
+   b.append(img,element('strong',family),element('small',(grace?'Фото серии · '+thickness+' мм · ':'')+h.finish+' · '+h.article));b.onclick=()=>set(draft+'/'+h.article);card.append(b);
    if(active&&variants.length>1)ui.select(card,'Исполнение '+family,variants.map(v=>[v.article,[v.finish,v.detail,v.article].filter(Boolean).join(' · ')]),h.article,v=>set(draft+'/'+v));
    if(active&&family==='Casper')card.append(element('small','Плита '+thickness+' мм · левый и правый фрагменты'));
    grid.append(card);

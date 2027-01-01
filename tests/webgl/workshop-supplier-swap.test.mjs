@@ -46,15 +46,17 @@ test('AvanTech swaps retain exact half-millimetre boards and Actro YOU source pi
 });
 test('pinned mounts use the selected hinge hand and glass support at every cabinet angle',()=>{
  const supports=fittings.filter(h=>h.name==='Italiana Ferramenta GRACE');
- assert.equal(supports.length,6);
+ assert.equal(supports.length,12);
  const hinges=Object.values(hingeCatalogue).filter(h=>h.mounts);
- assert.deepEqual(hinges.map(h=>h.article),['9071208','H301A02/0910','H301A51/0910','ZM-CNHC09BR2','F028138338']);
+ assert.deepEqual(hinges.map(h=>h.article),['9071205','9071208','H301A02/0910','H301A51/0910','ZM-CNHC09BR2','F028138338','H306A02','ZM-HCSL09-3DBEO','F028138366']);
  for(const [i,support] of supports.entries()){
-  const fit=hinges[i%5],article=fit.article;
-  assert.throws(()=>choice('6/'+support.article,18));
+  const fit=hinges[i%hinges.length],article=fit.article;
+  const [thickness]=support.sizes;
+  assert.throws(()=>choice((thickness===8?'6/':'8/')+support.article,18));
   for(const side of ['left','right']){
    const spec=wardrobeSpec({width:540,height:720,depth:510,thickness:18,back:false,sections:1,sectionShelves:[1],
-    shelfChoices:[['8/'+support.article]],front:{swing:side,offset:90,hinges:{['door-'+side]:{article,manual:true}}}});
+    ...(fit.sideGapMm?{facadeGaps:{side:fit.sideGapMm,top:2,bottom:2,between:3}}:{}),
+    shelfChoices:[[thickness+'/'+support.article]],front:{swing:side,offset:90,hinges:{['door-'+side]:{article,manual:true}}}});
    const b=buildCarcass(spec,{idPrefix:'qa'});
    for(const rotation of [0,90,180,270]){
     const position={x:0,z:0,rotation,elevation_mm:0};
@@ -62,6 +64,8 @@ test('pinned mounts use the selected hinge hand and glass support at every cabin
     const native=globalThis.MF_BLANKS_NATIVE,hs=native.hingeItems(items),ss=native.supportItems(items);
     assert.equal(hs.length,2);
     assert.equal(ss.length,4);
+     assert.ok(ss.every(s=>s.target.height===thickness+12));
+     if(fit.sideGapMm)assert.equal(items.find(i=>i.item_id==='qa:door-'+side).width,538);
     assert.ok(hs.every(h=>h.article===article&&h.source_sha256===fit.mounts[side].sha));
     assert.ok(ss.every(s=>s.article===support.article&&s.source_file.startsWith('MF_GRACE_')));
     assert.equal(items.find(i=>i.blank_shelf).width,496);

@@ -185,6 +185,12 @@ export function hingePhotoCard(article){
  }
  caption.textContent=hinge[1]+' · арт. '+article;
  if(fit?.mounts){
+  if(fit.photo){
+   const img=document.createElement('img');img.src=fit.photo;img.alt=hinge[1];img.loading='lazy';
+   caption.textContent=[fit.brand+' '+fit.series,fit.angle?fit.angle+'°':'',article,fit.sideGapMm?'зазор '+fit.sideGapMm+' мм':''].filter(Boolean).join(' · ');
+   figure.title=fit.drillLabel+(fit.mountPlate?' · планка '+fit.mountPlate:'');
+   figure.append(img,caption);return figure;
+  }
   const detail=document.createElement('small');
   detail.textContent=fit.drillLabel+(fit.mountPlate?' · планка '+fit.mountPlate:'');
   caption.append(document.createElement('br'),detail);

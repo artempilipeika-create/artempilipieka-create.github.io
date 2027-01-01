@@ -360,9 +360,9 @@ export function doorHinges(door,items,constraintsOnly=false){
    throw Error('Проверьте положение фасада относительно выбранной стойки.');
  if(fit.plate?.pilots.some(([dz])=>z-dz+2>at.z+host.depth/2||z-dz-2<at.z-host.depth/2))throw Error('Крепление планки Blum выходит за глубину стойки.');
  if(!fit.plate&&(z-37+3>at.z+host.depth/2||z-37-3<at.z-host.depth/2))throw Error('Крепление петли выходит за глубину стойки.');
- if(fit.mounts&&(host.width!==18||door.depth!==18||sideGap!==1.5||Math.abs(z-at.z-host.depth/2)>.01||
+ if(fit.mounts&&(host.width!==18||door.depth!==18||sideGap!==(fit.sideGapMm??1.5)||Math.abs(z-at.z-host.depth/2)>.01||
      hostKey.startsWith('divider-')||cargoUpper||host.depth<110||door.width<100))
-   throw Error('Для '+fit.article+' нужны наружная стойка и фасад 18 мм, боковой зазор 1,5 мм и полная глубина стойки.');
+   throw Error('Для '+fit.article+' нужны наружная стойка и фасад 18 мм, боковой зазор '+String(fit.sideGapMm??1.5).replace('.',',')+' мм и полная глубина стойки.');
  const cupMargin=fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
  if((gaps||ownGap!=null)&&fit.kind==='overlay'&&sideGap!==1.5&&(cupMargin<3||cupMargin>7))
    throw Error('Боковой зазор '+sideGap+' мм не подходит для петли '+fit.article+'. Проверьте отступ чашки и толщину стойки.');

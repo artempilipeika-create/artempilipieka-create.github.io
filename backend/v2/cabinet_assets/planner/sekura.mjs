@@ -72,7 +72,7 @@ export function nativeShelfSupports(items){
       const source=holders[h.article][version];
       if(source.original){
         const left=p.side==='left',offset=worldPoint({x:(left?1:-1)*source.offset,z:0},it.rotation);
-        const size={width:source.width,height:20,depth:8.5};
+        const size={width:source.width,height:source.height??20,depth:8.5};
         out.push({name:h.name+' · '+h.article+' · '+it.name,article:h.article,shelf_blank_id:it.item_id,host_blank_id:p.host,
           source_file:source.file,source_sha256:source.sha,source_default:size,target:size,elastic_resize:false,
           position:{x:it.x+point.x+offset.x,y:(it.elevation_mm||0)-10,z:it.z+point.z+offset.z},rotation:(it.rotation+(left?0:180))%360});

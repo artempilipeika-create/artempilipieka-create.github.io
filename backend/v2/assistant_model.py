@@ -92,6 +92,7 @@ class CarcassPosition(StrictModel):
 
 # Keys correspond to the shelf fragments available in the questionnaire.
 GLASS_SUPPORTS = {
+    **dict.fromkeys(('1 61200 10 YA','1 61200 10 KB','1 61200 10 YQ','1 61200 30 YA','1 61200 30 KB','1 61200 30 YQ'), (6,)),
     **dict.fromkeys(('1 61210 10 YA','1 61210 10 KB','1 61210 10 YQ','16121030YA','1 61210 30 KB','1 61210 30 YQ'), (8,)),
     **dict.fromkeys(('39543','48862','39544','48846','48848'), (4,6,8)),
     **dict.fromkeys(('80936','103819','103816','103817','103814'), (6,8)),
