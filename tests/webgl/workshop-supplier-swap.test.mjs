@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {angleLimit} from '../../backend/v2/cabinet_assets/planner/wardrobe-clearance.mjs';
 import {hingeCatalogue} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
 import {choice,fittings} from '../../backend/v2/cabinet_assets/planner/shelf-choices.mjs';
 import {fitMetalDrawer,nativeMetalDrawers} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
@@ -65,6 +66,14 @@ test('pinned mounts use the selected hinge hand and glass support at every cabin
     const position={x:0,z:0,rotation,elevation_mm:0};
     const items=placeCarcass(b,position).map(p=>({...p,assistant_carcass:{group_id:'qa',spec,position}}));
     const native=globalThis.MF_BLANKS_NATIVE,hs=native.hingeItems(items),ss=native.supportItems(items);
+    // GTV SOLID PLUS, drawing 14–15. The overlay version has a 102° limit.
+    if(['ZM-DCHC09-3DBEO','ZM-DCHC09-3DZEO'].includes(article)){
+     const leaf=items.find(i=>i.item_id==='qa:door-'+side);
+     assert.equal(angleLimit(leaf),102);
+     assert.match(fit.planningSource,/Karta_techniczna_2020_16-17\.pdf/);
+     assert.ok(fit.drillLabel.includes(article.endsWith('BEO')?'планка Ø2 × 3':'планка Ø5 × 13'));
+     assert.equal(fit.mounts[side].file.includes('_P2_'),article.endsWith('BEO'));
+    }
     assert.equal(hs.length,2);
     assert.equal(ss.length,4);
      assert.ok(ss.every(s=>s.target.height===thickness+12));
