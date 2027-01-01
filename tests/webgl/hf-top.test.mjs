@@ -57,5 +57,11 @@ test('HF top · мощность двух фасадов, ручка и непо
  for(const patch of [{width:1201},{height:479},{height:1201},{shelves:1},{depth:263},{thickness:16},{kitchenHK:{}},{kitchenLiftArticle:'115816'},
    {facadeGaps:{...s.facadeGaps,between:3}},{kitchenHF:{...s.kitchenHF,gramsM2:50000}}])assert.throws(()=>hfChoice({...s,...patch}),/HF top/);
  assert.equal(hfChoice(cabinet(600,480)).article,'22F2201');
+ for(const rotation of [0,90,180,270]){
+  const rows=globalThis.MF_BLANKS_NATIVE.hingeItems(parts(cabinet(600,480),rotation));
+  assert.equal(rows.length,6);
+  assert.deepEqual(rows.filter(v=>v.hf_generated==='22F2201').map(v=>v.hf_part),['arm0_left','arm0_right']);
+  assert.ok(rows.every(v=>checkHFPart(v)&&v.rotation===rotation));
+ }
  assert.throws(()=>hfChoice(cabinet(300,480)),/1350/);
 });

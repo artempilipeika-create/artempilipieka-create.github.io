@@ -73,9 +73,9 @@ export function hfParts(door,items){
  }
  if(!upper)for(const [i,side] of ['left','right'].entries()){
   const X=x+(i?1:-1)*(spec.width/2-18);
-  if(r.article==='22F2201')parts[parts.length-1].hf_generated=r.article;
-  else add(r.article+'_'+r.series+'_'+side,'силовой механизм',posts[i],X,y+(r.series ? 0.5 : 0),z,side);
+  if(r.article!=='22F2201')add(r.article+'_'+r.series+'_'+side,'силовой механизм',posts[i],X,y+(r.series ? 0.5 : 0),z,side);
   add('arm'+r.series+'_'+side,'рычаг + 175H3100',posts[i],X,mid,z+1.5,side);
+  if(r.article==='22F2201')parts[parts.length-1].hf_generated=r.article;
  }
  return {parts,issue:''};
 }
