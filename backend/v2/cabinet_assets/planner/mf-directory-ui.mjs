@@ -3,6 +3,26 @@ const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:t
 function button(label,fn){return Object.assign(el('button',label),{type:'button',onclick:fn,className:'secondary'})}
 const endpoint='/constructor-presets/fittings';
 const list=(rows,i)=>[...new Set(rows.map(r=>r[i]))].sort((a,b)=>a.localeCompare(b,'ru'));
+// The optional last column describes one native model. A runner from a
+// blocked model may still have a verified use in a different assembly.
+const restrictions=new Map([
+ ['read','БАЗИС не прочитал монтажную модель. Комплект исключён из замены.'],
+ ['cup','Глубина чашки в модели 12 мм, в каталоге BOYARD 12,5 мм. Замена H319A02 отключена.'],
+ ['outer','Нет карты сверления наружного фасада. Замена этой полки отключена.'],
+ ['strip','Высота передней планки 38 мм. Конструктор принимает детали от 40 мм. Замена отключена.']
+]);
+const fitNotes=new Map([
+ ['sensys','Для 9071205 проверена планка 9071577. В названии исходного файла указана серия 8639i.'],
+ ['kd16','Файл KD-16 доступен для сравнения. Размеры короба и состав комплекта совпали с парным KD-18. Отдельная замена по этому файлу отключена.'],
+ ['gap1','Проверено с планкой H5010 при боковом зазоре 1 мм, толщине фасада и стойки 18 мм.'],
+ ['glass6','Для стекла 6 мм. Зазор по 4 мм с каждой стороны.'],
+ ['glass8','Для стекла 8 мм. Зазор по 4 мм с каждой стороны.'],
+ ['shelf41','Проём 564–764 мм. ЛДСП 16 мм, передняя планка 41 мм.'],
+ ['shelf42','Проём 564–764 мм. ЛДСП 16 мм, передняя планка 42 мм.']
+]);
+function caption(row){
+ return row[9]==='sensys'?row[2].replace('8639i','8645i'):row[2];
+}
 function select(all,values){
  const s=el('select');s.setAttribute('aria-label',all);s.add(new Option(all,''));
  for(const v of values)s.add(new Option(v,v));
@@ -63,27 +83,38 @@ export function directoryPanel(parent,account,api,query='',choose=null){
   const ready=el('input'),only=el('label','Проверено в БАЗИСе ');
   ready.type='checkbox';only.append(ready);
   controls.append(search,maker,group,lbl,only);
+  const blocked=el('input'),blockedLabel=el('label','Есть ограничение ');
+  blocked.type='checkbox';blockedLabel.append(blocked);
+  if(rows.some(r=>restrictions.has(r[9])))controls.append(blockedLabel);
   area.append(pref,prices,info,controls,status,el('small',choose?'Нажмите артикул, чтобы проверить замену в открытом разделе. Варианты без подходящего крепления останутся в справочнике.':'Артикулы могут обозначать элементы комплекта. Метка конструктора означает наличие исходного фрагмента, совместимость проверяется в изделии.'),results,nav);
-  const normal=s=>exact(s).replace(/\s+/g,'');
-  const index=rows.map(r=>[r,exact([...r.slice(0,4).flat(),r[6]].join(' ')),r[3].map(normal),(r[8]??[]).map(normal)]);
+  const normal=s=>exact(s).replace(/[Х×]/g,'X').replace(/[^A-ZА-ЯЁ0-9+]/g,'');
+  const index=rows.map(r=>[r,exact([r[0],r[1],r[2],caption(r),r[6]].join(' ')),r[3].map(normal),(r[8]??[]).map(normal)]);
   function refresh(start=0){
    page=start;const q=exact(search.value),hits=[];
    const key=normal(q);
    for(const [r,t,codes,verified] of index){
     if(maker.value&&maker.value!==r[0]&&maker.value!==r[6]||group.value&&group.value!==r[1]||known.checked&&!r[5]||
+       blocked.checked&&!restrictions.has(r[9])||
        ready.checked&&(!verified.length||key&&codes.includes(key)&&!verified.includes(key))||
-       !t.includes(q)&&!codes.some(c=>c.includes(key)))continue;
+       !t.includes(q)&&(!key||!(ready.checked?verified:codes).some(c=>c.includes(key))))continue;
     hits.push([r,(q&&verified.includes(key)?16:q&&codes.includes(key)?8:0)+(p.brands[r[1]]===r[0]?2:0)+Number(r[5])]);
    }
    hits.sort((a,b)=>b[1]-a[1]);results.replaceChildren();nav.replaceChildren();
    saved.textContent=' Сохранено цен — '+Object.keys(p.prices).length+' ';
    status.textContent='Найдено '+hits.length.toLocaleString('ru')+' из '+rows.length.toLocaleString('ru')+(maker.value==='МДМ'?' · Включая марки из каталога МДМ':'');
-   for(const [[brand,kind,name,codes,,ref,source,how,verified=[]]] of hits.slice(page,page+25)){
+   for(const [record] of hits.slice(page,page+25)){
+    const [brand,kind,,codes,,ref,source,how,verified=[],flag]=record;
+    const name=caption(record),reason=restrictions.get(flag),note=reason||fitNotes.get(flag);
     const row=el('article'),description=el('div'),sku=el('div');
-    description.append(el('small',[brand,source&&source!==brand?'Поставщик '+source:'',how==='Папка марки'?'Марка по папке':'',kind,verified.length?'Проверено в БАЗИСе':ref?'В конструкторе':'Справочно'].filter(Boolean).join(' · ')),el('strong',name));
+    description.append(el('small',[brand,source&&source!==brand?'Поставщик '+source:'',how==='Папка марки'?'Марка по папке':'',kind,reason?'Замена ограничена':verified.length?'Проверено в БАЗИСе':ref?'В конструкторе':'Справочно'].filter(Boolean).join(' · ')),el('strong',name));
+    if(note){
+     const hint=el('small',note);
+     hint.style.cssText='max-width:65ch;margin-top:5px;color:'+(reason?'#864916':'#245d49');
+     description.append(hint);
+    }
     for(const code of ready.checked?verified:codes){
      const label=[code,verified.includes(code)?'подбор':'',priceFor(p,brand,code)].filter(Boolean).join(' · ');
-     sku.append(choose?button(label,()=>choose(code,brand)):el('small',label));
+     sku.append(choose&&!reason&&flag!=='kd16'?button(label,()=>choose(code,brand)):el('small',label));
     }
     if(!codes.length)sku.textContent='Без артикула';
     row.append(description,sku);results.append(row);
@@ -93,7 +124,10 @@ export function directoryPanel(parent,account,api,query='',choose=null){
    if(hits.length)nav.append(el('small',(page+1)+'–'+Math.min(page+25,hits.length)));
    if(page+25<hits.length)nav.append(button('Далее',()=>jump(page+25)));
   }
-  search.oninput=maker.onchange=group.onchange=known.onchange=ready.onchange=()=>refresh();refresh();
+  ready.onchange=()=>{if(ready.checked)blocked.checked=false;refresh()};
+  blocked.onchange=()=>{if(blocked.checked){known.checked=false;ready.checked=false}refresh()};
+  known.onchange=()=>{if(known.checked)blocked.checked=false;refresh()};
+  search.oninput=maker.onchange=group.onchange=()=>refresh();refresh();
  }
  if(choose)open();
 }

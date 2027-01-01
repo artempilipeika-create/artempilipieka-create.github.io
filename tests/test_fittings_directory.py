@@ -21,6 +21,26 @@ def test_directory_has_no_source_paths():
     assert any(r[0]=='Blum' and '79T8500' in r[3] and r[5] for r in rows)
 
 
+def test_mounting_notes_are_scoped_to_native_assembly():
+    rows = json.loads(catalogue())
+    restricted = {'read', 'cup', 'outer', 'strip'}
+    for row in rows:
+        assert set(row[8]).issubset(row[3])
+        if len(row) == 9:
+            continue
+        assert len(row) == 10
+        if row[9] in restricted or row[9] == 'kd16':
+            assert not row[8]
+        else:
+            assert row[9] in {'sensys', 'gap1', 'glass6', 'glass8', 'shelf41', 'shelf42'}
+            assert row[8]
+    shelves = [r for r in rows if '9047735' in r[3] and len(r) == 10]
+    assert any(r[9] == 'outer' and not r[8] for r in shelves)
+    assert any(r[9] == 'shelf41' and '9047735' in r[8] for r in shelves)
+    assert any(r[0] == 'BOYARD' and 'H319A02' in r[3] and r[9] == 'cup' for r in rows)
+    assert any('9071205' in r[8] and r[9] == 'sensys' for r in rows)
+
+
 def test_preview_preserves_source_rows_and_zero():
     f = BytesIO()
     ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
