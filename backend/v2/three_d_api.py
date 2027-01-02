@@ -1,5 +1,5 @@
 """Authenticated user-owned 3D furniture projects. No production side effects."""
-from . import modus_frames
+from . import modus_frames, project_covers
 from .modus_kitchen import KitchenModus
 from typing import Literal,Annotated
 from uuid import UUID,uuid4,uuid5
@@ -1945,6 +1945,9 @@ class Create(StrictModel):
     scene: Scene
     request_id: UUID|None=None
 
+class NewProject(Create):
+    desk: project_covers.DeskStart | None = Field(default=None, exclude_if=lambda v:v is None)
+
 class Update(Create):
     version: int=Field(ge=1)
 
@@ -2089,6 +2092,10 @@ def projection(row):
         result['has_items']=row['has_items']
     if 'product_kind' in row:
         result['product_kind']=row['product_kind']
+    if row.get('cover') is not None:
+        result['cover']=row['cover']
+        if not result.get('has_items'):
+            result['product_kind']=row['cover']['kind']
     if 'sales_card' in row:
         result['sales_card']=row['sales_card'] or {}
     if row.get('project_prices') is not None:
@@ -2110,6 +2117,7 @@ def router(settings):
     wardrobe_estimate_api.register(api,settings,own)
     from .project_production import register as register_production
     register_production(api,settings,own)
+    project_covers.register(api,settings)
 
     @api.get('/3d-bazis-export/access', status_code=204)
     def bazis_export_access(request: Request):
@@ -2138,6 +2146,11 @@ def router(settings):
                     ELSE 5 END)
                     WHEN 1 THEN 'kitchen' WHEN 2 THEN 'dressing' WHEN 3 THEN 'coupe'
                     WHEN 4 THEN 'wardrobe' END FROM jsonb_array_elements(p.scene->'items') AS x(i)), 'other') AS product_kind"""
+                columns += """,(SELECT jsonb_build_object(
+                    'kind',c.product_kind,'preset',c.preset,'favorite',c.favorite,
+                    'ready',COALESCE(c.scene_version=p.version,false),
+                    'alternate',COALESCE(c.scene_version=p.version AND c.alternate IS NOT NULL,false))
+                    FROM mf_3d_project_covers c WHERE c.project_id=p.project_id) AS cover"""
                 # Same authorization and ownership boundary as managed_project().
                 if set(user['roles']) & {'manager','admin'} and wardrobe_estimate_api.can_price(user):
                     columns += """,(SELECT jsonb_build_object(
@@ -2170,7 +2183,7 @@ def router(settings):
     # mf_3d_projects.module_type is a legacy storage discriminator (chest only).
     # Actual furniture types are preserved, unchanged, in the scene JSON.
     @api.post('/3d-projects',status_code=201)
-    def create_project(body:Create,request:Request):
+    def create_project(body:NewProject,request:Request):
         with transaction(settings) as conn:
             user=identity(conn,request);require_design(conn,user);pid=uuid4()
             digest,replayed=request_receipt(conn,user,body,'create')
@@ -2180,6 +2193,8 @@ def router(settings):
             row=conn.execute('''INSERT INTO mf_3d_projects(project_id,owner_user_id,name,module_type,scene)
                 VALUES(%s,%s,%s,%s,%s) RETURNING *''',
                 (pid,user['user_id'],body.name,'chest',Jsonb(normalized_project_scene(body.scene.model_dump(mode='json'))))).fetchone()
+            if body.desk:
+                project_covers.start(conn,user,pid,body.desk)
             record_event(conn,settings,actor=user['user_id'],action='3d.project.created',object_type='3d_project',object_id=pid,reason='User created 3D project')
             return save_receipt(conn,user,body,digest,projection(row))
 
@@ -2277,6 +2292,7 @@ def router(settings):
             pid=uuid4();name=(source['name']+' — копия')[:200]
             row=conn.execute('''INSERT INTO mf_3d_projects(project_id,owner_user_id,name,module_type,scene)
                 VALUES(%s,%s,%s,%s,%s) RETURNING *''',(pid,user['user_id'],name,source['module_type'],Jsonb(source['scene']))).fetchone()
+            project_covers.copy_cover(conn,source,pid,row['version'])
             record_event(conn,settings,actor=user['user_id'],action='3d.project.duplicated',object_type='3d_project',object_id=pid,reason='User duplicated 3D project')
             return projection(row)
 

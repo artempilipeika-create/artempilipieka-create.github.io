@@ -512,28 +512,14 @@ async function customerProjects(){
   const {items}=await api('/3d-projects?summary=true&desk=true');
   const selected=new URLSearchParams(location.search).get('project');
   let selectedCard;
-  content.append(link('Создать 3D-проект','/constructor','button'),button('Корзина проектов',customerProjectBin,true));
-  if(!items.length)content.append(node('p','Сохранённых 3D-проектов пока нет.','empty'));
   const catalog=projectCatalog(items);
   for(const item of items){
     const row=node('article',undefined,'order forest-project');
-    catalog.add(item,row);
-    const showPrices=({with_hardware,without_hardware,complete,currency})=>[
-      node('p','С фурнитурой — '+projectMoney(with_hardware,currency)+' · Без фурнитуры — '+projectMoney(without_hardware,currency),'meta'),
-      ...(complete?[]:[node('p','Предварительный расчёт','muted')])
-    ];
-    if(item.project_prices)row.append(...showPrices(item.project_prices));
-    else {
-      const control=button('Показать стоимость',async()=>{
-        const prices=await api('/3d-projects/'+item.project_id+'/prices?version='+item.version);
-        control.replaceWith(...showPrices(prices));
-      },true);
-      row.append(control);
-    }
+    const details=catalog.add(item,row);
     if(item.production_order){
       const order=item.production_order;
       const status=cutReviewLabel(order)||statusLabels[order.workflow_status];
-      row.append(link([order.number,projectRouteNames[order.route],status].filter(Boolean).join(' · '),
+      details.append(link([order.number,projectRouteNames[order.route],status].filter(Boolean).join(' · '),
         '/account#'+encodeURIComponent(order.order_id),'meta'));
     }
     if(item.has_items??item.scene?.items?.length){
@@ -545,7 +531,7 @@ async function customerProjects(){
         const xlsx='/api/v2/3d-projects/'+encodeURIComponent(item.project_id)+'/detalization.xlsx?version='+item.version;
         actions.append(button('Скачать деталировку Excel',()=>downloadExcel(xlsx),true));
       }
-      row.append(actions);
+      details.append(actions);
     }
     if(item.project_id===selected)selectedCard=row;
   }
@@ -627,21 +613,16 @@ function projectCatalog(items){
  const toDay=v=>v?calendar.format(new Date(v)):'';
  const dateTime=v=>v?clock.format(new Date(v)):'Дата неизвестна';
  const next=v=>v&&/(?:Z|[+-]\d\d:\d\d)$/.test(v)?toDay(v):(v||'').slice(0,10);
- const team=items.some(i=>i.sales_card);
+ const team=items.some(i=>i.sales_card)||(!items.length&&currentUser.roles.some(r=>r==='admin'||r==='manager'));
  const status=i=>statusLabels[i.production_order?.workflow_status]||i.sales_card?.project_stage||'Черновик';
  const manager=i=>i.sales_card?.responsible||'Не назначен';
  const client=i=>i.sales_card?.client_name||'Не указан';
  const number=i=>i.sales_card?.order_reference||i.production_order?.number||i.project_id.slice(0,8).toUpperCase();
  const section=node('section',undefined,'forest-catalog'),list=node('div',undefined,'forest-list'),counter=node('p',undefined,'meta');
- const shortcuts=node('div',undefined,'forest-start');
- for(const [kind,title] of Object.entries(kinds)){
-  const a=link(title+(kind==='other'?'':' ↗'),kind==='other'?'/constructor':'/constructor?product='+kind);
-  a.title='Создать проект · '+title;shortcuts.append(a);
- }
  const bar=node('div',undefined,'forest-filters'),q=node('input'),panel=node('details',undefined,'forest-extra'),fields=node('div',undefined,'forest-fields');
  q.type='search';q.placeholder=team?'Название, номер, клиент или менеджер':'Название или номер проекта';q.setAttribute('aria-label','Поиск проектов');
  bar.append(q);panel.append(node('summary','Фильтры'),fields);
- section.append(shortcuts,bar,panel,counter,list);content.append(section);
+ section.append(bar,panel,list,counter);content.append(section);
  const filter=(where,label,options)=>{
   const s=node('select');s.setAttribute('aria-label',label);
   for(const [value,title] of options)s.add(new Option(title,value));where.append(s);return s;
@@ -657,28 +638,14 @@ function projectCatalog(items){
  }
  const from=bound('Создан с'),to=bound('По');
  const reset=node('button','Сбросить','secondary');reset.type='button';fields.append(reset);
- reset.onclick=()=>{q.value=from.value=to.value='';for(const s of section.querySelectorAll('select'))s.selectedIndex=0;draw();};
+ reset.onclick=()=>{gallery.reset();q.value=from.value=to.value='';for(const s of section.querySelectorAll('select'))s.selectedIndex=0;draw();};
  const cards=new Map();
- function add(i,row){
-  const type=Object.hasOwn(kinds,i.product_kind)?i.product_kind:'other';
-  const head=node('div',undefined,'forest-ident');
-  const cover=node('img');cover.src='/ui/forest/'+type+'.webp';cover.alt='';cover.loading='lazy';cover.title='Пример изделия · '+kinds[type];
-  const info=node('div'),timeline=node('div',undefined,'forest-dates');
-  info.append(node('small','№ '+number(i)+'  ·  '+kinds[type]),link(i.name,'/constructor?project='+encodeURIComponent(i.project_id),'forest-name'));
-  if(team)info.append(node('p','Клиент · '+client(i)+'     /     Менеджер · '+manager(i),'forest-people'));
-  timeline.append(node('b',status(i)),node('span','Создан · '+dateTime(i.created_at)),node('span','Обновлён · '+dateTime(i.updated_at)));
-  head.append(cover,info,timeline);row.append(head);
-  const c=i.sales_card;
-  if(c?.contact_at&&!c.contact_done){
-   const note=node('p','Следующий шаг · '+next(c.contact_at).split('-').reverse().join('.')+' · '+(c.contact_note||'Связаться с клиентом'),'forest-next');
-   if(next(c.contact_at)<toDay(Date.now()))note.classList.add('late');
-   row.append(note);
-  }
-  cards.set(i,row);
- }
+ const gallery=projectGallery({items,section,list,bar,q,panel,fields,kind,sort,team,kinds,number,status,manager,client,dateTime,draw});
+ function add(i,row){cards.set(i,row);return gallery.add(i,row);}
  function draw(){
   const term=q.value.toLocaleLowerCase().trim(),now=Date.now(),today=toDay(now);
   const result=items.filter(i=>{
+   if(!gallery.match(i))return false;
    const d=toDay(i.created_at),c=i.sales_card,due=next(c?.contact_at);
    if(term&&![i.name,i.project_id,number(i),c?.client_name,c?.responsible,i.production_order?.number].join(' ').toLocaleLowerCase().includes(term))return false;
    if(kind.value&&kind.value!==i.product_kind||stage.value&&stage.value!==status(i)||person?.value&&person.value!==manager(i))return false;
@@ -694,8 +661,8 @@ function projectCatalog(items){
   result.sort((a,b)=>a[key]&&b[key]?order*(Date.parse(a[key])-Date.parse(b[key])):Number(!!b[key])-Number(!!a[key]));
   counter.textContent='Найдено '+result.length+' из '+items.length+(items.length&&!result.length?' · Попробуйте изменить фильтры':'');
   list.replaceChildren(...result.map(i=>cards.get(i)));
+  gallery.refresh(result);
  }
  bar.oninput=fields.oninput=draw;
  return {add,draw};
 }
-

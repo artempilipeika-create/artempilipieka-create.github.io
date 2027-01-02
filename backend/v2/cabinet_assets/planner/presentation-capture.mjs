@@ -61,17 +61,18 @@ export function captureAlbumViews(scene,{detail=true,savedView=null,wardrobe=fal
   };
 }
 
-export function capturePresentation(scene,{width,height,view='threeQuarter',savedView=null,albumAngle=null,style=null,stripMode=null,roomStyle=scene.roomStyle}={}){
+export function capturePresentation(scene,{width,height,view='threeQuarter',savedView=null,albumAngle=null,style=null,stripMode=null,roomStyle=scene.roomStyle,projectCover=false}={}){
   if(scene.isFallback||scene.dead||!scene.adapter.items.length)throw Error('Добавьте мебель и дождитесь готовности 3D-сцены.');
   const r=scene.renderer,previous={roomStyle:scene.roomStyle,view:scene.captureView(),client:scene.client,clientView:scene.clientView,clientFit:scene.clientFit,
     ratio:r.getPixelRatio(),width:scene.width,height:scene.height,limit:scene.studioRender.maxDimension,occlusionSamples:scene.studioRender.occlusionSamples,
     selected:scene.selectedBox.visible,hover:scene.hoverBox.visible,guides:scene.guides.visible};
   const boxes=[...scene.kitchenBoxes.values()].map(box=>[box,box.visible]);
   let clearStrips;
+  const started=projectCover?performance.now():0;
   try{
     scene.stopOrbitInertia();scene.exportSize={width,height};scene.width=width;scene.height=height;
     r.setPixelRatio(1);r.setSize(width,height,false,true);scene.studioRender.maxDimension=Math.max(width,height);
-    scene.studioRender.occlusionSamples=Math.max(width,height)>=1500?32:16;
+    scene.studioRender.occlusionSamples=projectCover?10:Math.max(width,height)>=1500?32:16;
     scene.perspective.aspect=width/height;scene.perspective.updateProjectionMatrix();
     scene.setPresentation(true);
     scene.setRoomStyle?.(roomStyle);
@@ -90,7 +91,20 @@ export function capturePresentation(scene,{width,height,view='threeQuarter',save
     result.getContext('2d').drawImage(scene.canvas,0,0,width,height);
     // Force origin-clean validation while finally can still restore the scene.
     result.getContext('2d').getImageData(0,0,1,1);
-    return result;
+    if(!projectCover)return result;
+    // Keep the clean camera, shadow map, dimensions and render target alive for both
+    // desk views. On slow devices the main cover takes priority over a second pass.
+    const pair={preview:result};
+    if(performance.now()-started<650){
+      try{
+        scene.fitKitchenForClient('front',{albumAngle:'front'});
+        scene.render();
+        const front=document.createElement('canvas');front.width=640;front.height=416;
+        front.getContext('2d').drawImage(scene.canvas,0,0,front.width,front.height);
+        pair.alternate=front;
+      }catch{ /* A secondary view must not discard a valid main cover. */ }
+    }
+    return pair;
   }finally{
     clearStrips?.();
     scene.setRoomStyle?.(previous.roomStyle);

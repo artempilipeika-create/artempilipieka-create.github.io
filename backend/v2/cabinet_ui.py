@@ -106,7 +106,7 @@ def router(*,track_usage=False,planner_build=None):
         'upper-variants.js','upper-variants.json','upper-model.js','upper-ui.js','upper.css',
         'gola-variants.js','gola-variants.json','gola-model.js','gola-ui.js','gola.css','drawer-variants.js','drawer-variants.json','drawer-model.js','drawer-ui.js','drawer.css','bazis-drawers-import.js',
         'dimensions.mjs','dimension-geometry.mjs','room-dimensions.mjs','dimensions.css','module-view.mjs','door-swing.mjs',
-        'project-autosave.mjs','project-safety.mjs','project-checks.mjs','project-safety.css',
+        'project-autosave.mjs','project-cover.mjs','project-safety.mjs','project-checks.mjs','project-safety.css',
         'project-desk.mjs','project-comparison.mjs',
         'automatic-finishes.mjs','wall-finishes.mjs','wall-finish-mesh.mjs','wall-finish-ui.mjs','wall-finishes.css','wall-panel-sources.json',
         'presentation.mjs','presentation-capture.mjs','presentation-ui.mjs','presentation-strips.mjs','presentation.css','kitchen-album-ui.mjs','album-geometry.mjs',
@@ -587,6 +587,10 @@ def router(*,track_usage=False,planner_build=None):
     def three_d_view_script(): return Response((root/'3d_view.js').read_bytes(),media_type='application/javascript',headers={'Content-Security-Policy':CSP})
     @api.get('/account/3d.css')
     def three_d_style(): return Response((root/'3d.css').read_bytes(),media_type='text/css',headers={'Content-Security-Policy':CSP})
+    @api.get('/account/projects.js')
+    def projects_script(): return Response((root/'projects.js').read_bytes(),media_type='application/javascript',headers={'Content-Security-Policy':CSP})
+    @api.get('/account/projects.css')
+    def projects_style(): return Response((root/'projects.css').read_bytes(),media_type='text/css',headers={'Content-Security-Policy':CSP})
     @api.get('/account/app.js')
     def script(): return Response((root/'app.js').read_bytes(),media_type='application/javascript',headers={'Content-Security-Policy':CSP})
     @api.get('/account/app.css')

@@ -110,6 +110,8 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
                 body_limit = (16*1024, 'PROPOSAL_BODY_LIMIT')
         if request.method in {'POST', 'PUT', 'PATCH'} and request.url.path.startswith('/api/v2/3d-projects/'):
             parts = request.url.path.split('/')
+            if parts[5:] == ['cover']:
+                body_limit = (672*1024, 'PROJECT_COVER_LIMIT')
             if len(parts) >= 6 and parts[5] == 'sales':
                 images = (request.method == 'POST' and parts[6:] == ['quotes'] or
                           request.method == 'PUT' and parts[6:7] == ['variants'])

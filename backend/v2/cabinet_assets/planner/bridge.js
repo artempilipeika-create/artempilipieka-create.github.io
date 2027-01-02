@@ -45,6 +45,7 @@
     selected:()=>selected(),
     projectId:()=>project?.project_id||null,
     userId:()=>user?.user_id,
+    coverReady:(id,version)=>projects.some(p=>p.project_id===id&&p.version===version&&p.cover?.ready),
     estimateCurrency:()=>user?.currency??'BYN',
     assistantAccess:()=>globalThis.MF_CONSTRUCTOR_ACCESS?.canUseAssistant(user)||false,
     estimateAccess:()=>Boolean(user?.account_status==='active'&&(user.capabilities?.constructor_edit??user.capabilities?.draft_create)&&

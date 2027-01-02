@@ -1008,3 +1008,58 @@ def test_studio_real_database_roundtrip_preserves_template_and_dimensions(page,a
     if original.get('bazis_id'):
         assert all(p['scene']['items'][0]['bazis_file']==original['bazis_file'] for p in updated)
         assert all(p['scene']['items'][0]['bazis_sha256']==original['bazis_sha256'] for p in updated)
+
+
+
+def test_constructor_subscription_in_open_browser_project_gallery(page, api, settings, admin_user):
+    """A client's new room, a real WebGL save and cover choices across reloads."""
+    from tests.test_constructor_orders import create_client
+    publish(api)
+    _, email = create_client(settings, admin_user['user_id'])
+    login_ui(page, email)
+    desk = 'https://testserver/account?view=projects'
+    page.goto(desk)
+    page.get_by_role('button', name='Новый проект', exact=True).click()
+    form = page.locator('.pg-create')
+    form.get_by_label('Название проекта').fill('QA Gallery')
+    form.get_by_role('button', name='Другая мебель', exact=True).click()
+    form.get_by_label('Длина · мм').fill('3740')
+    form.get_by_role('button', name='Создать и открыть в 3D').click()
+    expect(page.locator('body')).to_have_attribute('data-planner-ready','true',timeout=45000)
+    expect(page.locator('#project-name')).to_have_value('QA Gallery')
+    expect(page.locator('#room-setup')).not_to_be_visible()
+    assert page.evaluate('MF_PLANNER.adapter.room.width') == 3740
+    assert not page.evaluate('MF_PLANNER.adapter.items.length')
+    assert page.evaluate('!!MF_PLANNER.bridge.projectMeta()?.project_id')
+    with page.expect_response(lambda r:r.url.endswith('/cover') and r.request.method=='POST',timeout=45000) as cover:
+        assert page.evaluate("MF_PLANNER.interaction.add({module:'chest'})")
+        page.evaluate('MF_PLANNER.bridge.save()')
+    assert cover.value.status == 204
+    page.goto(desk)
+    card = page.locator('.forest-project')
+    expect(card).to_have_count(1)
+    expect(card.locator('.pg-zoom img')).to_have_attribute('src',re.compile(r'/cover\?version=\d+'))
+    # Native property assertions wait for the lazy image without eval under the account CSP.
+    expect(card.locator('.pg-zoom img')).to_have_js_property('naturalWidth',800,timeout=15000)
+    expect(card.locator('.pg-zoom img')).to_have_js_property('naturalHeight',520,timeout=15000)
+    no_overflow(page)
+    card.locator('.pg-star').click()
+    expect(card.locator('.pg-star')).to_have_attribute('aria-pressed','true')
+    card.locator('.pg-more').click()
+    page.get_by_role('button',name='Сменить обложку').click()
+    page.locator('.pg-pick').get_by_role('button',name='Кухня',exact=True).click()
+    page.get_by_role('button',name='Сохранить обложку').click()
+    expect(card.locator('.pg-zoom img')).to_have_attribute('src','/ui/forest/kitchen.webp')
+    page.reload()
+    expect(card.locator('.pg-zoom img')).to_have_attribute('src','/ui/forest/kitchen.webp')
+    expect(card.locator('.pg-star')).to_have_attribute('aria-pressed','true')
+    page.set_viewport_size({'width':390,'height':844})
+    no_overflow(page)
+    card.locator('.pg-angle').click()
+    page.locator('.pg-pick').get_by_role('button',name='Из 3D-проекта').click()
+    page.get_by_role('button',name='Сохранить обложку').click()
+    expect(card.locator('.pg-zoom img')).to_have_attribute('src',re.compile(r'/cover\?version=\d+'))
+    card.locator('.pg-open').click()
+    expect(page.locator('body')).to_have_attribute('data-planner-ready','true',timeout=45000)
+    assert page.evaluate('MF_PLANNER.adapter.items.length') == 1
+    assert page.evaluate('MF_PLANNER.adapter.room.width') == 3740
