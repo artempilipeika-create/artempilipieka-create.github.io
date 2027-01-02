@@ -59,7 +59,11 @@ def test_mounting_notes_are_scoped_to_native_assembly():
         assert set(row[8]).issubset(row[3])
         if len(row) == 9:
             continue
-        assert len(row) == 10
+        if len(row) == 11:
+            assert row[0] == 'Blum' and not row[8] and row[9] in {'box-copy','box-base','box-axes','box-inner'}
+            assert len(row[10]) == 2 and row[10][1] in row[3]
+        else:
+            assert len(row) == 10
         if row[0]=='Blum' and row[9].startswith(('tb-','lb-','mb-')):
             assert row[5] and row[8] and 'ЛДСП' in row[2]
             continue
@@ -170,13 +174,23 @@ def test_blum_tip_on_means_motion_not_assembly_type():
 
 def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
     rows = [r for r in json.loads(catalogue()) if r[0] == 'Blum']
-    blocked = [r for r in rows if len(r) == 10 and r[9].startswith('box-')]
-    assert len(blocked) == 223 and not any(r[8] for r in blocked)
+    blocked = [r for r in rows if len(r) >= 10 and r[9].startswith('box-')]
+    assert len(blocked) == 89 and not any(r[8] for r in blocked)
     assert sum(r[9] == 'box-inner' for r in blocked) == 16
     assert sum(r[9] == 'box-sink' for r in blocked) == 47
-    assert sum(r[9] == 'box-length' for r in blocked) == 15
+    assert not any(r[9] == 'box-length' for r in blocked)
     ready = [r for r in rows if len(r)==10 and r[8]]
-    assert len(ready) == 695
+    assert len(ready) == 829
+    assert len(ready) + len(blocked) == 918
+    links = [r for r in blocked if len(r) == 11]
+    assert len(links) == 34
+    for row in links:
+        system, runner = row[10]
+        matches = [r for r in ready if r[9] == system and runner in r[8]]
+        assert len(matches) == 1 and runner in row[3]
+        assert 'ЛДСП 16 мм' in matches[0][2]
+    grey550 = [r for r in ready if r[9].startswith('tb-') and 'Серый металлик' in r[2] and ' · 550 мм · ' in r[2]]
+    assert len(grey550) >= 15 and not any('378M5002SA' in r[3] for r in grey550)
     assert sum(r[9].startswith('mb-') and 'внутренний' in r[2] and 'ЛДСП 16 мм' in r[2] for r in ready) == 16
     assert all('18 мм' in r[2] for r in blocked if r[9] == 'box-inner')
     assert any(set(r[3]) & set(b[8]) for r in blocked for b in ready)

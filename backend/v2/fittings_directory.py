@@ -67,6 +67,11 @@ def catalogue():
             if sha256(identity).hexdigest()[:16]!=kit['identity']:
                 continue
             codes=[table['hardware'][i]['article'].split()[0] for i in kit['hardware']]
+            if 'replaceArticle' in kit:
+                old, corrected = kit['replaceArticle']
+                if corrected not in codes or old in codes or old not in row[3]:
+                    continue
+                row[3] = list(dict.fromkeys(corrected if c == old else c for c in row[3]))
             row[8]=list(dict.fromkeys(code for code in codes if code in row[3] and re.match(r'^(?:378|770|780|320|57[68]\.|75[03]\.)',code)))
             if row[8]:
                 row[5]=True
@@ -88,6 +93,18 @@ def catalogue():
         if motion and motion not in row[2]:
             row[2] += ' · ' + motion
         row.append(flag)
+        # A template or an 18 mm blank remains reference-only. Link to a specific
+        # verified 16 mm model only if both source identities still agree.
+        alt = table.get('alternatives', {}).get(slot)
+        if alt and alt[0] == digest:
+            _, target, length, pin = alt
+            for kit in table['products'].get(target, {}).get('kits', []):
+                if kit['length'] != length or kit['identity'] != pin or kit['row'] >= len(blum):
+                    continue
+                checked = blum[kit['row']]
+                if len(checked) == 10 and checked[9] == target and checked[8] and checked[8][0] in row[3]:
+                    row.append([target, checked[8][0]])
+                break
     return json.dumps(rows,ensure_ascii=False,separators=(',',':')).encode('utf-8')
 
 

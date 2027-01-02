@@ -202,7 +202,17 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
      hint.style.cssText='max-width:65ch;margin-top:5px;color:'+(reason?'#864916':'#245d49');
      description.append(hint);
     }
-    if(reason&&brand==='Blum'){
+    if(reason&&brand==='Blum'&&record[10]&&choose){
+     const [system,article]=record[10];
+     const options=models.filter(r=>r[9]===system&&r[8].includes(article));
+     if(options.length===1){
+      const target=options[0];
+      description.append(el('small','Для подбора — '+target[2]));
+      const title=flag==='box-inner'?'Показать замену на ЛДСП 16 мм':'Подобрать проверенный комплект';
+      sku.append(button(title+' · '+article,()=>choose(article,'Blum',target)));
+     }
+    }
+    if(reason&&brand==='Blum'&&!record[10]){
      const related=models.filter(r=>r[8]?.some(code=>codes.includes(code)));
      const shared=[...new Set(related.flatMap(r=>r[8].filter(code=>codes.includes(code))))];
      if(shared.length && !['box-sink','box-inner','box-base'].includes(flag)){
