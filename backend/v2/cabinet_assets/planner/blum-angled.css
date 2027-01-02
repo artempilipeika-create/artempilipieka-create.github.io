@@ -1,0 +1,27 @@
+#mf-angled-kit{width:min(940px,95vw);max-width:95vw;max-height:92dvh;border:1px solid #c5d6cd;border-radius:17px;background:#f6faf8;color:#183f35;box-sizing:border-box;padding:0;box-shadow:0 12px 70px #102f2733;font:14px/1.35 system-ui}
+#mf-angled-kit::backdrop{background:#0b241e99}
+#mf-angled-kit[open]{display:flex;flex-direction:column}
+#mf-angled-kit :is(header,footer,.an-title){display:flex;gap:14px;align-items:center;justify-content:space-between}
+#mf-angled-kit :is(header,footer){padding:12px 20px;background:#fff;flex-wrap:wrap;border-block:1px solid #dae8e0}
+#mf-angled-kit .an-heading{display:block;color:#193d32;font-size:20px;font-weight:650;margin:0;line-height:1.2}
+#mf-angled-kit>p{margin:12px 20px;color:#425c52}
+#mf-angled-kit .an-body{display:grid;grid-template-columns:minmax(230px, .87fr) minmax(0,1.3fr);gap:14px;padding:0 20px 16px;overflow:auto}
+#mf-angled-kit section{min-width:0;background:white;padding:13px;border:1px solid #d5e4d9;border-radius:12px}
+#mf-angled-kit label{display:block;color:#36564b;margin-bottom:9px;font-size:13px;font-weight:600}
+#mf-angled-kit :is(input,select,button){box-sizing:border-box;min-height:36px;border:1px solid #b6cdc0;border-radius:8px;background:#fff;color:#143f32;padding:6px 10px;font:inherit}
+#mf-angled-kit :is(input,select){display:block;width:100%;margin-top:4px}
+#mf-angled-kit button{cursor:pointer;font-weight:600}
+#mf-angled-kit button:hover{border-color:#175c49;background:#eef7ef}
+#mf-angled-kit footer button:last-child{background:#175c49;color:white}
+#mf-angled-kit button:disabled{opacity:.55;cursor:default}
+#mf-angled-kit img{width:80px;height:68px;object-fit:contain}
+#mf-angled-kit .an-title{justify-content:flex-start}
+#mf-angled-kit .an-title p{margin:3px 0;font-size:13px;color:#39594e}
+#mf-angled-kit strong{font-size:18px}
+#mf-angled-kit canvas{position:static;display:block;width:100%;height:auto;max-height:225px;object-fit:contain;background:#f5f9f6;pointer-events:none;border-radius:10px}
+#mf-angled-kit dl{display:grid;grid-template-columns:1fr 1.65fr;gap:6px 9px;font-size:13px}
+#mf-angled-kit dt{font-weight:600}
+#mf-angled-kit dd{margin:0}
+#mf-angled-kit small{font-size:12px;color:#54685f}
+#mf-angled-kit .an-status{flex:1;min-width:130px;font-size:13px}
+@media(max-width:680px){#mf-angled-kit .an-body{grid-template-columns:1fr}#mf-angled-kit .an-status:empty{display:none}#mf-angled-kit footer{gap:6px}#mf-angled-kit>p{font-size:12px}}

@@ -2,6 +2,7 @@ import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {groups,planHardware,applyHardware,articleOptions,projectPlates} from './project-hardware.mjs';
 import {drawerSeriesPhoto} from './drawer-system-cards.mjs';
 import {hingePhotoCard,fittingPhotoUrl} from './hardware-photos.mjs';
+import {showAngleKit} from './blum-angled-ui.mjs';
 import {browseArticles} from './mf-directory-ui.mjs';
 const el=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
 const btn=(label,fn,cls='')=>Object.assign(el('button',label,cls),{type:'button',onclick:fn});
@@ -122,6 +123,9 @@ export function showProjectHardware(app){
  const apply=btn('Применить замены',()=>commit(false),'mh-primary');
  const actions=el('div','','mh-actions');
  function useArticle(code,record){
+  if(record?.[0]==='Blum'&&['175H9190.22MPL','79B9454','79B9555','79B9556','79B3558','79B3453'].includes(code)){
+   showAngleKit(app,code);return;
+  }
   if(record?.[0]==='Blum'&&record[9]==='box-sink'&&record[10]?.[1]===code){
    makers.drawers.value='Blum';makers.drawers.onchange();togglePlate();
    blumSystem=record[10][0];skus.drawers.value=code;skus.drawers.focus();
@@ -159,6 +163,7 @@ export function showProjectHardware(app){
   }
  }
  actions.append(btn('Весь каталог Blum',()=>browseArticles('',useArticle,'Blum')),btn('Справочник фурнитуры',()=>browseArticles('',useArticle)),btn('Сохранить только марки',()=>commit(true)));
+ actions.append(btn('Угловая навеска Blum · H18',()=>showAngleKit(app)));
  actions.append(btn('Новый верхний шкаф · Blum HK top',async()=>{
   form.close();
   try{await app.aiKitchen.open(null,'size',false,'wall-hk-top')}

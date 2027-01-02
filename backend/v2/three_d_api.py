@@ -1668,7 +1668,18 @@ class HardwareBrands(StrictModel):
     glass: Literal['Italiana Ferramenta','AKS'] | None = Field(default=None, exclude_if=lambda v:v is None)
 
 
+class BlumAngle(StrictModel):
+    key: Literal['79B9454-00b709','79B9454-3dd0f5','79B9555-4f3c2c','79B9556-382419','79B9556-5ae3ea','79B3558-f6c487','79B3453-0a7e96']
+    side: Literal['left','right']
+    span: int = Field(strict=True,ge=180,le=580)
+    height: int = Field(strict=True,ge=360,le=1500)
+    depth: int = Field(strict=True,ge=120,le=800)
+    body: str = Field(min_length=1,max_length=96)
+    face: str = Field(min_length=1,max_length=96)
+
+
 class Scene(StrictModel):
+    blumAngle: BlumAngle | None = Field(default=None, exclude_if=lambda v:v is None)
     hardwareBrands: HardwareBrands | None = Field(default=None,exclude_if=lambda v:v is None)
     rtsSchedule: dict[Literal['RTS 01 A00','RTS 01 A21','RTS 01 A26','RTS 02 A21','RTS 02 A26','RTS 03 A26','RTS 04 A26'],
                       Annotated[int,Field(strict=True,ge=1,le=100)]] | None = Field(default=None,min_length=1,exclude_if=lambda v:v is None)

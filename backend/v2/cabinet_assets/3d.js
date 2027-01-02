@@ -325,6 +325,7 @@ function normalizeScene(s={}){
     ...(s.estimateSheetCounts?{estimateSheetCounts:s.estimateSheetCounts}:{}),
     countertopSettings:s.countertopSettings||{joint:'standard'},
     ...(s.kitchenParameters?{kitchenParameters:s.kitchenParameters}:{}),
+    ...(s.blumAngle?{blumAngle:s.blumAngle}:{}),
     ...(s.hardwareBrands?{hardwareBrands:s.hardwareBrands}:{}),
     ...(s.rtsSchedule?{rtsSchedule:s.rtsSchedule}:{}),
     ...(s.kitchenModus?.length?{kitchenModus:s.kitchenModus}:{}),
@@ -368,6 +369,7 @@ function scenePayload(){
     ...(Object.keys(state.estimateSheetCounts||{}).length?{estimateSheetCounts:state.estimateSheetCounts}:{}),
     countertopSettings:state.countertopSettings||{joint:'standard'},
     ...(state.kitchenParameters?{kitchenParameters:state.kitchenParameters}:{}),
+    ...(state.blumAngle?{blumAngle:state.blumAngle}:{}),
     ...(state.hardwareBrands?{hardwareBrands:state.hardwareBrands}:{}),
     ...(state.rtsSchedule?{rtsSchedule:state.rtsSchedule}:{}),
     ...(state.kitchenModus?.length?{kitchenModus:state.kitchenModus}:{}),
@@ -1650,6 +1652,7 @@ function exportMaterialDescriptor(id){
   return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.name||null,
     article:m.article||null,thickness:m.thickness||null,...(m.auto_edges?{auto_edges:m.auto_edges}:{})}:null;
 }
+globalThis.MF_EXPORT_BLUM_ANGLE=settings=>exportBazisProjectReady('blum-angle',{settings});
 async function exportBazisProjectReady(mode,selection=null){
   const direct=mode==='b3d';
   const live=currentBazisScene(),snapshot=selection&&JSON.stringify(live);
@@ -1665,6 +1668,21 @@ async function exportBazisProjectReady(mode,selection=null){
     if(!(account.capabilities?.constructor_bazis_export??staffTools)){status('Доступ к экспорту БАЗИС выдаёт администратор.');return;}
     if(account.roles?.includes('client'))await api('/3d-bazis-export/access');
     await hydrateMaterials();
+    if(mode==='blum-angle'&&selection?.settings){
+      if(currentBazisScene()!==live||JSON.stringify(live)!==snapshot)throw Error('Проект изменился. Откройте расчёт повторно.');
+      const {angleDocument}=await import('/account/planner/blum-angled.mjs');
+      const pick=id=>{
+        if(!live.items.some(it=>it.body_variant_id===id&&it.blank_thickness_mm===18&&!it.blank_front_material&&!it.blank_front_frame))
+          throw Error('Укажите материал из текущего проекта.');
+        return exportMaterialDescriptor(id);
+      };
+      const v=selection.settings,payload=angleDocument(v,pick(v.body),pick(v.face),$('project-name').value.trim());
+      const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}));
+      a.href=url;a.download=exportSafeName(payload.project_name+'_'+payload.items[2].article+'_'+v.side)+'.mf-bazis.json';
+      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
+      if(globalThis.MF_ACTIVITY&&project?.project_id)globalThis.MF_ACTIVITY.bazis(project.project_id);
+      return true;
+    }
     const missing=[];
     for(const it of state.items.filter(x=>x.bazis_file||x.module_type==='blank')){
       const ids=[it.body_variant_id,it.blank_backing_variant_id,it.front_variant_id,it.back_variant_id,it.plinthMaterialId,it.countertopMaterialId,

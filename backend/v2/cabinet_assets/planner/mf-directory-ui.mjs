@@ -20,7 +20,6 @@ const clipInfo=code=>{
  return [fit.photo,detail];
 };
 const specialMounts=new Map([
- ['175H9190.22MPL','Высота H18. В библиотеке используется в угловом узле с клином. Для обычной двери замена недоступна.'],
 ]);
 const mountReason=r=>r[0]==='Blum'&&r[3].length===1?specialMounts.get(r[3][0]):undefined;
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -234,6 +233,10 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
      const hint=el('small',note);
      hint.style.cssText='max-width:65ch;margin-top:5px;color:'+(reason?'#864916':'#245d49');
      description.append(hint);
+    }
+    if(brand==='Blum'&&choose&&codes.includes('175H9190.22MPL')){
+     const code=codes.find(x=>['79B9454','79B9555','79B9556','79B3558','79B3453'].includes(x))??'175H9190.22MPL';
+     sku.append(button('Угловая навеска · '+code,()=>choose(code,'Blum',record)));
     }
     if(flag==='box-f350'&&choose){
      const target=models.find(r=>r[9]==='lb-f-w16'&&r[8].includes('750.4001S'));
