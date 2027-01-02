@@ -2,7 +2,7 @@ import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {groups,planHardware,applyHardware,articleOptions,projectPlates} from './project-hardware.mjs';
 import {drawerSeriesPhoto} from './drawer-system-cards.mjs';
 import {hingePhotoCard,fittingPhotoUrl} from './hardware-photos.mjs';
-import {angledRecord} from './blum-angled.mjs';
+import {angledRecord,angledKits} from './blum-angled.mjs';
 import {showAngleKit} from './blum-angled-ui.mjs';
 import {browseArticles} from './mf-directory-ui.mjs';
 const el=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
@@ -125,7 +125,7 @@ export function showProjectHardware(app){
  const actions=el('div','','mh-actions');
  function useArticle(code,record){
   const angleKey=angledRecord(record);
-  if(angleKey&&code.startsWith('79B')){
+  if(angleKey&&code===angledKits[angleKey].article){
    showAngleKit(app,angleKey);return;
   }
   if(record?.[0]==='Blum'&&record[9]==='box-sink'&&record[10]?.[1]===code){

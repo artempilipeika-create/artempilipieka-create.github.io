@@ -1,13 +1,13 @@
-import {angledKits,angleLabel,anglePlan,angledCode} from './blum-angled.mjs';
+import {angledKits,angleLabel,anglePlan,angledCode,frontLabel,frontNote,wedgeName} from './blum-angled.mjs';
 
 const make=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text??'',className:cls??''});
 const action=(text,onclick)=>Object.assign(make('button',text),{type:'button',onclick});
 const number=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2});
 function draw(plan){
- const {dir,depth,start,width,point,k}=plan,canvas=make('canvas');
+ const {dir,depth,start,width,point,k,thickness}=plan,canvas=make('canvas');
  canvas.width=760;canvas.height=420;canvas.setAttribute('aria-label','Вид сверху. Боковина и фасад под углом '+k.angle+'°');
  const ctx=canvas.getContext('2d'),wall=[{x:0,z:-depth},{x:0,z:0},{x:-18*dir,z:-18*Math.tan((k.bevel||0)*Math.PI/180)},{x:-18*dir,z:-depth}];
- const panel=[point(start,0),point(start+width,0),point(start+width,18),point(start,18)],pts=[...wall,...panel];
+ const panel=[point(start,0),point(start+width,0),point(start+width,thickness),point(start,thickness)],pts=[...wall,...panel];
  const bounds=axis=>{const c=pts.map(p=>p[axis]);return [Math.min(...c),Math.max(...c)]};
  const [l,r]=bounds('x'),[a,b]=bounds('z'),scale=Math.min(628/(r-l),304/(b-a));
  const pos=p=>[380+(p.x-(l+r)/2)*scale,210+(p.z-(a+b)/2)*scale];
@@ -16,7 +16,7 @@ function draw(plan){
   if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill();}
   ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
  }
- path(wall,'#345e51','#afd1c2');path(panel,'#ac6322','#edb277');
+ path(wall,'#345e51','#afd1c2');path(panel,thickness===6?'#296886':'#ac6322',thickness===6?'#a4deec':'#edb277');
  const joint=[{x:0,z:-k.axis},point(k.radius,0)];path(joint,'#21483f');
  for(const p of joint){ctx.beginPath();ctx.arc(...pos(p),6,0,Math.PI*2);ctx.fillStyle='#15382f';ctx.fill();}
  ctx.fillStyle='#16382e';ctx.font='600 25px system-ui';ctx.textAlign='center';
@@ -51,7 +51,10 @@ export function showAngleKit(app,sku){
  };
  const find=make('label','Поиск по артикулу');find.append(search);controls.append(find);
  const sorted=Object.entries(angledKits).sort(([,a],[,b])=>a.angle-b.angle||a.high-b.high||a.axis-b.axis);
- const kit=add('key','Петля · угол · планка · отступ',sorted.map(([v,k])=>[v,angleLabel(k)]));
+ const group=make('select'),groupLabel=make('label','Тип фасада');
+ for(const [id,title] of [['','Все варианты'],['board','ЛДСП 18 мм'],['mini','ЛДСП 18 мм · MINI'],['glass','Стекло 6 мм · Ø26'],['mirror','Зеркало 6 мм · CRISTALLO']])group.append(new Option(title,id));
+ groupLabel.append(group);controls.append(groupLabel);
+ const kit=add('key','Петля · угол · планка · отступ',sorted.map(([v,k])=>[v,angleLabel(k)+' · №'+k.number]));
  add('side','Петли, вид спереди',[['left','Слева'],['right','Справа']]);
  add('span','Проекция до дальнего края, мм');
  add('height','Высота боковины, мм');add('depth','Глубина боковины, мм');
@@ -60,23 +63,28 @@ export function showAngleKit(app,sku){
   const it=a.items.find(p=>p.blank_axis===(role==='body'?'side':'front')&&materialList.has(p.body_variant_id));
   add(role,label,matOpts,it?.body_variant_id);
  }
- const read=()=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.type==='number'?v.valueAsNumber:v.value]));
+ const read=()=>{
+  const values=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.type==='number'?v.valueAsNumber:v.value]));
+  if(['glass','mirror'].includes(angledKits[values.key]?.kind))values.face=values.body;
+  return values;
+ };
  const refresh=()=>{
   preview.replaceChildren();save.disabled=download.disabled=true;status.textContent='';
   try{
    if(!kit.value)throw Error('Для этого артикула нет проверенного узла. Измените поиск.');
-   const value=read(),plan=anglePlan(value),{k,width,h,cup,axes,end}=plan;
+   const value=read();fields.face.parentElement.hidden=['glass','mirror'].includes(angledKits[value.key].kind);
+   const plan=anglePlan(value),{k,width,h,cup,axes,end}=plan;
    const picture=make('img');picture.alt='Узел '+k.article;picture.src=k.photo;
    const id=make('div',null,'an-title');
-   const title=make('div');title.append(make('strong',k.article+' · '+k.angle+'°'),make('p',k.plate+' · H'+k.high+(k.wedge?' · клин '+k.wedge:'')+' · '+axes.length+' компл.'));
+   const title=make('div');title.append(make('strong',k.article+' · '+k.angle+'° · '+frontLabel(k)),make('p',k.plate+' · H'+k.high+(k.wedge?' · '+wedgeName(k):'')+' · '+axes.length+' компл.'));
    id.append(picture,title);
    const info=make('dl');
    const row=(t,d)=>info.append(make('dt',t),make('dd',d));
    row('Боковина',value.height+' × '+value.depth+' × 18 мм');
    if(k.bevel)row('Скос боковины',k.bevel+'° по наружной пласти');
-   row('Фасад',h+' × '+number(width)+' × 18 мм');
+   row('Фасад',h+' × '+number(width)+' × '+plan.thickness+' мм');
    row('Проекция',number(Math.abs(end.x))+' мм от внутренней плоскости стойки до дальнего края тыльной стороны фасада');
-   row('Чашка Ø35 × 13',number(cup)+' мм от края · два Ø2 × 10 мм, шаг 45 мм');
+   row(k.kind==='mirror'?'Приклейка':'Присадка фасада',frontNote(k));
    row('Планка','Ø'+k.diameter+' × '+k.depth+' мм · '+number(k.axis)+' мм от переднего торца изнутри · шаг 32 мм');
    row('Оси от низа фасада',axes.map(number).join(' / ')+' мм');
    if(k.bias)row('Ось планки',number(k.bias)+' мм '+(value.side==='left'?'ниже':'выше')+' оси чашки');
@@ -97,9 +105,9 @@ export function showAngleKit(app,sku){
    status.textContent=ok?'Выгружен отдельный узел.':'Проверьте доступ к экспорту БАЗИС и материалы.';
   }catch(e){status.textContent=e.message}finally{download.disabled=false}
  });
- search.oninput=()=>{
+ group.onchange=search.oninput=()=>{
   const query=search.value.trim().toUpperCase().replace(/^Н(?=[0-9])/,'H'),prev=kit.value;kit.replaceChildren();
-  for(const [id,k]of sorted)if([k.article,k.plate,k.wedge||'','H'+k.high].some(c=>c.includes(query)))kit.append(new Option(angleLabel(k),id));
+  for(const [id,k]of sorted)if((!group.value||group.value===(k.kind||'board'))&&[k.article,k.plate,k.wedge||'',k.kind==='mirror'?'70T4568C':'','H'+k.high].some(c=>c.includes(query)))kit.append(new Option(angleLabel(k)+' · №'+k.number,id));
   if(kit.options.length&&[...kit.options].some(o=>o.value===prev))kit.value=prev;
   refresh();
  };
