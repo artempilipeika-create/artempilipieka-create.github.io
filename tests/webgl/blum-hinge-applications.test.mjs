@@ -16,6 +16,15 @@ function example(article,plate,rotation=0){
  return {...state,state,validate:()=>null};
 }
 
+test('Press-in and wide angle Onyx articles have a compatible default even with no previous plate',()=>{
+ for(const sku of ['71B3580','71T7500N-ONS']){
+  const fit=withMountingPlate(hingeCatalogue[sku]);
+  assert.equal(fit.plate.sku,'175H3100');
+  assert.equal(fit.plate.finish,fit.finish);
+  assert.throws(()=>withMountingPlate(hingeCatalogue[sku],'173H7100'));
+ }
+});
+
 test('Blum plate changes the face width, preserves the cup margin and never moves the cabinet',()=>{
  for(const r of [0,90,180,270]){
   const a=example('71B3550','175H3100',r);
