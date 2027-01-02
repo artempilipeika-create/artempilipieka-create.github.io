@@ -902,7 +902,15 @@ def corner_joint(page, projects, pid):
     edit('hardware')
     hinge=form.get_by_label('Фальшпетля',exact=True)
     expect(hinge).to_have_value('18845')
-    expect(hinge.locator('option')).to_have_count(4)
+    clip = {'79B9550', '79B9590', '79B9550-ONS', '79T9550', '78T9550.TLMB'}
+    modul = {'99B9550', '99M9550'}
+    previous = {'18845', '65559', '117003'}
+    options = hinge.locator('option')
+    expect(options).to_have_count(len(previous | clip | modul))
+    titles = dict(options.evaluate_all('rows => rows.map(o => [o.value, o.textContent])'))
+    assert set(titles) == previous | clip | modul
+    assert all('173L6130' in titles[sku] for sku in clip)
+    assert all('199.8130' in titles[sku] for sku in modul)
     hinge.select_option('79B9550')
     expect(form.locator('img[src*="/79B9550.webp"]')).to_be_visible()
     expect(hinge.locator('option:checked')).to_contain_text('173L6130')
