@@ -51,6 +51,7 @@ export function angleLimit(it){
  if(frameInfo(choice?.modusFrame)?.factory)return frameInfo(choice.modusFrame).angle;
  if(it?.blank_front_frame==='Z1')return 95;
  if(mezzSide(it)||lifts(it))return 90;
+ if(choice?.special?.glassArticle)return 94;
  if(choice?.special?.kind==='fold')return choice.special.main==='170'?170:155;
  return hingeCatalogue[choice?.article]?.angle??maxOpening;
 }

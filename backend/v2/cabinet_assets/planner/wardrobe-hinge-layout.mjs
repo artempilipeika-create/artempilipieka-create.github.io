@@ -14,8 +14,22 @@ export const requires86=(article,plate)=>article==='71B3690'||
  (['71B3650','71B3650-ONS'].includes(article)&&['174H7100E','177H3100E'].includes(plate));
 export const specialApplications=applications.special;
 export const thinVariants={'71B453T':applications.special.thin,...applications.thinVariants};
-export const specialHinge=v=>v?.kind==='thin'?thinVariants[v.thinArticle??'71B453T']:applications.special[v?.kind];
+export const glassVariants=applications.glassVariants;
+export const glassPlate=p=>p.glassPlate??'175H3100';
+export const glassCode=p=>p.glassArticle??'71B4500C';
+export function glassFitting(v){
+ const fit=glassVariants[v.glassArticle],sku=glassPlate(v);
+ if(!fit||v.kind!=='glass'||v.material!=='glass'||v.thickness!==6||!v.production||
+   !['175H3100','175H3130'].includes(sku)||sku==='175H3130'&&fit.kind==='inset')
+  throw Error('Стекло 6 мм · для 75T4100 и 75T4200 нужна прямая планка H0 или H3, для 75T4300 только H0.');
+ const plate=blumPlates.find(p=>p.sku===sku&&p.finish==='NI');
+ return {...fit,plate,plateSpan:plate.plateSpan,plateReach:plate.plateReach,plateDepth:plate.plateDepth,
+  armSpan:[fit.armSpan[0]+plate.height,...fit.armSpan.slice(1)],cupReach:fit.cupReach+plate.height,
+  cupFromHostMm:fit.cupFromHostMm+plate.height,relief:plate.height};
+}
+export const specialHinge=v=>v?.glassArticle?glassVariants[v.glassArticle]:v?.kind==='thin'?thinVariants[v.thinArticle??'71B453T']:applications.special[v?.kind];
 export const blumPlates=[...z1.plates,...applications.plates];
+export const endMount=sku=>['175L6000.21MPL','175L6030.21MPL'].includes(sku);
 export const miniHinge=sku=>['71T0550','71T0650','71T0750'].includes(sku);
 export const plateFits=(fit,plate)=>plate.finish===fit.finish&&
  (applications.mounts[fit.article]??['173H7100','175H3100']).includes(plate.sku)&&
@@ -62,7 +76,7 @@ export function withMountingPlate(fit,selection){
  const [reach,low,high]=fit.armSpan;
  return {...fit,plate,plateSpan:plate.plateSpan,plateReach:plate.plateReach,plateDepth:plate.plateDepth,
   armSpan:[reach+spacing,low,high],cupReach:fit.cupReach+spacing,cupFromHostMm:fit.cupFromHostMm+spacing,
-  relief:spacing+(fit.extraReveal??0)};
+  ...(plate.endMount?{backGap:19.5}:{}),relief:spacing+(plate.endMount?32:fit.extraReveal??0)};
 }
 export const closingNames={standard:'с пружиной',soft:'с доводчиком',springless:'без пружины',reverse:'с пружиной обратного действия'};
 export const doorPushGap=2;
@@ -75,6 +89,7 @@ export function hingeName(article){
 export const frameDepth=20.5;
 export function productionFront(f,key){
  const p=f?.hinges?.[key]?.special;
+ if(p?.glassArticle)glassFitting(p);
  if(!p?.production)return null;
  if(p.kind==='thin'&&p.material==='mdf'&&p.thickness===12||
     ['glass','mirror'].includes(p.kind)&&p.material===p.kind&&p.thickness===6||
@@ -136,6 +151,7 @@ export function hingeProduct(f,key){
    throw Error('Проверьте профиль и комплект Blum для рамки Modus.');
   return {...withMountingPlate(p,setting.plate),frame:setting.modusFrame,backGap:frame.gap};
  }
+ if(setting.special?.glassArticle)return glassFitting(setting.special);
  const extra=specialHinge(setting.special);
  if(extra){
   if(setting.special.kind==='fold')return withMountingPlate(hingeCatalogue[setting.special.main==='170'?'71T6550':'71B7550'],'175H3100');
@@ -148,7 +164,7 @@ export const onDivider=(f,key)=>rowFrontMode(f?.swing)?rowInnerHinge(f,key):hing
 export const installedSide=(f,key)=>rowFrontMode(f?.swing)?rowOpening(f,key):key.startsWith('door-section-')?nominalSide(key):onDivider(f,key)?(nominalSide(key)==='left'?'right':'left'):nominalSide(key);
 // The inset is measured to the face of the frame, excluding projecting pulls.
 export const insetPanelDepth=(f,key)=>frameInfo(settingFor(f,key).modusFrame)?.hingeStile.depth??leafDepth(f,key);
-export const insetDepth=(f,key)=>settingFor(f,key).recess??2;
+export const insetDepth=(f,key)=>settingFor(f,key).special?.glassArticle==='75T4300'?5.5:settingFor(f,key).recess??2;
 export const usesDivider=f=>Object.keys(f?.hinges??{}).some(key=>onDivider(f,key));
 export function dividerAxes(s){
  let x=s.partFits?.left?.stock??s.thickness;
@@ -162,6 +178,7 @@ export function middleDivider(s){
  return {index,x:axes[index]};
 }
 export function mountKey(s,key){
+ if(endMount(s.front?.hinges?.[key]?.plate))return 'hinge-stile-'+installedSide(s.front,key);
  if(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4||s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish==='vmud')return 'corner-filler';
  if(rowFrontMode(s.front?.swing)){
    const span=rowDoorSpans(s).find(leaf=>leaf.key===key),host=rowMount(s,span);

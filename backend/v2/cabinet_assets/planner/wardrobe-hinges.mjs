@@ -334,18 +334,23 @@ export function doorHinges(door,items,constraintsOnly=false){
   const edge=leaf.x-sign*door.width/2,datum=panel.x+sign*host.width/2;
   const x=fit.blindPlate?datum:edge,z=panel.z-host.depth/2,plateX=x-sign*fit.plateAxis;
   if(fit.blindPlate){
-   const gap=sign*(edge-datum),bore=8-gap;
+   const gap=sign*(edge-datum),bore=fit.overlayBlind?-9-gap:8-gap;
+   if(fit.overlayBlind&&(Math.abs(gap+14.5)>.01||host.width<86||spec.workshop?.magicCorner))
+    throw Error('79B9950 требует накладной фасад на 14,5 мм и фальшпанель от 86 мм без выдвижного угла.');
    if(bore<3||bore>7||door.depth!==18||host.depth!==18||host.width<(fit.plateAxis===14?69:70))
     throw Error('Для фальшпетли Blum нужны фасад и фальшпанель 18 мм, ширина фальшпанели от 70 мм и зазор 1–5 мм.');
   }
-  if(Math.abs(leaf.z-door.depth/2-z)>.05||Math.abs(plateX-panel.x)>host.width/2-2)throw Error('Проверьте положение ответной планки на ФП.');
+  if(Math.abs(leaf.z-door.depth/2-z-(fit.overlayBlind?19:0))>.05||Math.abs(plateX-panel.x)>host.width/2-2)throw Error('Проверьте положение ответной планки на ФП.');
   const {count}=hingeLoad(door.width,door.height,front.massKg,null,door.assistant_carcass.spec.workshop?.cornerFinish==='vmud');
   const offset=Math.min(sinkDoorHingeOffset(spec)??spec.front.offset??90,Math.floor((door.height-64)/2));
   return blindHingeAxes(door,host,items,fit,side,x,z,count,offset).map(y=>({name:'Фальшпетля '+fit.label+' · '+fit.article,article:fit.article,blind_hinge:true,
    source_file:fit.file,source_sha256:fit.sha,door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,
    rotation:angle,position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false}));
  }
- if(!host||host.blank_axis!=='side'||host.rotation!==door.rotation)throw Error('Проверьте стойку крепления выбранной двери.');
+ const end=fit.plate?.endMount;
+ if(!host||host.blank_axis!==(end?'front':'side')||host.rotation!==door.rotation)throw Error('Проверьте стойку крепления выбранной двери.');
+ if(end&&(host.width!==50||host.depth!==18||!hostKey.startsWith('hinge-stile-')||door.depth!==18))
+  throw Error('Торцевая планка требует лицевой стойки 50 × 18 мм.');
  const angle=door.rotation,sign=side==='left'?1:-1,at=localPoint(host,angle),leaf=localPoint(door,angle);
  const x=at.x+sign*host.width/2,z=leaf.z-door.depth/2;
  const regular=!cargoUpper&&!spec.dresser&&!fit.frame&&!settingFor(front,key).special;
@@ -356,7 +361,8 @@ export function doorHinges(door,items,constraintsOnly=false){
  const sideGap=fit.factory==='MF 10'?2:ownGap??gaps?.side??1.5;
  const overlay=(fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-split)/2:host.width-sideGap)-(fit.relief??0);
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
- if(fit.backGap&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');
+ if(fit.backGap&&!end&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');
+ if(end&&Math.abs(z-at.z-10.5)>.01)throw Error('Проверьте положение лицевой стойки и зазор 1,5 мм.');
  const inset=fit.kind==='inset';
  const expectedZ=outerAt.z+outer.depth/2+(inset?-(frameInfo(fit.frame)?.hingeStile.depth??door.depth)-insetDepth(front,key):
   (fit.backGap??0)+(settingFor(front,key).push?doorPushGap:0));
@@ -370,6 +376,8 @@ export function doorHinges(door,items,constraintsOnly=false){
      hostKey.startsWith('divider-')||cargoUpper||host.depth<110||door.width<100))
    throw Error('Для '+fit.article+' нужны наружная стойка и фасад 18 мм, боковой зазор '+String(fit.sideGapMm??1.5).replace('.',',')+' мм и полная глубина стойки.');
  const cupMargin=fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
+ if(fit.glassBore&&(host.width!==18||door.depth!==6||door.blank_front_material!=='glass'||cupMargin<(inset?5.5:6)||cupMargin>7))
+  throw Error('Проверьте наложение стеклянного фасада 6 мм, отступ Ø26 и толщину стойки 18 мм.');
  if(fit.maxBore&&(cupMargin<3||cupMargin>fit.maxBore))
    throw Error('Для '+fit.article+' нужен отступ чашки 3–'+fit.maxBore+' мм. Проверьте зазор и толщину стойки.');
  if((gaps||ownGap!=null)&&fit.kind==='overlay'&&sideGap!==1.5&&(cupMargin<3||cupMargin>7))
@@ -468,7 +476,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  const opening=settingFor(front,key).push;
  const native=opening&&opening!==true&&fit.pushNative?fit.pushNative:fit;
  return axes.map(y=>({
-   ...(settingFor(front,key).special?{previewApplication:settingFor(front,key).special.kind}:{}),
+   ...(settingFor(front,key).special?{previewApplication:fit.glassBore?fit.article:settingFor(front,key).special.kind}:{}),
    name:'Петля '+(fit.plate?'Blum ':'')+fit.series+' · '+door.name,article:fit.sku??fit.article,source_file:native.file,source_sha256:native.sha,...(fit.plate?{...(hingeCatalogue[fit.article]?.frame?{wardrobe_z1_hinge:true}:{}),hinge_variant:fit.article,plate_sku:fit.plate.sku,finish:fit.finish}:{}),
    door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,rotation:angle,
    position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false
@@ -512,7 +520,10 @@ export function nativeDoorHinges(door,items){
     position:{x:p.x+delta.x,y:p.y+y,z:p.z+delta.z}}];
   }
   if(!axis.plate_sku)return [axis];
-  if(v&&v.kind!=='fold'){
+  if(v?.glassArticle){
+   if(axis.article!==v.glassArticle||axis.plate_sku!==(v.glassPlate??'175H3100'))throw Error('Проверьте крепление стекла.');
+   axis.production_note='Стекло 6 мм · Ø26 сквозное до закалки. Установить колпачок 84.4140 и винты 605.1100.';
+  }else if(v&&v.kind!=='fold'){
    const src=specialHinge(v);
    Object.assign(axis,{article:src.sku??src.article,hinge_variant:src.article+(v.kind==='mirror'?'-mirror':''),
     source_file:src.file,source_sha256:src.sha,name:'Петля Blum '+src.article+' · '+door.name});

@@ -418,6 +418,10 @@ def panel_costs(scene, book, lines):
             continue
         length, width, thickness = (decimal(item['blank_'+v+'_mm']) for v in ('length','width','thickness'))
         if (special := kitchen.special_front(item)) and not (special.get('production') and special['kind']=='fold'):
+            if special.get('glassArticle'):
+                lines.add('materials','special-front:'+item['item_id'],**kitchen.special_front_quote(item,special),
+                          price_scope=['special-front',special,length,width])
+                continue
             if special['kind'] in ('glass','mirror') and special['thickness']==6:
                 kitchen.cristallo(lines, book, special['kind'], length, width)
                 continue
@@ -930,6 +934,12 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             rule = [] if drawer in drawer_drilling else drilling.get(profile)
             if rule is None and (kitchen.is_kitchen(item) or kitchen.special_front(item) or panel_key.startswith('mezz-door-')):
                 rule = kitchen.fitting_rule(item, row, drilling)
+            if article in ('175L6000.21MPL','175L6030.21MPL'):
+                rule=[dict(kind='end',diameter=2,count=2)]
+            if article=='79B9950':
+                rule=[dict(kind='blind',diameter=35,count=1),dict(kind='blind',diameter=2,count=2)]
+            if article=='84.4140':
+                rule=[]
             if article=='38440' and panel_key.startswith('vent-'):
                 rule=[{'kind':'blind','diameter':3,'count':4}]
             if panel_key.startswith('vent-') and name.startswith('Саморез под магнит'):

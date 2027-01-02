@@ -389,6 +389,10 @@ def special_front_quote(item, special):
         scope = 'Согласуйте готовый фасад с обработкой торцов и проверьте прочность материала'
         if not thin_board_rate(special):
             scope += '. Включите по два отверстия Ø10 × 6 на петлю'
+    elif special.get('glassArticle'):
+        title = special['glassArticle']
+        material = 'закалённое стекло 6 мм'
+        scope = 'Согласуйте изготовление с полировкой и Ø26 насквозь до закалки'
     else:
         title = 'CRISTALLO'
         material = 'стекло' if kind=='glass' else 'зеркало'
@@ -448,6 +452,8 @@ def fitting_rule(item, row, drilling):
         # The opposing Ø2 mark is coaxial with the Ø5 socket, outside the board.
         return [blind(5, 1)]
     if special := special_front(item):
+        if article and article==special.get('glassArticle'):
+            return [dict(kind='through',diameter=26,count=1)]
         if article=='71B4500C' and special['kind'] in ('glass','mirror'):
             return []  # CRISTALLO bonds to a pad. No glass boring.
         if article=='71B453T' and special['kind']=='thin':

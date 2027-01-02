@@ -9,7 +9,7 @@ import {dryerLayout} from './wall-dryer.mjs';
 import {vmud,isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {edgeHandleSetback} from './kitchen-workshop.mjs';
 import {basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
-import {fitAutomaticHinges,installedSide,depthBehindDoor,mountKey,leafDepth,productionFront,specialMass,foldExtension} from './wardrobe-hinge-layout.mjs';
+import {endMount,fitAutomaticHinges,installedSide,depthBehindDoor,mountKey,leafDepth,productionFront,specialMass,foldExtension} from './wardrobe-hinge-layout.mjs';
 import {applyLighting} from './wardrobe-lighting.mjs';
 import {backPieces} from './wardrobe-back.mjs';
 import {canMachine,checkBackMount,backPanel,backCut,backTrim,backSideTrim,rearClearance} from './panel-machining.mjs';
@@ -551,6 +551,16 @@ export function buildCarcass(input={},options={}){
       if(special&&(s.kitchenModel||s.front.handles?.[door.key]||s.front.edgeProfiles?.[door.key]||s.front.topProfile||s.front.division?.gola||s.doorFittings?.[door.key]))
        throw Error('Для специального фасада уберите ручку, профиль и выравниватель.');
       const fold=special?.kind==='fold',sign=door.side==='left'?1:-1;
+      const mount=s.front.hinges?.[door.key]?.plate;
+      if(endMount(mount)){
+        if(s.kitchenModel||s.dresser||s.sections!==1||s.thickness!==18||thickness!==18||s.front.division||
+           !['left','right','pair'].includes(s.front.swing)||s.front.hinges[door.key].push||door.frame||special||
+           s.drawerBanks?.some(Boolean)||s.front.hinges[door.key].cover||s.front.hinges[door.key].limiter)
+          throw Error('Торцевая планка Blum требует прямого шкафа с одним проёмом, без ящиков, корпусом и фасадом 18 мм.');
+        add('hinge-stile-'+door.side,'Стойка лицевой рамы · '+(sign===1?'левая':'правая'),'front',
+          s.height,50,18,sign*(25-W/2),0,D/2+9,'1111');
+      }
+
       if(fold&&(s.thickness!==18||!['left','right'].includes(s.front.swing)||s.front.division||s.dresser||s.desk||s.surround?.[sign===1?'right':'left']))
        throw Error('Для складной пары выберите одну основную дверь и корпус 18 мм без боковой планки со стороны сгиба.');
       const width=door.width+(fold?foldExtension:0),center=door.left+door.width/2-W/2+(fold?sign*foldExtension/2:0);

@@ -6,7 +6,7 @@ from functools import lru_cache
 from itertools import chain
 import re
 
-from .assistant_model import BLUM_PLATES, DOOR_HINGES
+from .assistant_model import BLUM_APPLICATIONS, BLUM_PLATES, DOOR_HINGES
 from .customer_hardware import light_components, module_components
 from .estimate_drilling import _joint, _normal
 from .sales_hardware import LEGACY
@@ -42,6 +42,7 @@ def catalogue():
         if part.get('vendorArticle'):
             aliases[sku_text(part['vendorArticle'])] = sku
     blum = {p['article']:('hinge', p) for p in DOOR_HINGES.values() if p.get('brand') == 'Blum'}
+    blum.update({sku:('hinge',p) for sku,p in BLUM_APPLICATIONS['glassVariants'].items()})
     blum.update({p['article']:('plate', p) for p in BLUM_PLATES.values()})
     blum.update({p['blindPlate']['article']:('plate',p['blindPlate']) for p in DOOR_HINGES.values() if p.get('blindPlate')})
     for sku, (_, fit) in blum.items():
@@ -127,7 +128,7 @@ def hinge_kits(parts):
             kind = {'overlay':'накладная', 'half':'полунакладная', 'inset':'вкладная', 'blind':'под фальшпанель'}[h['kind']]
             closing = {'soft':'с доводчиком', 'standard':'с пружиной', 'springless':'без пружины'}[h['closing']]
             name = f"Петля Blum {h['series']} {h['angle']}° · {kind}, {closing}"
-            shape = 'прямая' if p['shape'] == 'straight' else 'крестообразная'
+            shape = 'торцевая' if p.get('endMount') else 'прямая' if p['shape'] == 'straight' else 'крестообразная'
             height = 'H3' if h.get('blindPlate') else 'H'+str(p['height'])
             detail = f"Планка {height} {shape} · " + ('оникс' if finish == 'ONS' else 'никель')
         else:

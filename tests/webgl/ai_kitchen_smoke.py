@@ -902,7 +902,7 @@ def corner_joint(page, projects, pid):
     edit('hardware')
     hinge=form.get_by_label('Фальшпетля',exact=True)
     expect(hinge).to_have_value('18845')
-    clip = {'79B9550', '79B9590', '79B9550-ONS', '79T9550', '78T9550.TLMB'}
+    clip = {'79B9950', '79B9550', '79B9590', '79B9550-ONS', '79T9550', '78T9550.TLMB'}
     modul = {'99B9550', '99M9550'}
     previous = {'18845', '65559', '117003'}
     options = hinge.locator('option')

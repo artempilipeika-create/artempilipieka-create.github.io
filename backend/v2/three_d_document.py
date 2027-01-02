@@ -82,6 +82,11 @@ def _blum_hardware(fit, plate_sku, quantity, setting=None):
     special = setting.get('special')
     if special:
         kind = special['kind']
+        if kind=='glass' and (code:=special.get('glassArticle')):
+            plate=special.get('glassPlate') or '175H3100'
+            return [_row('Петля Blum CLIP top 94° · стекло 6 мм',quantity,'pcs',code),
+                    _row('Прямая планка Blum '+('H3' if plate=='175H3130' else 'H0'),quantity,'pcs',plate),
+                    _row('Колпачок Blum · с двумя винтами 605.1100',quantity,'pcs','84.4140')]
         if kind=='thin' and special.get('thinArticle') in ('71B453T-ONS','70T453T.TLMB'):
             code=special['thinArticle']
             finish='ONS' if code.endswith('-ONS') else 'NI'
@@ -106,7 +111,7 @@ def _blum_hardware(fit, plate_sku, quantity, setting=None):
     closing={'soft':'с доводчиком','standard':'с пружиной','springless':'без пружины'}[fit['closing']]
     sku=plate_sku or fit.get('defaultPlate') or ('175H3100' if fit.get('frame') else '173H7100')
     plate=BLUM_PLATES[(sku,fit['finish'])]
-    shape='Прямая' if plate['shape']=='straight' else 'Крестообразная'
+    shape='Торцевая' if plate.get('endMount') else 'Прямая' if plate['shape']=='straight' else 'Крестообразная'
     rows = [_row(f"Петля Blum {fit['series']} {fit['angle']}° {kind} {closing} · {fit['finish']}",quantity,'pcs',fit['sku']),
             _row(f"{shape} ответная планка Blum H{plate['height']} · {fit['finish']}",quantity,'pcs',sku)]
     if setting.get('cover'):
@@ -1057,8 +1062,13 @@ SPECIAL_MATERIALS={'glass':'Стекло 6 мм', 'mirror':'Зеркало 6 м�
 
 def module_contents(it):
     if kind:=it.get('blank_front_material'):
+        from .kitchen_estimate import special_front
+        if code:=(special_front(it) or {}).get('glassArticle'):
+            return f'Стекло 6 мм · {code} · сквозное Ø26 на петлю и полировка до закалки. Колпачок 84.4140 с двумя винтами 605.1100.'
         return (SPECIAL_MATERIALS[kind]+' · '+('EXPANDO T · два глухих Ø10 × 6 на петлю, отделка плоскостей и торцов.'
                 if kind=='mdf' else 'CRISTALLO · полировка по периметру, приклейка площадок без сверления.'))
+    if ':hinge-stile-' in it.get('item_id',''):
+        return 'Стойка лицевой рамы · в торец Ø2 × 10 мм, шаг 32 мм, 9,5 мм от передней кромки. Узел крепления рамы согласовать.'
     if ':fold-return-door-' in it.get('item_id',''):
         return 'Вторая створка · ответная планка 173L6100. Чашка 79T8500 на основной створке.'
     if (code:=it.get('blank_front_frame')) in modus_frames.ALL_FRAMES:

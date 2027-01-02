@@ -129,7 +129,7 @@ export function hardwareReadiness(scene,entries=null){
     const fit=hingeProduct(s.front,key),axes=doorHinges(leaf,parts);
     if(choice.special?.production&&choice.special.kind==='fold')foldingAxes(leaf,parts,axes);
     if(!axes.length){add(leaf,'hinge-axes','Нет подтверждённых осей петель. Проверьте стойку и фасад.');continue;}
-    if(fit.cupDepth&&leaf.depth<=fit.cupDepth){
+    if(fit.cupDepth&&leaf.depth<=fit.cupDepth&&!(fit.glassBore&&leaf.blank_front_material==='glass'&&leaf.depth===6)){
      add(leaf,'cup','Чашка Ø'+fit.cupDiameter+' проходит насквозь. Нужен фасад толще '+mm(fit.cupDepth)+'.');
     }
     if(fit.plate)for(const h of axes){

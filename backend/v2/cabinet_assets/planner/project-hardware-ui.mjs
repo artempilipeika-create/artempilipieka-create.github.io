@@ -52,7 +52,7 @@ export function showProjectHardware(app){
  plate.setAttribute('aria-label','Ответная планка Blum · артикул');
  plateOptions.id='mh-plate-codes';plate.setAttribute('list',plateOptions.id);
  for(const p of projectPlates.filter(p=>p.finish==='NI')){
-  const name=(p.shape==='cross'?'Крестообразная':'Прямая')+' H'+p.height+' · '+(p.fixing==='expando'?'EXPANDO Ø5 × 12':p.fixing==='euro'?'евровинт Ø5 × 12':'саморезы')+(p.searchSku?' · '+p.searchSku:'');
+  const name=(p.endMount?'В торец лицевой стойки':p.shape==='cross'?'Крестообразная':'Прямая')+' H'+p.height+' · '+(p.fixing==='expando'?'EXPANDO Ø5 × 12':p.fixing==='euro'?'евровинт Ø5 × 12':'саморезы')+(p.searchSku?' · '+p.searchSku:'');
   plateOptions.append(new Option(name,p.sku));
  }
  plateOptions.append(new Option('Фальшпанель · H3 · только с 99B9550 или 99M9550','199.8130'));

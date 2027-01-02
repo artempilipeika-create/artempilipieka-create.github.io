@@ -199,10 +199,11 @@ def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
     assert sum(r[9] == 'box-sink' for r in blocked) == 47
     assert not any(r[9] == 'box-length' for r in blocked)
     clips = [r for r in rows if len(r)==10 and r[9].startswith('clip-')]
-    assert len(clips) == len({r[9] for r in clips}) == 79
+    assert len(clips) == len({r[9] for r in clips}) == 85
     by_id = {r[9][5:]:r for r in clips}
     assert {'199.8130','99B9550','99M9550','79T9550','79B9550-ONS','71B453T-ONS','70T453T.TLMB','71T7500N-ONS','71B3580'} <= by_id.keys()
-    assert not {'175M4C20','175M4C20N','175H9190.22MPL','175L6000.21MPL','175L6030.21MPL'} & by_id.keys()
+    assert {'75T4100','75T4200','75T4300','79B9950','175L6000.21MPL','175L6030.21MPL'} <= by_id.keys()
+    assert not {'175M4C20','175M4C20N','175H9190.22MPL'} & by_id.keys()
     ready = [r for r in rows if len(r)==10 and r[8] and not r[9].startswith('clip-')]
     assert len(ready) == 834
     assert len(ready) + len(blocked) == 918

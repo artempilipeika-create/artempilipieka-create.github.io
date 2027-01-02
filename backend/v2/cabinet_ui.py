@@ -155,12 +155,12 @@ def router(*,track_usage=False,planner_build=None):
                           'blum-fittings-7-meshes.json',
                           'blum-fittings-8-meshes.json',
                           'blum-fittings-9-meshes.json',
-                          'blum-fittings-10-meshes.json'})
+                          'blum-fittings-10-meshes.json', 'blum-fittings-11-meshes.json'})
     planner_files.update({'blum-blind-1-meshes.json',
                           'blum-blind-2-meshes.json',
                           'blum-blind-3-meshes.json',
                           'blum-blind-4-meshes.json',
-                          'blum-blind-5-meshes.json'})
+                          'blum-blind-5-meshes.json', 'blum-blind-6-meshes.json'})
     planner_files.update({'wardrobe-z1-data.json','wardrobe-z1-meshes.json','blum-applications.json',
                           'blum-application-meshes.json','hardware-readiness.mjs','panel-opening-hardware.mjs','panel-opening-checks.mjs','panel-opening-export.mjs','wardrobe-row-stock.mjs'})
     planner_files.update(v['photo'] for v in json.loads((ASSETS.parent.parent/'estimate_data/hardware.json').read_text()).values()
@@ -293,6 +293,12 @@ def router(*,track_usage=False,planner_build=None):
         'MF132_199.8130.png',
         'MF132_70T453T.TLMB_cfde487468.png',
         'MF132_71B3580_00d92f2d5c.png',
+        'MF135_175L6000.21MPL_511c5009fc.png',
+        'MF135_175L6030.21MPL_5705515506.png',
+        'MF135_79B9950_e5134e1cfa.png',
+        'MF135_75T4100_5a3427852a.png',
+        'MF135_75T4200_ed2b4f98e7.png',
+        'MF135_75T4300_fe2b460d30.png',
         'MF132_71B453T-ONS_e618585229.png',
         'MF132_71T7500N-ONS_162e266047.png',
         'MF132_78T9550.TLMB_da18b7fdc4.png',

@@ -540,12 +540,17 @@ class SpecialFront(StrictModel):
     thickness: int = Field(ge=1,le=40,strict=True)
     material: Literal['mdf','chipboard','compact','glass','mirror','other']
     main: Literal['71B7550','170'] = '71B7550'
+    glassArticle: Literal['75T4100','75T4200','75T4300'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    glassPlate: Literal['175H3100','175H3130'] | None = Field(default=None, exclude_if=lambda v:v is None)
     thinArticle: Literal['71B453T','71B453T-ONS','70T453T.TLMB'] | None = Field(default=None, exclude_if=lambda v:v is None)
     production: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
     returnWidth: int | None = Field(default=None, ge=160, le=600, strict=True, exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def approved_stock(self):
+        if (self.glassPlate and not self.glassArticle or self.glassArticle and (self.kind!='glass' or not self.production)
+                or self.glassArticle=='75T4300' and self.glassPlate=='175H3130'):
+            raise ValueError('Для стеклянной двери Ø26 выберите совместимую планку и стекло 6 мм.')
         if self.thinArticle and self.kind!='thin':
             raise ValueError('EXPANDO T подходит только для тонкого фасада.')
         if bool(self.returnWidth) != bool(self.production and self.kind=='fold'):
@@ -631,7 +636,7 @@ class DoorHingeSetting(StrictModel):
 
     @property
     def on_divider(self):
-        return self.central or DOOR_HINGES[self.article]['kind']=='half'
+        return self.central or DOOR_HINGES[self.article]['kind']=='half' or bool(self.special and self.special.glassArticle=='75T4200')
 
 
 class LeafReveal(StrictModel):

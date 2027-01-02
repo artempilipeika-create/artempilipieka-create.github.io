@@ -84,7 +84,9 @@ export function blankNativeItem(it,material,items=[],liraArticles=[],reviews=nul
   throw Error('БАЗИС · проверьте контур детали «'+it.name+'».');
  // The donor is centred on the entire stock. Preserve the back edge at all rotations.
  const delta=worldPoint({x:0,z:(tab?.projection??0)/2},it.rotation||0);
- const workshopNote=it.blank_plinth_notch?toeNotchNote(it):tab?ceilingStepNote(it):it.blank_vent?'Сквозной вырез Ø'+it.blank_vent.diameter+' мм · центр по ширине '+it.blank_vent.u+' мм, по длине '+it.blank_vent.v+' мм.':it.blank_front_material==='mdf'?'МДФ 12 мм · EXPANDO T · два Ø10 × 6 на петлю. Окраска плоскостей и торцов.':
+ const glassArticle=spec?.front?.hinges?.[key]?.special?.glassArticle;
+ const workshopNote=glassArticle?'Закалённое стекло 6 мм · '+glassArticle+' · полировка по периметру. Ø26 насквозь до закалки, новое стекло при изменении отверстий.':
+  it.blank_plinth_notch?toeNotchNote(it):tab?ceilingStepNote(it):it.blank_vent?'Сквозной вырез Ø'+it.blank_vent.diameter+' мм · центр по ширине '+it.blank_vent.u+' мм, по длине '+it.blank_vent.v+' мм.':it.blank_front_material==='mdf'?'МДФ 12 мм · EXPANDO T · два Ø10 × 6 на петлю. Окраска плоскостей и торцов.':
   it.blank_front_material?'CRISTALLO · '+material.name+' · полировка четырёх торцов, приклейка площадок без сверления.':
   key.startsWith('fold-return-door-')?'Складная пара · планка 173L6100, присадка 37 мм от ближнего торца.':
   key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':

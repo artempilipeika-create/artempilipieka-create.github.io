@@ -16,13 +16,15 @@ import batch6 from './blum-fittings-7-meshes.json' with {type:'json'};
 import batch7 from './blum-fittings-8-meshes.json' with {type:'json'};
 import batch8 from './blum-fittings-9-meshes.json' with {type:'json'};
 import batch9 from './blum-fittings-10-meshes.json' with {type:'json'};
-const blumAssets=[applicationMeshes,batch0,batch1,batch2,batch3,batch4,batch5,batch6,batch7,batch8,batch9];
+import batch10 from './blum-fittings-11-meshes.json' with {type:'json'};
+const blumAssets=[applicationMeshes,batch10,batch0,batch1,batch2,batch3,batch4,batch5,batch6,batch7,batch8,batch9];
 import blind0 from './blum-blind-1-meshes.json' with {type:'json'};
 import blind1 from './blum-blind-2-meshes.json' with {type:'json'};
 import blind2 from './blum-blind-3-meshes.json' with {type:'json'};
 import blind3 from './blum-blind-4-meshes.json' with {type:'json'};
 import blind4 from './blum-blind-5-meshes.json' with {type:'json'};
-const blindAssets=[cornerMeshes,blind0,blind1,blind2,blind3,blind4];
+import blind5 from './blum-blind-6-meshes.json' with {type:'json'};
+const blindAssets=[cornerMeshes,blind5,blind0,blind1,blind2,blind3,blind4];
 const parts=new Map();
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
 export function hingeReady(factory,asset){

@@ -1,6 +1,6 @@
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {thinVariants,hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout,plateFits,blumPlates,plateBore,miniHinge,requires86} from './wardrobe-hinge-layout.mjs';
+import {glassVariants,glassCode,glassPlate,glassFitting,thinVariants,hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout,plateFits,blumPlates,plateBore,miniHinge,requires86} from './wardrobe-hinge-layout.mjs';
 import {fittings} from './shelf-choices.mjs';
 import {metalDrawerSystems,fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import {drawerMaker} from './drawer-system-cards.mjs';
@@ -27,6 +27,7 @@ export function articleOptions(kind,brand){
   const choices=Object.values(hingeCatalogue).filter(h=>hingeBrand(h)===brand&&!h.frame&&(h.kind!=='blind'||h.blindPlate)&&!miniHinge(h.article)&&!h.fridge)
    .map(h=>[h.article,h.blindPlate?'Фальшпанель · '+h.label:[h.series,h.angle?h.angle+'°':'',h.searchSku].filter(Boolean).join(' · ')]);
   if(brand==='Blum')for(const [id,p] of Object.entries(thinVariants))choices.push([id,'МДФ 12 мм · '+p.series]);
+  if(brand==='Blum')choices.push(['71B4500C','Стекло 6 мм · CRISTALLO'],...Object.keys(glassVariants).map((sku,i)=>[sku,'Стекло 6 мм · Ø26 · '+['накладная','полунакладная','вкладная'][i]]));
   return choices;
  }
  if(kind==='glass')return fittings.filter(h=>h.kind==='glass'&&h.sizes.length&&glassBrand(h)===brand).map(h=>[h.article,h.name+' · '+h.finish]);
@@ -39,6 +40,7 @@ export function articleOptions(kind,brand){
 export const projectPlates=blumPlates.filter(p=>!['173L6100','194K6100E'].includes(p.sku));
 function drillText(next){
  const plate=next.plate;
+ if(plate?.endMount)return 'Стойка лицевой рамы 50 × 18 мм · '+plate.sku+' H'+plate.height+' · в торец Ø2 × 10 мм · шаг 32 мм, 9,5 мм от передней кромки';
  if(plate&&(next.maxBore||plate.file.startsWith('MF131_'))){
   const pos=plate.shape==='cross'?'37 мм, шаг 32 мм':plate.pilots.map(p=>String(p[0]).replace('.',',')).join(' / ')+' мм';
   return (next.drillLabel??'Чашка Ø35 × 13 мм · шаг 45 мм')+
@@ -59,6 +61,27 @@ function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
  for(const key of new Set(built.hingeLocations.map(h=>h.key))){
   const h=settingFor(f,key),p=hingeProduct(f,key);
   const title='Петли · '+(key.endsWith('left')?'левая дверь':key.endsWith('right')?'правая дверь':'дверь')+' · '+built.hingeLocations.filter(x=>x.key===key).length+' шт.';
+  if(brand==='Blum'&&h.special?.kind==='glass'&&h.special.production&&
+   (exact(code)==='71B4500C'||Object.hasOwn(glassVariants,exact(code))||!code&&target)){
+   const v=h.special,from=glassCode(v),sku=exact(code)||from,oldPlate=glassPlate(v);
+   const id=target||(['71B4500C','75T4300'].includes(sku)?'175H3100':oldPlate);
+   if(sku===from&&id===oldPlate)continue;
+   const next={...v};
+   delete next.glassArticle;delete next.glassPlate;
+   if(sku!=='71B4500C'){next.glassArticle=sku;next.glassPlate=id;}
+   try{
+    if(next.glassArticle)glassFitting(next);
+    else if(id!=='175H3100')throw Error('Для CRISTALLO нужна планка 175H3100.');
+   }catch(e){skip.push(title+' · '+e.message);continue;}
+   if((from==='75T4200'||!!h.central)!==(sku==='75T4200')){
+    skip.push(title+' · 75T4200 предназначена для общей перегородки.');continue;
+   }
+   f.hinges[key]={...h,special:next};
+   rows.push({kind:'hinges',title,from:from+' · '+oldPlate,to:sku+' · '+id,sku,key,glassDoor:true,plate:id,
+    photo:glassVariants[sku]?.photo,note:'Проверить новое стекло 6 мм · '+(next.glassArticle?
+     'Ø26 насквозь до закалки, колпачок 84.4140 и винты 605.1100':'CRISTALLO · площадка 70T4568C без сверления')});
+   continue;
+  }
   if(brand==='Blum'&&h.special?.kind==='thin'&&h.special.production&&Object.hasOwn(thinVariants,exact(code))){
    const sku=exact(code),source=thinVariants[sku],from=h.special.thinArticle??'71B453T';
    if(target&&target!=='175H3100'&&!(target==='175H3100-ONS'&&source.finish==='ONS')){
@@ -207,7 +230,14 @@ const adapterFor=(a,items,selected)=>({
  material:id=>a.material?.(id),validate:(...args)=>a.validate(...args)
 });
 function verify(before,after,rows,parts,old){
- if(!sameAssistantSpec(before.position,after.position)||!sameAssistantSpec(before.row,after.row))
+ // A projecting door moves the envelope centre. The cabinet itself must stay in place.
+ const fixed=key=>{const id=before.group_id+':'+key,prev=old.find(p=>p.item_id===id),leaf=parts.find(p=>p.item_id===id);
+  return !!prev&&!!leaf&&['x','z','elevation_mm','rotation','width','depth','height'].every(n=>Math.abs(leaf[n]-prev[n])<.001);
+ };
+ const resized=rows.some(r=>r.kind==='hinges'&&(r.glassDoor||['79B9950','175L6000.21MPL','175L6030.21MPL'].some(sku=>
+   [r.sku,r.plate,before.spec.front?.hinges?.[r.key]?.article,before.spec.front?.hinges?.[r.key]?.plate].includes(sku))));
+ if(!sameAssistantSpec(before.row,after.row)||(!sameAssistantSpec(before.position,after.position)&&
+   !(resized&&fixed('left')&&fixed('right')&&fixed('bottom'))))
   throw Error('Изменится положение шкафа. Проверьте ряд вручную.');
  for(const item of old){
   const next=parts.find(p=>p.item_id===item.item_id);
@@ -226,6 +256,12 @@ function verify(before,after,rows,parts,old){
    if(leaf.width!==prev.width||leaf.height!==prev.height){
     if(prev.blank_machining?.length||prev.blank_cutouts?.length)throw Error('Проверьте ручную обработку фасада перед изменением размеров.');
     r.note+=' · фасад '+prev.width+' × '+prev.height+' → '+leaf.width+' × '+leaf.height+' мм';
+   }
+   if(r.glassDoor){
+    const v=settingFor(after.spec.front,r.key).special;
+    if(!axes.length||glassCode(v)!==r.sku||glassPlate(v)!==r.plate||axes.some(x=>v.glassArticle&&x.article!==r.sku))
+     throw Error('Проверьте петли для стекла и оси планок.');
+    continue;
    }
    if(r.thin){
     if(!axes.length||settingFor(after.spec.front,r.key).special?.thinArticle!==r.sku)throw Error('Проверьте артикул EXPANDO T.');

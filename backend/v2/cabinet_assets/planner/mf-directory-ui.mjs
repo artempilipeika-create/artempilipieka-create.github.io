@@ -1,11 +1,13 @@
 import {profile,saveProfile,priceFor,matchSheet,exact} from './mf-supplier.mjs';
-import {hingeCatalogue,blumPlates,thinVariants,plateBore} from './wardrobe-hinge-layout.mjs';
+import {hingeCatalogue,blumPlates,glassVariants,thinVariants,plateBore} from './wardrobe-hinge-layout.mjs';
 
 const clipInfo=code=>{
  const p=blumPlates.find(q=>q.article===code);
- if(p)return [p.photo,(p.shape==='cross'?'Крестообразная':'Прямая')+' · H'+p.height+' · '+plateBore(p)+
+ if(p)return [p.photo,(p.endMount?'В торец стойки 50 × 18 мм · шаг 32 мм':p.shape==='cross'?'Крестообразная':'Прямая')+' · H'+p.height+' · '+plateBore(p)+
   (p.sku==='194K6100E'?' · только для 91K9550 в карточке двери':'')];
  if(code==='199.8130')return [hingeCatalogue['99B9550'].blindPlate.photo,'MODUL · H3 · евровинт Ø5 × 12 мм. Выберите также петлю 99B9550 или 99M9550.'];
+ const glass=glassVariants[code];
+ if(glass)return [glass.photo,'Стекло 6 мм · '+glass.angle+'° · '+({overlay:'накладная',half:'полунакладная на перегородку',inset:'вкладная'})[glass.kind]+' · '+glass.drillLabel];
  const thin=thinVariants[code];
  if(thin)return [thin.photo,'МДФ 12 мм · EXPANDO T · два Ø10 × 6 мм · шаг 32 мм · 175H3100'];
  const fit=hingeCatalogue[code];
@@ -18,10 +20,7 @@ const clipInfo=code=>{
 };
 const specialMounts=new Map([
  ['175H9190.22MPL','Высота H18. В библиотеке используется в угловом узле с клином. Для обычной двери замена недоступна.'],
- ...['175L6000.21MPL','175L6030.21MPL'].map(id=>[id,'Торцевое крепление. Эта схема требует отдельного узла с присадкой в торец.']),
  ...['175M4C20N','175M4C20'].map(id=>[id,'CRISTALLO. Планка наклеивается на стеклянную боковину. У корпуса из ЛДСП другое крепление.']),
- ...['75T4100','75T4200','75T4300'].map(id=>[id,'Нужно отверстие Ø26 мм в стекле. На двери с приклеенной площадкой CRISTALLO такая замена недоступна.']),
- ['79B9950','Накладная петля. Для двери в одной плоскости с фальшпанелью выберите вкладной комплект.']
 ]);
 const mountReason=r=>r[0]==='Blum'&&r[3].length===1?specialMounts.get(r[3][0]):undefined;
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});

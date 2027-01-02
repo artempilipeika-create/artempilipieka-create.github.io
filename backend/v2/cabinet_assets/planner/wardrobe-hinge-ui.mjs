@@ -15,12 +15,13 @@ export function plateControls(section,fit,choose){
  section.append(el('strong','Ответная планка на стойке'));
  options.setAttribute('role','group');options.setAttribute('aria-label','Ответная планка Blum');
  for(const plate of blumPlates.filter(p=>plateFits(fit,p))){
-  const name=(plate.shape==='cross'?'Крестообразная':'Прямая')+' H'+plate.height+' · '+plate.sku+' · '+plate.finish+' · '+plateBore(plate);
+  const name=(plate.endMount?'В торец лицевой стойки 50 × 18 мм':plate.shape==='cross'?'Крестообразная':'Прямая')+' H'+plate.height+' · '+plate.sku+' · '+plate.finish+' · '+plateBore(plate);
   const card=button('',()=>choose(plate.sku)),figure=el('figure'),img=el('img');
   card.dataset.plateArticle=plate.sku;card.setAttribute('aria-pressed',String(plate.sku===current.sku));
   figure.className='fitting-card';img.src=plate.photo;img.alt=name;img.loading='lazy';
   figure.append(img,el('figcaption',name));card.append(figure);options.append(card);
  }
+ if(current.endMount)section.append(el('p','На стороне петель добавляется лицевая стойка 50 × 18 мм. Сверление в торец на расстоянии 9,5 мм от передней кромки, шаг 32 мм. Крепление рамы к корпусу согласуйте отдельно.'));
  section.append(options,el('small','Чашка входит в петлю. На каждую точку крепления устанавливаются одна петля и одна отдельная планка.'));
 }
 export function withHingeLock(front,key,index,mm){
@@ -196,7 +197,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   pick('Применение петли',[
    ['auto','Авто · '+(automatic==='71B7550'?'155° · внутреннее выдвижение':'110° · распашной фасад')],
    ['manual','Выбрать петлю вручную'],['mini','Узкая рамка · MINI Ø26'],
-   ['glass','Стекло без рамки · CRISTALLO'],['mirror','Зеркало · CRISTALLO'],
+   ['glass','Стекло без рамки · CRISTALLO или Ø26'],['mirror','Зеркало · CRISTALLO'],
    ['thin','Тонкий фасад · EXPANDO T'],['fold','Складные двери · 60°']
   ],special?.kind??(miniHinge(current.article)?'mini':current.manual||!['71B3550','71B7550'].includes(current.article)?'manual':'auto'),kind=>{
    if(kind==='auto')return set({article:automatic,...(automatic==='71B7550'?{automatic:true}:{})});
@@ -212,11 +213,25 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    const change=patch=>{
     const v={...special,...patch};
     if(v.production&&(v.kind==='thin'&&(v.material!=='mdf'||v.thickness!==12)||['glass','mirror'].includes(v.kind)&&v.thickness!==6))delete v.production;
+    if(!v.production){delete v.glassArticle;delete v.glassPlate;}
     set({...current,special:v});
    };
    const fig=el('figure');fig.className='fitting-card';const image=el('img');
    image.src=sample.photo;image.alt=code;image.loading='lazy';
    fig.append(image,el('figcaption','Blum · '+code+' · '+(sample.finish==='ONS'?'чёрный оникс':'никель')+(special.production?'':' · эскиз')));section.append(fig);
+   if(special.kind==='glass'&&special.production){
+    const glass=special.glassArticle??'71B4500C';
+    pick('Петля для стекла 6 мм',[
+     ['71B4500C','71B4500C · CRISTALLO · приклейка'],['75T4100','75T4100 · накладная · Ø26'],
+     ['75T4200','75T4200 · полунакладная на перегородку · Ø26'],['75T4300','75T4300 · вкладная · Ø26']
+    ],glass,id=>{
+     const v={...special};delete v.glassArticle;delete v.glassPlate;
+     if(id!=='71B4500C'){v.glassArticle=id;v.glassPlate=id==='75T4300'?'175H3100':special.glassPlate??'175H3100';}
+     set({...current,special:v});
+    });
+    if(['75T4100','75T4200'].includes(glass))pick('Прямая планка',[['175H3100','175H3100 · H0'],['175H3130','175H3130 · H3']],
+     special.glassPlate??'175H3100',glassPlate=>change({glassPlate}));
+   }
    if(special.kind==='thin')pick('Петля EXPANDO T',[
     ['71B453T','71B453T · никель · BLUMOTION'],['71B453T-ONS','71B453T · оникс · BLUMOTION'],
     ['70T453T.TLMB','70T453T.TL · никель · без пружины']
@@ -232,8 +247,9 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    if(special.production){
     if(special.kind==='fold')detail.fold='Две створки ЛДСП 18 мм под прямым углом. Одинарная основная дверь с выносом 50 мм за боковину для петли 79T8500. На второй створке шириной 160–600 мм планка 173L6100. Сгиб до 60°. Размеры задайте с учётом выноса.';
     else if(special.kind==='thin')detail.thin='МДФ 12 мм без ПВХ · EXPANDO T. Два Ø10 × 6 мм на петлю. В смете отдельно указаны площади окраски и длина торцов. Проверьте плотность МДФ.';
+    else if(special.glassArticle)detail.glass='Закалённое стекло 6 мм. Полировка и сквозное Ø26 до закалки. Колпачок 84.4140, два винта 605.1100 на петлю. При смене типа крепления потребуется новое стекло.';
     else detail[special.kind]+=' Стекло или зеркало 6 мм, раскрой и полировка по периметру. Приклейка входит в сборку. Цены ориентировочные.';
-    section.append(el('p',detail[special.kind]),el('small','Выгрузка с петлями Blum · '+code+' · планка '+sample.plate));
+    section.append(el('p',detail[special.kind]),el('small','Выгрузка с петлями Blum · '+code+' · планка '+(special.glassPlate??sample.plate)));
     return;
    }
    if(!s.kitchenModel)section.append(button('Применить производственную схему',()=>{
