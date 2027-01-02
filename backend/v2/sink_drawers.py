@@ -1,9 +1,12 @@
-"""Workshop LEGRABOX under-sink assemblies. All distances in millimetres."""
+"""Workshop TANDEMBOX and LEGRABOX under-sink assemblies. All distances in millimetres."""
 from collections import Counter
 import json
 from pathlib import Path
 
 KITS = json.loads((Path(__file__).parent / 'cabinet_assets/planner/sink-drawer-kits.json').read_text('utf-8'))
+
+
+TANDEM = json.loads((Path(__file__).parent / 'cabinet_assets/planner/sink-tandembox.json').read_text('utf-8'))
 
 
 # Blum 03455919 (M 500) and 09402187 (M 350) include both kinds of cover.
@@ -37,22 +40,40 @@ def sink_purchase_rows(rows):
                    name='LEGRABOX pure M 500 · левая и правая царги с заглушками · Карбон чёрный матовый')
 
 
-def sink_cutout(bottom_width, bottom_depth):
-    """Open rear notch, leaving 111 mm per wing and a 138 mm front bridge."""
+def sink_cutout(bottom_width, bottom_depth, model='strip'):
+    """Notch from the back measured on the finished drawer base."""
+    if model.startswith('tb'):
+        wing = 50 + (bottom_width + 75 - 364) // 4
+        return bottom_width - 2*wing, bottom_depth - 140
     return bottom_width - 2*111, bottom_depth - 138
 
 
 def sink_plan(width, height, depth, q):
     mode, finish = q['model'], q['finish']
     paired, strip = mode == 'm', mode == 'strip'
-    lengths = [k['length'] for k in KITS.values() if k['kind'] == mode and k['finish'] == finish]
+    kits = TANDEM if mode.startswith('tb') else KITS
+    lengths = [k['length'] for k in kits.values() if k['kind'] == mode and k['finish'] == finish]
     length = q['guide'] or max((n for n in lengths if n + 5 <= depth), default=0)
     if not 600 <= width <= 1200 or length not in lengths or length + 5 > depth:
-        raise ValueError('Проверьте ширину корпуса, глубину и длину LEGRABOX под мойку.')
-    kit = KITS[f'{mode}-{finish}-{length}']
+        raise ValueError('Проверьте ширину корпуса, глубину и длину ящика под мойку.')
+    kit = kits[f'{mode}-{finish}-{length}']
     origin = height - max(q['bowl'] + q['gap'], 120) - kit['frame'][1]
-    if origin < 301 or q['pipesDepth'] + q['gap'] > depth - (150 if strip else 0):
-        raise ValueError('Под чашей или перед коммуникациями мало места для LEGRABOX.')
+    if origin < 301 or q['pipesDepth'] + q['gap'] > depth - (150 if strip or kits is TANDEM else 0):
+        raise ValueError('Под чашей или перед коммуникациями мало места для ящика под мойку.')
+    if kits is TANDEM:
+        lw = width - 36
+        if width > 900 or width % 4 or q['left'] or q['right'] or kit['gap'] and lw > 699:
+            raise ValueError('Проверьте ширину TANDEMBOX под мойку и синхронизацию TIP-ON.')
+        wing = 50 + (lw-364)//4
+        clear = lw - 150 - 2*wing
+        if clear < q['pipesWidth'] + 2*(abs(q['offset']) + q['gap']):
+            raise ValueError('Сифон или трубы пересекают внутреннюю царгу TANDEMBOX.')
+        return {
+            'sink-base': (lw-75, length-8-kit['stock'], 'horizontal'),
+            'sink-left-rear': (wing-12, 84, 'back'),
+            'sink-right-rear': (wing-12, 84, 'back'),
+            'sink-bridge': (clear+63, 71, 'back'),
+        }, [kit], origin
     span = width - 71
     boards = {}
     if strip:
@@ -80,7 +101,7 @@ def check_sink_group(scene, meta):
     spec = meta['spec']
     if not spec['sinkDrawer']['measured']:
         raise ValueError('Подтвердите замеры чаши, сифона и труб в разделе «Мойка» перед выгрузкой.')
-    boards, _, origin = from_spec(spec)
+    boards, sources, origin = from_spec(spec)
     prefix = str(meta['group_id']) + ':'
     parts = {it['item_id'][len(prefix):]: it for it in scene['items'] if it['item_id'].startswith(prefix)}
     if {key for key in parts if key.startswith('sink-')} != set(boards):
@@ -89,5 +110,5 @@ def check_sink_group(scene, meta):
     for key, dimensions in boards.items():
         part = parts.get(key, {})
         if ((part.get('blank_length_mm'), part.get('blank_width_mm'), part.get('blank_axis')) != dimensions
-                or part.get('blank_thickness_mm') != (18 if key == 'basket-face-1' else 16)):
-            raise ValueError('Изменились размеры LEGRABOX под мойку. Пересоберите модуль.')
+                or part.get('blank_thickness_mm') != (18 if key == 'basket-face-1' else sources[0].get('stock', 16))):
+            raise ValueError('Изменились размеры ящика Blum под мойку. Пересоберите модуль.')

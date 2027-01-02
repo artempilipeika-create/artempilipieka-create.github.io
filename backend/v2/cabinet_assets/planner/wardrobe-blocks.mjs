@@ -217,7 +217,7 @@ export function assignCabinetBlocks(rows,items) {
    part.name=panelLabel(panel,part.blank_item_id.slice(owner.id.length+1),owner);
   }
   row.cabinet_block={id:owner.id,name:owner.name,part_name:row.name};
-  if(row.sink_kit||row.sink_drawer_face)Object.assign(row.cabinet_block,{drawer_key:'under-sink',drawer_name:'LEGRABOX под мойку'});
+  if(row.sink_kit||row.sink_drawer_face)Object.assign(row.cabinet_block,{drawer_key:'under-sink',drawer_name:(row.sink_kit?.startsWith('tb')||board?.assistant_carcass?.spec?.sinkDrawer?.model?.startsWith('tb')?'TANDEMBOX':'LEGRABOX')+' под мойку'});
   if(mezzanine)Object.assign(row.cabinet_block,{module_key:'mezzanine',module_name:'Антресоль'});
   if(hutch)Object.assign(row.cabinet_block,{module_key:'desk-hutch',module_name:'Надстройка над столешницей'});
   if(sameDrawer)Object.assign(row.cabinet_block,{drawer_key:drawer,drawer_name:drawerName(drawer,owner)});

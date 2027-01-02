@@ -1945,8 +1945,8 @@ class KitchenDryer(StrictModel):
 
 
 class SinkDrawer(StrictModel):
-    model: Literal['strip','c','m']
-    finish: Literal['grey','white','black']
+    model: Literal['strip','c','m','tbc16','tbc18','tbct','tbd16','tbd18','tbdt']
+    finish: Literal['grey','white','black','silver']
     guide: int = Field(ge=0,le=550,strict=True)
     bowl: int = Field(ge=1,le=2000,strict=True)
     pipesWidth: int = Field(ge=1,le=1200,strict=True)
@@ -3776,7 +3776,7 @@ class CarcassDesign(CarcassSpec):
             if (self.kitchenModel!='base-sink' or self.kitchenBasket or self.drawerBanks or self.shelves or
                     not self.front or self.front.swing!='pair' or not self.front.topProfile or self.front.division
                     or self.front.offset!=90 or self.front.handles):
-                raise ValueError('Для LEGRABOX нужна тумба под мойку с парой дверей и профилем Gola.')
+                raise ValueError('Для ящика Blum нужна тумба под мойку с парой дверей и профилем Gola.')
             sink_plan(self.width,self.height,self.depth,self.sinkDrawer.model_dump())
         basket=self.kitchenBasket
         attached=bool(basket and basket.article!='115611')

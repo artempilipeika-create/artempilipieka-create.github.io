@@ -302,7 +302,7 @@ export function buildCarcass(input={},options={}){
     if(/^drawer-\d+-\d+-bottom$/.test(key)&&rules?.drawer?.bottom&&T===(rules.drawer.family==='ball'?3:rules.drawer.family.startsWith('prime')?18:16))item.body_variant_id=rules.drawer.bottom;
     else if(T===16&&(/^drawer-\d+-\d+-(bottom|rear)$/.test(key)||
      /^drawer-\d+-\d+-(front|side-left|side-right)$/.test(key)&&s.drawerBanks?.[+key.split('-')[1]]?.faces?.[+key.split('-')[2]]?.system?.match(/^(?:ht-|mb-[mkh]-i-c16$)/)))item.body_variant_id=options.metalMaterialId??(rules?.drawer?.family&&!['module','prime','prime-push','ball'].includes(rules.drawer.family)?rules.drawer.bottom:null)??null;
-    if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
+    if(underSink)item.body_variant_id=T===18?options.bodyMaterialId:options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
     if(finish?.material)item.body_variant_id=finish.material;
     if(individual?.material)item.body_variant_id=individual.material;
     if(axis==='front'&&!framed&&!raw&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161){
@@ -599,9 +599,9 @@ export function buildCarcass(input={},options={}){
   lowerDryerLayout(s);
   checkHanger(s);
   if(s.sinkDrawer){
-    const {boards,low,high}=sinkPlan(s);
-    add('basket-face-1','Фасад LEGRABOX под мойку','front',high-low,W-3,18,0,low,D/2+9,'1111');
-    for(const b of boards)add(b.key,b.name,b.axis,b.w,b.h,16,b.x,b.y,b.z,'0000');
+    const {boards,low,high,stock,frontGap=0}=sinkPlan(s);
+    add('basket-face-1','Фасад '+(stock?'TANDEMBOX':'LEGRABOX')+' под мойку','front',high-low,W-3,18,0,low,D/2+9+frontGap,'1111');
+    for(const b of boards)add(b.key,b.name,b.axis,b.w,b.h,stock??16,b.x,b.y,b.z,'0000');
   }
   for(const basket of basketLayout(s))if(basket.p.attached)
     add('basket-face-'+(basket.index+1),basket.p.mount?'Фасад '+basket.p.series+' '+basket.p.article:'Фасад выдвижной корзины '+(basket.index+1),'front',basket.high-basket.low,W-3,18,0,basket.low,D/2+9,'1111');

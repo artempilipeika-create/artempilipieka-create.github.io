@@ -510,6 +510,33 @@ export class MeshFactory{
     });
   }
   sinkFittings(group,plan,ghost){
+    if(plan.stock){
+      const kit=plan.kits[0].source, outer=plan.kits[0].width/2,inner=plan.clear/2;
+      const paint=kit.finish==='white'?'sinkWhite':kit.finish==='grey'?'sinkGrey':'sinkSteel';
+      const n=kit.length,mid=plan.origin-plan.low+(kit.gap?3:0);
+      // The preview uses a simplified metal envelope. Native fittings are pinned by SHA.
+      const piece=(role,w,h,d,x,y,z,fixed=false)=>{
+        const i=group.children.length;
+        this.box(group,role,w,h,d,x,mid+y,-9-z,null,ghost);
+        for(const m of group.children.slice(i)){
+          Object.assign(m.userData,{visualOnly:true,visualApproximation:true});
+          if(fixed)Object.assign(m.userData,{drawerRail:true,railTravel:0,railClosedZ:m.position.z});
+        }
+      };
+      for(const sign of [-1,1]){
+        piece('sinkSteel',12,32,n-8,sign*(outer-6),33,n/2,true);
+        const railY=kit.face.at(-1)-(kit.gap?3:0);
+        for(const [x,start] of [[outer-22,0],[inner+15,150]]){
+          const d=n-start-8;
+          piece(paint,26,83.6,d,sign*x,51,start+d/2);
+          piece(paint,30,4,d,sign*x,93,start+d/2);
+          piece('sinkSteel',12,14,d-8,sign*x,15,start+d/2);
+        }
+        piece(paint,12,16,n-20,sign*(outer-15.5),railY,(n-20)/2);
+        piece(paint,12,railY-70,16,sign*(outer-15.5),(railY+70)/2,n-16);
+      }
+      return;
+    }
     if(!plan.kits.length||!meshReady(this,sinkGeometry))return;
     const unpack=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0)).buffer;
     for(const {source,x,width} of plan.kits){

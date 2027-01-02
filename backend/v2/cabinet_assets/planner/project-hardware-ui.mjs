@@ -8,7 +8,7 @@ const btn=(label,fn,cls='')=>Object.assign(el('button',label,cls),{type:'button'
 function photo(row){
  if(row.kind==='hinges')return hingePhotoCard(row.sku)?.querySelector('img');
  const img=el('img');
- img.src=row.kind==='drawers'?drawerSeriesPhoto(row.sku):/^(1 |1612)/.test(row.sku)?
+ img.src=row.kind==='sink'?drawerSeriesPhoto('tb-m-w16'):row.kind==='drawers'?drawerSeriesPhoto(row.sku):/^(1 |1612)/.test(row.sku)?
   '/account/planner/drawer-kit-photos/grace-'+row.sku.slice(-2)+'.jpg':fittingPhotoUrl(row.sku);
  img.alt=row.to;return img;
 }

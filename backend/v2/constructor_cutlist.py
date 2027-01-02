@@ -64,9 +64,13 @@ def item_panels(item, geometry):
             from .wardrobe_plinth import notch_note
             extra['productionNote']=notch_note(notch)
         if ident.endswith(':sink-base') and (item.get('assistant_carcass') or {}).get('spec',{}).get('sinkDrawer'):
-            width, depth = sink_cutout(item['blank_length_mm'], item['blank_width_mm'])
+            model = item['assistant_carcass']['spec']['sinkDrawer']['model']
+            width, depth = sink_cutout(item['blank_length_mm'], item['blank_width_mm'], model)
+            wings = (item['blank_length_mm']-width)/2
+            bridge = item['blank_width_mm']-depth
             extra['productionNote'] = (f'П-образный вырез по центру сзади {width:g} × {depth:g} мм. '
-                                       'Боковые полосы 111 мм, перемычка спереди 138 мм.')
+                                       f'Боковые полосы {wings:g} мм, перемычка спереди {bridge:g} мм.'
+                                       + (' Четыре четверти по чертежу БАЗИС.' if model.endswith('18') else ''))
         length,width=item['blank_length_mm'],item['blank_width_mm']
         if trim:=item.get('blank_site_trim'):
             note=f'Подрезать по месту. После монтажа {length:g} × {width:g} мм.'

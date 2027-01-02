@@ -26,7 +26,7 @@ import {KITCHEN_DRAWER_BOARD,KITCHEN_OAK_FRONT} from './kitchen-planning.mjs?v=2
 import {CabinetPreview} from './cabinet-preview.mjs';
 import {framePicker,checkMirror} from './modus-frame-ui.mjs';
 import {frameSetting} from './modus-frame.mjs';
-import {sinkPlan,sinkFinishes,sinkTypes,sinkLengths,sinkSettings} from './sink-drawer.mjs';
+import {sinkPlan,sinkColors,sinkTypes,sinkLengths,sinkSettings} from './sink-drawer.mjs';
 import {fetchDrawerBoardDefaults,fetchThinFloors} from './drawer-board-defaults.mjs';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {hangerCode,hangerBack,hangerProduct} from './cabinet-hangers.mjs';
@@ -863,16 +863,16 @@ export class AIKitchenUI{
       if(!appliedKitchenPull(doorHardware[f.handle]))f.handle='118124';
      });
     sinkKit.parentElement.classList.add('ai-span');
-    if(!basket&&!drawer)grid.append(el('small','LEGRABOX от 600 мм. GEO X для 350, 400 и 450 мм. При необходимости меняется ширина корпуса.'));
+    if(!basket&&!drawer)grid.append(el('small','Ящики Blum от 600 мм. GEO X для 350, 400 и 450 мм. При необходимости меняется ширина корпуса.'));
     if(drawer){
      const q=drawer;
      const change=(k,v)=>{q[k]=v;q.measured=false;const c=this.form.elements.namedItem('sinkMeasured');if(c)c.checked=false;};
      const note=el('small','Сверху выдвижной фасад, снизу две двери. Открывание за профиль Gola.');
      note.className='ai-span';grid.append(note);
-     select('sinkFinish','Цвет LEGRABOX',q.finish,Object.entries(sinkFinishes),v=>{
+     select('sinkFinish','Цвет ящика Blum',q.finish,Object.entries(sinkColors(q.model)).filter(([v])=>sinkLengths({...q,finish:v}).length),v=>{
       change('finish',v);q.guide=0;if(!f.materials.drawer)this.useDrawerBoard(f);
      });
-     select('sinkGuide','Направляющие, мм',q.guide,[[0,'Авто · максимальная длина'],...availableRows(sinkLengths(q).map(n=>[n,n+' мм']),q.guide,n=>sinkPlan({width:f.width,depth:f.depth,height:f.height,sinkDrawer:{...q,guide:n}}),grid)],v=>change('guide',Number(v)));
+     select('sinkGuide','Направляющие, мм',q.guide,[[0,'Авто · максимальная длина'],...availableRows(sinkLengths(q).map(n=>[n,n+' мм'+(q.model.startsWith('tb')?' · 578.'+n+'1M':'')]),q.guide,n=>sinkPlan({width:f.width,depth:f.depth,height:f.height,sinkDrawer:{...q,guide:n}}),grid)],v=>change('guide',Number(v)));
      for(const [k,name,min,max] of [
       ['bowl','Высота чаши от низа столешницы, мм',1,2000],['pipesWidth','Ширина сифона с трубами, мм',1,1200],
       ['pipesDepth','До переднего края труб от задней плоскости корпуса, мм',1,1200],['offset','Смещение от центра, мм (− влево, + вправо)',-600,600],
@@ -2295,7 +2295,8 @@ export class AIKitchenUI{
    if(f.kitchenHood)hoodNote(this.form,b);
    if(report&&b.spec.sinkDrawer){
     const p=sinkPlan(b.spec);
-    report.textContent='Направляющие '+p.nl+' мм. '+(p.cut?'Вырез в дне '+p.cut.cutout_width+' × '+p.cut.cutout_depth+' мм. ':'Дно слева '+p.left+' мм, справа '+p.right+' мм. ')+
+    const kit=p.kits[0].source;
+    report.textContent=(kit.article?kit.article+' · ЛДСП '+kit.stock+' мм · дно '+p.span+' × '+p.boards[0].h+' мм · оси стоек от торца '+kit.pilots.map(n=>n-kit.gap).join(', ')+' мм. '+(kit.gap?'Зазор 2,5 мм. Проверьте вес ящика и синхронизацию. ':''):'')+'Направляющие '+p.nl+' мм. '+(p.cut?'Вырез в дне '+p.cut.cutout_width+' × '+p.cut.cutout_depth+' мм. ':'Дно слева '+p.left+' мм, справа '+p.right+' мм. ')+
      'Свободный проход '+p.clear+' × '+p.zLimit+' мм. Зазоры до труб слева '+p.clearanceLeft+' мм, справа '+p.clearanceRight+' мм.';
    }
    this.measured={spec:b.spec,envelope:b.envelope};

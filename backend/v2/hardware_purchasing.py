@@ -6,7 +6,7 @@ from pathlib import Path
 from .material_prices import hardware_price_key
 from .modus_estimate import MS_PURCHASES
 from .modus_frame_estimate import DIVIDER_RATES
-from .sink_drawers import BLACK_M500_SIDES, KITS as SINK_KITS, sink_purchase_rows
+from .sink_drawers import BLACK_M500_SIDES, KITS as SINK_KITS, TANDEM as TANDEM_SINK, sink_purchase_rows
 
 
 BASE = Path(__file__).parent
@@ -66,7 +66,7 @@ def hardware_catalogue():
     for group in ('boardHinges','hinges','plates'):
         for item in fittings[group]:
             add(item['article'], 'Blum ' + item['article'], 'pcs')
-    for kit in SINK_KITS.values():
+    for kit in (*SINK_KITS.values(), *TANDEM_SINK.values()):
         for item in sink_purchase_rows(kit['hardware']):
             add(item['article'], item['name'], item['unit'])
     for system in {**read('workshop-drawer-kits'), **read('blum-movento')}.values():

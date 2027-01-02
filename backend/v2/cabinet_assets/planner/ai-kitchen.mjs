@@ -285,7 +285,7 @@ export function kitchenSpec(f){
     ...(f.plinthHeight!=null?{heightMm:f.plinthHeight}:{})};
  }
  if(f.sinkDrawer){
-   if(basket||!s.front?.topProfile||f.swing!=='pair')throw Error('Для LEGRABOX под мойку выберите две нижние двери и профиль Gola.');
+   if(basket||!s.front?.topProfile||f.swing!=='pair')throw Error('Для ящика Blum под мойку выберите две нижние двери и профиль Gola.');
    s.sinkDrawer={...f.sinkDrawer};
    sinkPlan(s);
  }

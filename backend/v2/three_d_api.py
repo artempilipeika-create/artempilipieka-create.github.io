@@ -1193,7 +1193,10 @@ class FurnitureItem(StrictModel):
                     raise ValueError('Проверьте дополнительную секцию цоколя под боковой планкой.')
             if l<40 and not toe_end:
                 raise ValueError('Длина заготовки от 40 мм.')
-            if l<(18 if toe_end else 57 if toe_return else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and (t==18 or t==16 and ((drawer_face and drawer_face.wood16) or hettich_wall))):
+            tb_rear = (group and group.spec.sinkDrawer and group.spec.sinkDrawer.model.startswith('tb')
+                       and key in ('sink-left-rear', 'sink-right-rear') and self.blank_axis=='back' and w==84
+                       and t in (16,18) and self.blank_edge_code=='0000' and l==88+(group.spec.width-600)/4)
+            if l<(88 if tb_rear else 18 if toe_end else 57 if toe_return else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and (t==18 or t==16 and ((drawer_face and drawer_face.wood16) or hettich_wall))):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and (t==3 or thin_av or t==4 and drawer_face and drawer_face.floorStock==4)
             if w>1200 and self.blank_axis!='back':
