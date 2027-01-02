@@ -33,6 +33,9 @@ def test_u_cut_matches_bazis_and_correct_handed_parts(code):
         assert board['length']==width-111 and board['width']==depth
         assert f'{289 if width==600 else 439} × {depth-140} мм' in board['productionNote']
         assert '140 мм' in board['productionNote']
+        left,right,bridge = scene['items'][1:4]
+        assert bridge['blank_length_mm'] == (301 if width==600 else 451)
+        assert left['blank_length_mm'] + right['blank_length_mm'] + bridge['blank_length_mm'] == width-36-87
         rows,_ = hardware_for(scene['items'][-1])
         assert sum(r['qty'] for r in rows if r['article'].startswith(kit['article']))==1
         assert sum(r['qty'] for r in rows if r['article'].startswith('ZSF.39A2'))==4

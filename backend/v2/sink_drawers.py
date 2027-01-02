@@ -72,7 +72,7 @@ def sink_plan(width, height, depth, q):
             'sink-base': (lw-75, length-8-kit['stock'], 'horizontal'),
             'sink-left-rear': (wing-12, 84, 'back'),
             'sink-right-rear': (wing-12, 84, 'back'),
-            'sink-bridge': (clear+63, 71, 'back'),
+            'sink-bridge': (lw-75-2*(wing-6), 71, 'back'),
         }, [kit], origin
     span = width - 71
     boards = {}

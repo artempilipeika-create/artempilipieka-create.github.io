@@ -39,7 +39,10 @@ test('TANDEMBOX C and D sink drawers fit the two physical jigs and export the co
   const {s,items,exportModel}=project(k.kind,opts,0,width);
   const plan=sinkPlan(s),wing=width===600?100:175;
   assert.equal(plan.stock,k.stock);assert.equal(plan.frontGap,k.gap);
-  assert.deepEqual(plan.boards.map(b=>[b.w,b.h]),[[width-111,k.length-8-k.stock],[wing-12,84],[wing-12,84],[width===600?277:427,71]]);
+  assert.deepEqual(plan.boards.map(b=>[b.w,b.h]),[[width-111,k.length-8-k.stock],[wing-12,84],[wing-12,84],[width===600?301:451,71]]);
+  const [,left,right,bridge]=plan.boards;
+  assert.equal(left.x+left.w/2,bridge.x-bridge.w/2);
+  assert.equal(right.x-right.w/2,bridge.x+bridge.w/2);
   assert.deepEqual(plan.cut,{cutout_width:width===600?289:439,cutout_offset:0,cutout_depth:k.length-8-k.stock-140});
   assert.equal(items.filter(i=>i.item_id.includes(':sink-')&&i.blank_thickness_mm===k.stock).length,4);
   const doc=await exportModel(),row=doc.items.find(r=>r.sink_kit);

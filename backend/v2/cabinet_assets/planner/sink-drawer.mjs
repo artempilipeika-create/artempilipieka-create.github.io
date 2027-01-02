@@ -52,7 +52,7 @@ export function sinkPlan(s){
   add('base','Дно П-образное TANDEMBOX','horizontal',lw-75,depth,0,base+16-stock,z-depth/2);
   for(const [tag,label,sign] of [['left','слева',-1],['right','справа',1]])
    add(tag+'-rear','Задняя стенка '+label,'back',wing-12,84,sign*(lw-75-wing)/2,base,z-nl+8+stock/2);
-  add('bridge','Передняя перемычка TANDEMBOX','back',spw+63,71,0,base+16,z-150+stock/2);
+  add('bridge','Передняя перемычка TANDEMBOX','back',lw-75-2*(wing-6),71,0,base+16,z-150+stock/2);
   const cut={cutout_width:spw+75,cutout_offset:0,cutout_depth:depth-140};
   return {seam,low,high,origin,left:wing,right:wing,nl,boards,cut,span:lw-75,zLimit,clear:spw,clearanceLeft,clearanceRight,
    stock,frontGap,kits:[{code:codeKey,source:kit,x:0,width:lw,keys:boards.map(b=>b.key)}]};
