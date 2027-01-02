@@ -8,7 +8,7 @@ import {planAksPush} from './wardrobe-push-layout.mjs';
 import {fixedShelfScheme,SHELF_SETBACK,BORED_PUSH_SETBACK} from './shelf-choices.mjs';
 import {updateBlank} from './blanks-model.mjs';
 import pushKit from './wardrobe-push-open.json' with {type:'json'};
-import {requires86,doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
+import {requires86,reinforcedPlate,doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
 import {doorSide,physicalProfiles} from './wardrobe-door-layout.mjs';
 import {splitAt,splitDrawer,levelOf,sectionOf,outerBankSide,returnSide} from './wardrobe-layout.mjs';
@@ -348,7 +348,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  const ownGap=regular?front.reveals?.[key]?.[side]:undefined;
  const split=ownGap!=null?2*ownGap+(meeting===4?1:0):meeting===4?Math.max(4,gaps?.between??4):gaps?.between??meeting;
  const sideGap=fit.factory==='MF 10'?2:ownGap??gaps?.side??1.5;
- const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-split)/2:host.width-sideGap;
+ const overlay=(fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-split)/2:host.width-sideGap)-(fit.relief??0);
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
  if(fit.backGap&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');
  const inset=fit.kind==='inset';
@@ -364,6 +364,8 @@ export function doorHinges(door,items,constraintsOnly=false){
      hostKey.startsWith('divider-')||cargoUpper||host.depth<110||door.width<100))
    throw Error('Для '+fit.article+' нужны наружная стойка и фасад 18 мм, боковой зазор '+String(fit.sideGapMm??1.5).replace('.',',')+' мм и полная глубина стойки.');
  const cupMargin=fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
+ if(fit.maxBore&&(cupMargin<3||cupMargin>fit.maxBore))
+   throw Error('Для '+fit.article+' нужен отступ чашки 3–'+fit.maxBore+' мм. Проверьте зазор и толщину стойки.');
  if((gaps||ownGap!=null)&&fit.kind==='overlay'&&sideGap!==1.5&&(cupMargin<3||cupMargin>7))
    throw Error('Боковой зазор '+sideGap+' мм не подходит для петли '+fit.article+'. Проверьте отступ чашки и толщину стойки.');
  if(!fit.frame&&fit.kind!=='overlay'&&(cupMargin<3||cupMargin>7))throw Error('Эта толщина стойки требует другой планки или присадки PRIME. Проверьте наложение фасада.');
@@ -511,12 +513,13 @@ export function nativeDoorHinges(door,items){
   }
   const plate=blumPlates.find(p=>p.sku===axis.plate_sku&&p.finish===axis.finish);
   if(!plate)throw Error('Не найдена планка Blum '+axis.plate_sku);
+  const source=reinforcedPlate(hingeCatalogue[axis.hinge_variant],plate.sku)??plate;
   const {wardrobe_z1_hinge,...common}=axis;
   const stop=requires86(axis.hinge_variant,axis.plate_sku);
   return [{...axis,wardrobe_blum_part:'hinge',mount_blank_id:axis.joined_panel_id,
     ...(stop?{name:axis.name+' · поставить ограничитель 70T3553 (86°)',production_note:'По одному ограничителю 70T3553 на каждую петлю. Открывание до 86°.'}:{})},
    {...common,name:'Ответная планка Blum '+plate.sku+' · '+door.name,article:plate.sku,
-    wardrobe_blum_part:'plate',mount_blank_id:axis.host_blank_id,source_file:plate.file,source_sha256:plate.sha}];
+    wardrobe_blum_part:'plate',mount_blank_id:axis.host_blank_id,source_file:source.file,source_sha256:source.sha}];
  });
 }
 

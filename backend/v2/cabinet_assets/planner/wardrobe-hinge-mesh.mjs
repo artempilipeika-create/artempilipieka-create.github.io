@@ -6,20 +6,32 @@ import models from './wardrobe-prime-meshes.json' with {type:'json'};
 
 import applicationMeshes from './blum-application-meshes.json' with {type:'json'};
 import z1 from './wardrobe-z1-meshes.json' with {type:'json'};
+import batch0 from './blum-fittings-1-meshes.json' with {type:'json'};
+import batch1 from './blum-fittings-2-meshes.json' with {type:'json'};
+import batch2 from './blum-fittings-3-meshes.json' with {type:'json'};
+import batch3 from './blum-fittings-4-meshes.json' with {type:'json'};
+import batch4 from './blum-fittings-5-meshes.json' with {type:'json'};
+import batch5 from './blum-fittings-6-meshes.json' with {type:'json'};
+import batch6 from './blum-fittings-7-meshes.json' with {type:'json'};
+import batch7 from './blum-fittings-8-meshes.json' with {type:'json'};
+import batch8 from './blum-fittings-9-meshes.json' with {type:'json'};
+import batch9 from './blum-fittings-10-meshes.json' with {type:'json'};
+const blumAssets=[applicationMeshes,batch0,batch1,batch2,batch3,batch4,batch5,batch6,batch7,batch8,batch9];
 const parts=new Map();
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
 export function hingeReady(factory,asset){
  if(parts.has(asset)||asset==='112595')return true;
- for(const source of [cornerMeshes,applicationMeshes]){
+ for(const source of [cornerMeshes,...blumAssets]){
   if(containsMesh(source,asset))return meshReady(factory,source);
  }
  return meshReady(factory,containsMesh(z1,asset,'meshes')?z1:models);
 }
 function hingeParts(asset){
  if(parts.has(asset))return parts.get(asset);
- if(cornerMeshes[asset]||applicationMeshes[asset]){
+ const current=cornerMeshes[asset]??blumAssets.find(source=>source[asset])?.[asset];
+ if(current){
   const mesh={};
-  for(const [role,[v,f]] of Object.entries(cornerMeshes[asset]??applicationMeshes[asset])){
+  for(const [role,[v,f]] of Object.entries(current)){
    mesh[role]={positions:Float32Array.from(new Int16Array(decode(v)),n=>n*.0001),indices:new Uint16Array(decode(f))};
   }
   parts.set(asset,mesh);return mesh;

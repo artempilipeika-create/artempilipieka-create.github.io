@@ -5,6 +5,7 @@ import {requires86,specialApplications,plateFits,applicationHinge,hingeCatalogue
 import {rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {miniHinge,plateBore} from './wardrobe-hinge-layout.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 
 const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
@@ -14,7 +15,7 @@ export function plateControls(section,fit,choose){
  section.append(el('strong','Ответная планка на стойке'));
  options.setAttribute('role','group');options.setAttribute('aria-label','Ответная планка Blum');
  for(const plate of blumPlates.filter(p=>plateFits(fit,p))){
-  const name=(plate.shape==='cross'?'Крестообразная':'Прямая')+' H0 · '+plate.sku+' · '+plate.finish+(plate.fixing==='expando'?' · EXPANDO Ø5 × 12 мм':'');
+  const name=(plate.shape==='cross'?'Крестообразная':'Прямая')+' H'+plate.height+' · '+plate.sku+' · '+plate.finish+' · '+plateBore(plate);
   const card=button('',()=>choose(plate.sku)),figure=el('figure'),img=el('img');
   card.dataset.plateArticle=plate.sku;card.setAttribute('aria-pressed',String(plate.sku===current.sku));
   figure.className='fitting-card';img.src=plate.photo;img.alt=name;img.loading='lazy';
@@ -150,7 +151,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   if(rowFrontMode(f.swing)&&kind!=='inset'&&kind!==(rowInnerHinge(f,key)?'half':'overlay'))continue;
   const next=chooseHinge(kind,current.push,product.brand==='Blum'?current.article:({overlay:'112595',half:'112644',inset:'112650'})[kind]);
   const tab=button(label,()=>{
-   if(next&&product.kind!==kind){set({article:next.article,...(current.push?{push:current.push}:{}),...(current.plate&&current.plate!=='173L6100'?{plate:current.plate}:{})});}
+   if(next&&product.kind!==kind){set({article:next.article,...(current.push?{push:current.push}:{}),...(current.plate&&next.brand==='Blum'&&plateFits(next,{sku:current.plate,finish:next.finish})?{plate:current.plate}:{})});}
   });
   tab.dataset.hingeKind=kind;tab.setAttribute('aria-pressed',String(product.kind===kind));
   if(!next||kind==='half'&&s.sections<2)continue;
@@ -169,10 +170,16 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  if(mounted&&s.sections>1&&!row&&!f.coverage){
   const axes=dividerAxes(s);ui.select(section,'Общая стойка',axes.map((x,i)=>[i,'Перегородка '+(i+1)+' · '+x+' мм от левого края']),middleDivider(s).index,v=>{f.hingeDivider=Number(v);ui.changed(true);});
  }
- section.append(el('small',product.kind==='inset'?'По 1,5 мм между фасадом и стойками, глубина от переднего торца до лица двери.':
-  product.kind==='half'?'Петли на перегородке '+(row?Number(mountKey(s,key).slice(8))+1:middleDivider(s).index+1)+' · заход '+((s.thickness-meetingGap(f,key,s))/2)+' мм.':
-  'Петли на '+(side==='left'?'левой':'правой')+' боковине · заход '+(s.thickness-1.5)+' мм.'));
+ section.append(el('small',product.kind==='inset'&&product.mini?'Со стороны петли зазор 3,5 мм, по остальным краям 1,5 мм.':product.kind==='inset'?'По 1,5 мм между фасадом и стойками, глубина от переднего торца до лица двери.':
+  product.kind==='half'?'Петли на перегородке '+(row?Number(mountKey(s,key).slice(8))+1:middleDivider(s).index+1)+' · заход '+((s.thickness-meetingGap(f,key,s))/2-(product.relief??0))+' мм.':
+  'Петли на '+(side==='left'?'левой':'правой')+' боковине · заход '+(s.thickness-(s.facadeGaps?.side??1.5)-(product.relief??0))+' мм.'));
  if(s.sections<2)section.append(el('small','Для полунакладной петли добавьте перегородку в разделе «Полки».'));
+ if(product.mini){
+  const label=el('label','Ширина стойки рамки, мм'),input=el('input');
+  Object.assign(input,{type:'number',min:35,max:600,step:1,required:true,value:current.railWidth??''});
+  input.onchange=()=>{if(input.reportValidity())set({...current,railWidth:input.valueAsNumber});};
+  label.append(input);section.append(label,el('small','MINI 94° · Ø26 × 12,5 мм. На ширине 35 мм и более нужно сплошное основание.'));
+ }
  if(product.brand==='Blum'&&product.kind==='overlay'&&!product.frame&&!current.push){
   const automatic=applicationHinge({...s,front:f},key);
   const pick=(title,choices,value,fn)=>{
@@ -191,7 +198,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    ['manual','Выбрать петлю вручную'],['mini','Узкая рамка · MINI Ø26'],
    ['glass','Стекло без рамки · CRISTALLO'],['mirror','Зеркало · CRISTALLO'],
    ['thin','Тонкий фасад · EXPANDO T'],['fold','Складные двери · 60°']
-  ],special?.kind??(current.article==='71T0550'?'mini':current.manual||!['71B3550','71B7550'].includes(current.article)?'manual':'auto'),kind=>{
+  ],special?.kind??(miniHinge(current.article)?'mini':current.manual||!['71B3550','71B7550'].includes(current.article)?'manual':'auto'),kind=>{
    if(kind==='auto')return set({article:automatic,...(automatic==='71B7550'?{automatic:true}:{})});
    if(kind==='manual')return set({article:current.article,manual:true});
    if(kind==='mini')return set({article:'71T0550',manual:true});
@@ -240,9 +247,9 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    section.append(el('p',detail[special.kind]),el('small','Эскиз для предварительной сметы. Выпуск заблокирован до проверки фасада и присадки.'));
    return;
   }
-  if(current.article==='71T0550'){
+  if(miniHinge(current.article)){
    measure('Ширина стойки рамки, мм',current.railWidth,railWidth=>set({...current,railWidth}));
-   section.append(el('small','MINI 94° · 71T0550 · чашка Ø26 × 12,5 мм. Требуется сплошное основание в зоне крепления.'));
+   section.append(el('small','MINI 94° · '+current.article+' · чашка Ø26 × 12,5 мм. Требуется сплошное основание в зоне крепления.'));
   }
   function accessory(label,prop){
    const wrap=el('label',label),input=el('input');input.type='checkbox';input.checked=Boolean(current[prop]);
@@ -260,7 +267,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   const value=candidate(fit);
   const next=hingeProduct({...f,hinges:{...f.hinges,[key]:value}},key);
   const describe=h=>[hingeBrand(h),h.article,h.angle?h.angle+'°':'',h.plate?.sku?'планка '+h.plate.sku:h.mountPlate||'',h.drillLabel].filter(Boolean).join(' · ');
-  return [fit.article,hingeBrand(fit)+' · '+fit.series+' · '+fit.article+' · '+closingNames[fit.closing],()=>{
+  return [fit.article,hingeBrand(fit)+' · '+fit.series+' · '+fit.article+(fit.searchSku?' / '+fit.searchSku:'')+' · '+closingNames[fit.closing],()=>{
    if(current.article===fit.article||confirm('Заменить петлю и пересчитать присадку?\n'+describe(product)+' → '+describe(next)))pick(fit);
   },{brand:hingeBrand(fit),kind:'Петли'}];
  }));
@@ -271,7 +278,10 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   card.setAttribute('aria-pressed',String(fit.article===current.article));card.append(hingePhotoCard(fit.article));options.append(card);
  }
  section.append(options);
- if(product.plate)plateControls(section,product,plate=>set({...current,plate}));
+ if(product.fridge)section.append(el('small','Только для фасада встроенного холодильника с планкой 194K6100E. Проверьте зазор по паспорту прибора.'));
+ if(product.plate)plateControls(section,product,plate=>set({...current,plate,manual:true}));
+ if(product.relief)section.append(el('small','Отступ со стороны петли увеличен на '+product.relief+' мм. Ширина фасада пересчитана.'));
+ if(product.widePlate)section.append(el('small','Усиленное крепление планки · три самореза. Оси 20 / 42,5 / 52 мм.'));
  if(requires86(current.article,current.plate))section.append(el('small','На общей стойке добавлен ограничитель 70T3553 на каждую петлю. Открывание до 86°.'));
  const other=key.replace(/(left|right)$/,nominalSide(key)==='left'?'right':'left');
  if(activeLeafKeys(f).includes(other)&&(!rowFrontMode(f.swing)||product.kind===hingeProduct(f,other).kind)){

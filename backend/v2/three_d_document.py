@@ -101,7 +101,7 @@ def _blum_hardware(fit, plate_sku, quantity, setting=None):
     plate=BLUM_PLATES[(sku,fit['finish'])]
     shape='Прямая' if plate['shape']=='straight' else 'Крестообразная'
     rows = [_row(f"Петля Blum {fit['series']} {fit['angle']}° {kind} {closing} · {fit['finish']}",quantity,'pcs',fit['sku']),
-            _row(f"{shape} ответная планка Blum H0 · {fit['finish']}",quantity,'pcs',sku)]
+            _row(f"{shape} ответная планка Blum H{plate['height']} · {fit['finish']}",quantity,'pcs',sku)]
     if setting.get('cover'):
         cap='70T7504' if fit['article']=='71B7550' else '70T3504'
         rows.append(_row('Заглушка чашки Blum · никель',quantity,'pcs',cap))

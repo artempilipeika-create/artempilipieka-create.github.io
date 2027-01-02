@@ -34,12 +34,12 @@ def hinge_release_error(spec):
                 'thin':'EXPANDO T · подтвердите материал, толщину и карту обработки тонкого фасада.',
                 'fold':'Складная дверь · проверьте две створки, основную петлю и межфасадную присадку.',
             }[kind]
-        if setting['article']=='71T0550':
+        if setting['article'] in ('71T0550','71T0650','71T0750'):
             width=setting.get('railWidth')
             if not width:
                 return 'MINI · укажите ширину сплошной стойки рамки.'
             # Distances from inside support face measured on the pinned 71T0550.
-            required=spec['thickness']-1.5+18
+            required=spec['thickness']-1.5+18 if setting['article']=='71T0550' else 35
             if width<required:
                 return f'MINI · до габарита чашки не хватает {required-width:g} мм. Расширьте стойку.'
     return None

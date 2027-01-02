@@ -76,7 +76,7 @@ export function mountingMarks(items){
     }
     for(const [dz,dy] of fit.plate?.pilots??[]){
      const delta=worldPoint({x:0,z:-dz},h.rotation);
-     add(h.host_blank_id,{x:h.position.x+delta.x,y:h.position.y+dy,z:h.position.z+delta.z},'планка петли '+fit.plate.sku,1);
+     add(h.host_blank_id,{x:h.position.x+delta.x,y:h.position.y+dy,z:h.position.z+delta.z},'планка петли '+fit.plate.sku,(fit.plate.pilotDiameter??2)/2);
     }
    }
   }catch{unchecked.add('петли');}

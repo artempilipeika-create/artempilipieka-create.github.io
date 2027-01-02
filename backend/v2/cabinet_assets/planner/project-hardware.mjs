@@ -1,6 +1,6 @@
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout,plateFits,blumPlates,requires86} from './wardrobe-hinge-layout.mjs';
+import {hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout,plateFits,blumPlates,plateBore,miniHinge,requires86} from './wardrobe-hinge-layout.mjs';
 import {fittings} from './shelf-choices.mjs';
 import {metalDrawerSystems,fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import {drawerMaker} from './drawer-system-cards.mjs';
@@ -23,7 +23,7 @@ const drawerCodes=kit=>[...new Set(kitSearchCodes({kit}).map(digits))];
 const selections=(brand,code,list,old)=>list.filter(v=>!code||v.codes.includes(exact(code)))
  .sort((a,b)=>a.score-b.score||a.key.localeCompare(b.key)).find(v=>v.key!==old);
 export function articleOptions(kind,brand){
- if(kind==='hinges')return Object.values(hingeCatalogue).filter(h=>hingeBrand(h)===brand&&!h.frame&&h.kind!=='blind'&&h.article!=='71T0550').map(h=>[h.article,h.series]);
+ if(kind==='hinges')return Object.values(hingeCatalogue).filter(h=>hingeBrand(h)===brand&&!h.frame&&h.kind!=='blind'&&!miniHinge(h.article)&&!h.fridge).map(h=>[h.article,[h.series,h.angle?h.angle+'°':'',h.searchSku].filter(Boolean).join(' · ')]);
  if(kind==='glass')return fittings.filter(h=>h.kind==='glass'&&h.sizes.length&&glassBrand(h)===brand).map(h=>[h.article,h.name+' · '+h.finish]);
  const out=new Map();
  for(const [key,p] of Object.entries(metalDrawerSystems))if(drawerMaker(key)===brand&&!p.shelf)
@@ -31,9 +31,14 @@ export function articleOptions(kind,brand){
    for(const sku of drawerCodes(kit))out.set(sku,(p.box?p.series+' · ':p.stock===18?sku.slice(0,4)+' · ':'')+kit.length+' мм'+(/^770[MCF]/.test(sku)?' · LEGRABOX · царга '+sku[3]:''));
  return [...out].sort(([a],[b])=>a.localeCompare(b));
 }
-export const projectPlates=blumPlates.filter(p=>p.sku!=='173L6100');
+export const projectPlates=blumPlates.filter(p=>!['173L6100','194K6100E'].includes(p.sku));
 function drillText(next){
  const plate=next.plate;
+ if(plate&&(next.maxBore||plate.file.startsWith('MF131_'))){
+  const pos=plate.shape==='cross'?'37 мм, шаг 32 мм':plate.pilots.map(p=>String(p[0]).replace('.',',')).join(' / ')+' мм';
+  return (next.drillLabel??'Чашка Ø35 × 13 мм · шаг 45 мм')+
+   ' · '+plate.sku+' H'+plate.height+' · '+plateBore(plate)+' · '+pos+(next.kind==='inset'?' от монтажной базы':' от передней кромки');
+ }
  if(!plate||!/^71B3[567][59]0$/.test(next.sku))return next.drillLabel||'Присадка чашки и планки по монтажному комплекту';
  const points=plate.shape==='cross'?'37 мм от передней кромки, шаг 32 мм':'20 и 52 мм от передней кромки';
  return (next.fixing==='inserta'?next.drillLabel:'Чашка Ø35 × 13 мм · два отверстия Ø2 × 10 мм · шаг 45 мм')+
@@ -42,6 +47,7 @@ function drillText(next){
 }
 function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
  const target=brand==='Blum'?exact(wantedPlate):'';
+ if(brand==='Blum'&&code)code=Object.values(hingeCatalogue).find(q=>q.searchSku&&q.searchSku===exact(code))?.article??code;
  const f=s.front;
  for(const key of new Set(built.hingeLocations.map(h=>h.key))){
   const h=settingFor(f,key),p=hingeProduct(f,key);
@@ -51,13 +57,13 @@ function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
   if(target&&!code&&hingeBrand(p)!=='Blum'){
    skip.push(title+' · для смены марки укажите также артикул петли Blum.');continue;
   }
-  if(h.special||h.modusFrame||h.cover||h.limiter||h.railWidth||p.frame||p.factory||p.kind==='blind'||p.article==='71T0550'){
+  if(h.special||h.modusFrame||h.cover||h.limiter||h.railWidth||p.frame||p.factory||p.kind==='blind'||miniHinge(p.article)||p.fridge){
    skip.push(title+' · специальное крепление или аксессуар, нужен ручной подбор.');continue;
   }
   const pullout=internalPullout(s,key);
   const options=Object.values(hingeCatalogue).filter(q=>hingeBrand(q)===brand&&!q.frame&&q.kind===p.kind&&
-    compatibleHinge(q,h.push)&&q.closing===p.closing&&q.article!=='71T0550'&&
-    (!(pullout||p.angle>=150)||q.angle>=150)&&(!q.sideGapMm||s.facadeGaps?.side===q.sideGapMm))
+    compatibleHinge(q,h.push)&&(q.closing===p.closing||code&&brand==='Blum'&&!h.push)&&!miniHinge(q.article)&&!q.fridge&&
+    (!pullout||q.zeroProtrusion||q.article==='71T6550')&&(!(p.angle>=150)||q.angle>=150||code&&!pullout)&&(!q.sideGapMm||s.facadeGaps?.side===q.sideGapMm))
     .map(q=>({key:q.article,codes:[q.article],score:(q.angle>=150&&!pullout&&!(p.angle>=150)?1000:0)+
       (p.fixing===q.fixing?0:30)+Math.abs((p.angle||110)-(q.angle||110))+(q.finish==='ONS'?50:0)+(q.defaultPlate?5:0)}));
   const match=keep?{key:p.article}:selections(brand,code,options,p.article);
@@ -66,7 +72,7 @@ function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
   const fit=hingeCatalogue[match.key];
   const choice=target||plate;
   const compatible=choice&&brand==='Blum'&&blumPlates.find(q=>
-   (exact(q.sku)===exact(choice)||exact(q.article)===exact(choice))&&plateFits(fit,q));
+   (exact(q.sku)===exact(choice)||exact(q.article)===exact(choice)||q.searchSku===exact(choice))&&plateFits(fit,q));
   if((target||plate&&brand==='Blum')&&!compatible){
    skip.push(title+' · '+fit.article+' и '+choice+' несовместимы по креплению или отделке.');continue;
   }
@@ -186,7 +192,13 @@ function verify(before,after,rows,parts,old){
  for(const r of rows){
   if(r.kind==='hinges'){
    const axes=built.hingeLocations.filter(x=>x.key===r.key);
-   if(!axes.length||axes.some(x=>x.article!==r.sku)||r.plate&&hingeProduct(after.spec.front,r.key).plate?.article!==r.plate)throw Error('Перепроверьте выбор петли и её оси.');
+   const id=before.group_id+':'+r.key,prev=old.find(p=>p.item_id===id),leaf=parts.find(p=>p.item_id===id);
+   if(!prev||!leaf)throw Error('Не удалось сверить размеры фасада.');
+   if(leaf.width!==prev.width||leaf.height!==prev.height){
+    if(prev.blank_machining?.length||prev.blank_cutouts?.length)throw Error('Проверьте ручную обработку фасада перед изменением размеров.');
+    r.note+=' · фасад '+prev.width+' × '+prev.height+' → '+leaf.width+' × '+leaf.height+' мм';
+   }
+   if(!axes.length||axes.some(x=>x.article!==(hingeCatalogue[r.sku].sku??r.sku))||settingFor(after.spec.front,r.key).article!==r.sku||r.plate&&hingeProduct(after.spec.front,r.key).plate?.article!==r.plate)throw Error('Перепроверьте выбор петли и её оси.');
   }
   if(r.kind==='sink'){
    const sink=sinkPlan(after.spec);

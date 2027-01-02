@@ -340,7 +340,7 @@ def align_native(native, rows, scene, quote):
     # renumbering can replace them with sequential integers from local preferences.
     native['hierarchical_positions'] = False
     if native.get('minimum_importer') not in ('9.9.92', '9.9.93', '9.9.94', '9.9.95', '9.9.96', '9.9.97', '9.9.98', '9.9.99', '9.9.100', '9.9.101', '9.9.102', '9.9.104',
-                                              '9.9.115', '9.9.118', '9.9.119', '9.9.120', '9.9.122', '9.9.123', '9.9.125', '9.9.127', '9.9.128', '9.9.129', '9.9.130'):
+                                              '9.9.115', '9.9.118', '9.9.119', '9.9.120', '9.9.122', '9.9.123', '9.9.125', '9.9.127', '9.9.128', '9.9.129', '9.9.130', '9.9.131'):
         native['minimum_importer'] = RELEASE_IMPORTER
     native['production_release'] = {
         'quote_number':quote['number'], 'project_version':quote['snapshot']['project_version'],

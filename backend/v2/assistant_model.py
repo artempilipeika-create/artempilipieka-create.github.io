@@ -581,7 +581,7 @@ class DoorHingeSetting(StrictModel):
     railWidth: int | None = Field(default=None,ge=1,le=600,strict=True,exclude_if=lambda v:v is None)
     cover: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
     limiter: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
-    plate: Literal['175H3100','173H7100','173L6100','174H7100E','177H3100E'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    plate: str | None = Field(default=None,min_length=5,max_length=24,exclude_if=lambda v:v is None)
     recess: int | None = Field(default=None,ge=0,le=1140,strict=True,exclude_if=lambda v:v is None)
     central: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     push: DoorPushSetting | Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -603,15 +603,17 @@ class DoorHingeSetting(StrictModel):
         if not product:raise ValueError('Выберите петлю из каталога для этого фасада.')
         if self.special and (self.article!='71B3550' or self.push or self.plate or self.cover or self.limiter):
             raise ValueError('Специальный фасад требует отдельной схемы петель.')
-        if self.railWidth and self.article!='71T0550':
+        if self.railWidth and self.article not in ('71T0550','71T0650','71T0750'):
             raise ValueError('Ширина рамки задаётся для MINI.')
         if self.cover and self.article not in ('71B3550','71B7550') or self.limiter and self.article!='71B7550':
             raise ValueError('Аксессуары не подходят к петле.')
-        if self.plate and (self.plate=='173L6100') != (self.article=='71T0550'):
+        if self.plate and (self.plate=='173L6100') != (self.article in ('71T0550','71T0650','71T0750')):
             raise ValueError('Проверьте планку для MINI.')
         if self.plate in ('174H7100E','177H3100E') and (product.get('sku') not in
                 ('71B3550','71B3650','71B3750','71B3590','71B3690','71B3790') or self.special or self.modusFrame):
             raise ValueError('Планки EXPANDO H0 проверены с CLIP top BLUMOTION 110° для плитного фасада.')
+        if self.plate and self.plate not in BLUM_APPLICATIONS['mounts'].get(self.article, ('175H3100','173H7100')):
+            raise ValueError('Планка не подходит к выбранной петле по серии, наложению или отделке.')
         if self.plate and (product['kind']=='blind' or (self.plate,product.get('finish')) not in BLUM_PLATES):
             raise ValueError('Выберите ответную планку Blum в отделке петли.')
         if (self.recess is not None or self.central) and product['kind']!='inset':

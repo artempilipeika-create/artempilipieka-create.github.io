@@ -3,7 +3,7 @@ import {angleLimit,clearanceSession,drawerStroke,leafKey,slidingKey,viewingDoor}
 import {doorHinges,doorPush,foldingAxes} from './wardrobe-hinges.mjs';
 import {planLoftHardware} from './kitchen-loft-hardware.mjs';
 import {isVento} from './vento-preview.mjs';
-import {hingeProduct,settingFor,productionFront} from './wardrobe-hinge-layout.mjs';
+import {hingeProduct,settingFor,productionFront,miniHinge} from './wardrobe-hinge-layout.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {nativeCarcassJoints} from './carcass-joints.mjs';
 import {nativeShelfSupports} from './sekura.mjs';
@@ -26,9 +26,9 @@ export function applicationError(setting,s){
    mirror:'CRISTALLO · подтвердите покрытие зеркала и клеевые площадки.',
    fold:'Складные двери · проверьте обе створки, основную петлю и межфасадную присадку.'}[v.kind];
  }
- if(setting.article==='71T0550'){
+ if(miniHinge(setting.article)){
   if(!setting.railWidth)return 'MINI · укажите ширину сплошной стойки рамки.';
-  const span=s.thickness-1.5+18;
+  const span=setting.article==='71T0550'?s.thickness-1.5+18:35;
   if(setting.railWidth<span)return 'MINI · до габарита чашки не хватает '+mm(span-setting.railWidth)+'. Расширьте стойку до '+mm(span)+' или больше.';
  }
  return '';
@@ -152,9 +152,11 @@ export function hardwareReadiness(scene,entries=null){
       s.drawerBanks?.some(bank=>bank?.kind==='internal');
      // A wall can limit the usable angle of a plain swing door. A pullout
      // needs a free path through the opening, checked again with the door in place.
-     const blocks=degrees<=0||((needsTravel||wall==null)&&degrees<Math.min(90,limit)-.1);
+     const blockedArm=fit.maxBore&&fit.kind==='half'&&wall==null;
+     const blocks=blockedArm||degrees<=0||((needsTravel||wall==null)&&degrees<Math.min(90,limit)-.1);
      const msg=(leaf.blank_front_frame&&leaf.blank_front_frame!=='Z1'?result.contact.moving+' · ':'')+'Открывание до '+String(degrees).replace('.',',')+'° из '+limit+'° · '+result.contact.obstacle+'. ';
-     const detail=wall>0?'Для полного угла добавьте со стороны стены '+mm(wall)+' или смените сторону открывания.':
+     const detail=blockedArm?'Для полного хода полунакладной петли оставьте соседнюю секцию открытой или выберите другое крепление.':
+      wall>0?'Для полного угла добавьте со стороны стены '+mm(wall)+' или смените сторону открывания.':
       blocks?'Проверьте положение препятствия, ручку и сторону открывания.':'Проверьте ограничитель угла или измените сторону открывания.';
      add(leaf,'swing',msg+detail,blocks?'error':'warning');
     }

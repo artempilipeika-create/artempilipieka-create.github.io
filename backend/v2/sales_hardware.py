@@ -91,8 +91,11 @@ def purchasing_rows(item, rows):
             continue
         fit = DOOR_HINGES.get(code,{})
         if (fit.get('brand')=='Blum' and not fit.get('frame') and fit.get('fixing')=='screw'
-                or code in ('173L6130','173L6100','175H3100','173H7100','175H3100-ONS','173H7100-ONS','79T8500')):
+                or code in ('173L6130','173L6100','175H3100','173H7100','175H3100-ONS','173H7100-ONS','79T8500',
+                            '193L6100','175H3130','175H3130-ONS','173H7130','173H7130-ONS')):
             screws += 2*row['qty']
+        if fit.get('widePlate'):
+            screws += row['qty']
     if screws:
         rows.append(dict(name='Саморез 3,5×16 мм · петли и планки Blum',qty=screws,unit='pcs',
                          article='20646',hinge_fasteners=True))

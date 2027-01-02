@@ -47,14 +47,14 @@ export function showProjectHardware(app){
   area.append(label,maker,sku,options);fields.append(area);
  }
  const plateArea=el('div'),plateLabel=el('label','Ответная планка Blum'),plate=el('input'),plateOptions=el('datalist');
- plateLabel.htmlFor=plate.id='mh-plate';plate.type='search';plate.placeholder='Артикул H0';
+ plateLabel.htmlFor=plate.id='mh-plate';plate.type='search';plate.placeholder='Артикул планки';
  plate.setAttribute('aria-label','Ответная планка Blum · артикул');
  plateOptions.id='mh-plate-codes';plate.setAttribute('list',plateOptions.id);
  for(const p of projectPlates.filter(p=>p.finish==='NI')){
-  const name=(p.shape==='cross'?'Крестообразная':'Прямая')+' · '+(p.fixing==='expando'?'EXPANDO Ø5 × 12':'саморезы');
+  const name=(p.shape==='cross'?'Крестообразная':'Прямая')+' H'+p.height+' · '+(p.fixing==='expando'?'EXPANDO Ø5 × 12':p.fixing==='euro'?'евровинт Ø5 × 12':'саморезы')+(p.searchSku?' · '+p.searchSku:'');
   plateOptions.append(new Option(name,p.sku));
  }
- plateArea.append(plateLabel,el('small','H0 · без артикула петли меняется только планка'),plate,plateOptions);
+ plateArea.append(plateLabel,el('small','Без артикула петли меняется только планка. Высота планки влияет на ширину фасада.'),plate,plateOptions);
  makers.hinges.parentElement.after(plateArea);
  const togglePlate=()=>{plateArea.style.display=makers.hinges.value==='Blum'?'':'none';if(makers.hinges.value!=='Blum')plate.value=''};
  makers.hinges.addEventListener('change',togglePlate);togglePlate();plate.oninput=reset;

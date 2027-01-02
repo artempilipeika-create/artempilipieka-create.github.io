@@ -197,7 +197,7 @@ def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
     assert sum(r[9] == 'box-sink' for r in blocked) == 47
     assert not any(r[9] == 'box-length' for r in blocked)
     clips = [r for r in rows if len(r)==10 and r[9].startswith('clip-')]
-    assert len(clips) == 16 and len({r[9] for r in clips}) == 16
+    assert len(clips) == 66 and len({r[9] for r in clips}) == 66
     ready = [r for r in rows if len(r)==10 and r[8] and not r[9].startswith('clip-')]
     assert len(ready) == 834
     assert len(ready) + len(blocked) == 918

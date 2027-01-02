@@ -132,7 +132,15 @@ function bandLeaves(f,row,swing,a,b,low,high,center){
 }
 import {leafFloorGap} from './plinth-options.mjs';
 export function baseWardrobeDoors(s,banks=[]){
- const doors=fitGaps(s,initialLeaves(s,banks));
+ // A raised plate translates the hinge, including its cup, towards the opening.
+ // Apply this after the user's reveals so their reference edges remain unchanged.
+ const doors=fitGaps(s,initialLeaves(s,banks)).map(d=>{
+  if(!s.front?.hinges?.[d.key])return d;
+  const relief=hingeProduct(s.front,d.key).relief;
+  if(!relief)return d;
+  if(d.width-relief<100)throw Error('Для этой планки нужна более широкая створка.');
+  return {...d,left:d.left+(d.side==='left'?relief:0),width:d.width-relief};
+ });
  const gap=s.feet?.floorGap;
  if(gap!=null&&(!Number.isInteger(gap)||gap<1||gap>footHeight(s)))
   throw Error('Укажите зазор от пола от 1 до '+footHeight(s)+' мм.');

@@ -14,11 +14,13 @@ export const requires86=(article,plate)=>article==='71B3690'||
  (['71B3650','71B3650-ONS'].includes(article)&&['174H7100E','177H3100E'].includes(plate));
 export const specialApplications=applications.special;
 export const blumPlates=[...z1.plates,...applications.plates];
+export const miniHinge=sku=>['71T0550','71T0650','71T0750'].includes(sku);
 export const plateFits=(fit,plate)=>plate.finish===fit.finish&&
- (fit.article==='71T0550'?plate.sku==='173L6100':plate.sku!=='173L6100')&&
- (!['174H7100E','177H3100E'].includes(plate.sku)||
-  ['71B3550','71B3650','71B3750','71B3590','71B3690','71B3790'].includes(fit.sku)&&
-  blumPlates.some(p=>p.sku===plate.sku&&p.finish===fit.finish));
+ (applications.mounts[fit.article]??['173H7100','175H3100']).includes(plate.sku)&&
+ blumPlates.some(p=>p.sku===plate.sku&&p.finish===plate.finish);
+export const reinforcedPlate=(fit,sku)=>sku==='175H3100'&&fit?.widePlate?applications.widePlates[fit.finish]:null;
+export const plateBore=plate=>(plate.fixing==='expando'?'EXPANDO ':plate.fixing==='euro'?'евровинт ':'саморез ')+
+ 'Ø'+(plate.pilotDiameter??2)+' × '+(plate.pilotDepth??10)+' мм';
 export function internalPullout(s,key){
  const side=installedSide(s.front,key);
  const section=side==='right'?s.sections-1:0;
@@ -52,9 +54,13 @@ export function withMountingPlate(fit,selection){
  }
  if(hingeBrand(fit)!=='Blum')return fit;
  const sku=selection??fit.defaultPlate??(fit.frame?'175H3100':'173H7100');
- const plate=blumPlates.find(p=>p.sku===sku&&plateFits(fit,p));
- if(!plate)throw Error('Для петли Blum выберите планку H0 в отделке петли.');
- return {...fit,plate,plateSpan:plate.plateSpan,plateReach:plate.plateReach,plateDepth:plate.plateDepth};
+ const standard=blumPlates.find(p=>p.sku===sku&&plateFits(fit,p));
+ if(!standard)throw Error('Выберите совместимую планку для '+fit.article+' в отделке '+fit.finish+'.');
+ const plate={...standard,...reinforcedPlate(fit,sku)},spacing=plate.height;
+ const [reach,low,high]=fit.armSpan;
+ return {...fit,plate,plateSpan:plate.plateSpan,plateReach:plate.plateReach,plateDepth:plate.plateDepth,
+  armSpan:[reach+spacing,low,high],cupReach:fit.cupReach+spacing,cupFromHostMm:fit.cupFromHostMm+spacing,
+  relief:spacing+(fit.extraReveal??0)};
 }
 export const closingNames={standard:'с пружиной',soft:'с доводчиком',springless:'без пружины',reverse:'с пружиной обратного действия'};
 export const doorPushGap=2;
@@ -104,7 +110,7 @@ export function chooseHinge(kind,push,preferred,frame=hingeCatalogue[preferred]?
  const current=hingeCatalogue[preferred];
  if(hingeBrand(current)===brand&&current?.kind===kind&&(current.frame??'board')===frame&&compatibleHinge(current,push))return current;
  const score=p=>Number(Boolean(p.defaultPlate))*16+Number(p.fixing!==(current?.fixing??'screw'))*8+Number(p.closing!==(push?'springless':current?.closing??'soft'))*4+Number(p.series!==current?.series)*2+Number(p.finish==='ONS');
- return Object.values(hingeCatalogue).filter(p=>hingeBrand(p)===brand&&(p.frame??'board')===frame&&p.kind===kind&&compatibleHinge(p,push))
+ return Object.values(hingeCatalogue).filter(p=>!p.fridge&&!p.mini&&hingeBrand(p)===brand&&(p.frame??'board')===frame&&p.kind===kind&&compatibleHinge(p,push))
   .sort((a,b)=>score(a)-score(b)||a.article.localeCompare(b.article))[0];
 }
 export function settingFor(front,key){
