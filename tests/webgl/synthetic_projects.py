@@ -46,6 +46,11 @@ class SyntheticProjects:
             if 'summary=true' in req.url:
                 rows=[{**{k:v for k,v in row.items() if k!='scene'},
                        'has_items':bool(row['scene']['items'])} for row in rows]
+                if 'desk=true' in req.url:
+                    for row in rows:
+                        cover=self.covers.get(row['project_id'])
+                        if cover and cover[0]==row['version']:
+                            row['cover']={'ready':True,'preset':'auto','alternate':bool(cover[2]),'favorite':False}
             result={'items':rows}
         elif path==base and method=='POST':
             data=json.loads(req.post_data);pid=str(uuid4())
