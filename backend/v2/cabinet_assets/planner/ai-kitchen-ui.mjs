@@ -1314,9 +1314,9 @@ export class AIKitchenUI{
     });
     const fit=cornerHinges.find(p=>p.article===selected.value);
     const link=el('a');link.className='kitchen-current-product';link.href=fit.supplier;link.target='_blank';link.rel='noopener';
-    const card=productCard('/account/planner/shelf-images/'+fit.article+'.webp',fit.label+' · '+fit.article);
+    const card=productCard(fit.photo??'/account/planner/shelf-images/'+fit.article+'.webp',fit.label+' · '+fit.article);
     card.querySelector('img').loading='eager';link.append(card);grid.append(link);
-    grid.append(el('p','Чашка на угловой двери, ответная планка на внутренней стороне фальшпланки.'));
+    grid.append(el('p','Чашка на угловой двери, ответная планка на внутренней стороне фальшпланки.'+(fit.drillLabel?' '+fit.drillLabel:'')+(fit.finish==='ONS'?' Петля чёрная, планка никель.':'')));
    }else if(f.id==='tall-cargo'){
     grid.append(el('p',f.workshop.cargoMode==='shelf'?'Накладные петли верхнего фасада.':'Колонна движется по верхней и нижней направляющим.'));
    }else if(hasDoors&&!basket?.attached){

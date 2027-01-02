@@ -1,6 +1,6 @@
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout,plateFits,blumPlates,plateBore,miniHinge,requires86} from './wardrobe-hinge-layout.mjs';
+import {thinVariants,hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout,plateFits,blumPlates,plateBore,miniHinge,requires86} from './wardrobe-hinge-layout.mjs';
 import {fittings} from './shelf-choices.mjs';
 import {metalDrawerSystems,fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import {drawerMaker} from './drawer-system-cards.mjs';
@@ -23,7 +23,12 @@ const drawerCodes=kit=>[...new Set(kitSearchCodes({kit}).map(digits))];
 const selections=(brand,code,list,old)=>list.filter(v=>!code||v.codes.includes(exact(code)))
  .sort((a,b)=>a.score-b.score||a.key.localeCompare(b.key)).find(v=>v.key!==old);
 export function articleOptions(kind,brand){
- if(kind==='hinges')return Object.values(hingeCatalogue).filter(h=>hingeBrand(h)===brand&&!h.frame&&h.kind!=='blind'&&!miniHinge(h.article)&&!h.fridge).map(h=>[h.article,[h.series,h.angle?h.angle+'°':'',h.searchSku].filter(Boolean).join(' · ')]);
+ if(kind==='hinges'){
+  const choices=Object.values(hingeCatalogue).filter(h=>hingeBrand(h)===brand&&!h.frame&&(h.kind!=='blind'||h.blindPlate)&&!miniHinge(h.article)&&!h.fridge)
+   .map(h=>[h.article,h.blindPlate?'Фальшпанель · '+h.label:[h.series,h.angle?h.angle+'°':'',h.searchSku].filter(Boolean).join(' · ')]);
+  if(brand==='Blum')for(const [id,p] of Object.entries(thinVariants))choices.push([id,'МДФ 12 мм · '+p.series]);
+  return choices;
+ }
  if(kind==='glass')return fittings.filter(h=>h.kind==='glass'&&h.sizes.length&&glassBrand(h)===brand).map(h=>[h.article,h.name+' · '+h.finish]);
  const out=new Map();
  for(const [key,p] of Object.entries(metalDrawerSystems))if(drawerMaker(key)===brand&&!p.shelf)
@@ -49,9 +54,33 @@ function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
  const target=brand==='Blum'?exact(wantedPlate):'';
  if(brand==='Blum'&&code)code=Object.values(hingeCatalogue).find(q=>q.searchSku&&q.searchSku===exact(code))?.article??code;
  const f=s.front;
+ if(brand==='Blum'&&exact(code)==='70T453T.TL')code='70T453T.TLMB';
+ if(brand==='Blum'&&exact(code)==='78T9550.TL')code='78T9550.TLMB';
  for(const key of new Set(built.hingeLocations.map(h=>h.key))){
   const h=settingFor(f,key),p=hingeProduct(f,key);
   const title='Петли · '+(key.endsWith('left')?'левая дверь':key.endsWith('right')?'правая дверь':'дверь')+' · '+built.hingeLocations.filter(x=>x.key===key).length+' шт.';
+  if(brand==='Blum'&&h.special?.kind==='thin'&&h.special.production&&Object.hasOwn(thinVariants,exact(code))){
+   const sku=exact(code),source=thinVariants[sku],from=h.special.thinArticle??'71B453T';
+   if(target&&target!=='175H3100'&&!(target==='175H3100-ONS'&&source.finish==='ONS')){
+    skip.push(title+' · для тонкой двери нужна прямая планка 175H3100.');continue;
+   }
+   if(sku===from)continue;
+   f.hinges[key]={...h,special:{...h.special,thinArticle:sku}};
+   rows.push({kind:'hinges',title,from,to:sku+' · 175H3100 · '+(source.finish??'NI'),sku,key,thin:true,
+    photo:source.photo,note:'МДФ 12 мм · EXPANDO T · два Ø10 × 6 мм · шаг 32 мм'});
+   continue;
+  }
+  if(brand==='Blum'&&p.kind==='blind'&&code){
+   const q=hingeCatalogue[exact(code)];
+   if(!q?.blindPlate||target&&target!==q.blindPlate.article||h.push||s.workshop?.magicCorner){
+    skip.push(title+' · под фальшпанель нужен совместимый комплект с собственной планкой. Проверьте угол и выдвижную корзину.');continue;
+   }
+   if(q.article===p.article)continue;
+   f.hinges[key]={...h,article:q.article};
+   rows.push({kind:'hinges',title,from:nameOf(p),to:nameOf(q)+' · '+q.blindPlate.article+' NI',sku:q.article,key,
+    note:q.drillLabel??'Чашка Ø35 × 13 мм · планка H3 · отступ 21,5 мм от края фальшпанели'});
+   continue;
+  }
   const keep=hingeBrand(p)===brand&&(!code||exact(code)===exact(p.article));
   if(keep&&(!target||target===exact(p.plate?.sku)||target===exact(p.plate?.article)))continue;
   if(target&&!code&&hingeBrand(p)!=='Blum'){
@@ -198,7 +227,12 @@ function verify(before,after,rows,parts,old){
     if(prev.blank_machining?.length||prev.blank_cutouts?.length)throw Error('Проверьте ручную обработку фасада перед изменением размеров.');
     r.note+=' · фасад '+prev.width+' × '+prev.height+' → '+leaf.width+' × '+leaf.height+' мм';
    }
-   if(!axes.length||axes.some(x=>x.article!==(hingeCatalogue[r.sku].sku??r.sku))||settingFor(after.spec.front,r.key).article!==r.sku||r.plate&&hingeProduct(after.spec.front,r.key).plate?.article!==r.plate)throw Error('Перепроверьте выбор петли и её оси.');
+   if(r.thin){
+    if(!axes.length||settingFor(after.spec.front,r.key).special?.thinArticle!==r.sku)throw Error('Проверьте артикул EXPANDO T.');
+    continue;
+   }
+   const fit=hingeCatalogue[r.sku];
+   if(!axes.length||axes.some(x=>x.article!==(fit.blindPlate?fit.article:fit.sku??r.sku))||settingFor(after.spec.front,r.key).article!==r.sku||r.plate&&hingeProduct(after.spec.front,r.key).plate?.article!==r.plate)throw Error('Перепроверьте выбор петли и её оси.');
   }
   if(r.kind==='sink'){
    const sink=sinkPlan(after.spec);

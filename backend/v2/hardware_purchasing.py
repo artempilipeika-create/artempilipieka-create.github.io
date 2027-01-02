@@ -61,7 +61,14 @@ def hardware_catalogue():
         if code not in rates:
             add(code, push['name'], 'pcs')
     for item in read('kitchen-corner-hinges') + read('wardrobe-prime-hinges'):
-        add(item['article'], item['file'].removesuffix('.fr3d'), 'pcs')
+        add(item['article'], item.get('label') if item.get('blindPlate') else item['file'].removesuffix('.fr3d'), 'pcs')
+        if plate:=item.get('blindPlate'):
+            add(plate['article'], 'Blum · планка H3 под фальшпанель '+plate['article'], 'pcs')
+    blum = read('blum-applications')
+    for item in blum['hinges']+list(blum['thinVariants'].values()):
+        add(item['article'], 'Blum '+item['series']+' · '+item['article'], 'pcs')
+    for item in blum['plates']:
+        add(item['article'], f"Планка Blum H{item['height']} · {item['article']}", 'pcs')
     fittings = read('wardrobe-z1-data')
     for group in ('boardHinges','hinges','plates'):
         for item in fittings[group]:

@@ -288,7 +288,7 @@ test('blind hinge fragment origins place the cup on the moving door and both pla
    assert.equal(h.article,article);assert.equal(h.source_sha256,hingeCatalogue[article].sha);
    assert.equal(h.host_blank_id,face.item_id);assert.equal(h.joined_panel_id,door.item_id);
    const p=local(h.position,rotation),lf=local(face,rotation),ld=local(door,rotation);
-   assert.equal(p.x,ld.x-sign*door.width/2);assert.equal(p.z,lf.z-face.depth/2);
+   assert.equal(p.x,article==='79B9550'?lf.x+sign*face.width/2:ld.x-sign*door.width/2);assert.equal(p.z,lf.z-face.depth/2);
    const plate=p.x-sign*(article==='18845'?37:article==='79B9550'?21.5:28),cup=p.x+sign*(article==='18845'?24.5:25.5);
    assert.ok(Math.abs(plate-lf.x)<face.width/2-2);assert.ok(Math.abs(cup-ld.x)<=door.width/2-17.5);
   }

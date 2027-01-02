@@ -9,7 +9,7 @@ export const magicLabel=p=>'Магический угол '+p.series+' 900 · г
 // The outer edge of the left ICON return basket sweeps past the bottom
 // hinge cup at 90°. The two AKS source files are not exact mirror images.
 export function magicOpening(article,swing,hinge){
- return article==='112515'&&swing==='right'?(hinge==='79B9550'?453:452):450;
+ return article==='112515'&&swing==='right'?(/^(?:79|78|99)/.test(hinge)?453:452):450;
 }
 
 // The AKS 450 datum starts at the inside face of the open side, not at the door edge.

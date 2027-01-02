@@ -8,7 +8,7 @@ import {planAksPush} from './wardrobe-push-layout.mjs';
 import {fixedShelfScheme,SHELF_SETBACK,BORED_PUSH_SETBACK} from './shelf-choices.mjs';
 import {updateBlank} from './blanks-model.mjs';
 import pushKit from './wardrobe-push-open.json' with {type:'json'};
-import {requires86,reinforcedPlate,doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
+import {requires86,specialHinge,reinforcedPlate,doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
 import {doorSide,physicalProfiles} from './wardrobe-door-layout.mjs';
 import {splitAt,splitDrawer,levelOf,sectionOf,outerBankSide,returnSide} from './wardrobe-layout.mjs';
@@ -331,7 +331,13 @@ export function doorHinges(door,items,constraintsOnly=false){
  if(fit.kind==='blind'){
   if(host?.blank_axis!=='front'||host.rotation!==door.rotation)throw Error('Для фальшпетли нужна фальшпланка рядом с фасадом.');
   const angle=door.rotation,leaf=localPoint(door,angle),panel=localPoint(host,angle),sign=side==='left'?1:-1;
-  const x=leaf.x-sign*door.width/2,z=panel.z-host.depth/2,plateX=x-sign*fit.plateAxis;
+  const edge=leaf.x-sign*door.width/2,datum=panel.x+sign*host.width/2;
+  const x=fit.blindPlate?datum:edge,z=panel.z-host.depth/2,plateX=x-sign*fit.plateAxis;
+  if(fit.blindPlate){
+   const gap=sign*(edge-datum),bore=8-gap;
+   if(bore<3||bore>7||door.depth!==18||host.depth!==18||host.width<(fit.plateAxis===14?69:70))
+    throw Error('Для фальшпетли Blum нужны фасад и фальшпанель 18 мм, ширина фальшпанели от 70 мм и зазор 1–5 мм.');
+  }
   if(Math.abs(leaf.z-door.depth/2-z)>.05||Math.abs(plateX-panel.x)>host.width/2-2)throw Error('Проверьте положение ответной планки на ФП.');
   const {count}=hingeLoad(door.width,door.height,front.massKg,null,door.assistant_carcass.spec.workshop?.cornerFinish==='vmud');
   const offset=Math.min(sinkDoorHingeOffset(spec)??spec.front.offset??90,Math.floor((door.height-64)/2));
@@ -507,8 +513,8 @@ export function nativeDoorHinges(door,items){
   }
   if(!axis.plate_sku)return [axis];
   if(v&&v.kind!=='fold'){
-   const src=specialApplications[v.kind];
-   Object.assign(axis,{article:src.article,hinge_variant:src.article+(v.kind==='mirror'?'-mirror':''),
+   const src=specialHinge(v);
+   Object.assign(axis,{article:src.sku??src.article,hinge_variant:src.article+(v.kind==='mirror'?'-mirror':''),
     source_file:src.file,source_sha256:src.sha,name:'Петля Blum '+src.article+' · '+door.name});
   }
   const plate=blumPlates.find(p=>p.sku===axis.plate_sku&&p.finish===axis.finish);

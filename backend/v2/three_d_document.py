@@ -82,6 +82,12 @@ def _blum_hardware(fit, plate_sku, quantity, setting=None):
     special = setting.get('special')
     if special:
         kind = special['kind']
+        if kind=='thin' and special.get('thinArticle') in ('71B453T-ONS','70T453T.TLMB'):
+            code=special['thinArticle']
+            finish='ONS' if code.endswith('-ONS') else 'NI'
+            title='BLUMOTION' if finish=='ONS' else 'без пружины'
+            return [_row(f'Петля Blum EXPANDO T {title} · {finish}',quantity,'pcs',code),
+                    _row(f'Прямая ответная планка Blum H0 · {finish}',quantity,'pcs','175H3100')]
         kit = {
             'glass': ('71B4500C','70T4568C-V25SMNI','175H3100'),
             'mirror': ('71B4500C','70T4568C-500SANI','175H3100'),
@@ -93,8 +99,9 @@ def _blum_hardware(fit, plate_sku, quantity, setting=None):
         return [_row(book['hardware:pcs:'+sku]['name'],quantity,'pcs',sku) for sku in kit]
     from .assistant_model import BLUM_PLATES
     if fit.get('blindPlate'):
-        return [_row(f"Петля Blum {fit['series']} {fit['angle']}° под фальшпанель с доводчиком · {fit['finish']}",quantity,'pcs',fit['article']),
-                _row(f"Крестообразная ответная планка Blum H3 · {fit['finish']}",quantity,'pcs',fit['blindPlate']['article'])]
+        closing={'soft':'с доводчиком','standard':'с пружиной','springless':'без пружины'}[fit['closing']]
+        return [_row(f"Петля Blum {fit['series']} {fit['angle']}° под фальшпанель {closing} · {fit['finish']}",quantity,'pcs',fit['article']),
+                _row(f"Крестообразная ответная планка Blum H3 · {fit['blindPlate']['finish']}",quantity,'pcs',fit['blindPlate']['article'])]
     kind={'overlay':'накладная','half':'полунакладная','inset':'вкладная'}[fit['kind']]
     closing={'soft':'с доводчиком','standard':'с пружиной','springless':'без пружины'}[fit['closing']]
     sku=plate_sku or fit.get('defaultPlate') or ('175H3100' if fit.get('frame') else '173H7100')

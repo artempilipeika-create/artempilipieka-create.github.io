@@ -128,7 +128,7 @@ def hinge_kits(parts):
             closing = {'soft':'с доводчиком', 'standard':'с пружиной', 'springless':'без пружины'}[h['closing']]
             name = f"Петля Blum {h['series']} {h['angle']}° · {kind}, {closing}"
             shape = 'прямая' if p['shape'] == 'straight' else 'крестообразная'
-            height = 'H3' if h.get('blindPlate') else 'H0'
+            height = 'H3' if h.get('blindPlate') else 'H'+str(p['height'])
             detail = f"Планка {height} {shape} · " + ('оникс' if finish == 'ONS' else 'никель')
         else:
             name, detail = 'Петля GTV · никель', 'Чашка и ответная планка 3D с саморезами'

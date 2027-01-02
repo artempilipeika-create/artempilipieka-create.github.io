@@ -8,7 +8,7 @@ from backend.v2 import project_sales_release as release
 def test_blum_release_preserves_station_and_inner_panel_positions():
     scene = {'items': []}
     quote = {'number': 1, 'snapshot': {'project_version': 1}}
-    for version in ('9.9.115', '9.9.118', '9.9.119', '9.9.120', '9.9.122', '9.9.123', '9.9.125', '9.9.127', '9.9.128', '9.9.129', '9.9.130', '9.9.131'):
+    for version in ('9.9.115', '9.9.118', '9.9.119', '9.9.120', '9.9.122', '9.9.123', '9.9.125', '9.9.127', '9.9.128', '9.9.129', '9.9.130', '9.9.131', '9.9.132'):
         out = json.loads(release.align_native({'items': [], 'minimum_importer': version}, [], scene, quote))
         assert out['minimum_importer'] == version
     rows = [dict(module='M5', module_id='wardrobe', position=f'M5-{i:02}', part_id='d-' + part)

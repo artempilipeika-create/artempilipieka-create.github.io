@@ -123,7 +123,7 @@ def specialise(source,parents,v,t):
     kind=source['type']
     if kind=='hinge':
         mount=next((k for k,expr in CLASSES if re.search(expr,label,re.I)),None)
-        if source['sku'] in ('18845','65559','117003','79B9550'):
+        if source['sku'] in ('18845','65559','117003','79B9550','79B9590','79B9550-ONS','78T9550.TLMB','79T9550','99B9550','99M9550'):
             mount='Фальшпетля'
         if source['sku']=='71T950A':
             mount='Витрина'

@@ -13,6 +13,8 @@ export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...
 export const requires86=(article,plate)=>article==='71B3690'||
  (['71B3650','71B3650-ONS'].includes(article)&&['174H7100E','177H3100E'].includes(plate));
 export const specialApplications=applications.special;
+export const thinVariants={'71B453T':applications.special.thin,...applications.thinVariants};
+export const specialHinge=v=>v?.kind==='thin'?thinVariants[v.thinArticle??'71B453T']:applications.special[v?.kind];
 export const blumPlates=[...z1.plates,...applications.plates];
 export const miniHinge=sku=>['71T0550','71T0650','71T0750'].includes(sku);
 export const plateFits=(fit,plate)=>plate.finish===fit.finish&&
@@ -134,10 +136,10 @@ export function hingeProduct(f,key){
    throw Error('Проверьте профиль и комплект Blum для рамки Modus.');
   return {...withMountingPlate(p,setting.plate),frame:setting.modusFrame,backGap:frame.gap};
  }
- const extra=applications.special[setting.special?.kind];
+ const extra=specialHinge(setting.special);
  if(extra){
   if(setting.special.kind==='fold')return withMountingPlate(hingeCatalogue[setting.special.main==='170'?'71T6550':'71B7550'],'175H3100');
-  return {...withMountingPlate(p,extra.plate),armSpan:extra.armSpan,armDepth:extra.armDepth,
+  return {...withMountingPlate(extra.finish==='ONS'?hingeCatalogue['71B3550-ONS']:p,extra.plate),armSpan:extra.armSpan,armDepth:extra.armDepth,
    ...(setting.special.production?{cupDepth:setting.special.kind==='thin'?6:0,cupDiameter:setting.special.kind==='thin'?10:0}:{})};
  }
  return withMountingPlate(p,setting.plate);

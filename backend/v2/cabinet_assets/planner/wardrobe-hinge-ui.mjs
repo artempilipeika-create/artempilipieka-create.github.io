@@ -1,11 +1,11 @@
 import {checkHinge,fitIssue} from './hardware-fit.mjs';
 import {articleChoices} from './article-picker.mjs';
 import {chooseHinge,compatibleHinge} from './wardrobe-push-ui.mjs';
-import {requires86,specialApplications,plateFits,applicationHinge,hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
+import {requires86,plateFits,applicationHinge,hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
-import {miniHinge,plateBore} from './wardrobe-hinge-layout.mjs';
+import {miniHinge,plateBore,specialHinge} from './wardrobe-hinge-layout.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 
 const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
@@ -208,7 +208,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
     ...(!s.kitchenModel?{production:true,...(kind==='fold'?{returnWidth:300}:{})}:{})}});
   });
   if(special){
-   const sample=specialApplications[special.kind],code=sample.article;
+   const sample=specialHinge(special),code=sample.article;
    const change=patch=>{
     const v={...special,...patch};
     if(v.production&&(v.kind==='thin'&&(v.material!=='mdf'||v.thickness!==12)||['glass','mirror'].includes(v.kind)&&v.thickness!==6))delete v.production;
@@ -216,7 +216,11 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    };
    const fig=el('figure');fig.className='fitting-card';const image=el('img');
    image.src=sample.photo;image.alt=code;image.loading='lazy';
-   fig.append(image,el('figcaption','Blum · '+code+' · никель'+(special.production?'':' · эскиз')));section.append(fig);
+   fig.append(image,el('figcaption','Blum · '+code+' · '+(sample.finish==='ONS'?'чёрный оникс':'никель')+(special.production?'':' · эскиз')));section.append(fig);
+   if(special.kind==='thin')pick('Петля EXPANDO T',[
+    ['71B453T','71B453T · никель · BLUMOTION'],['71B453T-ONS','71B453T · оникс · BLUMOTION'],
+    ['70T453T.TLMB','70T453T.TL · никель · без пружины']
+   ],special.thinArticle??'71B453T',thinArticle=>change({thinArticle}));
    if(special.kind==='thin')pick('Материал тонкого фасада',[['mdf','МДФ'],['chipboard','ЛДСП'],['compact','Компакт-плита'],['other','Другой материал']],special.material,material=>change({material}));
    if(special.kind==='fold')pick('Основная петля',[['71B7550','155° · 71B7550'],['170','170° · 71T6550']],special.main??'71B7550',main=>change({main}));
    if(special.kind==='fold'&&special.production)measure('Ширина второй створки, мм',special.returnWidth,returnWidth=>change({returnWidth}));

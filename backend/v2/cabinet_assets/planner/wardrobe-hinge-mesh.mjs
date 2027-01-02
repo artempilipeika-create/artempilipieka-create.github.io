@@ -17,18 +17,24 @@ import batch7 from './blum-fittings-8-meshes.json' with {type:'json'};
 import batch8 from './blum-fittings-9-meshes.json' with {type:'json'};
 import batch9 from './blum-fittings-10-meshes.json' with {type:'json'};
 const blumAssets=[applicationMeshes,batch0,batch1,batch2,batch3,batch4,batch5,batch6,batch7,batch8,batch9];
+import blind0 from './blum-blind-1-meshes.json' with {type:'json'};
+import blind1 from './blum-blind-2-meshes.json' with {type:'json'};
+import blind2 from './blum-blind-3-meshes.json' with {type:'json'};
+import blind3 from './blum-blind-4-meshes.json' with {type:'json'};
+import blind4 from './blum-blind-5-meshes.json' with {type:'json'};
+const blindAssets=[cornerMeshes,blind0,blind1,blind2,blind3,blind4];
 const parts=new Map();
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
 export function hingeReady(factory,asset){
  if(parts.has(asset)||asset==='112595')return true;
- for(const source of [cornerMeshes,...blumAssets]){
+ for(const source of [...blindAssets,...blumAssets]){
   if(containsMesh(source,asset))return meshReady(factory,source);
  }
  return meshReady(factory,containsMesh(z1,asset,'meshes')?z1:models);
 }
 function hingeParts(asset){
  if(parts.has(asset))return parts.get(asset);
- const current=cornerMeshes[asset]??blumAssets.find(source=>source[asset])?.[asset];
+ const current=[...blindAssets,...blumAssets].find(source=>source[asset])?.[asset];
  if(current){
   const mesh={};
   for(const [role,[v,f]] of Object.entries(current)){
@@ -78,7 +84,7 @@ export function hingeGeometry(asset,side,part){
  const data=hingeParts(asset)[part],g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.BufferAttribute(data.positions.slice(),3));
  g.setIndex(new THREE.BufferAttribute(data.indices,1));
- if(cornerMeshes[asset]){
+ if(blindAssets.some(m=>m[asset])){
   // Source +Z is the arm, source −Z is the cup bore. Cabinet fronts face +Z.
   if(side===1)g.rotateY(Math.PI);
   else g.rotateX(Math.PI);

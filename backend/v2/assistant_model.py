@@ -540,11 +540,14 @@ class SpecialFront(StrictModel):
     thickness: int = Field(ge=1,le=40,strict=True)
     material: Literal['mdf','chipboard','compact','glass','mirror','other']
     main: Literal['71B7550','170'] = '71B7550'
+    thinArticle: Literal['71B453T','71B453T-ONS','70T453T.TLMB'] | None = Field(default=None, exclude_if=lambda v:v is None)
     production: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
     returnWidth: int | None = Field(default=None, ge=160, le=600, strict=True, exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def approved_stock(self):
+        if self.thinArticle and self.kind!='thin':
+            raise ValueError('EXPANDO T подходит только для тонкого фасада.')
         if bool(self.returnWidth) != bool(self.production and self.kind=='fold'):
             raise ValueError('Ширину второй створки задают для складной пары.')
         if self.production and (self.material,self.thickness)!={
@@ -3002,7 +3005,7 @@ class CarcassDesign(CarcassSpec):
                 required_opening=450
                 if o.magicCorner=='112515' and self.front and self.front.swing=='right':
                     hinge=(self.front.hinges or {}).get('door-right')
-                    required_opening=453 if hinge and hinge.article=='79B9550' else 452
+                    required_opening=453 if hinge and DOOR_HINGES[hinge.article].get('blindPlate') else 452
                 if (o.sink or self.shelves or self.thickness!=18 or self.width-2*self.thickness<required_width or
                         self.width-o.blind-self.thickness<required_opening or self.height-2*self.thickness<650 or
                         self.depth-self.rear_clearance<530):

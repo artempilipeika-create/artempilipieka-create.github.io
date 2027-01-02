@@ -6,6 +6,7 @@ import {browseArticles} from './mf-directory-ui.mjs';
 const el=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
 const btn=(label,fn,cls='')=>Object.assign(el('button',label,cls),{type:'button',onclick:fn});
 function photo(row){
+ if(row.photo){const img=el('img');img.src=row.photo;img.alt=row.sku;return img;}
  if(row.kind==='hinges')return hingePhotoCard(row.sku)?.querySelector('img');
  const img=el('img');
  img.src=row.kind==='sink'?drawerSeriesPhoto('tb-m-w16'):row.kind==='drawers'?drawerSeriesPhoto(row.sku):/^(1 |1612)/.test(row.sku)?
