@@ -43,6 +43,7 @@ ASSETS.update({
     'studio/studio.css':'text/css',
     'studio/design.js':'application/javascript',
     'studio/scene.js':'application/javascript',
+    'studio/editor.js':'application/javascript',
     'studio/studio.js':'application/javascript',
     'showroom/showroom.css':'text/css',
     'showroom/model.mjs':'application/javascript',

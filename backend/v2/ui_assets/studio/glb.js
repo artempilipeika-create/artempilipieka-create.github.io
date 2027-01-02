@@ -31,8 +31,8 @@ const StudioGLB=(()=>{
   return new Uint8Array(await res.arrayBuffer());
  }){
   const parts=build(s), L=presets[s.type],enc=new TextEncoder();
-  const {width,height,depth}=StudioDesign.dimensions(s);
-  const model={asset:{version:'2.0',generator:'Martin Forest / Designer Studio'},scene:0,scenes:[{name:L.name,nodes:[0]}],nodes:[{name:'Martin Forest · '+L.name,children:[],extras:{designPreview:true,dimensionsMm:[width,height,depth],sections:s.sections.map(a=>[L.titles[a.id],a.w])}}],meshes:[],materials:[],images:[],textures:[],bufferViews:[],accessors:[],buffers:[]};
+  const {width,depth}=StudioDesign.dimensions(s),height=StudioDesign.fullHeight(s);
+  const model={asset:{version:'2.0',generator:'Martin Forest / Designer Studio'},scene:0,scenes:[{name:L.name,nodes:[0]}],nodes:[{name:'Martin Forest · '+L.name,children:[],extras:{designPreview:true,dimensionsMm:[width,height,depth],sections:s.sections.map(a=>[StudioDesign.sectionName(s,a),a.w])}}],meshes:[],materials:[],images:[],textures:[],bufferViews:[],accessors:[],buffers:[]};
   const chunks=[];let size=0;
   function append(arr,target){
    const bytes=new Uint8Array(arr.buffer,arr.byteOffset,arr.byteLength);
@@ -62,10 +62,10 @@ const StudioGLB=(()=>{
    matIds[m]=model.materials.push({name:material(m),pbrMetallicRoughness:pbr})-1;
   }
   for(const b of parts){
-   const tube=b.kind==='rail'?1:0,key=b.m+'-'+tube,group=b.door!==null?4+b.door:b.group;
+   const tube=b.kind==='rail'?1:0,key=b.m+'-'+tube,group=b.door!==null?20+b.door:b.group;
    if(meshes[key]===undefined)meshes[key]=model.meshes.push({name:material(b.m),primitives:[{...geo[tube],material:matIds[b.m]}]})-1;
    if(nodeGroups[group]===undefined){
-    const name=group<3?(group+1)+' · '+L.titles[s.sections[group].id]:group===3?'Общие детали':posNames[b.door]+' дверь';
+    const name=group<s.sections.length?(group+1)+' · '+StudioDesign.sectionName(s,s.sections[group]):b.door!==null?posNames[b.door]+' дверь':group>=7?'Верхний шкаф '+(group-6):'Общие детали';
     const id=model.nodes.push({name,children:[]})-1;nodeGroups[group]=id;model.nodes[0].children.push(id)
    }
    const dimensions=[b.w,b.h,b.d],id=model.nodes.push({name:b.name,mesh:meshes[key],scale:dimensions.map(a=>a/1000),

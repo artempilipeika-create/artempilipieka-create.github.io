@@ -12,13 +12,14 @@
   <link rel="preload" href="/ui/forest/display.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/ui/showroom/showroom.css">
   <script defer src="/ui/site-nav.js?v=20261231-forest"></script>
-  <link rel="stylesheet" href="/ui/studio/studio.css?v=20261231-4">
-  <script defer src="/ui/studio/design.js?v=20261231-4"></script>
-  <script defer src="/ui/studio/geometry.js?v=20261231-4"></script>
-  <script defer src="/ui/studio/glb.js?v=20261231-4"></script>
-  <script defer src="/ui/studio/scene.js?v=20261231-4"></script>
-  <script defer src="/ui/studio/projects.js?v=20261231-4"></script>
-  <script defer src="/ui/studio/studio.js?v=20261231-6"></script>
+  <link rel="stylesheet" href="/ui/studio/studio.css?v=20270102-8">
+  <script defer src="/ui/studio/design.js?v=20270102-8"></script>
+  <script defer src="/ui/studio/geometry.js?v=20270102-8"></script>
+  <script defer src="/ui/studio/glb.js?v=20270102-8"></script>
+  <script defer src="/ui/studio/scene.js?v=20270102-8"></script>
+  <script defer src="/ui/studio/projects.js?v=20270102-8"></script>
+  <script defer src="/ui/studio/editor.js?v=20270102-8"></script>
+  <script defer src="/ui/studio/studio.js?v=20270102-8"></script>
 </head>
 <body class="mf-public mf-studio">
   <a class="skip" href="#content">К содержимому</a>
@@ -29,6 +30,7 @@
       <button data-view="model" aria-pressed="false"><i data-icon="cube"></i>3D-модель</button>
     </nav>
     <div class="fileTools workspace-links">
+      <button id="priceTop" aria-haspopup="dialog" title="Открыть демо-расчёт"><small>Демо-расчёт</small><strong></strong></button>
       <button id="manage" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l2 3h9v11H3Zm0-8h18"/></svg>Проект</button>
       <button class="start" id="exports" title="GLB и БАЗИС" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Скачать 3D</span></button>
       <details class="mf-menu">
@@ -106,6 +108,8 @@
           </div>
           <div id="sizeHint" role="status" hidden></div>
         </div>
+        <div id="editTabs" class="selector" role="group" aria-label="Настройки мебели"></div>
+        <div id="editRow"></div>
         <div id="doorTabs" class="selector" role="group" aria-label="Режим шкафа-купе">
           <button id="fronts" aria-pressed="true">Двери</button>
           <button id="inside" aria-pressed="false">Наполнение</button>
@@ -118,8 +122,10 @@
           <div class="labelrow"><label for="travel">Положение двери</label><button id="shut">Закрыть все</button></div>
           <input type="range" min="0" max="1984" value="992" step="1" id="travel">
         </div>
+        <div id="partEditor"></div>
         <div id="interior">
         <div id="switchSection" role="group" aria-label="Выбор секции"></div>
+        <div id="contents"></div>
         <div class="sizeRow">
           <label for="width">Ширина секции</label>
           <div class="stepper">

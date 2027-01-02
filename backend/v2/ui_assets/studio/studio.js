@@ -62,8 +62,8 @@ moduleDemo.addEventListener('click',e=>{
  const r=moduleDemo.getBoundingClientRect();
  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)moduleDemo.close();
 });
-const projects={},history={};
-for(const name of Object.keys(presets)){projects[name]=initial(name);history[name]={undo:[],redo:[]}}
+const D=StudioDesign,projects={},history={};
+for(const name of Object.keys(presets)){projects[name]=D.prepare(initial(name));history[name]={undo:[],redo:[]}}
 const sliding=()=>s.type==='slide'&&!opt.inside;
 const closed=a=>a.offset?.join()===tracks(a).home.join();
 const money=v=>label(v)+' BYN';
@@ -78,7 +78,7 @@ function applyText(data){
 }
 for(const type of Object.keys(presets)){
  const item=StudioProjects.read(type);
- if(item){saved[type]=item;projects[type]=clone(item.design);applyText(item)}
+ if(item){saved[type]=item;projects[type]=D.prepare(clone(item.design));applyText(item)}
 }
 if(first==='slide'&&query.get('open')==='drawers'){
  const check=Furniture.access(projects.slide);
@@ -86,7 +86,8 @@ if(first==='slide'&&query.get('open')==='drawers'){
 }
 let s=projects[first],ready=false,guide=null,ptr=null,demo=null,last=0,frame=0,transition=null,noteTimer=0,oldRange=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const opt={inside:false,model:false,night:false,yaw:21,pitch:first==="kit"?17:9,separate:0,drag:null,guides:true,offsets:[0,0,0],phase:[0,0,0]};
+const opt={inside:false,model:false,night:false,yaw:21,pitch:first==="kit"?17:9,separate:0,drag:null,guides:true,offsets:Array(6).fill(0),phase:Array(6).fill(0),upperId:null};
+const editor=studioEditor({currentState:()=>s,opt,edit,refresh:()=>{snap();sync();draw()},stopDemo,note});
 const now=()=>performance.now(),current=()=>s.sections.find(o=>o.id===s.selected),index=()=>s.sections.indexOf(current()),hist=()=>history[s.type];
 function btn(parent,cls,attrs={}){
  const b=document.createElement('button');b.type='button';b.className=cls;
@@ -94,11 +95,12 @@ function btn(parent,cls,attrs={}){
  parent.append(b);return b
 }
 function pressure(el,active){el.setAttribute('aria-pressed',String(!!active))}
-const slots=[0,1,2].map(n=>{
+const order=[0,1,2,3,4,5];
+const slots=order.map(n=>{
  let b=btn($('#switchSection'),'slot');b.onclick=()=>{stopDemo();s.selected=s.sections[n].id;sync();draw()};return b
 });
-const tags=[0,1,2].map(n=>btn(pointLayer,'measurement',{'data-slot':n}));
-const grips=[0,1].map(n=>{
+const tags=order.map(n=>btn(pointLayer,'measurement',{'data-slot':n}));
+const grips=order.slice(0,-1).map(n=>{
  const b=btn(pointLayer,'edge',{'aria-label':'Стык секций '+(n+1)+' и '+(n+2)+'. Потяните или используйте клавиши влево и вправо','data-edge':n,title:'Тяните, чтобы изменить ширину соседних секций'});
  icon(b,'grip');b.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();edit(()=>seam(s,n,(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10)))});
  return b;
@@ -113,15 +115,16 @@ function note(t,ms=2000){
  if(t&&ms)noteTimer=setTimeout(()=>{n.hidden=true},ms);
 }
 function help(){
- if(sliding()){$('#hint').textContent=opt.model?'Тяните за фон, чтобы повернуть шкаф. Дверь двигается по направляющей.':'Потяните дверь в сторону. Для настройки секций выберите «Наполнение».';return}
- $('#hint').textContent=opt.model?'Тяните за фон, чтобы повернуть модель. Секции можно менять местами.':s.type==='kit'?'Меняйте ширину тумб за круглые ручки. Тумба под мойкой остаётся справа.':'Перетащите секцию за середину или потяните за круглую ручку на стыке.';
+ if(sliding()){$('#hint').textContent=opt.model?'Тяните за фон, чтобы повернуть шкаф. Дверь двигается по направляющей.':'Потяните дверь в сторону. Для настройки наполнения выберите «Секции».';return}
+ $('#hint').textContent=opt.model?'Тяните за фон, чтобы повернуть модель. Секции можно менять местами.':s.type==='kit'?'Перетащите верхний или нижний шкаф. Тумба под мойкой закреплена справа.':'Тяните полку или ящик вверх и вниз. Перетащите секцию за середину или измените ширину на стыке.';
 }
 function sync(){
  const sel=current(),i=index(),L=presets[s.type],kit=s.type==='kit';
  $$('[data-view]').forEach(b=>pressure(b,(b.dataset.view==='model')===opt.model));
  $$('[data-product]').forEach(b=>pressure(b,b.dataset.product===s.type));
 
- $('#position').textContent=(kit?'Нижняя тумба ':'Секция ')+(i+1)+' из 3';
+ $('#position').textContent=(kit?'Нижняя тумба ':'Секция ')+(i+1)+' из '+s.sections.length;
+ $('#height').parentNode.firstChild.textContent=kit?'Высота низа':'Высота';
  const wide=total(s),track=tracks(s),size=dimensions(s),rangeMM=bounds(s);
  $('#sizing').hidden=!adjustable(s);
  if(adjustable(s)){
@@ -136,7 +139,7 @@ function sync(){
   $('#position').textContent+=' · '+sizeText(s);
  }
  $('#whole').textContent=label(wide)+' мм';
- $('#name').textContent=L.titles[sel.id];
+ $('#name').textContent=D.sectionName(s,sel);
  $('#totalTitle').textContent=kit?'Ширина нижнего ряда':'Общая ширина';
  $('#total').textContent=label(s.sections.reduce((sum,o)=>sum+o.w,0))+' мм';
  const [lo,hi]=limits(s,sel.id);
@@ -153,7 +156,8 @@ function sync(){
  $('#clearance').hidden=!isCoupe||doors;
  if(isCoupe&&!doors){
   const check=Furniture.access(s);
-  $('#accessText').textContent=check.fits?'Фасад ящика '+label(check.width)+' мм проходит в проём '+check.clear+' мм.':'Дверь перекроет ящики. Измените ширину или положение секции. Свободный проём — '+check.clear+' мм.';
+  $('#access').hidden=!!check.custom;
+  $('#accessText').textContent=check.custom?'Проверьте доступ к ящикам вручную, сдвинув двери в режиме «Фасады».':check.fits?'Фасад ящика '+label(check.width)+' мм проходит в проём '+check.clear+' мм.':'Дверь перекроет ящики. Измените ширину или положение секции. Свободный проём — '+check.clear+' мм.';
   if(check.moveToCenter)$('#accessText').textContent='При этой ширине ящики сбоку не откроются. Их можно перенести в среднюю секцию.';
   $('#access').textContent=check.fits?'Открыть доступ к ящикам':check.moveToCenter?'Перенести ящики в центр':'Подогнать секции под двери';
   $('#clearance').classList.toggle('conflict',!check.fits);
@@ -181,7 +185,7 @@ function sync(){
  $('#material').textContent=doors||rack||sel.show?Furniture.material(m):'Выберите декор, чтобы добавить фасады';
  $('#all').disabled=doors?s.doors.every(v=>v===m):s.sections.every(x=>rack?x.mat===m:x.show===sel.show&&(!x.show||x.mat===sel.mat));
  $('#all').lastChild.textContent=doors?'Применить ко всем дверям':sel.show||rack?'Применить ко всем секциям':'Убрать все фасады';
- $('#price').textContent=money(Furniture.quote(s).total);
+ $('#priceTop strong').textContent=$('#price').textContent=money(Furniture.quote(s).total);
  $('#manage').disabled=$('#exports').disabled=$('#native').disabled=!!demo;
  $('#download').disabled=!!demo||$('#download').hasAttribute('aria-busy');
  $('#estimate').disabled=!!demo;
@@ -189,29 +193,31 @@ function sync(){
  $('#modelTools').hidden=!opt.model;
  pressure($('#night'),opt.night);pressure($('#dims'),opt.guides);pressure($('#explode'),opt.separate>.5);title($('#explode'),opt.separate?'Собрать секции':'Раздвинуть секции');
  const aria=L.name;
- canvas.setAttribute('aria-label',aria+'. '+s.sections.map(x=>L.titles[x.id]+' '+x.w+' мм').join(', ')+'.');
+ canvas.setAttribute('aria-label',aria+'. '+s.sections.map(x=>D.sectionName(s,x)+' '+x.w+' мм').join(', ')+'.');
  s.sections.forEach((x,j)=>{
   let b=slots[j];b.style.flex=x.w+' 1 0px';b.textContent=label(x.w);
-  const t=L.titles[x.id]+', '+x.w+' мм';title(b,t);pressure(b,x.id===sel.id);
+  const t=D.sectionName(s,x)+', '+x.w+' мм';title(b,t);pressure(b,x.id===sel.id);
   tags[j].textContent=label(x.w)+' мм';title(tags[j],t);pressure(tags[j],x.id===sel.id);
  });
+ slots.forEach((v,j)=>v.hidden=j>=s.sections.length);
+ editor.sync(s,doors);
  if(!demo)help();
 }
-function swapTo(next){projects[next.type]=s=clone(next)}
+function swapTo(next){projects[next.type]=s=D.prepare(clone(next))}
 const stateText=()=>({title:titles[s.type]||'',note:notes[s.type]||''});
 function checkpoint(prev,text=null){
- const signature=a=>JSON.stringify([a.sections,a.doors,a.offset,a.height,a.depth]);
+ const signature=a=>JSON.stringify([a.sections,a.doors,a.offset,a.height,a.depth,a.plan]);
  if(!text&&signature(prev)===signature(s))return;
  if(s.type==='slide'&&query.has('open'))showProductURL();
  autosave();
  hist().undo.push({design:prev,text});if(hist().undo.length>48)hist().undo.shift();hist().redo=[];
 }
 let movingDoors=null;
-function snap(){movingDoors=null;s.sections.forEach(o=>opt.phase[o.id]=o.show?1:0);opt.offsets=[0,0,0];transition=null}
+function snap(){movingDoors=null;s.sections.forEach(o=>opt.phase[o.id]=o.show?1:0);opt.offsets=Array(6).fill(0);transition=null}
 function animate(prev){
- if(reduced||total(prev)!==total(s)){snap();return}
+ if(reduced||total(prev)!==total(s)||prev.sections.length!==s.sections.length||s.sections.some(a=>!prev.sections.some(b=>a.id===b.id))){snap();return}
  let sum=0;const start={},initial=opt.phase.slice();for(const o of prev.sections){start[o.id]=sum;sum+=o.w}
- sum=0;const moves=[0,0,0];
+ sum=0;const moves=Array(6).fill(0);
  for(const o of s.sections){moves[o.id]=(start[o.id]-sum);sum+=o.w}
  const shifted=s.sections.some((x,i)=>x.id!==prev.sections[i].id);
  const slidingChange=sliding()&&prev.offset&&prev.offset.some((v,i)=>v!==s.offset[i]);
@@ -223,7 +229,9 @@ function animate(prev){
  };
 }
 function edit(fn){
- stopDemo();const prev=clone(s);snap();fn();checkpoint(prev);animate(prev);sync();draw()
+ stopDemo();const prev=clone(s);snap();fn();
+ if(!D.validDesign(s)){swapTo(prev);note('Проверьте размеры и наполнение секции.')}
+ checkpoint(prev);animate(prev);sync();draw()
 }
 function restore(action){
  stopDemo();if(!hist()[action].length)return;
@@ -245,10 +253,10 @@ function render(){
  if(!whole.hidden){whole.style.top=clamp(Math.max(...boxes.map(b=>b.pos[1])),54,H-(opt.model?W<600?68:86:20))+'px'}
  const packed=opt.model&&boxes.some((b,i)=>i>0&&b.pos[0]-boxes[i-1].pos[0]<(W<600?68:90));
  pointLayer.classList.toggle('moving',!!opt.drag);
- for(let i=0;i<3;i++){
-  const box=boxes[i],t=tags[i];t.hidden=!opt.guides||sliding();
+ for(let i=0;i<tags.length;i++){
+  const box=boxes[i],t=tags[i];t.hidden=!box||!opt.guides||sliding();
   if(!t.hidden){
-   t.style.left=(packed?W*(.5+(i-1)*.28):clamp(box.pos[0],39,W-39))+'px';
+   t.style.left=(packed?W*(i+.5)/boxes.length:clamp(box.pos[0],39,W-39))+'px';
    t.style.top=(packed?Math.max(...boxes.map(b=>b.pos[1])):clamp(box.pos[1],50,H-17))+'px';
    const compact=packed?W<358:box.x1[0]-box.x0[0]<83;
    t.textContent=label(box.sec.w)+(compact?'':' мм');
@@ -256,7 +264,8 @@ function render(){
   }
  }
  grips.forEach((b,i)=>{
-  b.hidden=!opt.guides||sliding();
+  b.hidden=!edges[i]||!opt.guides||sliding()||[s.sections[i],s.sections[i+1]].some(a=>D.isGas(s,a?.id));
+  if(b.hidden)return;
   b.style.left=edges[i][0]+'px';b.style.top=edges[i][1]+'px';
   b.classList.toggle('dragging',ptr?.kind==='edge'&&ptr.n===i);
   b.style.zIndex=3;
@@ -289,6 +298,19 @@ function hitBox(x,y){
  }
  return -1;
 }
+function findUpper(x,y){
+ return guide.upper?.find(a=>x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h);
+}
+function pickPart(n,x,y,top){
+ if(opt.model||sliding()||(!top&&n<0))return;
+ const q=top||guide.boxes[n],sec=top?top.sec:q.sec,unit=top?sec:D.lower(s,sec.id);
+ if(!unit||sec.show&&!(s.type==='kit'&&!top&&unit.items.every(a=>a.k==='drawer')))return;
+ const a=top?q.y:q.q[0][1],h=top?q.h:q.q[3][1]-a;
+ const bottom=top?0:s.type==='kit'?100:0,cap=top?s.plan.upperH:s.type==='kit'?s.height-38:s.height;
+ const sy=h/(cap-bottom);
+ const i=unit.items.findIndex(p=>Math.abs(a+h-(p.y+p.h/2-bottom)*sy-y)<=Math.max(7,p.k==='drawer'?p.h*sy/2:5));
+ if(i>=0)return {i,id:sec.id,upper:!!top,sy,oldY:unit.items[i].y};
+}
 function pointerStart(e){
  if(!ready||!guide||ptr||e.button!==0||e.target.closest('.tools,#modelTools,.note'))return;
  const [x,y]=local(e),el=e.target.closest('button');
@@ -301,17 +323,24 @@ function pointerStart(e){
   if(id===undefined)return;
   s.pick=id;kind='door'
  }
+ const top=!el&&findUpper(x,y),part=!el&&pickPart(n,x,y,top);
+ if(top)kind='upper';
+ if(part)kind='part';
  if(!kind)return;
- snap();if(kind==='piece')s.selected=s.sections[n].id;
+ snap();
+ if(top)opt.upperId=top.sec.id;
+ else if(kind==='piece'||kind==='part'||kind==='edge')opt.upperId=null;
+ if(kind==='piece'||kind==='part'&&!top)s.selected=s.sections[n].id;
+ if(kind==='part'||top||kind==='piece')editor.changeTab('parts');
  if(kind==='edge'&&index()!==Number(edge)&&index()!==Number(edge)+1)s.selected=s.sections[Number(edge)].id;
- ptr={pid:e.pointerId,x,y,n:kind==='edge'?Number(edge):n,kind,old:clone(s),delta:0,oct:opt.yaw,at:opt.pitch,sx:guide.sx,target:n,centers:guide.boxes.map(b=>b.mid[0])};
+ ptr={pid:e.pointerId,x,y,part,n:top?top.i:kind==='edge'?Number(edge):n,kind,old:clone(s),delta:0,oct:opt.yaw,at:opt.pitch,sx:guide.sx,target:n,centers:guide.boxes.map(b=>b.mid[0])};
  stage.setPointerCapture(e.pointerId);e.preventDefault();sync();draw()
 }
 function pointerMove(e){
  if(!ready||!guide)return;
  const [x,y]=local(e);
  if(!ptr){
-  const n=hitBox(x,y);canvas.style.cursor=n>=0?(s.type==='kit'&&n===2?'pointer':'grab'):opt.model?'grab':'default';return;
+  const n=hitBox(x,y),up=findUpper(x,y);canvas.style.cursor=pickPart(n,x,y,up)?'ns-resize':up||n>=0?(s.type==='kit'&&s.sections[n]?.id===2?'pointer':'grab'):opt.model?'grab':'default';return;
  }
  if(ptr.pid!==e.pointerId)return;
  const dx=x-ptr.x,dy=y-ptr.y;ptr.delta=Math.max(ptr.delta,Math.abs(dx),Math.abs(dy));
@@ -323,13 +352,28 @@ function pointerMove(e){
  if(ptr.kind==='orbit'){
   opt.yaw=clamp(ptr.oct+dx*.29,-58,58);opt.pitch=clamp(ptr.at+dy*.2,0,35);canvas.style.cursor='grabbing';draw();return
  }
- if(ptr.kind==='edge'){
+ if(ptr.kind==='part'&&Math.abs(dx)>Math.abs(dy)*1.6){
+  ptr.kind=ptr.part.upper?'upper':'piece';
+  swapTo(ptr.old);
+ }
+ if(ptr.kind==='part'){
+  swapTo(ptr.old);
+  const a=ptr.part,unit=a.upper?s.plan.upper.find(b=>b.id===a.id):D.lower(s,a.id);
+  D.changePart(s,unit,'place',a.i,a.oldY-dy/a.sy,a.upper);
+  canvas.style.cursor='ns-resize';
+ }else if(ptr.kind==='upper'){
+  const dest=findUpper(x,ptr.y);
+  if(dest&&dest.i!==ptr.target){
+   swapTo(ptr.old);const row=s.plan.upper;row.splice(dest.i,0,row.splice(ptr.n,1)[0]);ptr.target=dest.i;
+  }
+  canvas.style.cursor='grabbing';
+ }else if(ptr.kind==='edge'){
   swapTo(ptr.old);seam(s,ptr.n,dx/ptr.sx);canvas.style.cursor='ew-resize';
  }else if(ptr.kind==='piece'){
-  if(s.type==='kit'&&ptr.n===2){note('Тумба под мойкой закреплена справа.');return}
+  if(s.type==='kit'&&s.sections[ptr.n].id===2){note('Тумба под мойкой закреплена справа.');return}
   let to=ptr.n,cx=ptr.centers[ptr.n]+dx;
   for(let i=0;i<ptr.centers.length;i++)if(Math.abs(cx-ptr.centers[i])<Math.abs(cx-ptr.centers[to]))to=i;
-  if(s.type==='kit')to=Math.min(1,to);
+  if(s.type==='kit')to=Math.min(s.sections.length-2,to);
   if(to!==ptr.target){ptr.target=to;swapTo(ptr.old);move(s,ptr.n,to)}
   opt.drag={id:s.selected,cx};canvas.style.cursor='grabbing';
  }
@@ -339,7 +383,7 @@ function pointerEnd(e,cancel=false){
  if(!ptr||ptr.pid!==e.pointerId)return;
  const p=ptr;ptr=null;opt.drag=null;canvas.style.cursor='';
  if(stage.hasPointerCapture(e.pointerId))stage.releasePointerCapture(e.pointerId);
- if(cancel)swapTo(p.old);
+ if(cancel||!D.validDesign(s))swapTo(p.old);
  else if(p.kind!=='orbit'){
   if(p.kind==='door'&&p.delta>=4){
    const {leaf,end,home}=tracks(s),stops=[0,end,home[s.pick]];
@@ -400,7 +444,7 @@ $('#narrower').onclick=()=>edit(()=>resizeTotal(s,total(s)-10));
 $('#wider').onclick=()=>edit(()=>resizeTotal(s,total(s)+10));
 function sizeText(state){
  const {width,height,depth}=dimensions(state);
- return [width,height,depth].map(label).join(' × ')+' мм';
+ return [width,D.fullHeight(state),depth].map(label).join(' × ')+' мм';
 }
 const dimensionFields=[['width',$('#overall')],['height',$('#height')],['depth',$('#depth')]];
 for(const [axis,input] of dimensionFields){
@@ -441,12 +485,12 @@ $('#range').oninput=e=>{let v=e.target.value;stopDemo();if(!oldRange)oldRange=cl
 $('#range').onchange=()=>{if(oldRange){checkpoint(oldRange);oldRange=null;sync();draw()}};
 $('#left').onclick=()=>edit(()=>move(s,index(),index()-1));$('#right').onclick=()=>edit(()=>move(s,index(),index()+1));
 $('#facade').onclick=()=>edit(()=>current().show=!current().show);
-$('#all').onclick=()=>edit(()=>{if(sliding()){s.doors.fill(s.doors[s.pick]);return}const sel=current();for(let x of s.sections){x.show=sel.show;if(sel.show||s.type==='rack')x.mat=sel.mat}});
+$('#all').onclick=()=>edit(()=>{if(sliding()){s.doors.fill(s.doors[s.pick]);return}const sel=current();for(let x of s.sections){if(D.isGas(s,x.id))continue;x.show=sel.show;if(sel.show||s.type==='rack')x.mat=sel.mat}});
 $('#night').onclick=()=>{stopDemo();opt.night=!opt.night;icon($('#night i'),opt.night?'moon':'sun');title($('#night'),opt.night?'Дневной свет':'Вечерний свет');sync();draw()};
 $('#dims').onclick=()=>{stopDemo();opt.guides=!opt.guides;sync();draw()};
 $('#expand').onclick=()=>{const active=document.body.classList.toggle('expanded');icon($('#expand i'),active?'shrink':'expand');pressure($('#expand'),active);title($('#expand'),active?'Свернуть сцену':'Развернуть сцену');resize()};
 $('#undo').onclick=()=>restore('undo');$('#redo').onclick=()=>restore('redo');
-$('#reset').onclick=()=>{edit(()=>{opt.inside=false;swapTo(initial(s.type));opt.yaw=21;opt.pitch=s.type==='kit'?17:9;opt.separate=0;opt.guides=true;opt.night=false;icon($('#night i'),'sun');title($('#night'),'Вечерний свет')});note('Исходный вид восстановлен',1300)};
+$('#reset').onclick=()=>{edit(()=>{opt.inside=false;swapTo(initial(s.type));editor.reset(s);opt.yaw=21;opt.pitch=s.type==='kit'?17:9;opt.separate=0;opt.guides=true;opt.night=false;icon($('#night i'),'sun');title($('#night'),'Вечерний свет')});note('Исходный вид восстановлен',1300)};
 $('#play').onclick=runDemo;
 for(const [id,by] of [['rotL',-18],['rotR',18]])$('#'+id).onclick=()=>{stopDemo();opt.yaw=clamp(opt.yaw+by,-58,58);if(opt.pitch===0)opt.pitch=s.type==='kit'?17:9;draw()};
 $('#front').onclick=()=>{stopDemo();opt.yaw=0;opt.pitch=0;draw()};
@@ -476,6 +520,7 @@ $('#shut').onclick=()=>{
  stopDemo();
  if(!closed(s)){edit(()=>{s.offset=tracks(s).home});return}
  const check=Furniture.access(s);
+ if(check.custom){setInside(true);return}
  if(!check.fits){
   s.selected=1;setInside(true);
   note('Дверь перекроет ящики. Подгоните ширину секций.',3000);
@@ -484,7 +529,7 @@ $('#shut').onclick=()=>{
  edit(()=>{s.offset=check.positions;s.pick=1})
 };
 const offer=$('#offer');
-const fileName=state=>'Martin_Forest_'+presets[state.type].product+'_'+[total(state),state.height,state.depth].join('x')+'_'+state.sections.map(a=>a.w).join('-');
+const fileName=state=>'Martin_Forest_'+presets[state.type].product+'_'+[total(state),D.fullHeight(state),state.depth].join('x')+'_'+state.sections.map(a=>a.w).join('-');
 function download(data,type,filename){
  const blob=new Blob([data],{type}),a=document.createElement('a'),url=URL.createObjectURL(blob);
  a.download=filename;a.href=url;document.body.appendChild(a);a.click();a.remove();
@@ -497,7 +542,7 @@ $('#download').onclick=async()=>{
  try{
   const bytes=await StudioGLB.file(state);
   download(bytes,'model/gltf-binary',fileName(state)+'.glb');
-  note(state.type==='slide'&&opt.inside?'GLB включает раздвижные двери и наполнение.':'Модель GLB готова. В файле только мебель.',2800);
+  note(state.type==='slide'&&opt.inside?'GLB включает раздвижные двери и наполнение.':'Модель GLB готова.',2800);
  }catch(e){note('Не удалось собрать модель. Проверьте подключение и повторите.',4400)}
  finally{b.disabled=!!demo;b.removeAttribute('aria-busy')}
 };
@@ -505,9 +550,16 @@ $('#download').onclick=async()=>{
 function details(state){
  const l=presets[state.type],desc=state.sections.map(o=>{
   const finish=state.doors?'':o.show||state.type==='rack'?' · '+Furniture.material(o.mat):' · без фасадов';
-  return l.titles[o.id]+' · '+label(o.w)+' мм'+finish;
+  const unit=D.lower(state,o.id);
+  if(D.isGas(state,o.id))return 'Газовая плита · 600 мм · без стоимости техники';
+  const parts=unit.items.map(v=>D.partNames[v.k]+' '+v.y).join(', ');
+  return D.sectionName(state,o)+' · '+label(o.w)+' мм'+finish+(parts?' · '+parts+' мм':'')+(unit.light?' · LED '+['','слева','справа','с двух сторон'][unit.light]:'');
  });
- if(state.doors&&!Furniture.access(state).fits)desc.push('Проверить ящики — дверь мешает открыванию.');
+ const p=state.plan;
+ desc.push('Корпус · '+Furniture.material(p.body),p.back?(p.back===4?'ДВП 4':'ДСП 18')+' мм · '+Furniture.material(p.rear):'Без задней стенки',
+  'Фурнитура · '+p.supplier+' · '+D.runnerNames[p.runner]+' · '+D.handles[p.handle]+(p.soft?' · с доводчиком':''));
+ p.upper.forEach((a,i)=>desc.push('Верхний шкаф '+(i+1)+' · '+a.w+' × '+p.upperH+' × '+p.upperD+' мм · '+(a.show?Furniture.material(a.mat):'без фасадов')+' · полок '+a.items.length+(a.light?' · LED':'')));
+ if(state.doors&&!Furniture.access(state).fits)desc.push('Проверьте доступ к ящикам.');
  if(state.doors)desc.push('Двери слева направо — '+state.doors.map(Furniture.material).join(', '));
  return desc
 }
@@ -615,13 +667,12 @@ function openExports(nativeOnly){
  $('#fileOptions').hidden=nativeOnly;
  $('#exportTitle').textContent=nativeOnly?'Выгрузка в БАЗИС':'Скачать модель';
  $('#exportInfo').textContent=presets[s.type].name+' · '+sizeText(s);
- const omissions={rack:'Штанги не включены. Стойки показаны условно.',ward:'Штанги и ручки не включены. Глубина на сайте учитывает выступ ручек.',kit:'Без опор. Высота учитывает ножки и столешницу.'};
- const note=s.type==='slide'
-   ?'Двери закрыты. Комплектацию и ограничения .b3d смотрите у готового файла. В JSON нет рамок, штанг, роликов, крепежа и присадки. Перед изготовлением проверьте материалы и кромки.'
-   :'Редактируемые детали для проверки размеров, без присадки и крепежа. '+omissions[s.type];
- $('#nativeNotes').textContent=note+(total(s)>3000&&['kit','slide'].includes(s.type)?' Детали длиннее 3 м разделены по стыку секций.':'')+(s.type==='slide'&&!Furniture.access(s).fits?' Двери мешают выдвижению ящиков. Проверьте наполнение.':'');
+ const note=s.type==='slide'?'Двери в файле закрыты. Для исходного купе сохранена штатная сборка. Состав и ограничения .b3d смотрите у готового файла.':
+  s.type==='rack'?'Стойки показаны условно, без креплений.':'Корпуса и полки передаются со штатным крепежом.';
+ $('#nativeNotes').textContent=note+' Перед изготовлением проверьте присадку, кромки и зазоры. Для совместимых дверей применяются карты AKS или Blum, для ящиков — AKS. Исключения перечислены в файле. Штанги, опоры, ручки, подсветка и техника не выгружаются.'+(total(s)>3000&&['kit','slide'].includes(s.type)?' Детали длиннее 3 м разделены по стыку секций.':'');
  exportsDialog.showModal();exportsDialog.scrollTop=0;checkExportAccess();
 }
+$('#priceTop').onclick=()=>$('#estimate').click();
 $('#exports').onclick=()=>openExports(false);
 $('#native').onclick=()=>openExports(true);
 $('#dismissExport').onclick=()=>exportsDialog.close();
@@ -647,7 +698,7 @@ function openProject(data){
  stopDemo();changeType(data.design.type);
  const prev=clone(s),priorText=stateText();
  applyText(data);opt.inside=false;opt.separate=0;
- swapTo(data.design);snap();checkpoint(prev,priorText);showProductURL();
+ swapTo(data.design);editor.reset(s);snap();checkpoint(prev,priorText);showProductURL();
  $('.panel-content').scrollTop=0;sync();draw();
  note('Открыт проект «'+data.project+'».',2700)
 }

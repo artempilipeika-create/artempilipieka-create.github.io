@@ -467,3 +467,37 @@ body.mf-studio.expanded .stage{height:100%}
  .dimensionInputs input{min-height:40px}
 }
 @media(max-width:360px){.brand img{width:34vw}.mf-menu{margin-left:3px}.mf-menu summary{padding:4px}.fileTools .start{padding-inline:8px}}
+/* Studio controls follow the existing palette and size rhythm. */
+#priceTop{color:var(--sand);white-space:nowrap;display:grid;justify-items:end;gap:2px;line-height:1.15}
+#priceTop small{font-size:.72rem;color:var(--cream)}
+#priceTop strong{font-size:1.05rem}
+#editTabs{border-block:1px solid var(--line);margin:14px 0 10px;padding-block:6px;gap:2px}
+#editTabs button{flex:1 1 auto;padding:0 4px;white-space:nowrap;font-size:clamp(.77rem,.77vw,.9rem)}
+#editTabs button[data-value=gear]{flex-grow:1.5}
+#contents,#partEditor{display:grid;gap:8px;min-width:0;padding:5px 0 17px;border-bottom:1px solid var(--line);margin-bottom:13px;font-size:.92rem}
+.picks,.partTitle,.planField,.triplet,.planColors,.partLine{display:flex;align-items:center;gap:5px;min-width:0}
+.picks button,.partLine button,.partLine select{min-width:0;min-height:34px;background:#f7f6ef;border:1px solid var(--line);border-radius:5px;flex:auto;font-size:.84rem;font-family:inherit;color:var(--green)}
+.picks button:hover,.partLine button:hover,.partLine select:hover{border-color:var(--green)}
+.picks button[aria-pressed=true]{color:var(--cream);background:var(--green);border-color:var(--green)}
+#editRow{margin:8px 0}
+#editRow .picks button{flex:1}
+#contents small,#partEditor small,.triplet .planField span{color:var(--light);font-size:.82rem}
+.partTitle,.planField{justify-content:space-between;margin-top:5px}
+.planField input,.planField select,.partTitle select,.partLine input{min-width:0;width:54%;border-radius:5px;padding:6px;border:1px solid #cbd2c8;color:var(--green);font:500 .9rem Forest,Arial,sans-serif;background:white;min-height:35px}
+.triplet .planField{flex:1;align-items:stretch;flex-direction:column}
+.triplet .planField input{width:100%}
+.partLine{display:grid;grid-template-columns:1fr 22% repeat(4,10%);gap:4px}
+.partLine input{width:100%}
+.partLine button{font-size:1.05rem;min-height:34px}
+.partLine select{appearance:none;text-align:center;padding:0;font-size:1.05rem}
+.planColors{justify-content:space-between;margin-top:4px}
+.planColors button{width:16%;aspect-ratio:1;border-radius:6px}
+.planColors img{display:block;width:100%;height:100%;object-fit:cover;border-radius:6px;box-shadow:inset 0 0 0 1px #34221612}
+.planColors button[aria-pressed=true]{outline:2px solid var(--green);outline-offset:2px}
+@media(min-width:901px) and (max-width:1230px){.mast{grid-template-columns:auto 1fr auto;gap:14px;padding-inline:16px}.viewTabs{justify-content:center;gap:16px}.brand span{display:none}.brand img{width:175px}.fileTools{gap:10px}}
+@media(min-width:681px) and (max-width:900px){.viewTabs svg,#exports svg,#priceTop small{display:none}.viewTabs button,.fileTools button{font-size:.8rem}#priceTop strong{font-size:.87rem}.viewTabs{gap:8px}}
+@media(max-width:680px){
+ #priceTop{grid-column:1;grid-row:1;justify-self:end;margin-right:10px}#priceTop small{display:none}#priceTop strong{font-size:.9rem}
+ .mast .brand img{width:min(30vw,136px)}.mast .brand{justify-self:start}
+}
+@media(max-width:403px){.mast #exports svg{display:none}.mast #exports{padding-inline:7px}.mast #priceTop strong{font-size:.8rem}.mast #priceTop{margin-right:5px}.mast .brand img{width:27vw}#editTabs button{font-size:.76rem;padding-inline:2px}}

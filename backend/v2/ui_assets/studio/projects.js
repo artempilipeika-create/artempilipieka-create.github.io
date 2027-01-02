@@ -9,9 +9,15 @@ const StudioProjects=(()=>{
   try{
    if(typeof str!=='string'||str.length>131072)return null;
    const data=JSON.parse(str);
-   if(!data||data.previewOnly!==true||![1,2,3].includes(data.revision))return null;
+   if(!data||data.previewOnly!==true||![1,2,3,4].includes(data.revision))return null;
    const a=data.design;
-   if(!a||typeof a.type!=='string'||!Object.hasOwn(presets,a.type)||!index(a.selected))return null;
+   if(!a||typeof a.type!=='string'||!Object.hasOwn(presets,a.type)||!Array.isArray(a.sections))return null;
+   if(data.revision===4){
+    if(!StudioDesign.validDesign(a)||!validText(data.project,70)||!validText(data.note,400)||!validText(data.savedAt,40)||!Number.isFinite(Date.parse(data.savedAt)))return null;
+    if(JSON.stringify(data.dimensions_mm)!==JSON.stringify([total(a),StudioDesign.fullHeight(a),a.depth]))return null;
+    return {design:a,project:data.project,note:data.note,savedAt:data.savedAt};
+   }
+   if(!index(a.selected))return null;
    const p=presets[a.type];
    if(!Array.isArray(a.sections)||a.sections.length!==3||new Set(a.sections.map(x=>x.id)).size!==3)return null;
    if(a.sections.some(x=>!index(x.id)||!Number.isInteger(x.mat)||x.mat<0||x.mat>4||!Number.isInteger(x.w)||x.w%10||x.w<p.minimum[x.id]||x.w>1200||typeof x.show!=='boolean'))return null;
@@ -48,7 +54,7 @@ const StudioProjects=(()=>{
  }
  function encode(s,project,note){
   const l=presets[s.type],{width,height,depth}=dimensions(s);
-  return {previewOnly:true,revision:3,project:project||l.name+' '+total(s),note:note||'',savedAt:new Date().toISOString(),dimensions_mm:[width,height,depth],product:l.name,design:{...clone(s),height,depth}};
+  return {previewOnly:true,revision:s.plan?4:3,project:project||l.name+' '+total(s),note:note||'',savedAt:new Date().toISOString(),dimensions_mm:[width,s.plan?StudioDesign.fullHeight(s):height,depth],product:l.name,design:{...clone(s),height,depth}};
  }
  return {encode,decode,read,write};
 })();
