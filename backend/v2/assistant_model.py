@@ -540,6 +540,7 @@ class SpecialFront(StrictModel):
     thickness: int = Field(ge=1,le=40,strict=True)
     material: Literal['mdf','chipboard','compact','glass','mirror','other']
     main: Literal['71B7550','170'] = '71B7550'
+    reversePlate: Literal['175M4C20N','175M4C20'] | None = Field(default=None, exclude_if=lambda v:v is None)
     glassArticle: Literal['75T4100','75T4200','75T4300'] | None = Field(default=None, exclude_if=lambda v:v is None)
     glassPlate: Literal['175H3100','175H3130'] | None = Field(default=None, exclude_if=lambda v:v is None)
     thinArticle: Literal['71B453T','71B453T-ONS','70T453T.TLMB'] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -548,6 +549,8 @@ class SpecialFront(StrictModel):
 
     @model_validator(mode='after')
     def approved_stock(self):
+        if self.reversePlate and (self.kind not in ('glass','mirror') or self.glassArticle or self.glassPlate or not self.production):
+            raise ValueError('Клеевая планка подходит только для обратной установки 71B9750 на стекло или зеркало.')
         if (self.glassPlate and not self.glassArticle or self.glassArticle and (self.kind!='glass' or not self.production)
                 or self.glassArticle=='75T4300' and self.glassPlate=='175H3130'):
             raise ValueError('Для стеклянной двери Ø26 выберите совместимую планку и стекло 6 мм.')

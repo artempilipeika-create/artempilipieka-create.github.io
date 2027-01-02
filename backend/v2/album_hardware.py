@@ -131,6 +131,9 @@ def hinge_kits(parts):
             shape = 'торцевая' if p.get('endMount') else 'прямая' if p['shape'] == 'straight' else 'крестообразная'
             height = 'H3' if h.get('blindPlate') else 'H'+str(p['height'])
             detail = f"Планка {height} {shape} · " + ('оникс' if finish == 'ONS' else 'никель')
+            if p.get('onGlass'):
+                name='Петля Blum 71B9750 · обратная установка'
+                detail='Чашка Ø35 в боковине, планка на фасаде · приклейка без сверления'
         else:
             name, detail = 'Петля GTV · никель', 'Чашка и ответная планка 3D с саморезами'
         article = ' + '.join(p['article'] for p in (hinge, plate) if p['article'])

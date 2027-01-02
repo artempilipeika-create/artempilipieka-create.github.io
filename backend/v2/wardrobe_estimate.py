@@ -900,7 +900,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                           reason=None if price.get('price') is not None else 'Запросите цену Modus · '+name)
                 modus_frame_estimate.add_work(lines,operations,'modus-factory-hinge',qty if fcode=='MF 70' else qty*2)
                 continue
-            if article in ('70T4568C-V25SMNI','70T4568C-500SANI') and kitchen.special_front(item):
+            if article in ('70T4568C-V25SMNI','70T4568C-500SANI','175M4C20N','175M4C20') and kitchen.special_front(item):
                 lines.add('work','cristallo-adhesive','Приклейка площадок CRISTALLO с клеем · входит в сборку',
                           qty,'шт.',0,record={'source':'Входит в сборку'})
             legrabox = ((sink_face or (item.get('drawer_kit') or {}).get('system','').startswith('legrabox-'))
@@ -938,7 +938,9 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 rule=[dict(kind='end',diameter=2,count=2)]
             if article=='79B9950':
                 rule=[dict(kind='blind',diameter=35,count=1),dict(kind='blind',diameter=2,count=2)]
-            if article=='84.4140':
+            if article=='71B9750' and (kitchen.special_front(item) or {}).get('reversePlate'):
+                rule=[dict(kind='blind',diameter=35,count=1),dict(kind='blind',diameter=2,count=2)]
+            if article in ('84.4140','175M4C20N','175M4C20'):
                 rule=[]
             if article=='38440' and panel_key.startswith('vent-'):
                 rule=[{'kind':'blind','diameter':3,'count':4}]

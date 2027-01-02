@@ -834,7 +834,7 @@ export class MeshFactory{
       const side=hinge.door_side==='left'?1:-1,asset=sample&&sample!=='fold'?sample:hingeCatalogue[hinge.hinge_variant??hinge.article].mesh;
       const onHost=hinge.host_blank_id===it.item_id;
       const plate=hinge.plate_sku&&blumPlates.find(p=>p.sku===hinge.plate_sku&&p.finish===hinge.finish),plateMesh=plate?.mesh;
-      const parts=onHost&&hinge.plate_sku?[['body',asset],['plate',plateMesh||hinge.plate_sku]]:[[onHost?'body':'cup',asset]];
+      const parts=plate?.onGlass?(onHost?[['body',asset]]:[['cup',plateMesh]]):onHost&&hinge.plate_sku?[['body',asset],['plate',plateMesh||hinge.plate_sku]]:[[onHost?'body':'cup',asset]];
       const at=localPoint({x:hinge.position.x-it.x,z:hinge.position.z-it.z},it.rotation);
       for(const [part,source] of parts){
         const key='hinge:'+source+':'+side+':'+part;
@@ -844,7 +844,7 @@ export class MeshFactory{
         const half=hingeCatalogue[hinge.hinge_variant]?.kind==='half';
         const shift=part==='plate'?0:side*(frame?frame.seat-16.5-(half?.5:0):plate?.height??0);
         const mesh=this.mesh(group,hinge.finish==='ONS'?'frame':'shelfSupport',geometry,key,at.x+shift,hinge.position.y-it.elevation_mm,at.z,null,ghost);
-        Object.assign(mesh.userData,{article:part==='plate'?hinge.plate_sku:sample==='thin'?'71B453T':['glass','mirror'].includes(sample)?'71B4500C':hinge.article,hingePart:part});
+        Object.assign(mesh.userData,{article:part==='plate'||plate?.onGlass&&!onHost?hinge.plate_sku:sample==='thin'?'71B453T':['glass','mirror'].includes(sample)?'71B4500C':hinge.article,hingePart:part});
       }
     }
     for(const push of this.visiblePushes(it)){

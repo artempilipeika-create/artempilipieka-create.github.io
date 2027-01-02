@@ -15,8 +15,8 @@ export const requires86=(article,plate)=>article==='71B3690'||
 export const specialApplications=applications.special;
 export const thinVariants={'71B453T':applications.special.thin,...applications.thinVariants};
 export const glassVariants=applications.glassVariants;
-export const glassPlate=p=>p.glassPlate??'175H3100';
-export const glassCode=p=>p.glassArticle??'71B4500C';
+export const glassPlate=p=>p.reversePlate??p.glassPlate??'175H3100';
+export const glassCode=p=>p.reversePlate?'71B9750':p.glassArticle??'71B4500C';
 export function glassFitting(v){
  const fit=glassVariants[v.glassArticle],sku=glassPlate(v);
  if(!fit||v.kind!=='glass'||v.material!=='glass'||v.thickness!==6||!v.production||
@@ -27,7 +27,15 @@ export function glassFitting(v){
   armSpan:[fit.armSpan[0]+plate.height,...fit.armSpan.slice(1)],cupReach:fit.cupReach+plate.height,
   cupFromHostMm:fit.cupFromHostMm+plate.height,relief:plate.height};
 }
-export const specialHinge=v=>v?.glassArticle?glassVariants[v.glassArticle]:v?.kind==='thin'?thinVariants[v.thinArticle??'71B453T']:applications.special[v?.kind];
+export function reverseFitting(v){
+ const plate=blumPlates.find(p=>p.onGlass&&p.sku===v.reversePlate);
+ if(!plate||!v.production||v.thickness!==6||!['glass','mirror'].includes(v.kind)||v.material!==v.kind||v.glassArticle||v.glassPlate)
+  throw Error('Для обратной установки нужны 71B9750, клеевая планка и стекло или зеркало 6 мм.');
+ return {...hingeCatalogue['71B9750'],reverse:true,kind:'overlay',plate,backGap:plate.faceGap,plateSpan:plate.plateSpan,
+  plateDepth:45,plateReach:68.5,armSpan:[68.5,28.5,28.5],armDepth:45,cupDiameter:0,cupDepth:0,cupFromHostMm:0,cupReach:68.5,
+  drillLabel:'Боковина 18 мм · Ø35 × 13 и два Ø2 × 10 мм · клеевая планка на фасаде без сверления'};
+}
+export const specialHinge=v=>v?.reversePlate?{...hingeCatalogue['71B9750'],plate:v.reversePlate}:v?.glassArticle?glassVariants[v.glassArticle]:v?.kind==='thin'?thinVariants[v.thinArticle??'71B453T']:applications.special[v?.kind];
 export const blumPlates=[...z1.plates,...applications.plates];
 export const endMount=sku=>['175L6000.21MPL','175L6030.21MPL'].includes(sku);
 export const miniHinge=sku=>['71T0550','71T0650','71T0750'].includes(sku);
@@ -90,6 +98,7 @@ export const frameDepth=20.5;
 export function productionFront(f,key){
  const p=f?.hinges?.[key]?.special;
  if(p?.glassArticle)glassFitting(p);
+ if(p?.reversePlate)reverseFitting(p);
  if(!p?.production)return null;
  if(p.kind==='thin'&&p.material==='mdf'&&p.thickness===12||
     ['glass','mirror'].includes(p.kind)&&p.material===p.kind&&p.thickness===6||
@@ -151,6 +160,7 @@ export function hingeProduct(f,key){
    throw Error('Проверьте профиль и комплект Blum для рамки Modus.');
   return {...withMountingPlate(p,setting.plate),frame:setting.modusFrame,backGap:frame.gap};
  }
+ if(setting.special?.reversePlate)return reverseFitting(setting.special);
  if(setting.special?.glassArticle)return glassFitting(setting.special);
  const extra=specialHinge(setting.special);
  if(extra){

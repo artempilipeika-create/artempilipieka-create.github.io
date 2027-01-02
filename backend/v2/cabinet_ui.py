@@ -155,7 +155,7 @@ def router(*,track_usage=False,planner_build=None):
                           'blum-fittings-7-meshes.json',
                           'blum-fittings-8-meshes.json',
                           'blum-fittings-9-meshes.json',
-                          'blum-fittings-10-meshes.json', 'blum-fittings-11-meshes.json'})
+                          'blum-fittings-10-meshes.json', 'blum-fittings-11-meshes.json', 'blum-fittings-12-meshes.json'})
     planner_files.update({'blum-blind-1-meshes.json',
                           'blum-blind-2-meshes.json',
                           'blum-blind-3-meshes.json',
@@ -293,6 +293,8 @@ def router(*,track_usage=False,planner_build=None):
         'MF132_199.8130.png',
         'MF132_70T453T.TLMB_cfde487468.png',
         'MF132_71B3580_00d92f2d5c.png',
+        'MF136_175M4C20N_88dcdc4fa7.png',
+        'MF136_175M4C20_252ea8fa78.png',
         'MF135_175L6000.21MPL_511c5009fc.png',
         'MF135_175L6030.21MPL_5705515506.png',
         'MF135_79B9950_e5134e1cfa.png',

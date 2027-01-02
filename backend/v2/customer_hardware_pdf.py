@@ -69,6 +69,13 @@ def pictures():
     for article,part in fitting_photos().items():
         images[article]=ASSETS / 'wardrobe-fitting-photos' / (part['photo']+'.webp')
         sources[article]=part['photoSource']
+    blum=json.loads((ASSETS/'blum-applications.json').read_bytes())
+    for item in (list(blum['glassVariants'].values())+blum['plates']+blum['hinges']+
+                 json.loads((ASSETS/'kitchen-corner-hinges.json').read_bytes())):
+        photo=item.get('photo','')
+        if photo.startswith('/account/planner/hardware-photos/'):
+            images[item['article']]=ASSETS/'hardware-photos'/photo.rsplit('/',1)[1]
+            sources[item['article']]=item.get('url') or item.get('supplier')
     return images, sources
 
 

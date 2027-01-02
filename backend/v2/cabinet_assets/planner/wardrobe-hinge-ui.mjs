@@ -213,12 +213,30 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    const change=patch=>{
     const v={...special,...patch};
     if(v.production&&(v.kind==='thin'&&(v.material!=='mdf'||v.thickness!==12)||['glass','mirror'].includes(v.kind)&&v.thickness!==6))delete v.production;
-    if(!v.production){delete v.glassArticle;delete v.glassPlate;}
+    if(!v.production){delete v.glassArticle;delete v.glassPlate;delete v.reversePlate;}
     set({...current,special:v});
    };
    const fig=el('figure');fig.className='fitting-card';const image=el('img');
    image.src=sample.photo;image.alt=code;image.loading='lazy';
    fig.append(image,el('figcaption','Blum · '+code+' · '+(sample.finish==='ONS'?'чёрный оникс':'никель')+(special.production?'':' · эскиз')));section.append(fig);
+   if(['glass','mirror'].includes(special.kind)&&special.production){
+    const reversed=special.reversePlate;
+    pick('Установка CRISTALLO',[
+     ['base','Обычная · планка на стойке'],['175M4C20N','175M4C20N · 71B9750 · планка на фасаде'],
+     ['175M4C20','175M4C20 · 71B9750 · планка на фасаде']
+    ],reversed??'base',plate=>{
+     const v={...special};delete v.glassArticle;delete v.glassPlate;delete v.reversePlate;
+     if(plate!=='base')v.reversePlate=plate;
+     set({...current,special:v});
+    });
+    if(reversed){
+     const pr=blumPlates.find(p=>p.sku===reversed),card=el('figure');card.className='fitting-card';
+     const photo=el('img');photo.src=pr.photo;photo.alt=reversed;
+     card.append(photo,el('figcaption',pr.sku+' · наклеить на фасад, отступ '+(16.5+pr.edgeOffset)+' мм'));
+     section.append(card,el('p','Чашка Ø35 × 13 в боковине. Ось '+String(24.5-pr.faceGap).replace('.',',')+' мм от передней кромки, два Ø2 × 10 мм. Стекло или зеркало 6 мм без сверления. Клей и обработку согласуйте со стекольщиком.'));
+     return;
+    }
+   }
    if(special.kind==='glass'&&special.production){
     const glass=special.glassArticle??'71B4500C';
     pick('Петля для стекла 6 мм',[

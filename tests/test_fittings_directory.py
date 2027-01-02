@@ -99,6 +99,40 @@ def test_slash_codes_are_searchable_without_activating_unqualified_mounts():
         assert any(r[0] == maker and code in r[3] and code not in r[8] for r in rows)
 
 
+def test_blum_special_doors_bill_and_pictures_follow_actual_mount():
+    from backend.v2.three_d_document import hardware_for, module_contents
+    from backend.v2.assistant_model import DoorHingeSetting
+    from backend.v2.customer_hardware_pdf import pictures
+    import pytest
+    images, _ = pictures()
+    spec = dict(width=450, height=610, thickness=18, front=dict(swing='left',offset=90))
+    door = dict(item_id='qa:door-left',module_type='blank',blank_axis='front',width=447,height=607,depth=6,
+                blank_front_material='glass',assistant_carcass=dict(group_id='qa',spec=spec))
+    def select(**fitting):
+        special = dict(kind='glass',material='glass',production=True,thickness=6,**fitting)
+        setting = dict(article='71B3550',manual=True,special=special)
+        DoorHingeSetting.model_validate(setting)
+        spec['front']['hinges']={'door-left':setting}
+        rows,note=hardware_for(door)
+        assert not note
+        return {r['article']:r['qty'] for r in rows}
+    for article in ('75T4100','75T4200','75T4300'):
+        for plate in (['175H3100'] if article=='75T4300' else ['175H3100','175H3130']):
+            assert select(glassArticle=article,glassPlate=plate)=={article:2,plate:2,'84.4140':2}
+            assert 'Ø26' in module_contents(door)
+            assert images[article].is_file()
+    with pytest.raises(ValueError):
+        select(glassArticle='75T4300',glassPlate='175H3130')
+    with pytest.raises(ValueError):
+        select(glassArticle='75T4200',reversePlate='175M4C20')
+    for plate,dist in [('175M4C20','21,5'),('175M4C20N','22,5')]:
+        assert select(reversePlate=plate)=={'71B9750':2,plate:2}
+        assert dist in module_contents(door) and 'без сверления' in module_contents(door)
+    assert select()=={'71B4500C':2,'70T4568C-V25SMNI':2,'175H3100':2}
+    for sku in ('175L6000.21MPL','175L6030.21MPL','175M4C20','175M4C20N','79B9950'):
+        assert images[sku].is_file()
+
+
 def test_hinge_switch_replaces_bill_of_materials_plate_and_picture():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -199,11 +233,12 @@ def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
     assert sum(r[9] == 'box-sink' for r in blocked) == 47
     assert not any(r[9] == 'box-length' for r in blocked)
     clips = [r for r in rows if len(r)==10 and r[9].startswith('clip-')]
-    assert len(clips) == len({r[9] for r in clips}) == 85
+    assert len(clips) == len({r[9] for r in clips}) == 87
     by_id = {r[9][5:]:r for r in clips}
     assert {'199.8130','99B9550','99M9550','79T9550','79B9550-ONS','71B453T-ONS','70T453T.TLMB','71T7500N-ONS','71B3580'} <= by_id.keys()
     assert {'75T4100','75T4200','75T4300','79B9950','175L6000.21MPL','175L6030.21MPL'} <= by_id.keys()
-    assert not {'175M4C20','175M4C20N','175H9190.22MPL'} & by_id.keys()
+    assert {'175M4C20','175M4C20N'} <= by_id.keys()
+    assert '175H9190.22MPL' not in by_id
     ready = [r for r in rows if len(r)==10 and r[8] and not r[9].startswith('clip-')]
     assert len(ready) == 834
     assert len(ready) + len(blocked) == 918

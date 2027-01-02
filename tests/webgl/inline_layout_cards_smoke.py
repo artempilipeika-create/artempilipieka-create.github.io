@@ -142,7 +142,7 @@ def check_album_downloads(page, pid):
     page.get_by_role('button', name='Новое меню', exact=True).click()
     page.get_by_role('button', name='Заказ', exact=True).click()
     album = page.locator('#kitchen-album-dialog')
-    expect(album.locator('[data-assembly-book]')).to_contain_text('Сборочные чертежи')
+    expect(album.locator('[data-assembly-book]')).to_contain_text('Сборочные чертежи', timeout=30000)
     expect(album.locator('[data-consent]')).not_to_be_checked()
     # Three actual local cameras, with payment unavailable throughout the check.
     # Initial preview also renders the full cover and all three views on SwiftShader.

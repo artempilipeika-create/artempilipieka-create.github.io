@@ -69,7 +69,8 @@ def hardware_catalogue():
     for item in blum['hinges']+list(blum['thinVariants'].values())+list(blum['glassVariants'].values()):
         add(item['article'], 'Blum '+item['series']+' · '+item['article'], 'pcs')
     for item in blum['plates']:
-        add(item['article'], f"Планка Blum H{item['height']} · {item['article']}", 'pcs')
+        shape='CRISTALLO · под клей' if item.get('onGlass') else f"H{item['height']}"
+        add(item['article'], f"Планка Blum {shape} · {item['article']}", 'pcs')
     fittings = read('wardrobe-z1-data')
     for group in ('boardHinges','hinges','plates'):
         for item in fittings[group]:

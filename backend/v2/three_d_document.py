@@ -82,6 +82,9 @@ def _blum_hardware(fit, plate_sku, quantity, setting=None):
     special = setting.get('special')
     if special:
         kind = special['kind']
+        if plate:=special.get('reversePlate'):
+            return [_row('Петля Blum CLIP top BLUMOTION 95° · чашка в боковине',quantity,'pcs','71B9750'),
+                    _row('Клеевая планка CRISTALLO на фасаде',quantity,'pcs',plate)]
         if kind=='glass' and (code:=special.get('glassArticle')):
             plate=special.get('glassPlate') or '175H3100'
             return [_row('Петля Blum CLIP top 94° · стекло 6 мм',quantity,'pcs',code),
@@ -1063,6 +1066,10 @@ SPECIAL_MATERIALS={'glass':'Стекло 6 мм', 'mirror':'Зеркало 6 м�
 def module_contents(it):
     if kind:=it.get('blank_front_material'):
         from .kitchen_estimate import special_front
+        if code:=(special_front(it) or {}).get('reversePlate'):
+            edge,axis=('21','22,5') if code=='175M4C20N' else ('12','21,5')
+            return (SPECIAL_MATERIALS[kind]+f' · планка {code} на клей, отступ {edge} мм, без сверления. '
+                    f'Боковина · чашка 71B9750 Ø35 × 13, ось {axis} мм от передней кромки, два Ø2 × 10 мм.')
         if code:=(special_front(it) or {}).get('glassArticle'):
             return f'Стекло 6 мм · {code} · сквозное Ø26 на петлю и полировка до закалки. Колпачок 84.4140 с двумя винтами 605.1100.'
         return (SPECIAL_MATERIALS[kind]+' · '+('EXPANDO T · два глухих Ø10 × 6 на петлю, отделка плоскостей и торцов.'

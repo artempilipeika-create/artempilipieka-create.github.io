@@ -361,6 +361,9 @@ export function doorHinges(door,items,constraintsOnly=false){
  const sideGap=fit.factory==='MF 10'?2:ownGap??gaps?.side??1.5;
  const overlay=(fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-split)/2:host.width-sideGap)-(fit.relief??0);
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
+ if(fit.reverse&&(host.width!==18||host.depth<110||hostKey.startsWith('divider-')||door.depth!==6||sideGap!==1.5||
+    !['glass','mirror'].includes(door.blank_front_material)||spec.kitchenModel||spec.drawerBanks?.some(Boolean)))
+  throw Error('Обратная петля ставится на наружную боковину 18 мм шкафа без ящиков, боковой зазор 1,5 мм.');
  if(fit.backGap&&!end&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');
  if(end&&Math.abs(z-at.z-10.5)>.01)throw Error('Проверьте положение лицевой стойки и зазор 1,5 мм.');
  const inset=fit.kind==='inset';
@@ -375,7 +378,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  if(fit.mounts&&(host.width!==18||door.depth!==18||sideGap!==(fit.sideGapMm??1.5)||Math.abs(z-at.z-host.depth/2)>.01||
      hostKey.startsWith('divider-')||cargoUpper||host.depth<110||door.width<100))
    throw Error('Для '+fit.article+' нужны наружная стойка и фасад 18 мм, боковой зазор '+String(fit.sideGapMm??1.5).replace('.',',')+' мм и полная глубина стойки.');
- const cupMargin=fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
+ const cupMargin=fit.reverse?24.5-fit.backGap-17.5:fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
  if(fit.glassBore&&(host.width!==18||door.depth!==6||door.blank_front_material!=='glass'||cupMargin<(inset?5.5:6)||cupMargin>7))
   throw Error('Проверьте наложение стеклянного фасада 6 мм, отступ Ø26 и толщину стойки 18 мм.');
  if(fit.maxBore&&(cupMargin<3||cupMargin>fit.maxBore))
@@ -476,7 +479,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  const opening=settingFor(front,key).push;
  const native=opening&&opening!==true&&fit.pushNative?fit.pushNative:fit;
  return axes.map(y=>({
-   ...(settingFor(front,key).special?{previewApplication:fit.glassBore?fit.article:settingFor(front,key).special.kind}:{}),
+   ...(settingFor(front,key).special?{previewApplication:fit.reverse?'71B9750-inverted':fit.glassBore?fit.article:settingFor(front,key).special.kind}:{}),
    name:'Петля '+(fit.plate?'Blum ':'')+fit.series+' · '+door.name,article:fit.sku??fit.article,source_file:native.file,source_sha256:native.sha,...(fit.plate?{...(hingeCatalogue[fit.article]?.frame?{wardrobe_z1_hinge:true}:{}),hinge_variant:fit.article,plate_sku:fit.plate.sku,finish:fit.finish}:{}),
    door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,rotation:angle,
    position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false
@@ -520,7 +523,11 @@ export function nativeDoorHinges(door,items){
     position:{x:p.x+delta.x,y:p.y+y,z:p.z+delta.z}}];
   }
   if(!axis.plate_sku)return [axis];
-  if(v?.glassArticle){
+  if(v?.reversePlate){
+   if(axis.article!=='71B9750'||axis.plate_sku!==v.reversePlate)throw Error('Проверьте обратную установку CRISTALLO.');
+   const p=blumPlates.find(q=>q.sku===v.reversePlate);
+   axis.production_note='Обратная установка. Боковина Ø35 × 13 мм, ось '+String(24.5-p.faceGap).replace('.',',')+' мм от передней кромки. На фасад приклеить '+v.reversePlate+' с отступом '+(16.5+p.edgeOffset)+' мм, стекло не сверлить.';
+  }else if(v?.glassArticle){
    if(axis.article!==v.glassArticle||axis.plate_sku!==(v.glassPlate??'175H3100'))throw Error('Проверьте крепление стекла.');
    axis.production_note='Стекло 6 мм · Ø26 сквозное до закалки. Установить колпачок 84.4140 и винты 605.1100.';
   }else if(v&&v.kind!=='fold'){
@@ -533,10 +540,10 @@ export function nativeDoorHinges(door,items){
   const source=reinforcedPlate(hingeCatalogue[axis.hinge_variant],plate.sku)??plate;
   const {wardrobe_z1_hinge,...common}=axis;
   const stop=requires86(axis.hinge_variant,axis.plate_sku);
-  return [{...axis,wardrobe_blum_part:'hinge',mount_blank_id:axis.joined_panel_id,
+  return [{...axis,wardrobe_blum_part:'hinge',mount_blank_id:plate.onGlass?axis.host_blank_id:axis.joined_panel_id,
     ...(stop?{name:axis.name+' · поставить ограничитель 70T3553 (86°)',production_note:'По одному ограничителю 70T3553 на каждую петлю. Открывание до 86°.'}:{})},
    {...common,name:'Ответная планка Blum '+plate.sku+' · '+door.name,article:plate.sku,
-    wardrobe_blum_part:'plate',mount_blank_id:axis.host_blank_id,source_file:source.file,source_sha256:source.sha}];
+    wardrobe_blum_part:'plate',mount_blank_id:plate.onGlass?axis.joined_panel_id:axis.host_blank_id,source_file:source.file,source_sha256:source.sha}];
  });
 }
 

@@ -3,6 +3,7 @@ import {hingeCatalogue,blumPlates,glassVariants,thinVariants,plateBore} from './
 
 const clipInfo=code=>{
  const p=blumPlates.find(q=>q.article===code);
+ if(p?.onGlass)return [p.photo,'Обратная установка 71B9750 · Ø35 в боковине, клеевая планка на стекле или зеркале 6 мм.'];
  if(p)return [p.photo,(p.endMount?'В торец стойки 50 × 18 мм · шаг 32 мм':p.shape==='cross'?'Крестообразная':'Прямая')+' · H'+p.height+' · '+plateBore(p)+
   (p.sku==='194K6100E'?' · только для 91K9550 в карточке двери':'')];
  if(code==='199.8130')return [hingeCatalogue['99B9550'].blindPlate.photo,'MODUL · H3 · евровинт Ø5 × 12 мм. Выберите также петлю 99B9550 или 99M9550.'];
@@ -20,7 +21,6 @@ const clipInfo=code=>{
 };
 const specialMounts=new Map([
  ['175H9190.22MPL','Высота H18. В библиотеке используется в угловом узле с клином. Для обычной двери замена недоступна.'],
- ...['175M4C20N','175M4C20'].map(id=>[id,'CRISTALLO. Планка наклеивается на стеклянную боковину. У корпуса из ЛДСП другое крепление.']),
 ]);
 const mountReason=r=>r[0]==='Blum'&&r[3].length===1?specialMounts.get(r[3][0]):undefined;
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});

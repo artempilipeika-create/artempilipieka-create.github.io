@@ -61,13 +61,30 @@ function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
  for(const key of new Set(built.hingeLocations.map(h=>h.key))){
   const h=settingFor(f,key),p=hingeProduct(f,key);
   const title='Петли · '+(key.endsWith('left')?'левая дверь':key.endsWith('right')?'правая дверь':'дверь')+' · '+built.hingeLocations.filter(x=>x.key===key).length+' шт.';
+  if(brand==='Blum'&&['glass','mirror'].includes(h.special?.kind)&&h.special.production&&
+   (['175M4C20N','175M4C20'].includes(target)||exact(code)==='71B9750'||h.special.reversePlate&&target==='175H3100'&&!code)){
+   const v=h.special,from=glassCode(v),old=glassPlate(v);
+   const id=target||v.reversePlate||'175M4C20N',back=id==='175H3100';
+   if((code&&exact(code)!==(back?'71B4500C':'71B9750'))||!['175M4C20N','175M4C20','175H3100'].includes(id)||from==='75T4200'||h.central){
+    skip.push(title+' · для клеевой планки на фасаде нужна обратная 71B9750 на наружной стойке.');continue;
+   }
+   if(id===old)continue;
+   const next={...v};delete next.glassArticle;delete next.glassPlate;delete next.reversePlate;
+   if(!back)next.reversePlate=id;
+   const sku=glassCode(next),plate=blumPlates.find(p=>p.sku===id&&p.finish==='NI');
+   f.hinges[key]={...h,special:next};
+   rows.push({kind:'hinges',title,from:from+' · '+old,to:sku+' · '+id,sku,key,glassDoor:true,plate:id,
+    photo:plate.photo,note:back?'Клеевая площадка на фасаде · прямая планка на боковине. Пересверлить боковину.':
+    'Новое крепление · на боковине Ø35 × 13 мм, ось '+String(24.5-plate.faceGap).replace('.',',')+' мм от кромки, два Ø2 × 10 мм. На фасад без сверления приклеить планку с отступом '+(16.5+plate.edgeOffset)+' мм.'});
+   continue;
+  }
   if(brand==='Blum'&&h.special?.kind==='glass'&&h.special.production&&
    (exact(code)==='71B4500C'||Object.hasOwn(glassVariants,exact(code))||!code&&target)){
    const v=h.special,from=glassCode(v),sku=exact(code)||from,oldPlate=glassPlate(v);
-   const id=target||(['71B4500C','75T4300'].includes(sku)?'175H3100':oldPlate);
+   const id=target||(v.reversePlate||['71B4500C','75T4300'].includes(sku)?'175H3100':oldPlate);
    if(sku===from&&id===oldPlate)continue;
    const next={...v};
-   delete next.glassArticle;delete next.glassPlate;
+   delete next.glassArticle;delete next.glassPlate;delete next.reversePlate;
    if(sku!=='71B4500C'){next.glassArticle=sku;next.glassPlate=id;}
    try{
     if(next.glassArticle)glassFitting(next);
@@ -259,7 +276,7 @@ function verify(before,after,rows,parts,old){
    }
    if(r.glassDoor){
     const v=settingFor(after.spec.front,r.key).special;
-    if(!axes.length||glassCode(v)!==r.sku||glassPlate(v)!==r.plate||axes.some(x=>v.glassArticle&&x.article!==r.sku))
+    if(!axes.length||glassCode(v)!==r.sku||glassPlate(v)!==r.plate||axes.some(x=>(v.glassArticle||v.reversePlate)&&x.article!==r.sku))
      throw Error('Проверьте петли для стекла и оси планок.');
     continue;
    }
