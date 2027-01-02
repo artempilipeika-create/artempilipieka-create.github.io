@@ -1,3 +1,4 @@
+import {caseError} from './blum-case.mjs';
 import {angleLimit,clearanceSession,viewingDoor,viewingDoorLabel} from './wardrobe-clearance.mjs';
 import {frameInfo} from './modus-frame.mjs';
 import {approachGaps,accessMessages,plateAxes,rodAxes} from './room-access.mjs';
@@ -181,7 +182,7 @@ function openingName(it){
 export function kitchenOpeningReport(items,room,template){
   const handles=installedPulls(items,room,template),result={checked:0,hits:[],unknown:[],modules:new Map()};
   for(const it of items){
-    if(it.modus_ms161||it.modus_partition||it.modus_pa02)continue;
+    if(it.blum_case||it.modus_ms161||it.modus_partition||it.modus_pa02)continue;
     if(it.module_type==='blank'&&(!it.assistant_carcass?.spec.kitchenModel&&!frameInfo(it.blank_front_frame)||
        it.blank_axis!=='front'&&!machineBoxes(it).length))continue;
     const t=template(it),parts=productionParts(it,t)||[],r=openingCheck(it,t,items,room,parts,handles);
@@ -260,6 +261,11 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
     if(dim)add('dimensions','error',dim,it);
     if(placement)add('placement','error',placement,it);
     for(const b of solidFeatures(room))if(overlaps(bounds(it,room),b))add('room-object','error','Модуль пересекает объект: '+b.name,it);
+    if(it.blum_case){
+      try{const msg=caseError(it,items,room);if(msg)add('angled-door','error',msg,it);}
+      catch(error){add('dimensions','error',error.message,it)}
+      continue;
+    }
     if(it.modus_pa02){
       try{
         const plan=globalThis.MF_PA02.paPlan(it.width,it.height,it.depth,it.modus_pa02);

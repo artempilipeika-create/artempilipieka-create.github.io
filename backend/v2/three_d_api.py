@@ -508,7 +508,25 @@ class AssemblyDistribution(StrictModel):
         return self
 
 
+class BlumGeometry(StrictModel):
+    key: Literal['79B9454-00b709','79B9454-3dd0f5','79B9555-4f3c2c','79B9556-382419','79B9556-5ae3ea','79B3558-f6c487','79B3453-0a7e96','79B3451-48f9fe','79B9454-d77aef','79B9458-5be28f','79B9555-277d0c','79B9458-b99341','79B3453-f28ff3','79B9556-87a48e','79B9454-55b592','79B9555-09f9cd','79B9555-c62ee5','79B9556-9d5b7b','79B9556-d21eb4','79B9458-31c22b','79B3558-0eb55c','79B3558-236b19','79B3453-d8c809','79B9555-22d0d5','79B9556-51cb7e','79B9658-f9bae6','79B9658-7be049','79B3450-f8876a','79B3450-58f663','79B3450-8f420e','79B3451-4851af','79B3451-11769d','79B3453-e6ec59','79B3453-8ff2d5','79B9454-17cd0f','79B9454-9c460b','79B9456-ade276','79B9456-336fd2','79B9456-96b9d0','79B9458-f696ee','79B9555-24f5d4','79B9556-4634db','79B9556-19a23a','79B9658-615dd6','79B9658-55ef69','79B9458-86d9f5','79A4108.T-346800','71B4500C-0b2a13','71B9550-17c480','71T0550-c19a17','71B4500C-c6a9f7','75T4200-fd8be7','71B9650-e58084','71B9750-2d188d','71B9550-001a98','71B9650-f392ac','75T4100-970662','75T4100-6aac9d','79A4108.T-96c55f','75T4300-f7ae18','79A4108.T-ce91f2','79A4108.T-84bc47','79A4108.T-bd2d4f','71T0550-5246fd','71T0650-2cf1cb','71T0650-c55bf2','71T0650-0f8a16','71T0750-f91967','71B4500C-98d55f','71B4500C-ad6742','71B4500C-0a8d6e','71B4500C-dcd87e','71B4500C-944fea','71B4500C-1999d8','79B9555-f8077e','79B9555-1bbe09','79B9556-1f22af','79B9556-2d3108','79B9556-88c6dc','79B9658-98e8bf','79B9658-4bcab2','79B9458-e246d7','79B3453-72f572','79B3451-9ae28b']
+    side: Literal['left','right']
+    span: int = Field(strict=True,ge=180,le=580)
+    height: int = Field(strict=True,ge=360,le=1500)
+    depth: int = Field(strict=True,ge=120,le=800)
+
+
+class BlumCase(BlumGeometry):
+    shelf: bool=Field(strict=True)
+
+
+class BlumAngle(BlumGeometry):
+    body: str = Field(min_length=1,max_length=96)
+    face: str = Field(min_length=1,max_length=96)
+
+
 class FurnitureItem(StrictModel):
+    blum_case: BlumCase | None = Field(default=None, exclude_if=lambda v:v is None)
     # Opt in only when the user has applied the row editor to a native kitchen.
     kitchenRowBands: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
     assembly_distribution: AssemblyDistribution | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -518,7 +536,7 @@ class FurnitureItem(StrictModel):
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     item_id: str=Field(min_length=1,max_length=80)
-    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition','modus_pa02']='chest'
+    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition','modus_pa02','blum_case']='chest'
     template_id: str|None=Field(default=None,max_length=80)
     bazis_id: str|None=Field(default=None,max_length=80)
     bazis_file: str|None=Field(default=None,max_length=240)
@@ -603,6 +621,19 @@ class FurnitureItem(StrictModel):
 
     @model_validator(mode='after')
     def separated_heights(self):
+        if (self.module_type=='blum_case') != bool(self.blum_case):
+            raise ValueError('Нужны параметры углового шкафа Blum.')
+        if self.blum_case:
+            if (self.shelves or self.drawers or self.base!='wall' or self.base_height not in (0,None)
+                or self.body_height!=self.height or self.height!=self.blum_case.height or self.depth>1200
+                or self.depth<200 or self.bazis_file or self.bazis_id or self.bazis_sha256 or self.template_id
+                or self.modus_pa02 or self.modus_partition or self.modus_ms161 or self.assistant_carcass
+                or self.worktop_fixture or self.layout!='doors' or self.countertopEnabled or self.worktop_thickness
+                or self.handles!='handleless' or (self.elevation_mm or 0)%1 or not self.body_variant_id
+                or self.x*4%1 or self.z*4%1 or ':' in self.item_id or len(self.item_id)>62
+                or any(getattr(self,k,None) for k in type(self).model_fields if k.startswith('blank_') and k!='blank_edge_thickness_mm')):
+                raise ValueError('Проверьте параметры корпуса Blum и назначение материалов.')
+            return self
         if self.blank_site_trim or self.blank_install:
             if (self.module_type!='blank' or not self.blank_length_mm or not self.blank_width_mm
                     or (self.blank_thickness_mm or 0)<10 or self.blank_front_material or self.blank_front_frame
@@ -1668,16 +1699,6 @@ class HardwareBrands(StrictModel):
     glass: Literal['Italiana Ferramenta','AKS'] | None = Field(default=None, exclude_if=lambda v:v is None)
 
 
-class BlumAngle(StrictModel):
-    key: Literal['79B9454-00b709','79B9454-3dd0f5','79B9555-4f3c2c','79B9556-382419','79B9556-5ae3ea','79B3558-f6c487','79B3453-0a7e96','79B3451-48f9fe','79B9454-d77aef','79B9458-5be28f','79B9555-277d0c','79B9458-b99341','79B3453-f28ff3','79B9556-87a48e','79B9454-55b592','79B9555-09f9cd','79B9555-c62ee5','79B9556-9d5b7b','79B9556-d21eb4','79B9458-31c22b','79B3558-0eb55c','79B3558-236b19','79B3453-d8c809','79B9555-22d0d5','79B9556-51cb7e','79B9658-f9bae6','79B9658-7be049','79B3450-f8876a','79B3450-58f663','79B3450-8f420e','79B3451-4851af','79B3451-11769d','79B3453-e6ec59','79B3453-8ff2d5','79B9454-17cd0f','79B9454-9c460b','79B9456-ade276','79B9456-336fd2','79B9456-96b9d0','79B9458-f696ee','79B9555-24f5d4','79B9556-4634db','79B9556-19a23a','79B9658-615dd6','79B9658-55ef69','79B9458-86d9f5','79A4108.T-346800','71B4500C-0b2a13','71B9550-17c480','71T0550-c19a17','71B4500C-c6a9f7','75T4200-fd8be7','71B9650-e58084','71B9750-2d188d','71B9550-001a98','71B9650-f392ac','75T4100-970662','75T4100-6aac9d','79A4108.T-96c55f','75T4300-f7ae18','79A4108.T-ce91f2','79A4108.T-84bc47','79A4108.T-bd2d4f','71T0550-5246fd','71T0650-2cf1cb','71T0650-c55bf2','71T0650-0f8a16','71T0750-f91967','71B4500C-98d55f','71B4500C-ad6742','71B4500C-0a8d6e','71B4500C-dcd87e','71B4500C-944fea','71B4500C-1999d8']
-    side: Literal['left','right']
-    span: int = Field(strict=True,ge=180,le=580)
-    height: int = Field(strict=True,ge=360,le=1500)
-    depth: int = Field(strict=True,ge=120,le=800)
-    body: str = Field(min_length=1,max_length=96)
-    face: str = Field(min_length=1,max_length=96)
-
-
 class Scene(StrictModel):
     blumAngle: BlumAngle | None = Field(default=None, exclude_if=lambda v:v is None)
     hardwareBrands: HardwareBrands | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1688,7 +1709,7 @@ class Scene(StrictModel):
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
                                     'A-mezzanine','B-mezzanine','C-mezzanine','D-mezzanine'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
     # Legacy single-module fields stay accepted so previously saved projects remain readable.
-    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition','modus_pa02']='chest'
+    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition','modus_pa02','blum_case']='chest'
     width: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=1000,ge=1,le=5800)
     height: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=850,ge=1,le=3000)
     depth: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=450,ge=1,le=5800)
@@ -1872,6 +1893,17 @@ class Scene(StrictModel):
             mounted = mounted_items([it.model_dump() for it in self.items])
             for item, placed in zip(self.items, mounted):
                 if item.module_type == 'wall_cabinet': item.elevation_mm = placed['elevation_mm']
+        cases=[it.model_dump(mode='json',exclude_none=True) for it in self.items if it.blum_case]
+        if cases:
+            from .kitchen_estimate import geometry
+            try:
+                result=geometry(json.dumps(dict(blumCases=cases),allow_nan=False).encode())
+            except SubprocessError as exc:
+                raise ValueError('Не удалось проверить угловой шкаф Blum.') from exc
+            if isinstance(result,dict):
+                raise ValueError(result.get('error','Ошибка корпуса Blum.'))
+        if self.module_type=='blum_case' and (not self.items or not self.items[0].blum_case):
+            raise ValueError('Проверьте тип проекта.')
         if any(it.modus_pa02 and any(b.fill for r in it.modus_pa02.rows for b in r) for it in self.items):
             # Replay the browser's actual clearances, hardware choices and travel
             # against the entire room, including a moved neighbouring cabinet.
@@ -1887,7 +1919,7 @@ class Scene(StrictModel):
         for item in self.items:
             if item.modus_pa02:
                 item.modus_pa02.validate_room(item, self.room)
-            if item.module_type in ('blank','modus_ms161','modus_partition','modus_pa02') and (item.elevation_mm or 0)+item.height>self.room.height:
+            if item.module_type in ('blank','modus_ms161','modus_partition','modus_pa02','blum_case') and (item.elevation_mm or 0)+item.height>self.room.height:
                 raise ValueError('Верх заготовки выходит выше потолка.')
             if item.module_type=='wall_cabinet' and item.elevation_mm is not None and item.elevation_mm+item.height+(item.kitchenMezzanine.height if item.kitchenMezzanine else 0)>self.room.height:
                 raise ValueError('Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.')

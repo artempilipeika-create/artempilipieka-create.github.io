@@ -37,7 +37,8 @@ const studio=await pack(classic.slice(boundary+1),'studio');
 const boot=await pack(['constructor-boot.js'],'boot');
 // Only large render-only tables are deferred. Do not defer dimensions, rules,
 // drill positions or material assignments. The JSON is emitted byte-for-byte.
-const deferred=new Set(['sink-drawer-geometry','kitchen-basket-meshes','lower-dryer-meshes',
+const deferred=new Set(['blum-case-0-meshes','blum-case-1-meshes','blum-case-2-meshes','blum-case-3-meshes',
+  'sink-drawer-geometry','kitchen-basket-meshes','lower-dryer-meshes',
   'cabinet-hanger-geometry','wardrobe-fitting-meshes','wardrobe-z1-meshes',
   'wardrobe-prime-meshes','blum-application-meshes','kitchen-corner-hinge-meshes','prime-drawer-mesh']);
 const native=modules.slice(0,-1).concat('planner/drawer-board-defaults.mjs');

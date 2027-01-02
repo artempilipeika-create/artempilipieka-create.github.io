@@ -326,7 +326,7 @@ export function planHardware(a,brands,codes={},excluded=new Set()){
  for(const it of a.items){
   const meta=it.assistant_carcass;
   if(meta)groups.set(meta.group_id,meta);
-  else if(it.bazis_file||!['blank','modus_partition','modus_ms161','modus_pa02'].includes(it.module_type))
+  else if(it.bazis_file||!['blank','modus_partition','modus_ms161','modus_pa02','blum_case'].includes(it.module_type))
    pending.cabinets.push({name:it.name||'Модуль',skip:[it.bazis_file?'Исходный модуль БАЗИС. Сохраняем заводской комплект.':'Нет параметров для пересборки.'],rows:[]});
  }
  for(const [id,meta] of groups){

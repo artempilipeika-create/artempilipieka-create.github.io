@@ -281,6 +281,14 @@ def _fasteners(spec, ends, *, rail=False, single=False):
 
 
 def hardware_for(it, *, extra_plinth_foot=False):
+    if it.get('blum_case'):
+        from .kitchen_estimate import geometry
+        import json
+        row={key:it.get(key) for key in ('blum_case','height','width','depth','body_variant_id','front_variant_id','item_id')}
+        bill=geometry(json.dumps({'blumCases':[row]},sort_keys=True,default=str).encode())
+        if isinstance(bill,dict):
+            raise ValueError(bill['error'])
+        return bill[0]['hardware'], ''
     meta = it.get('assistant_carcass') or {}
     hutch = (meta.get('spec') or {}).get('deskHutch')
     if hutch and it.get('item_id', '').startswith(prefix := str(meta['group_id']) + ':hutch:'):
@@ -1064,6 +1072,9 @@ SPECIAL_MATERIALS={'glass':'Стекло 6 мм', 'mirror':'Зеркало 6 м�
 
 
 def module_contents(it):
+    if s:=it.get('blum_case'):
+        return ('Петли '+('слева' if s['side']=='left' else 'справа')+f" · проекция {s['span']} мм · стойка {s['depth']} мм"
+                +(' · закреплённая полка' if s['shelf'] else ' · без полки'))
     if kind:=it.get('blank_front_material'):
         from .kitchen_estimate import special_front
         if code:=(special_front(it) or {}).get('reversePlate'):

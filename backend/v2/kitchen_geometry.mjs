@@ -162,6 +162,7 @@ function moduleGeometry(it,lookup,drawings) {
   });
   return {panels,guideDepth:globalThis.MF_KITCHEN_FILLINGS.drawerDepth(it)};
 }
+import {caseSchedule} from './cabinet_assets/planner/blum-case.mjs';
 function geometry(scene) {
   const {items,room}=scene, lookup=id=>scene.materialIdentities?.[id] || null;
   const modules={}, extraPanels=[],operations=[],issues=[],legacyPanels={},blankDrawings={},pushMounts={};
@@ -201,8 +202,8 @@ function geometry(scene) {
       }
       continue;
     }
-    try {modules[it.item_id]=moduleGeometry(it,lookup,scene.includeDrawings);}
-    catch {modules[it.item_id]=null;}
+    try {modules[it.item_id]=it.blum_case?caseSchedule(it):moduleGeometry(it,lookup,scene.includeDrawings);}
+    catch(e){if(it.blum_case)throw e;modules[it.item_id]=null;}
     const edging=memberEdging.get(it.item_id);
     if(edging)for(const panel of modules[it.item_id]?.panels??[])panel.edging=edging;
     if(scene.includeLegacy&&!modules[it.item_id]&&!it.bazis_sha256&&!it.bazis_file)
@@ -391,7 +392,10 @@ import {areas as msAreas} from './cabinet_assets/planner/modus-pins.mjs';
 const scene=JSON.parse(readFileSync(0,'utf8'));
 import {partitionPlan,partitionBill} from './cabinet_assets/planner/modus-partition.mjs';
 import {paPlan} from './cabinet_assets/planner/pa02-plan.mjs';
-if(scene.paCheck){
+if(scene.blumCases){
+  try{process.stdout.write(JSON.stringify(scene.blumCases.map(caseSchedule)))}
+  catch(e){process.stdout.write(JSON.stringify({error:e.message}))}
+}else if(scene.paCheck){
   let issue='';
   try{
     for(const it of scene.items.filter(i=>i.modus_pa02)){

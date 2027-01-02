@@ -291,7 +291,7 @@ function normalizeItem(x,room){
     it.assistant_carcass={...group,name};
     if(it.name?.startsWith(stem)&&/^[1-9][0-9]*(?: · |$)/u.test(it.name.slice(stem.length)))it.name=it.name.slice(prefix.length);
   }else if(it.kitchenFilling?.kind&&it.name?.startsWith(prefix))it.name=it.name.slice(prefix.length);
-  if(!it.bazis_id&&!it.template_id&&!it.modus_ms161&&!it.modus_partition&&!it.modus_pa02)it.template_id=inferTemplate(it);
+  if(!it.bazis_id&&!it.template_id&&!it.modus_ms161&&!it.modus_partition&&!it.modus_pa02&&!it.blum_case)it.template_id=inferTemplate(it);
   return globalThis.MF_FURNITURE_CORE.normalizeKitchen(it,room);
 }
 function normalizeScene(s={}){
@@ -1055,8 +1055,8 @@ function renderFacadeSummary(it){
 async function syncControls(){
   const it=selected();
   $('item-controls').hidden=!it;
-  $('item-controls').classList.toggle('ms-active',Boolean(it?.modus_ms161||it?.modus_partition||it?.modus_pa02));
-  if(it?.modus_ms161||it?.modus_partition||it?.modus_pa02){
+  $('item-controls').classList.toggle('ms-active',Boolean(it?.modus_ms161||it?.modus_partition||it?.modus_pa02||it?.blum_case));
+  if(it?.modus_ms161||it?.modus_partition||it?.modus_pa02||it?.blum_case){
     $('item-title').textContent=it.name;
     if($('studio-item-name'))$('studio-item-name').value=it.name;
     renderItems();return;
@@ -1787,6 +1787,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(!editable&&(doorHardware.some(h=>h.modus_pull)||blankItems.some(i=>i.blank?.kb_upper||i.blank?.modus_components))){
     status('Для ручек Modus выберите «БАЗИС .b3d». Присадку и пазы создаёт станция.');return;
   }
+  const blumCases=state.items.filter(x=>x.blum_case);
   const racks=state.items.filter(x=>x.module_type==='modus_pa02');
   if(racks.length&&!editable){status('Для гардеробной PA 02 выберите «БАЗИС .b3d».');return;}
   const partitions=state.items.filter(x=>x.module_type==='modus_partition');
@@ -1799,7 +1800,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
     status('Для рамок Modus выберите «БАЗИС .b3d». Петли и профили устанавливает станция.');return;
   }
   if((partitions.length||coupe.length)&&!editable){status('Для дверей Modus выберите «БАЗИС .b3d». Комплект собирается на станции.');return;}
-  const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank'&&x.module_type!=='modus_ms161'&&x.module_type!=='modus_partition'&&x.module_type!=='modus_pa02');
+  const missing=state.items.filter(x=>!x.blum_case&&!x.bazis_file&&x.module_type!=='blank'&&x.module_type!=='modus_ms161'&&x.module_type!=='modus_partition'&&x.module_type!=='modus_pa02');
   let socketItems=[];
   if(state.room?.features?.some(f=>f.kind==='socket')){
     try{
@@ -1807,7 +1808,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
       socketItems=globalThis.MF_NATIVE_SOCKETS(state.room);
     }catch(error){if(editable)notice('Розетки не перенесены. '+error.message);else{status('Экспорт не создан: '+error.message);return;}}
   }
-  if(!bazisItems.length&&!blankItems.length&&!socketItems.length&&!coupe.length&&!partitions.length&&!racks.length){
+  if(!blumCases.length&&!bazisItems.length&&!blankItems.length&&!socketItems.length&&!coupe.length&&!partitions.length&&!racks.length){
     if(editable)throw Error('В текущем проекте нет элементов для БАЗИС.');
     alert('В проекте нет модулей из раздела «Мои БАЗИС». Для родной модели .b3d нужны исходные .fr3d.');
     status('Экспорт БАЗИС: нет родных модулей.');
@@ -2215,6 +2216,18 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(payload.items.some(row=>row.source_file?.startsWith('MF132_')))payload.minimum_importer='9.9.132';
   if(payload.items.some(row=>row.source_file?.startsWith('MF135_')))payload.minimum_importer='9.9.135';
   if(payload.items.some(row=>row.source_file?.startsWith('MF136_')))payload.minimum_importer='9.9.136';
+  if(blumCases.length){
+    try{
+      for(const it of blumCases){
+        const msg=globalThis.MF_BLUM_CASE.caseError(it,state.items,state.room);
+        if(msg)throw Error(it.name+' · '+msg);
+        const rows=globalThis.MF_BLUM_CASE.caseNative(it,exportMaterialDescriptor,modules.get(it.item_id).number);
+        for(const row of rows)payload.items.push({...row,index:payload.items.length+1});
+      }
+    }catch(error){if(editable||documentOptions)throw error;status('БАЗИС · '+error.message);return;}
+    payload.minimum_importer='9.9.140';
+    if(payload.format!=='martin-forest-bazis-native-v24')payload.format='martin-forest-bazis-native-v23';
+  }
   const wardrobeIds=state.items.filter(it=>{
     const s=it.assistant_carcass?.spec;
     return ['divided','shelves'].includes(s?.recipe)&&!s.kitchenModel&&!s.dresser&&!s.desk;
@@ -2278,7 +2291,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   ];
   const contents=[
     ['полкодержателей',supportItems.length],['крючков',hookItems.length],
-    ['блоков розеток',socketItems.length],['деталей корпуса',blankItems.length],
+    ['блоков розеток',socketItems.length],['деталей корпуса',blankItems.length],['угловых шкафов Blum',blumCases.length],
     ['столешниц',countertops.length],['цоколей',plinthItems.length],['участков скинали',wallPanelItems.length]
   ].filter(([,count])=>count).map(([label,count])=>label+': '+count);
   status(['Экспорт БАЗИС готов.',counts.join(' · ')+'.',...(contents.length?[contents.join(', ')+'.']:[]),...guidance].join(' '));

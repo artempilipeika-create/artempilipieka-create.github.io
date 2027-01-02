@@ -417,6 +417,9 @@ def panel_costs(scene, book, lines):
             lines.add('materials', 'unmeasured:'+item['item_id'], name, None, 'м²', reason='Нужна деталировка модуля')
             continue
         length, width, thickness = (decimal(item['blank_'+v+'_mm']) for v in ('length','width','thickness'))
+        if item.get('angle_glass'):
+            kitchen.cristallo(lines,book,item['angle_glass'],length,width)
+            continue
         if (special := kitchen.special_front(item)) and not (special.get('production') and special['kind']=='fold'):
             if special.get('glassArticle'):
                 lines.add('materials','special-front:'+item['item_id'],**kitchen.special_front_quote(item,special),
@@ -821,6 +824,18 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
         lines.owner(item)
         owner=kitchen.source_owner(item)
         measured=(geometry or {}).get('modules',{}).get(item['item_id']) or {}
+        if item.get('blum_case'):
+            drill_costs(operations,lines,measured['holes'],1)
+            for row in measured['hardware']:
+                sku=row['article']
+                product=prices.get(sku) or {}
+                rate=decimal(product['price'])/decimal(product['pack']) if product.get('price') is not None else None
+                lines.add('hardware',sku+':pcs',row['name'],row['qty'],'шт.',rate,record=product,article=sku,
+                          photo=product.get('photo'),reason=None if rate is not None else 'Уточните цену по артикулу '+sku)
+                if sku=='70T4568C-500SANI':
+                    lines.add('work','cristallo-adhesive','Приклейка площадок CRISTALLO с клеем · входит в сборку',
+                              row['qty'],'шт.',0,record={'source':'Входит в сборку'})
+            continue
         rows, warnings = module_hardware(item)
         rows, _ = purchasing_rows(item,rows)
         if measured and (item.get('kitchenFilling') or {}).get('backMount'):
@@ -1105,7 +1120,7 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
         panels.extend(kitchen.board_panel(p,kitchen.SHARED,book) for p in geometry['extraPanels'])
         panel_costs({**scene,'items':panels},book,lines)
         if audit is not None and items and not geometry['issues'] and all(
-                (it.get('assistant_carcass') or {}).get('spec', {}).get('kitchenModel')
+                it.get('blum_case') or (it.get('assistant_carcass') or {}).get('spec', {}).get('kitchenModel')
                 and not it.get('bazis_file') for it in items):
             audit.extend(kitchen.audit_parts(panels, book))
         by_id = {it['item_id']: it for it in items}

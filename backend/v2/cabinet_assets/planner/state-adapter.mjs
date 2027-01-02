@@ -66,7 +66,7 @@ export class StateAdapter{
       planned.upper_mount_offset_mm=planned.elevation_mm-upperWorktopTop(planned,this.items)-600;
     return normalizeKitchen(planned);
   }
-  persistent(it){const value=clone(it);if(!this.bridge.supportsElevation||!['wall_cabinet','blank'].includes(it.module_type))delete value.elevation_mm;return value;}
+  persistent(it){const value=clone(it);if(!this.bridge.supportsElevation||!['wall_cabinet','blank','blum_case'].includes(it.module_type))delete value.elevation_mm;return value;}
   insert(it){
     if(!sceneCapacity([...this.items,it]))throw new Error('В одном проекте поддерживается до 100 модулей');
     const next=resolveBlankBindings([...this.items,it]),resolved=next.at(-1);
@@ -88,6 +88,7 @@ export class StateAdapter{
     this.bridge.select(this.items[Math.min(idx,this.items.length-1)]?.item_id||null);
   }
   validate(it,items=this.items,{checkMaterial=true}={}){
+    if(it.blum_case)return placementError(it,items,this.room);
     if(it.module_type==='blank'){
       const error=validateBlank(it,this.room);if(error)return error;
       const dimensions=geometryFromBlank(Number(it.blank_length_mm),Number(it.blank_width_mm),Number(it.blank_thickness_mm),it.blank_axis,it.blank_ceiling_step);

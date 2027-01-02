@@ -61,6 +61,8 @@ def build(conn, project, release):
     numbers = load_sales(conn,project['project_id'])['module_numbers'] if project.get('project_id') else None
     for part, item in positioned_panels(project['scene'],numbers,scene_order=True):
         note = item.get('production_note') or ''
+        if item.get('blum_case'):
+            note=' · '.join(filter(None,[part.get('productionNote'),note]))
         if part.get('glass') or part.get('materialName') == 'Стекло':
             warnings.add('Стекло мастерская согласует отдельно.')
             continue
