@@ -3,13 +3,34 @@ import json
 from uuid import uuid4
 
 class SyntheticProjects:
-    def __init__(self):self.projects={};self.writes=0
+    def __init__(self):self.projects={};self.writes=0;self.covers={}
 
     def route(self,route,path):
         base='/api/v2/3d-projects';req=route.request;method=req.method
         if path.startswith('/api/v2/activity/') and method=='POST':
             route.fulfill(status=204)
             return True
+        if path.startswith(base+'/') and path.endswith('/cover'):
+            pid=path[len(base)+1:-len('/cover')]
+            if pid not in self.projects:return False
+            row=self.projects[pid]
+            if method=='POST':
+                from backend.v2.project_covers import Snapshot, clean_image
+                frame=Snapshot.model_validate_json(req.post_data)
+                if frame.version!=row['version']:
+                    route.fulfill(status=409,json={'detail':{'code':'PROJECT_3D_VERSION_CONFLICT'}})
+                    return True
+                assert row['scene']['items']
+                self.covers[pid]=(frame.version,clean_image(frame.preview),
+                                  clean_image(frame.alternate) if frame.alternate else None)
+                route.fulfill(status=204)
+                return True
+            if method=='GET' and pid in self.covers:
+                version,preview,alternate=self.covers[pid]
+                assert version==row['version']
+                route.fulfill(content_type='image/jpeg',body=alternate if 'alternate=true' in req.url else preview)
+                return True
+            return False
         if path in ('/api/v2/3d-estimates/preview', '/api/v2/3d-estimates/client-preview') and method=='POST':
             from backend.v2.three_d_api import Scene
             from backend.v2.wardrobe_estimate import calculate, customer_totals, project_prices
