@@ -2192,6 +2192,7 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
   if(payload.items.some(row=>row.source_file?.startsWith('MF127_')))payload.minimum_importer='9.9.127';
   if(payload.items.some(row=>row.source_file?.startsWith('MF128_')))payload.minimum_importer='9.9.128';
   if(payload.items.some(row=>row.source_file?.startsWith('MF129_')))payload.minimum_importer='9.9.129';
+  if(payload.items.some(row=>row.source_file?.startsWith('MF130_')))payload.minimum_importer='9.9.130';
   const wardrobeIds=state.items.filter(it=>{
     const s=it.assistant_carcass?.spec;
     return ['divided','shelves'].includes(s?.recipe)&&!s.kitchenModel&&!s.dresser&&!s.desk;

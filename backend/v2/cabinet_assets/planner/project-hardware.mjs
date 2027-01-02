@@ -111,17 +111,32 @@ function drawerOptions(s,bank,m,brand,code,touch,system){
  return selections(brand,code,variants,m.system+'@'+len);
 }
 function changeDrawers(s,built,brand,code,rows,skip,touch,system){
- if(s.sinkDrawer?.model.startsWith('tb')){
-  if(!code||brand!=='Blum'||system||touch!=null){
-   skip.push('Мойка TANDEMBOX · введите артикул направляющей без фильтра обычных ящиков.');return;
+ const onlySink=system?.startsWith('sink:'),q=s.sinkDrawer;
+ if(onlySink&&(!q||!system.startsWith('sink:'+q.model+'-'+q.finish+'-'))){
+  skip.push('Выбран комплект для другой модели или цвета мойки.');return;
+ }
+ if(q&&(q.model.startsWith('tb')||['c','strip'].includes(q.model))){
+  if(!code||brand!=='Blum'||system&&!onlySink||touch!=null){
+   skip.push('Мойка · укажите направляющую без фильтра обычных ящиков.');return;
   }
-  const old=sinkPlan(s),q=s.sinkDrawer;
-  const length=[450,500].find(n=>exact('578.'+n+'1M')===exact(code));
-  if(!length){skip.push('Для этого П-образного ящика доступны 578.4501M и 578.5001M.');return;}
+  const old=sinkPlan(s),tb=q.model.startsWith('tb');
+  const sku=n=>tb?'578.'+n+'1M':'750.'+n+'1S';
+  const length=[450,500].find(n=>exact(sku(n))===exact(code));
+  if(!length||onlySink&&system!=='sink:'+q.model+'-'+q.finish+'-'+length){
+   skip.push('Для этой мойки проверьте артикулы '+sku(450)+' и '+sku(500)+' и доступные длины в карточке.');return;
+  }
   if(length===old.nl)return;
   if(!q.measured)throw Error('Для мойки сначала подтвердите размеры чаши и труб в карточке.');
   q.guide=length;
   const next=sinkPlan(s),current=old.kits[0].source,kit=next.kits[0].source;
+  if(!tb){
+   const depth=p=>p.cut?'глубина выреза '+p.cut.cutout_depth:'глубина двух секций '+p.boards[0].h;
+   const holes=k=>Object.values(k.holes).reduce((a,b)=>a+b,0);
+   rows.push({kind:'sink',title:sinkTypes[q.model]+' · под мойку',from:sku(old.nl)+' · '+old.nl+' мм',
+    to:sku(length)+' · '+length+' мм',sku:sku(length),length,note:'Дно '+old.boards[0].h+' → '+next.boards[0].h+
+     ' мм · '+depth(old)+' → '+depth(next)+' мм · отверстий '+holes(current)+' → '+holes(kit)});
+   return;
+  }
   const axes=k=>k.pilots.map(v=>v-k.gap).join(', ');
   rows.push({kind:'sink',title:sinkTypes[q.model]+' · под мойку',from:current.article+' · '+old.nl+' мм',
     to:kit.article+' · '+next.nl+' мм',sku:kit.article,length,
@@ -175,10 +190,11 @@ function verify(before,after,rows,parts,old){
   }
   if(r.kind==='sink'){
    const sink=sinkPlan(after.spec);
-   if(sink.nl!==r.length||sink.kits[0].source.article!==r.sku)throw Error('Изменилась сборка под мойку.');
+   const source=sink.kits[0].source;
+   if(sink.nl!==r.length||!source.hardware.some(part=>part.article.split(' ')[0]===r.sku))throw Error('Изменилась сборка под мойку.');
    for(const b of sink.boards){
     const it=parts.find(p=>p.item_id===before.group_id+':'+b.key);
-    if(!it||it.blank_length_mm!==b.w||it.blank_width_mm!==b.h||it.blank_thickness_mm!==sink.stock)
+    if(!it||it.blank_length_mm!==b.w||it.blank_width_mm!==b.h||it.blank_thickness_mm!==(sink.stock??16))
      throw Error('Размеры П-образной сборки не подтверждены.');
    }
   }

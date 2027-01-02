@@ -29,7 +29,7 @@ import {planHardware} from '../../backend/v2/cabinet_assets/planner/project-hard
 import nativeKits from '../../backend/v2/cabinet_assets/planner/sink-tandembox.json' with {type:'json'};
 
 test('TANDEMBOX C and D sink drawers fit the two physical jigs and export the correct stock, opening and bore patterns',async()=>{
- assert.equal(Object.keys(nativeKits).length,34);
+ assert.equal(Object.keys(nativeKits).length,36);
  for(const [code,k] of Object.entries(nativeKits))for(const width of [600,900]){
   const opts={finish:k.finish,guide:k.length,pipesWidth:170};
   if(width===900&&k.gap){
@@ -64,6 +64,19 @@ test('article swaps on a sink change the base, cut-out, drilling and native kit 
   assert.equal(sinkPlan(spec).cut.cutout_depth,sinkPlan(s).cut.cutout_depth+50);
  }
  assert.throws(()=>project('tbc16',{pipesWidth:180,offset:8},0,600),/Сифон/);
- assert.throws(()=>project('tbct',{finish:'grey',guide:500,pipesWidth:150},0,600),/Нет сборки/);
+ for(const id of ['strip','c','tbct']){
+  const {a,s}=project(id,{finish:'grey',guide:450,pipesWidth:150},0,600);
+  const drawers=id==='tbct'?'578.5001M':'750.5001S';
+  const run=blumSystem=>planHardware(a,{drawers:'Blum'},{drawers,blumSystem});
+  assert.equal(run('sink:'+id+'-white-500').count,0);
+  assert.equal(run('sink:'+id+'-grey-450').count,0);
+  for(const plan of [run(),run('sink:'+id+'-grey-500')]){
+   assert.equal(plan.count,1,JSON.stringify(plan.cabinets));
+   const changed=plan.next[0].assistant_carcass.spec;
+   assert.equal(changed.sinkDrawer.guide,500);assert.equal(s.sinkDrawer.guide,450);
+   assert.equal(sinkPlan(changed).boards[0].h,sinkPlan(s).boards[0].h+50);
+  }
+ }
+ assert.throws(()=>project('tbct',{finish:'grey',guide:550,pipesWidth:150},0,600),/Нет сборки/);
  assert.throws(()=>project('tbc16',{pipesDepth:351,pipesWidth:150},0,600),/Трубы/);
 });

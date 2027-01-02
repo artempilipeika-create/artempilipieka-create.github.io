@@ -16,8 +16,9 @@ const restrictions=new Map([
  ["box-inner","Внутренний METABOX. Размер передней панели и крепление требуют проверки. Замена на наружный ящик отключена."],
  ["box-length","В исходном узле царга и направляющая разной длины. Для замены выберите согласованный комплект."],
  ["box-pair","В одном узле указаны две разные направляющие. Автозамена отключена."],
+ ["box-f350","У LEGRABOX pure F в этом файле нет царг на 350 мм. Для варианта 400 мм нужна полезная глубина от 415 мм. Проверьте проект перед заменой."],
  ["box-resize","БАЗИС не подтвердил изменение ширины всех деталей. Для замены выберите проверенную комплектацию."],
- ["box-sink","Отдельная конструкция под мойку. Сверьте чашу, сифон и трубы в разделе «Мойка». Для обычной тумбы выберите другой ящик."],
+ ["box-sink","Мойка → Наполнение под мойку. Подтвердите замеры чаши, сифона и труб. По артикулу можно сменить длину у такой же модели в том же цвете."],
  ["box-size","Для TIP-ON BLUMOTION высоты F ещё не подтверждён минимальный проём."],
  ['read','БАЗИС не прочитал монтажную модель. Комплект исключён из замены.'],
  ['h2410','В модели H302A02/2410 четыре отверстия на 25 и 39 мм. Для H2410 нужны два на 37 мм. Замена отключена.'],
@@ -202,7 +203,14 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
      hint.style.cssText='max-width:65ch;margin-top:5px;color:'+(reason?'#864916':'#245d49');
      description.append(hint);
     }
-    if(reason&&brand==='Blum'&&record[10]&&choose){
+    if(flag==='box-f350'&&choose){
+     const target=models.find(r=>r[9]==='lb-f-w16'&&r[8].includes('750.4001S'));
+     if(target)sku.append(button('Проверить вариант F 400 мм · 750.4001S',()=>choose('750.4001S','Blum',target)));
+    }
+    if(flag==='box-sink'&&record[10]&&choose){
+     const article=record[10][1];
+     sku.append(button('Только под мойку · '+article,()=>choose(article,'Blum',record)));
+    }else if(reason&&brand==='Blum'&&record[10]&&choose){
      const [system,article]=record[10];
      const options=models.filter(r=>r[9]===system&&r[8].includes(article));
      if(options.length===1){
@@ -215,7 +223,7 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
     if(reason&&brand==='Blum'&&!record[10]){
      const related=models.filter(r=>r[8]?.some(code=>codes.includes(code)));
      const shared=[...new Set(related.flatMap(r=>r[8].filter(code=>codes.includes(code))))];
-     if(shared.length && !['box-sink','box-inner','box-base'].includes(flag)){
+     if(shared.length && !['box-sink','box-inner','box-base','box-f350'].includes(flag)){
       const preferred=shared.find(c=>normal(c)===key)??shared[0];
       sku.append(button('Проверенные варианты · '+preferred,()=>{
        const series=related.find(r=>r[8].includes(preferred))[9].split('-')[0];

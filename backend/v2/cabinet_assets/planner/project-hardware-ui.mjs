@@ -120,6 +120,12 @@ export function showProjectHardware(app){
  const apply=btn('Применить замены',()=>commit(false),'mh-primary');
  const actions=el('div','','mh-actions');
  function useArticle(code,record){
+  if(record?.[0]==='Blum'&&record[9]==='box-sink'&&record[10]?.[1]===code){
+   makers.drawers.value='Blum';makers.drawers.onchange();togglePlate();
+   blumSystem=record[10][0];skus.drawers.value=code;skus.drawers.focus();
+   feedback.textContent=record[2]+' · '+code+'. Изменится только длина у такой же мойки. Проверьте замены.';
+   return;
+  }
   if(record?.[0]==='Blum'&&record[9]?.startsWith('clip-')&&record[8]?.includes(code)){
    const selection=record[9].slice(5);
    if(makers.hinges.value!=='Blum'){makers.hinges.value='Blum';makers.hinges.onchange();}

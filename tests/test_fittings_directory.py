@@ -60,7 +60,7 @@ def test_mounting_notes_are_scoped_to_native_assembly():
         if len(row) == 9:
             continue
         if len(row) == 11:
-            assert row[0] == 'Blum' and not row[8] and row[9] in {'box-copy','box-base','box-axes','box-inner'}
+            assert row[0] == 'Blum' and not row[8] and row[9] in {'box-copy','box-base','box-axes','box-inner','box-sink'}
             assert len(row[10]) == 2 and row[10][1] in row[3]
         else:
             assert len(row) == 10
@@ -192,17 +192,24 @@ def test_blum_tip_on_means_motion_not_assembly_type():
 def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
     rows = [r for r in json.loads(catalogue()) if r[0] == 'Blum']
     blocked = [r for r in rows if len(r) >= 10 and r[9].startswith('box-')]
-    assert len(blocked) == 89 and not any(r[8] for r in blocked)
+    assert len(blocked) == 84 and not any(r[8] for r in blocked)
     assert sum(r[9] == 'box-inner' for r in blocked) == 16
     assert sum(r[9] == 'box-sink' for r in blocked) == 47
     assert not any(r[9] == 'box-length' for r in blocked)
     clips = [r for r in rows if len(r)==10 and r[9].startswith('clip-')]
     assert len(clips) == 16 and len({r[9] for r in clips}) == 16
     ready = [r for r in rows if len(r)==10 and r[8] and not r[9].startswith('clip-')]
-    assert len(ready) == 829
+    assert len(ready) == 834
     assert len(ready) + len(blocked) == 918
-    links = [r for r in blocked if len(r) == 11]
-    assert len(links) == 34
+    sinks = [r for r in blocked if r[9] == 'box-sink']
+    assert len({r[10][0] for r in sinks}) == 47
+    assert all(r[10][0].startswith('sink:') and r[10][1] in r[3] for r in sinks)
+    assert any('Z30C000S.22HO-R' in r[3] for r in sinks)
+    assert not any('Z30C000S' in r[3] for r in sinks)
+    assert rows[1175][9] == 'box-f350' and len(rows[1175]) == 10
+    assert '578.4001B' not in rows[1710][3] and '578.4001M' in rows[1710][8]
+    links = [r for r in blocked if len(r) == 11 and r[9] != 'box-sink']
+    assert len(links) == 36
     for row in links:
         system, runner = row[10]
         matches = [r for r in ready if r[9] == system and runner in r[8]]

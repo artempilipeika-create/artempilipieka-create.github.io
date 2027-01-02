@@ -105,6 +105,16 @@ def catalogue():
         if motion and motion not in row[2]:
             row[2] += ' · ' + motion
         row.append(flag)
+        if flag == 'box-sink':
+            choice = table.get('sinkChoices', {}).get(slot)
+            if choice and choice[0] == digest:
+                key = choice[1]
+                kind, finish, length = key.split('-')
+                article = f'578.{length}1M' if kind.startswith('tb') else f'750.{length}1S'
+                if article in row[3]:
+                    row[3] = ['Z30C000S.22HO-R' if c == 'Z30C000S' else c for c in row[3]]
+                    row.append(['sink:' + key, article])
+            continue
         # A template or an 18 mm blank remains reference-only. Link to a specific
         # verified 16 mm model only if both source identities still agree.
         alt = table.get('alternatives', {}).get(slot)

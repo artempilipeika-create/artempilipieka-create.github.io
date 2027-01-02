@@ -55,6 +55,8 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
   const found=kit?.missing?'Длина '+kit.length+' мм указана внешней ссылкой в БАЗИС.':'Доступная глубина '+Math.round(clearDepth)+' мм не подходит для этого комплекта.';
   throw Error(product.name+' · '+found);
  }
+ if(product.glass&&kit.minWidth===kit.maxWidth&&mountWidth!==kit.minWidth)
+  throw Error(product.name+' · для стекла ZE7W482G нужен проём ровно '+kit.minWidth+' мм.');
  if((product.box||product.stock===18)&&(!Number.isInteger(mountWidth)||mountWidth<kit.minWidth||mountWidth>kit.maxWidth))
   throw Error(product.name+' · для короба Martin Forest нужен проём от '+kit.minWidth+' до '+kit.maxWidth+' мм с шагом 1 мм.');
  if(product.shelf&&mountWidth>kit.maxWidth)throw Error(product.name+' · для выдвижной полки нужен проём '+kit.minWidth+'–'+kit.maxWidth+' мм.');

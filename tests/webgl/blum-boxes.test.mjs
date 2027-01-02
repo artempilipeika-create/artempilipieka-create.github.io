@@ -32,6 +32,10 @@ test('Blum metal boxes bind every side, opening mode, length and board gauge to 
    const n=k.length,opts={mountWidth:564,inside:p.inside,clearDepth:k.range[0]+1,guideLength:n,facadeHeight:350};
    const fit=fitMetalDrawer(id,opts);
    assert.equal(fit.kit,k);
+   if(p.glass){
+    assert.ok(k.hardware.some(h=>h.article.startsWith('ZE7W482G')));
+    for(const mountWidth of [563,565,664])assert.throws(()=>fitMetalDrawer(id,{...opts,mountWidth}),/ZE7W482G/);
+   }
    assert.throws(()=>fitMetalDrawer(id,{...opts,clearDepth:k.range[0]}));
    assert.throws(()=>fitMetalDrawer(id,{...opts,facadeHeight:k.height-1}));
    assert.throws(()=>fitMetalDrawer(id,{...opts,mountWidth:k.maxWidth+1}));
@@ -81,7 +85,7 @@ test('Blum metal boxes bind every side, opening mode, length and board gauge to 
   }
  }
  assert.equal(families.size,3);
- assert.equal(ids.size,829);
+ assert.equal(ids.size,834);
 });
 test('Choosing a specific system repins identical runner SKUs and updates stock, back, drilling and undo',()=>{
  let state={items:assemble('av-101',500),room:{width:5200,height:2600,depth:3200}};
