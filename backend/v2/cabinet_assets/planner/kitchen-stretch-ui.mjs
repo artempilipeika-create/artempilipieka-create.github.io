@@ -446,7 +446,7 @@ export class KitchenStretchUI {
         y:clamp(at.y+h+28<rect.height?at.y+22:at.y-h-22,7,rect.height-h-7)});
     }
     const error=this.drag?.error;
-    const label=plan&&m.steps&&!error?stretchKitLabel(this.target,width):'';
+    const label=plan&&!error?stretchKitLabel(this.target,width):'';
     const message=error||label;
     this.note.hidden=!message;
     if(message){

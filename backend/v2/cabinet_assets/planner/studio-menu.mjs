@@ -1,3 +1,4 @@
+import {liftFamilies} from './aventos-module.mjs';
 // The same scene, project history and production actions serve both workspaces.
 import {kitchenFields,visibleKitchenModels} from './ai-kitchen.mjs';
 import {saveKitchen,kitchenMaterials} from './ai-kitchen-project.mjs';
@@ -29,6 +30,8 @@ const dims=m=>[m.width,m.height,m.depth].map(txt).join(' × ');
 const tier=m=>model(m)?.split('-')[0]||'other';
 const names={'wall-corner':'Верхний угловой','wall-swing':'Верхний распашной','base-corner':'Нижний угловой','base-swing':'Нижний распашной'};
 function cover(id){
+ const lift=liftFamilies.find(m=>m.id===id);
+ if(lift)return '<img alt="'+esc(lift.name)+'" src="'+esc(lift.photo)+'">';
  if(!id||!visibleKitchenModels().some(m=>m.id===id))return '<span class="lb-fallback">'+ic('box')+'</span>';
  let src;
  if(['base-cargo','base-geo','base-basket'].includes(id))src=selectedBasket(kitchenFields(id))?.photo;
@@ -253,7 +256,7 @@ async function kitchen(){return a.aiKitchen.load?await a.aiKitchen.load():a.aiKi
 async function gallery(){
  await kitchen();a.workspace.closePanels();
  const addon=[
-  ...[['hf-top','HF top'],['hk-top','HK top'],['hl-top','HL top'],['hs-top','HS top'],['hk-s','HK-S'],['hk-xs','HK-XS'],['hki','HKi']].map(([id,f])=>({id:'wall-'+id,name:'AVENTOS '+f,group:'lift',description:'Подъёмный механизм BLUM',cover:'wall-loft'})),
+  ...liftFamilies.map(m=>({...m,group:'lift'})),
   ...[['drawer-doors','Шуфляда над двумя дверями','base-swing','LEGRABOX M 450'],['microwave','Верхний шкаф под СВЧ','wall-swing','Ниша 564 × 364 мм'],['pantry','Пенал с внутренними шуфлядами','tall-storage','3 LEGRABOX M 450']].map(([id,name,cover,description])=>({id,name,cover,description,group:'samples'})),
   ...[['drawers-two','Две шуфляды','base-drawer-unit'],['drawers-three','Три шуфляды','base-drawer-unit'],['dryer','Выдвижная сушка','base-drawer-unit'],['cargo','Карго','base-cargo']].map(([id,name,cover])=>({id,name,description:'Нижний модуль',cover,group:'fill'}))
  ];
@@ -265,8 +268,8 @@ async function gallery(){
 function filter(){
  for(const b of by('lb-tabs').children)b.setAttribute('aria-pressed',String(b.dataset.lab==='tab:'+shown));
  const terms=search.toLowerCase().replace(/мойка/g,'мойк').replace(/вытяжка/g,'вытяжк').trim().split(/\s+/);
- const data=drawerData.filter(m=>(shown==='all'||m.group===shown)&&terms.every(t=>(m.name+' '+m.description+' '+m.id+' '+(m.defaultWidth||'')).toLowerCase().includes(t)));
- by('lb-grid').innerHTML=data.map(m=>act('add:'+m.id,cover(m.cover||m.id)+'<b>'+esc(m.name)+'</b><small>'+esc(m.description)+'</small>','lb-card')).join('')||'<p class="lb-soft">По запросу ничего нет. '+act('reset-filter','Сбросить фильтр','lb-outline')+'</p>';
+ const data=drawerData.filter(m=>(shown==='all'||m.group===shown)&&terms.every(t=>(m.name+' '+m.description+' '+m.id+' '+(m.defaultWidth||'')+' '+(m.codes?.join(' ')||'')+' '+(m.group==='lift'?'blum '+m.name.replaceAll('-',' '):'')).toLowerCase().includes(t)));
+ by('lb-grid').innerHTML=data.map(m=>act('add:'+m.id,cover(m.cover||m.id)+'<b>'+esc(m.name)+'</b><small>'+esc(m.description)+(m.group==='lift'?'<br>Blum · фото серии · В '+m.height.join('–')+' мм':'')+'</small>','lb-card')).join('')||'<p class="lb-soft">По запросу ничего нет. '+act('reset-filter','Сбросить фильтр','lb-outline')+'</p>';
  by('lb-grid').scrollTop=0;
 }
 function options(){

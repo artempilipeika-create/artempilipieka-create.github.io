@@ -74,6 +74,7 @@ import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from './kitchen-loft.mjs';
 import {fitIssue,availableRows} from './hardware-fit.mjs';
+import {liftFamily,liftSummary,liftWidths} from './aventos-module.mjs';
 import {compactRanges} from './aventos-compact.mjs';
 import {liftOptions} from './aventos-single.mjs';
 import {hfImage,hfOptions} from './hf-top.mjs';
@@ -387,7 +388,7 @@ export class AIKitchenUI{
    node.hidden=id==='wall-loft'&&(tab!=='shelves'||!!(this.fields.hf||this.fields.single));
    node.style.display=node.hidden?'none':'';
   }
-  if((this.fields.hf||this.fields.single)&&tab==='shelves')tab='size';
+  if(liftFamily(this.fields)&&['shelves','inside'].includes(tab))tab='size';
   if(id==='wall-loft'&&['handles','hardware','light'].includes(tab))tab='size';
   if(replaceSource){
    const f=this.fields,settings=kitchenSettings(replaceSource),v=globalThis.MF_DRAWERS.familyInfo(replaceSource);
@@ -458,6 +459,15 @@ export class AIKitchenUI{
  }
  *hardwareDirectory(){
   const id=this.fields.id;
+  const lift=liftFamily(this.fields);
+  if(lift){
+   for(const code of lift.codes)yield [code,'Blum '+lift.name,'Подъёмник',()=>{
+    this.switchTab('size');
+    const el=this.form.querySelector('[name=liftArticle],[name=hfChoice],[name=hkChoice]');
+    if(el){el.value=code;el.dispatchEvent(new Event('change'));}
+   }];
+   return;
+  }
   if(this.tab!=='handles'&&!this.tabs.querySelector('[data-tab=handles]').hidden&&!isVitrine(id)){
    for(const [code,label] of pullIndex())yield [code,label,'Ручки',()=>this.switchTab('handles')];
   }
@@ -567,11 +577,16 @@ export class AIKitchenUI{
   this.tallTargets=tall?tallAlignmentTargets(this.app.adapter,this.current):null;
   const machine=['base-oven','base-dishwasher','tall-appliance','tall-fridge','tall-cargo'].includes(f.id);
   if(f.kitchenSample&&!['size','materials'].includes(this.tab))this.tab='size';
+  const lift=liftFamily(f);
+  this.liftMeter=null;
+  if(lift&&['inside','shelves','handles','hardware','light'].includes(this.tab))this.tab='size';
+  if(f.id==='wall-loft')this.title.textContent=lift?'Верхний шкаф · Blum '+lift.name:'Антресоль · газлифт';
   this.dialog.dataset.section=this.tab;
   this.refreshHanger=null;this.updateArmDrawing=null;this.updateCornerWidth=null;this.cargoControls=null;this.wallGapInfo=null;this.form.replaceChildren();
   for(const b of this.tabs.children){
    if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':basket||own||dryer||f.id==='wall-swing'?'Наполнение':'Полки';
    b.hidden=f.kitchenSample?!['size','materials'].includes(b.dataset.tab):(b.dataset.tab==='light'&&['base-dishwasher','base-oven','tall-fridge'].includes(f.id))||(b.dataset.tab==='handles'&&(f.id==='tall-open'||Boolean(f.sinkDrawer)));
+   if(f.id==='wall-loft'&&b.dataset.tab==='inside')b.hidden=!!lift;
    if(b.dataset.tab===this.tab)b.setAttribute('aria-current','step');
    else b.removeAttribute('aria-current');
   }
@@ -649,7 +664,7 @@ export class AIKitchenUI{
    }
   }else if(this.tab==='size'){
    if(f.id==='base-oven')this.ovenChoices(grid);
-   const {width:widthLimits,height:heightLimits,depth:depthLimits}=cabinetSizeLimits(f.id);
+   const {width:widthLimits,height:heightLimits,depth:depthLimits}=lift??cabinetSizeLimits(f.id);
    if(f.id==='wall-loft'&&!this.current&&this.loftHosts.length){
     select('loftHost','На крышку шкафа',f.loftHost,this.loftHosts.map(h=>[h.id,h.name]),id=>{
      this.fields=kitchenLoftFields(f,this.loftHosts.find(h=>h.id===id),this.loftProjection);
@@ -722,7 +737,28 @@ export class AIKitchenUI{
    if(tall)this.tallControls(grid);
    if(f.id==='wall-loft'){
     const separate=!this.current&&!f.loftHost;
-    if(!separate)select('liftType','Механизм подъёма',f.single?.family??(f.hf?'hf':f.hk?'hk':'gas'),[['gas','AKS · газлифт'],['hk','Blum · AVENTOS HK top'],['hf','Blum · AVENTOS HF top · складной'],['HK-S','Blum · HK-S'],['HK-XS','Blum · HK-XS'],['HKi','Blum · HKi · врезной'],['HS','Blum · HS top · над шкафом'],['HL','Blum · HL top · параллельно']],v=>{
+    if(lift){
+     const bar=el('div');bar.className='ai-span mf-lift-meter';
+     const limit=el('small'),slider=el('input'),part=el('strong');
+     slider.type='range';slider.step='1';slider.setAttribute('aria-label','Потянуть ширину шкафа, мм');
+     slider.oninput=()=>{
+      const width=this.form.elements.namedItem('width');
+      width.value=slider.value;width.dispatchEvent(new Event('input'));
+     };
+     const setRange=(min,max)=>{
+      slider.min=min;slider.max=max;slider.value=f.width;slider.disabled=min===max;
+      limit.textContent='Ширина '+min+'–'+max+' мм  ·  Высота '+lift.height.join('–')+' мм  ·  Глубина от '+lift.depth[0]+' мм';
+     };
+     bar.append(limit,slider,part);grid.append(bar);
+     this.liftMeter=spec=>{
+      const {min,max}=spec?liftWidths(spec):{min:lift.width[0],max:lift.width[1]};
+      setRange(min,max);
+      part.textContent=spec?f.width+' мм  ·  '+liftSummary(spec).label:'Проверьте размер и механизм';
+      const caption=this.form.querySelector('.fitting-card figcaption');
+      if(caption)caption.textContent='Blum '+lift.name+(spec?' · '+liftSummary(spec).code:'')+' · фото серии';
+     };
+    }
+    if(!separate||lift)select('liftType','Механизм подъёма',f.single?.family??(f.hf?'hf':f.hk?'hk':'gas'),[...(separate?[]:[['gas','AKS · газлифт']]),['hk','Blum · AVENTOS HK top'],['hf','Blum · AVENTOS HF top · складной'],['HK-S','Blum · HK-S'],['HK-XS','Blum · HK-XS'],['HKi','Blum · HKi · врезной'],['HS','Blum · HS top · над шкафом'],['HL','Blum · HL top · параллельно']],v=>{
      const prior=f.hf||f.hk||f.single;
      delete f.hf;delete f.single;
      if(v==='HS'||v==='HL'||Object.hasOwn(compactRanges,v)){
@@ -738,7 +774,7 @@ export class AIKitchenUI{
       f.facadeGaps={side:1.5,top:2,bottom:2,between:4};return;
      }
      if(v==='gas'){delete f.hk;return;}
-     f.hk={choice:'auto',gramsM2:12600,handleG:0};
+     f.hk={choice:'auto',gramsM2:prior?.gramsM2??12600,handleG:prior?.handleG??0};
      f.swing='left';delete f.loftLift;
      f.facadeGaps={side:1.5,bottom:1.5,between:3,...f.facadeGaps,top:Math.max(f.facadeGaps?.top??0,2)};
     });
@@ -2138,8 +2174,9 @@ export class AIKitchenUI{
   if(control&&!control.disabled&&!control.readOnly){
    const choices=control.options?[...control.options].map(o=>Number(o.value)).filter(v=>v<=space.available).sort((a,b)=>a-b):null;
    const max=vmud(f)?Math.min(1200,Math.floor(f.workshop.blind+upperOpeningMax(f.workshop))):Number(control.max)||1200;
-   const limit=choices?choices.at(-1):Math.min(max,space.available);
-   if(limit>=(vmud(f)?f.workshop.blind+300:Number(control.min)||1)&&f.width!==limit){
+   const bounds=liftWidths(built.spec);
+   const limit=choices?choices.at(-1):Math.min(max,bounds?.max??max,Math.floor(space.available));
+   if(limit>=(vmud(f)?f.workshop.blind+300:bounds?.min??(Number(control.min)||1))&&f.width!==limit){
     const fill=button((limit===space.available?'По остатку':'Максимум')+' · '+limit+' мм',()=>{
      control.value=String(limit);
      control.dispatchEvent(new Event(choices?'change':'input',{bubbles:true}));
@@ -2359,6 +2396,7 @@ export class AIKitchenUI{
      (leaf.width<450?' · до фасада 450 мм ещё '+(450-leaf.width)+' мм':'');
    }
    if(f.id==='wall-loft')this.status.textContent+=' · '+loftHardwareNote(b.spec);
+   this.liftMeter?.(b.spec);
    const needDepth=vmud(f)&&!Number.isInteger(f.workshop.returnDepth);
    if(needDepth)this.status.textContent='Укажите глубину следующего верхнего шкафа в разделе «Размеры».';
    this.saveButton.disabled=needDepth||!this.form.checkValidity()||Boolean(this.current?.review&&!this.reviewApproval?.checked);this.shelfPanel(b);
@@ -2383,6 +2421,7 @@ export class AIKitchenUI{
    }
    this.cabinetPreview.syncKitchen(b,open);
   }catch(error){
+   this.liftMeter?.(null);
    this.preview.hide();this.drawing.hidden=true;
    if(this.cabinetPreview.big)this.cabinetPreview.expand(false);
    // An incompatible kit can prevent building the interior. Measure the entered width independently.

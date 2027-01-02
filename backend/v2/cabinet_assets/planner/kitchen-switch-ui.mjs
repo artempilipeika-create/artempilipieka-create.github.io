@@ -12,7 +12,9 @@ const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
 const model=it=>it?.assistant_carcass?.spec?.kitchenModel;
 const dedicated=it=>kitchenEquipment(model(it));
 const corner=it=>!it?.draft_execution&&['base-corner','wall-corner'].includes(model(it));
-const hasMenu=(a,it)=>corner(it)||canSwitchModule(a,it);
+const loft=it=>model(it)==='wall-loft'&&!it.draft_execution;
+const angled=it=>Boolean(it?.blum_case&&!it.draft_execution);
+const hasMenu=(a,it)=>loft(it)||angled(it)||corner(it)||canSwitchModule(a,it);
 function node(tag,parent,cls,value) {
   const n=document.createElement(tag);if(cls)n.className=cls;
   if(value!==undefined)n.textContent=value;
@@ -145,7 +147,7 @@ export class KitchenModuleSwitch {
     const header=form.dialog.querySelector('header'),item=this.app.adapter.selected;
     let action=header.querySelector('.mf-switch-dialog');
     if(!action)action=button(header,'mf-switch-dialog','+ Тип модуля',null);
-    action.hidden=!existing||!hasMenu(this.app.adapter,item);if(action.hidden)return;
+    action.hidden=!existing||loft(item)||!hasMenu(this.app.adapter,item);if(action.hidden)return;
     action.textContent=corner(item)?'+ Вторая стена':dedicated(item)?'+ Размеры и наполнение':'+ Тип модуля';
     const signature=()=>JSON.stringify(form===this.editor?[form.fields,form.fixture]:form.draft),start=signature();
     action.onclick=()=>{
@@ -179,7 +181,7 @@ export class KitchenModuleSwitch {
       it=a.items.find(p=>owner(p)===owner(it)&&s.entries.get(p.item_id)?.group?.visible);
     if(it!==this.lastItem){
       this.lastItem=it;this.possible=!!it&&hasMenu(a,it);
-      this.plus.title=corner(it)?'Угол и вторая стена':dedicated(it)?'Размеры и наполнение':'Наполнение и тип модуля';
+      this.plus.title=loft(it)?'Размеры и подъёмник':angled(it)?'Размеры и угловая навеска':corner(it)?'Угол и вторая стена':dedicated(it)?'Размеры и наполнение':'Наполнение и тип модуля';
       this.plus.setAttribute('aria-label',this.plus.title);
     }
     const entry=it&&s.entries?.get(it.item_id);
@@ -195,6 +197,13 @@ export class KitchenModuleSwitch {
       this.plus.hidden=true;if(!this.menu.hidden)this.close();return;
     }
     this.target=it;this.plus.style.left=x+'px';this.plus.style.top=y+'px';
+    if(loft(it)){
+      const rectPlus=this.plus.getBoundingClientRect();
+      const clashes=[this.stretch.bar,...Object.values(this.axes.nodes).map(n=>n.box)].filter(n=>n.getClientRects().length);
+      if(clashes.some(n=>{const b=n.getBoundingClientRect();return b.left<rectPlus.right+2&&b.right>rectPlus.left-2&&b.top<rectPlus.bottom+2&&b.bottom>rectPlus.top-2})){
+        this.plus.style.left=Math.max(18,Math.min(rect.width-18,x+(x+116<rect.width?98:-98)))+'px';
+      }
+    }
     this.plus.hidden=x<15||x>rect.width-15||y<17||y>rect.height-18;
     if(!this.menu.hidden){
       const pad=10,w=this.menu.offsetWidth,h=this.menu.offsetHeight;
@@ -223,6 +232,13 @@ export class KitchenModuleSwitch {
     }
     app.scene.hoveredModuleId=null;
     if(!a.selected||owner(a.selected)!==owner(it))return;
+    if(loft(a.selected)){this.editor.edit('size');return;}
+    if(angled(a.selected)){
+      const current=a.selected;
+      import('./blum-angled-ui.mjs').then(({showAngleKit})=>{
+        if(a.selected===current&&app.interaction.editable()&&!app.workspace?.isReadOnlyClient())showAngleKit(app);
+      }).catch(e=>a.status(e.message));return;
+    }
     try{
       this.fit={widths:{},locks:this.stretch.locks,keep:this.stretch.keepPreference};
       this.fit.sinkDrop=it.assistant_carcass?.spec?.kitchenBasket?.sinkDrop;

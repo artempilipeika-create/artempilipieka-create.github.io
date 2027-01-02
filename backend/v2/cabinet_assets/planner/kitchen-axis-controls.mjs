@@ -4,6 +4,7 @@ import {cornerMate,cornerParent} from './kitchen-corner-pair.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs';
 import {rotateXZ} from './furniture-core.mjs';
 
+import {liftFamily} from './aventos-module.mjs';
 const owner=it=>it?.assistant_carcass?.group_id??it?.item_id;
 const specOf=it=>it?.assistant_carcass?.spec;
 const label={height:'Высота корпуса',depth:'Глубина корпуса',returnDepth:'Глубина по второй стене'};
@@ -24,7 +25,8 @@ export function buildKitchenAxis(adapter,it,key,value){
  if(!meta||!Object.hasOwn(label,key)||!canEdit(it,axis))throw Error('Размер этой модели задаётся в её карточке.');
  const row=isBase(meta.spec.kitchenModel),low=axis==='height'?(row?600:200):(meta.spec.kitchenModel==='base-swing'?138:200);
  const high=axis==='height'?(row?1200:2400):1200;
- if(!Number.isInteger(value)||value<low||value>high)throw Error('Укажите целый размер от '+low+' до '+high+' мм.');
+ const [min,max]=liftFamily(meta.spec)?.[axis]??[low,high];
+ if(!Number.isInteger(value)||value<min||value>max)throw Error('Укажите целый размер от '+min+' до '+max+' мм.');
  const draft=detachedAdapter(adapter,structuredClone(adapter.items),it.item_id);
  const active=key==='returnDepth'?cornerMate(draft,meta.group_id):meta.group_id;
  const source=draft.items.find(p=>owner(p)===active);
@@ -102,7 +104,8 @@ export class KitchenAxisControls {
     const d=this.edit;if(d?.pointer!==e.pointerId||d.key!==key)return;
     const dx=e.clientX-d.x,dy=e.clientY-d.y;
     const mm=key==='height'?-dy/d.unit:(dx-dy)*.71/d.unit;
-    input.value=String(clamp(d.before+Math.round(mm),1,3000));
+    const [min,max]=liftFamily(specOf(d.target))?.[key]??[1,3000];
+    input.value=String(clamp(d.before+Math.round(mm),min,max));
    };
    b.onpointerup=e=>{if(this.edit?.pointer===e.pointerId)this.finish(true);};
    b.onlostpointercapture=b.onpointercancel=e=>{if(this.edit?.pointer===e.pointerId)this.finish(false);};

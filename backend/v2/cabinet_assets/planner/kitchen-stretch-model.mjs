@@ -14,6 +14,8 @@ import {layoutJoints} from './corner-layout.mjs';
 import {sceneCapacity,upperOpeningMax} from './kitchen-workshop.mjs';
 import {pulloutWidths,setBasketWidth,selectedBasket,basketForWidth,basketProduct,basketChange,compatibleBasketWidths} from './kitchen-baskets.mjs';
 
+import {liftWidths,liftFamily,liftSummary} from './aventos-module.mjs';
+
 const equipment=new Map([
  ['base-dishwasher',{key:'dishwasher',steps:[450,600]}],
  ['base-oven',{key:'oven',steps:[600]}],
@@ -92,6 +94,8 @@ function limits(adapter,it,parts,lock,active){
    ['dryer','cargo'].includes(it.kitchenFilling?.kind)||s?.kitchenHood||s?.kitchenVent||s?.kitchenBasket||
    s?.kitchenDryer||s?.drawerBanks?.some(b=>b?.faces?.some(f=>f?.dryer))||
    model&&!pantry&&!['base-swing','base-sink','base-vitrine','base-drawer-unit','wall-swing','wall-vitrine','wall-loft'].includes(model);
+ const range=liftWidths(s);
+ if(range){min=Math.max(min,range.min);max=Math.min(max,range.max);}
  const fixture=parts.find(t=>t.worktop_fixture)?.worktop_fixture;
  if(fixture)min=Math.max(min,fixture.width+2*Math.abs(fixture.offset_x??0));
  if(model==='base-sink')min=Math.max(min,s?.sinkDrawer?600:500);
@@ -220,6 +224,9 @@ function freeRoom(adapter,row,sign,left,right){
 
 export function stretchKitLabel(item,width){
  const s=item?.assistant_carcass?.spec;
+ if(liftFamily(s)){
+  try{return liftSummary({...s,width}).label}catch{return ''}
+ }
  if(!s?.kitchenBasket||!['base-cargo','base-geo','base-basket'].includes(s.kitchenModel))return '';
  const p=basketProduct(s.kitchenBasket);
  if(!p)return '';
@@ -231,7 +238,7 @@ export function planKitchenStretch(adapter,item,settings={}){
  // A grab on the wall or joint side of a kit still changes its size.
  // Keep that edge pinned and move the free one. An explicit anchor,
  // a lock or a manually fixed run must never be overridden.
- if(settings.autoEdge&&settings.dir!=='both'&&!settings.locks?.size&&kitchenStretchInfo(adapter,item)?.steps?.length>1){
+ if(settings.autoEdge&&settings.dir!=='both'&&!settings.locks?.size&&(kitchenStretchInfo(adapter,item)?.steps?.length>1||liftFamily(item?.assistant_carcass?.spec))){
   const plan=planWidth(adapter,item,{...settings,partial:true},false);
   if(plan.exact)return plan;
   const other=settings.dir==='left'?'right':'left';
@@ -280,7 +287,7 @@ function planWidth(adapter,item,{width,dir='both',keep,locks=new Map(),partial=f
  }
  const dl=clamp(Math.floor(amount/2),Math.max(0,amount-rc),Math.min(amount,lc)),dr=amount-dl;
  const next=seed.width+sign*amount,exact=next===width;
- const reason=exact?'':seed.reason||(target!==Math.round(width)?'Допустимая ширина '+seed.min+'–'+seed.max+' мм.':
+ const reason=exact?'':seed.reason||(target!==Math.round(width)?'Допустимая ширина '+seed.min+'–'+seed.max+' мм.'+(liftFamily(item?.assistant_carcass?.spec)?' Проверьте вес фасада и подбор подъёмника через «+».':''):
   keep?'У соседей не хватает свободной ширины. Проверьте замки или потяните с другой стороны.':
   'Недостаточно места в ряду. Проверьте границы и замки.');
  if(!partial&&!exact)throw Error(reason);

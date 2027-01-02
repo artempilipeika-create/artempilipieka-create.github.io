@@ -671,8 +671,8 @@ function flushTallCabinet(adapter,spec,position){
 }
 
 import {kitchenSamples} from './kitchen-samples.mjs';
-function nextKitchenName(items,modelId,key,hf=false,single=null){
- const stem=single?'Верхний шкаф Blum '+single.family+(['HS','HL'].includes(single.family)?' top':''):hf?'Складной шкаф HF top':kitchenSamples[key]?.title??kitchenModels.find(model=>model.id===modelId).name;
+function nextKitchenName(items,modelId,key,hf=false,single=null,hk=false){
+ const stem=hk?'Верхний шкаф Blum HK top':single?'Верхний шкаф Blum '+single.family+(['HS','HL'].includes(single.family)?' top':''):hf?'Складной шкаф HF top':kitchenSamples[key]?.title??kitchenModels.find(model=>model.id===modelId).name;
  const used=new Set(items.map(item=>item.assistant_carcass?.name?.replace(/^ИИ · /u,'')));
  let index=1;
  while(used.has(stem+' '+index))index++;
@@ -706,7 +706,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  function apply(spec,update,name,fit,requestedPosition){
   const m=spec.kitchenMaterials??kitchenMaterials(null);
   const target=selectedCarcassIfUpdating(update);
-  if(!update&&!replaceSource)name=nextKitchenName(draft.items,spec.kitchenModel,spec.kitchenSample,spec.kitchenHF,spec.kitchenSingle);
+  if(!update&&!replaceSource)name=nextKitchenName(draft.items,spec.kitchenModel,spec.kitchenSample,spec.kitchenHF,spec.kitchenSingle,spec.kitchenHK);
   if(isTall(spec.kitchenModel)){
    const box=surroundLayout(spec);
    const fitAt=requestedPosition??target?.metadata.position??findAssistantCabinetPosition(draft,spec,box);

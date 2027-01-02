@@ -478,3 +478,8 @@ dialog.kitchen-parameters{
 .ai-corner-hands [data-corner-hand=right] i{transform:scaleX(-1)}
 #kitchen-stretch:has(.ks-panel:not([hidden])){z-index:44}
 .mf3d-canvas-wrap:has(#kitchen-stretch.ks-busy) .scene-dimensions{visibility:hidden}
+
+#ai-kitchen-dialog .mf-lift-meter{display:grid;gap:6px;border:1px solid #cadaCF;background:#f2f7f3;border-radius:10px;padding:10px 12px;color:#153e34}
+#ai-kitchen-dialog .mf-lift-meter input[type=range]{width:100%;height:22px;min-height:0;padding:0;margin:0;accent-color:#175946;cursor:ew-resize}
+#ai-kitchen-dialog .mf-lift-meter small{font-size:12px;line-height:1.45;color:#416054}
+#ai-kitchen-dialog .mf-lift-meter strong{font-size:14px;line-height:1.3}
