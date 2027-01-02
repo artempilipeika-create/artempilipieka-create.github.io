@@ -1,3 +1,4 @@
+import {scheduleCover} from './project-cover.mjs';
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
 import {projectDesk,revisionChoices} from './project-desk.mjs';
 import {hardwareReadiness,readinessLabels} from './hardware-readiness.mjs';
@@ -94,6 +95,7 @@ export class ProjectSafety {
       persist:(data,dirty)=>{const key=this.prefix+data.id;if(dirty)localStorage.setItem(key,JSON.stringify(data));else localStorage.removeItem(key);if(data.meta)localStorage.setItem(this.lastKey,data.meta.project_id);},
       ack:row=>{if(this.engine===engine)this.bridge.acknowledge(row);},changed:()=>{if(this.engine===engine)this.renderStatus();}});
     this.engine=engine;this.renderStatus();this.updateDraftCount();
+    if(!record)scheduleCover(this,engine,{opened:true});
     // Capture the original revision before fitting old cabinets so Save persists the changes.
     const scene=this.bridge.state();
     if(scene?.items){
@@ -113,7 +115,12 @@ export class ProjectSafety {
   async flush(force=false){
     clearTimeout(this.timer);this.capture(false);
     if(this.engine.operation)await this.finishOperation();
-    try{return await this.engine.flush(force);}catch(error){
+    const engine=this.engine,previous=engine.meta?.version;
+    try{
+      const meta=await engine.flush(force);
+      if(this.engine===engine&&(force||meta?.version!==previous))scheduleCover(this,engine,{manual:force});
+      return meta;
+    }catch(error){
       this.bridge.status(message(error));
       if(!error.status||error.status>=500){clearTimeout(this.timer);this.timer=setTimeout(()=>this.flush().catch(()=>{}),15000);}
       throw error;
@@ -411,6 +418,7 @@ export class ProjectSafety {
           }
           await this.bridge.loadSnapshot({name:result.name,scene:result.scene},{project_id:result.project_id,version:result.version});this.bridge.acknowledge(result);
           engine.snapshot=this.snapshot();engine.baseline=fingerprint(engine.snapshot);engine.meta={project_id:result.project_id,version:result.version};
+          scheduleCover(this,engine);
           this.app.scene.fit('kitchen');
         }
         engine.operation=null;engine.error=null;
@@ -456,5 +464,5 @@ export class ProjectSafety {
     const issue=this.fullReport().find(issue=>issue.severity==='error');
     return issue?[issue.name,issue.message].filter(Boolean).join(' · '):'';
   }
-  dispose(){clearTimeout(this.timer);this.capture(false);this.unsubscribe?.();this.abort.abort();for(const d of document.querySelectorAll('.mf-project-dialog'))d.remove();delete window.MF_PROJECT_SAFETY;}
+  dispose(){clearTimeout(this.coverTimer);clearTimeout(this.timer);this.capture(false);this.unsubscribe?.();this.abort.abort();for(const d of document.querySelectorAll('.mf-project-dialog'))d.remove();delete window.MF_PROJECT_SAFETY;}
 }

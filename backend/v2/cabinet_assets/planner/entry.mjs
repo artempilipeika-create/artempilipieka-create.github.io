@@ -95,9 +95,11 @@ class PlannerApplication {
     await this.quickEstimate.openHomepageDraft();
     const params=new URLSearchParams(location.search);
     const product=params.get('product');
-    if(!params.has('project')&&!params.has('quick')&&['kitchen','wardrobe','coupe','dressing'].includes(product)){
+    const created=params.get('start')==='desk'&&params.get('project')===this.bridge.projectMeta()?.project_id;
+    if(created)window.history.replaceState(window.history.state,'',location.pathname+'?project='+encodeURIComponent(params.get('project')));
+    if((created||!params.has('project'))&&!params.has('quick')&&['kitchen','wardrobe','coupe','dressing'].includes(product)){
       const launch=()=>{
-        if(this.uiAbort.signal.aborted||this.bridge.projectMeta()?.project_id||!this.adapter.room.setup_complete||
+        if(this.uiAbort.signal.aborted||(created?this.bridge.projectMeta()?.project_id!==params.get('project'):this.bridge.projectMeta()?.project_id)||!this.adapter.room.setup_complete||
            document.querySelector('dialog[open]')||this.adapter.items.length)return;
         if(product==='kitchen')get('kitchen-row-open')?.click();
         if(product==='wardrobe'||product==='coupe')this.assistant.open('create','wardrobe',product==='coupe'?'ms161':null);
