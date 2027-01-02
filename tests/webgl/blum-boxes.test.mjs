@@ -37,7 +37,15 @@ test('Blum metal boxes bind every side, opening mode, length and board gauge to 
    assert.throws(()=>fitMetalDrawer(id,{...opts,mountWidth:k.maxWidth+1}));
    assert.throws(()=>fitMetalDrawer(id,{...opts,inside:!opts.inside}));
    assert.equal(ids.has(k.fragment.sha),false);ids.add(k.fragment.sha);
-   assert.equal(k.pilots.includes(p.innerBoard?39:37),true);
+   // White inner K has a 2 mm setback in its signed fragment.
+   const recessedK=/^tb-k-i-w(?:16t?|18)$/.test(id);
+   assert.equal(k.pilots.includes(p.innerBoard||recessedK?39:37),true);
+   if(recessedK)assert.deepEqual(k.pilots,n===450?[39,167,263]:[39,263,295]);
+   if(id.startsWith('tb-f-')&&p.touch){
+    assert.equal(k.height,267);
+    assert.deepEqual(k.faceHoles,[50.5,82.5,178.5,250.5]);
+    assert.ok(k.hardware.some(h=>h.article.startsWith('ZRR.5200')));
+   }
    assert.equal(k.pilots.length,new Set(k.pilots).size);
    assert.equal(k.faceHoles.length===0,p.inside);
    const codes=kitSearchCodes(fit);
@@ -73,7 +81,7 @@ test('Blum metal boxes bind every side, opening mode, length and board gauge to 
   }
  }
  assert.equal(families.size,3);
- assert.ok(ids.size>500);
+ assert.equal(ids.size,829);
 });
 test('Choosing a specific system repins identical runner SKUs and updates stock, back, drilling and undo',()=>{
  let state={items:assemble('av-101',500),room:{width:5200,height:2600,depth:3200}};
