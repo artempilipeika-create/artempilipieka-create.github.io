@@ -20,11 +20,12 @@ export function projectViews(scene,capture=capturePresentation){
       Object.assign(scene,{displayMode:'normal',layer:'all',xrayEnabled:false,partMask:null});
       scene.sync();
     }
-    const preview=jpg(capture(scene,{width:800,height:520,albumAngle:'right'}));
-    // A front view stays available even if a stock image was picked for the card.
-    try{
-      return {preview,alternate:jpg(capture(scene,{width:640,height:416,albumAngle:'front'}))};
-    }catch{return {preview};}
+    const pair=capture(scene,{width:800,height:520,albumAngle:'right',projectCover:true});
+    const preview=jpg(pair.preview);
+    if(pair.alternate){
+      try{return {preview,alternate:jpg(pair.alternate)};}catch{ /* Main view is still usable. */ }
+    }
+    return {preview};
   }finally{
     if(restore){Object.assign(scene,flags);scene.sync();}
   }
@@ -69,5 +70,16 @@ export function scheduleCover(ui,engine,{manual=false,opened=false}={}){
     else if(!opened&&!engine.dirty)ui.bridge.status('Проект сохранён. Чтобы обновить обложку, нажмите «Сохранить» ещё раз.');
   });
   if(manual)void attempt(true);
-  else ui.coverTimer=setTimeout(()=>attempt(true),opened?1100:300);
+  else {
+    // Defer background shots while a design dialog or a pointer gesture is active.
+    // The timer is replaced on a newer save. Explicit saves never wait for a dialog.
+    const later=(remaining=15)=>{
+      if(ui.abort.signal.aborted||ui.engine!==engine||engine.meta?.version!==version)return;
+      if(remaining>0&&(ui.app.history.pending||document.querySelector('dialog[open]'))){
+        ui.coverTimer=setTimeout(()=>later(remaining-1),500);return;
+      }
+      void attempt(true);
+    };
+    ui.coverTimer=setTimeout(later,opened?1100:550);
+  }
 }
