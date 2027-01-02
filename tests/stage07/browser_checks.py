@@ -1032,14 +1032,16 @@ def test_constructor_subscription_in_open_browser_project_gallery(page, api, set
     assert not page.evaluate('MF_PLANNER.adapter.items.length')
     assert page.evaluate('!!MF_PLANNER.bridge.projectMeta()?.project_id')
     with page.expect_response(lambda r:r.url.endswith('/cover') and r.request.method=='POST',timeout=45000) as cover:
-        add_legacy(page, {'module':'chest'})
+        assert page.evaluate("MF_PLANNER.interaction.add({module:'chest'})")
         page.evaluate('MF_PLANNER.bridge.save()')
     assert cover.value.status == 204
     page.goto(desk)
     card = page.locator('.forest-project')
     expect(card).to_have_count(1)
     expect(card.locator('.pg-zoom img')).to_have_attribute('src',re.compile(r'/cover\?version=\d+'))
-    page.wait_for_function("document.querySelector('.pg-zoom img')?.naturalWidth===800")
+    # Native property assertions wait for the lazy image without eval under the account CSP.
+    expect(card.locator('.pg-zoom img')).to_have_js_property('naturalWidth',800,timeout=15000)
+    expect(card.locator('.pg-zoom img')).to_have_js_property('naturalHeight',520,timeout=15000)
     no_overflow(page)
     card.locator('.pg-star').click()
     expect(card.locator('.pg-star')).to_have_attribute('aria-pressed','true')
