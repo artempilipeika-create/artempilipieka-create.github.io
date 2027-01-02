@@ -1,5 +1,5 @@
 import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
-import {groups,planHardware,applyHardware,articleOptions} from './project-hardware.mjs';
+import {groups,planHardware,applyHardware,articleOptions,projectPlates} from './project-hardware.mjs';
 import {drawerSeriesPhoto} from './drawer-system-cards.mjs';
 import {hingePhotoCard,fittingPhotoUrl} from './hardware-photos.mjs';
 import {browseArticles} from './mf-directory-ui.mjs';
@@ -46,6 +46,18 @@ export function showProjectHardware(app){
   sku.oninput=()=>{if(key==='drawers')blumSystem=blumTouch=undefined;reset()};
   area.append(label,maker,sku,options);fields.append(area);
  }
+ const plateArea=el('div'),plateLabel=el('label','Ответная планка Blum'),plate=el('input'),plateOptions=el('datalist');
+ plateLabel.htmlFor=plate.id='mh-plate';plate.type='search';plate.placeholder='Артикул H0';
+ plate.setAttribute('aria-label','Ответная планка Blum · артикул');
+ plateOptions.id='mh-plate-codes';plate.setAttribute('list',plateOptions.id);
+ for(const p of projectPlates.filter(p=>p.finish==='NI')){
+  const name=(p.shape==='cross'?'Крестообразная':'Прямая')+' · '+(p.fixing==='expando'?'EXPANDO Ø5 × 12':'саморезы');
+  plateOptions.append(new Option(name,p.sku));
+ }
+ plateArea.append(plateLabel,el('small','H0 · без артикула петли меняется только планка'),plate,plateOptions);
+ makers.hinges.parentElement.after(plateArea);
+ const togglePlate=()=>{plateArea.style.display=makers.hinges.value==='Blum'?'':'none';if(makers.hinges.value!=='Blum')plate.value=''};
+ makers.hinges.addEventListener('change',togglePlate);togglePlate();plate.oninput=reset;
  const brands=()=>Object.fromEntries(groups.filter(([k])=>makers[k].value).map(([k])=>[k,makers[k].value]));
  const codes=()=>Object.fromEntries(groups.map(([k])=>[k,skus[k].value.trim()]));
  function render(){
@@ -90,7 +102,7 @@ export function showProjectHardware(app){
   }
   const top=body.scrollTop;
   try{
-   pending=planHardware(a,brands(),{...codes(),blumTouch,blumSystem},excluded);
+   pending=planHardware(a,brands(),{...codes(),blumTouch,blumSystem,plate:plate.value.trim()},excluded);
    render();
    if(focus){body.scrollTop=top;[...results.querySelectorAll('input')].find(x=>x.dataset.group===focus)?.focus({preventScroll:true});}
    else body.scrollTop=results.offsetTop-body.offsetTop;
@@ -108,10 +120,20 @@ export function showProjectHardware(app){
  const apply=btn('Применить замены',()=>commit(false),'mh-primary');
  const actions=el('div','','mh-actions');
  function useArticle(code,record){
+  if(record?.[0]==='Blum'&&record[9]?.startsWith('clip-')&&record[8]?.includes(code)){
+   const selection=record[9].slice(5);
+   if(makers.hinges.value!=='Blum'){makers.hinges.value='Blum';makers.hinges.onchange();}
+   togglePlate();reset();
+   const isPlate=projectPlates.some(p=>p.article===selection);
+   const input=isPlate?plate:skus.hinges;
+   input.value=selection;input.focus();
+   feedback.textContent=selection+' · '+(isPlate?'Планка':'Петля')+' выбрана. Проверьте замены перед применением.';
+   return;
+  }
   const found=groups.flatMap(([k,,brands])=>brands.filter(b=>articleOptions(k,b).some(([v])=>v===code)).map(b=>[k,b]));
   if(found.length!==1){feedback.textContent='Для '+code+' нет однозначной замены по проекту. Проверьте карточку шкафа.';return;}
   const [[key,brand]]=found;
-  makers[key].value=brand;makers[key].onchange();skus[key].value=code;skus[key].focus();
+  makers[key].value=brand;makers[key].onchange();togglePlate();skus[key].value=code;skus[key].focus();
   if(key==='drawers'&&brand==='Blum'&&record?.[8]?.includes(code)){
    blumTouch=/TIP-ON/i.test(record[2]);
    if(/^(tb|lb|mb)-/.test(record[9])){

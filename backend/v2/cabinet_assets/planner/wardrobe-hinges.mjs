@@ -8,7 +8,7 @@ import {planAksPush} from './wardrobe-push-layout.mjs';
 import {fixedShelfScheme,SHELF_SETBACK,BORED_PUSH_SETBACK} from './shelf-choices.mjs';
 import {updateBlank} from './blanks-model.mjs';
 import pushKit from './wardrobe-push-open.json' with {type:'json'};
-import {doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
+import {requires86,doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
 import {doorSide,physicalProfiles} from './wardrobe-door-layout.mjs';
 import {splitAt,splitDrawer,levelOf,sectionOf,outerBankSide,returnSide} from './wardrobe-layout.mjs';
@@ -512,7 +512,9 @@ export function nativeDoorHinges(door,items){
   const plate=blumPlates.find(p=>p.sku===axis.plate_sku&&p.finish===axis.finish);
   if(!plate)throw Error('Не найдена планка Blum '+axis.plate_sku);
   const {wardrobe_z1_hinge,...common}=axis;
-  return [{...axis,wardrobe_blum_part:'hinge',mount_blank_id:axis.joined_panel_id},
+  const stop=requires86(axis.hinge_variant,axis.plate_sku);
+  return [{...axis,wardrobe_blum_part:'hinge',mount_blank_id:axis.joined_panel_id,
+    ...(stop?{name:axis.name+' · поставить ограничитель 70T3553 (86°)',production_note:'По одному ограничителю 70T3553 на каждую петлю. Открывание до 86°.'}:{})},
    {...common,name:'Ответная планка Blum '+plate.sku+' · '+door.name,article:plate.sku,
     wardrobe_blum_part:'plate',mount_blank_id:axis.host_blank_id,source_file:plate.file,source_sha256:plate.sha}];
  });

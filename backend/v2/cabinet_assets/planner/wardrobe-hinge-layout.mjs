@@ -10,9 +10,15 @@ import {sectionWidths,panelThickness} from './wardrobe-layout.mjs';
 import {rowFrontMode,rowLeafKeys,rowOpening,rowInnerHinge,rowSupport,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
 
 export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...z1.boardHinges,...z1.hinges,...applications.hinges].map(p=>[p.article,p]));
+export const requires86=(article,plate)=>article==='71B3690'||
+ (['71B3650','71B3650-ONS'].includes(article)&&['174H7100E','177H3100E'].includes(plate));
 export const specialApplications=applications.special;
 export const blumPlates=[...z1.plates,...applications.plates];
-export const plateFits=(fit,plate)=>plate.finish===fit.finish&&(fit.article==='71T0550'?plate.sku==='173L6100':plate.sku!=='173L6100');
+export const plateFits=(fit,plate)=>plate.finish===fit.finish&&
+ (fit.article==='71T0550'?plate.sku==='173L6100':plate.sku!=='173L6100')&&
+ (!['174H7100E','177H3100E'].includes(plate.sku)||
+  ['71B3550','71B3650','71B3750','71B3590','71B3690','71B3790'].includes(fit.sku)&&
+  blumPlates.some(p=>p.sku===plate.sku&&p.finish===fit.finish));
 export function internalPullout(s,key){
  const side=installedSide(s.front,key);
  const section=side==='right'?s.sections-1:0;
@@ -56,7 +62,7 @@ export const hingeKinds={overlay:'Накладная',half:'Полунаклад
 export function hingeName(article){
  const p=hingeCatalogue[article];
  if(p?.kind==='blind')return 'Фальшпетля '+p.label+' · '+p.article;
- return p?'Петля '+(p.brand?p.brand+' ':'')+p.series+(p.angle?' '+p.angle+'° ':' ')+hingeKinds[p.kind].toLowerCase()+' '+closingNames[p.closing]+' · '+(p.fixing==='press'?'запрессовка':p.fixing==='euro'?'еврошурупы':'саморезы'):'';
+ return p?'Петля '+(p.brand?p.brand+' ':'')+p.series+(p.angle?' '+p.angle+'° ':' ')+hingeKinds[p.kind].toLowerCase()+' '+closingNames[p.closing]+' · '+(p.fixing==='inserta'?'INSERTA':p.fixing==='press'?'запрессовка':p.fixing==='euro'?'еврошурупы':'саморезы'):'';
 }
 export const frameDepth=20.5;
 export function productionFront(f,key){

@@ -225,6 +225,12 @@ def router(*,track_usage=False,planner_build=None):
         if rack.get('photo'):
             planner_files.add(rack['photo'])
     planner_files.update('hardware-photos/'+name for name in (
+        'MF128_174H7100E_NI_3fcc9f32b1.png',
+        'MF128_174H7100E_ONS_631ae0a56f.png',
+        'MF128_177H3100E_NI_f4ad496e60.png',
+        'MF128_71B3590_NI_ee9b4ad3e4.png',
+        'MF128_71B3690_NI_5d119f256f.png',
+        'MF128_71B3790_NI_a006c15d23.png',
         '38402.webp', '114064.webp', '113647.webp', '113663.webp',
         '115622.webp',
         '114066.webp',

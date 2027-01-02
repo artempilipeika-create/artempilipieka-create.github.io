@@ -138,8 +138,8 @@ export function hardwareReadiness(scene,entries=null){
       if(part.host_blank_id!==h.host_blank_id||!part.position)continue;
       const other=localPoint(part.position,h.rotation);
       const vertical=Math.abs(part.position.y-h.position.y-dy),depth=Math.abs(other.z-pos.z+dz);
-      // The confirmed Ø2 pilot must clear the Ø8 dowel or the Ø5 shelf pin.
-      const r=part.joint_part==='dowel'?5:part.shelf_blank_id?3.5:0;
+      const radius=(fit.plate.pilotDiameter??2)/2;
+      const r=part.joint_part==='dowel'?4+radius:part.shelf_blank_id?2.5+radius:0;
       if(r&&Math.hypot(vertical,depth)<r-.01)add(leaf,'pilot','Присадка планки '+fit.plate.sku+' пересекает крепление «'+part.name+'». Разнесите оси по высоте ещё на '+mm(Math.sqrt(r*r-depth*depth)-vertical)+'.');
      }
     }

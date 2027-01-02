@@ -105,6 +105,8 @@ def _blum_hardware(fit, plate_sku, quantity, setting=None):
     if setting.get('cover'):
         cap='70T7504' if fit['article']=='71B7550' else '70T3504'
         rows.append(_row('Заглушка чашки Blum · никель',quantity,'pcs',cap))
+    if fit['sku']=='71B3690' or (fit['sku']=='71B3650' and sku in ('174H7100E','177H3100E')):
+        rows.append(_row('Ограничитель Blum 110° до 86°',quantity,'pcs','70T3553'))
     if setting.get('limiter'):
         rows.append(_row('Ограничитель Blum 155° до 92°',quantity,'pcs','70T7553.09'))
     return rows

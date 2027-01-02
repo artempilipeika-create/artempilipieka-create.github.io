@@ -64,6 +64,9 @@ def test_mounting_notes_are_scoped_to_native_assembly():
             assert len(row[10]) == 2 and row[10][1] in row[3]
         else:
             assert len(row) == 10
+        if row[0]=='Blum' and row[9].startswith('clip-'):
+            assert row[5] and row[8] == row[3] == [row[9].removeprefix('clip-').removesuffix('-ONS')]
+            continue
         if row[0]=='Blum' and row[9].startswith(('tb-','lb-','mb-')):
             assert row[5] and row[8] and 'ЛДСП' in row[2]
             continue
@@ -119,6 +122,20 @@ def test_hinge_switch_replaces_bill_of_materials_plate_and_picture():
         response = client.get(fit['photo'])
         assert response.status_code == 200 and response.content == images[sku].read_bytes()
         assert sources[sku] == fit['photoSource']
+    from backend.v2.assistant_model import BLUM_PLATES
+    for sku in ('71B3590','71B3690','71B3790'):
+        for plate in ('174H7100E','177H3100E'):
+            spec['front']['hinges'] = {'door-left':dict(article=sku,manual=True,plate=plate)}
+            rows,note = hardware_for(door)
+            assert not note
+            expected = [(sku,2),(plate,2)]
+            if sku == '71B3690':
+                expected.append(('70T3553',2))
+            assert [(r['article'],r['qty']) for r in rows] == expected
+            for record in (DOOR_HINGES[sku], BLUM_PLATES[plate,'NI']):
+                preview = client.get(record['photo'])
+                assert preview.status_code == 200 and preview.content.startswith(b'\x89PNG')
+    assert client.get(BLUM_PLATES['174H7100E','ONS']['photo']).status_code == 200
     assert 'H302A02/2410' not in DOOR_HINGES
 
 
@@ -179,7 +196,9 @@ def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
     assert sum(r[9] == 'box-inner' for r in blocked) == 16
     assert sum(r[9] == 'box-sink' for r in blocked) == 47
     assert not any(r[9] == 'box-length' for r in blocked)
-    ready = [r for r in rows if len(r)==10 and r[8]]
+    clips = [r for r in rows if len(r)==10 and r[9].startswith('clip-')]
+    assert len(clips) == 16 and len({r[9] for r in clips}) == 16
+    ready = [r for r in rows if len(r)==10 and r[8] and not r[9].startswith('clip-')]
     assert len(ready) == 829
     assert len(ready) + len(blocked) == 918
     links = [r for r in blocked if len(r) == 11]

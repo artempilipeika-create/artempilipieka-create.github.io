@@ -52,7 +52,7 @@ function primeBank(it){
 }
 import aksCatalogue from './aks-wardrobe.json' with {type:'json'};
 import {drawerCamSeats,installedCuts} from './wardrobe-aks-native.mjs';
-import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
+import {hingeCatalogue,blumPlates} from './wardrobe-hinge-layout.mjs';
 import {hingeGeometry,hingeReady} from './wardrobe-hinge-mesh.mjs';
 import {doorHinges,doorPush,foldingAxes} from './wardrobe-hinges.mjs';
 import {planLoftHardware} from './kitchen-loft-hardware.mjs';
@@ -806,7 +806,8 @@ export class MeshFactory{
       }
       const side=hinge.door_side==='left'?1:-1,asset=sample&&sample!=='fold'?sample:hingeCatalogue[hinge.hinge_variant??hinge.article].mesh;
       const onHost=hinge.host_blank_id===it.item_id;
-      const parts=onHost&&hinge.plate_sku?[['body',asset],['plate',hinge.plate_sku]]:[[onHost?'body':'cup',asset]];
+      const plateMesh=hinge.plate_sku&&blumPlates.find(p=>p.sku===hinge.plate_sku&&p.finish===hinge.finish)?.mesh;
+      const parts=onHost&&hinge.plate_sku?[['body',asset],['plate',plateMesh||hinge.plate_sku]]:[[onHost?'body':'cup',asset]];
       const at=localPoint({x:hinge.position.x-it.x,z:hinge.position.z-it.z},it.rotation);
       for(const [part,source] of parts){
         const key='hinge:'+source+':'+side+':'+part;

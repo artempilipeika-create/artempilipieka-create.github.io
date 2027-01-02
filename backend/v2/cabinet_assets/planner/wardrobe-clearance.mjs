@@ -12,7 +12,7 @@ import {hingeFace,frameSolids} from './modus-swing.mjs';
 import {featureBox,FEATURES,wallPanels,WALLS,roomDoorPose} from './room-plan.mjs';
 import {contourWalls,wallPieces} from './room-contour.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
-import {hingeCatalogue,installedSide} from './wardrobe-hinge-layout.mjs';
+import {hingeCatalogue,installedSide,requires86} from './wardrobe-hinge-layout.mjs';
 import {doorLabel,doorSide} from './wardrobe-door-layout.mjs';
 import {drawerKit,metalTravel} from './workshop-drawer-kits.mjs';
 import {isVento,ventoPieces} from './vento-preview.mjs';
@@ -46,6 +46,7 @@ export function angleLimit(it){
  if(compact==='HK-S'||compact==='HKi')return 107;
  if(it?.assistant_carcass?.spec?.kitchenHF)return 88;
  const choice=it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)];
+ if(requires86(choice?.article,choice?.plate))return 86;
  if(choice?.limiter)return 92;
  if(frameInfo(choice?.modusFrame)?.factory)return frameInfo(choice.modusFrame).angle;
  if(it?.blank_front_frame==='Z1')return 95;

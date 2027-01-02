@@ -1,7 +1,7 @@
 import {checkHinge,fitIssue} from './hardware-fit.mjs';
 import {articleChoices} from './article-picker.mjs';
 import {chooseHinge,compatibleHinge} from './wardrobe-push-ui.mjs';
-import {specialApplications,plateFits,applicationHinge,hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
+import {requires86,specialApplications,plateFits,applicationHinge,hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -14,7 +14,7 @@ export function plateControls(section,fit,choose){
  section.append(el('strong','Ответная планка на стойке'));
  options.setAttribute('role','group');options.setAttribute('aria-label','Ответная планка Blum');
  for(const plate of blumPlates.filter(p=>plateFits(fit,p))){
-  const name=(plate.shape==='cross'?'Крестообразная':'Прямая')+' H0 · '+plate.sku+' · '+plate.finish;
+  const name=(plate.shape==='cross'?'Крестообразная':'Прямая')+' H0 · '+plate.sku+' · '+plate.finish+(plate.fixing==='expando'?' · EXPANDO Ø5 × 12 мм':'');
   const card=button('',()=>choose(plate.sku)),figure=el('figure'),img=el('img');
   card.dataset.plateArticle=plate.sku;card.setAttribute('aria-pressed',String(plate.sku===current.sku));
   figure.className='fitting-card';img.src=plate.photo;img.alt=name;img.loading='lazy';
@@ -267,11 +267,12 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  for(const fit of available.filter(p=>hingeBrand(p)===hingeBrand(product))){
   const card=button('',()=>pick(fit));
   card.dataset.hingeArticle=fit.article;
-  card.setAttribute('aria-label',fit.series+' '+fit.article+' '+closingNames[fit.closing]+' '+(fit.fixing==='press'?'запрессовка':fit.fixing==='euro'?'еврошурупы':'саморезы'));
+  card.setAttribute('aria-label',fit.series+' '+fit.article+' '+closingNames[fit.closing]+' '+(fit.fixing==='inserta'?'INSERTA':fit.fixing==='press'?'запрессовка':fit.fixing==='euro'?'еврошурупы':'саморезы'));
   card.setAttribute('aria-pressed',String(fit.article===current.article));card.append(hingePhotoCard(fit.article));options.append(card);
  }
  section.append(options);
  if(product.plate)plateControls(section,product,plate=>set({...current,plate}));
+ if(requires86(current.article,current.plate))section.append(el('small','На общей стойке добавлен ограничитель 70T3553 на каждую петлю. Открывание до 86°.'));
  const other=key.replace(/(left|right)$/,nominalSide(key)==='left'?'right':'left');
  if(activeLeafKeys(f).includes(other)&&(!rowFrontMode(f.swing)||product.kind===hingeProduct(f,other).kind)){
   const applyLabel=product.frame!==hingeProduct(f,other).frame?'Применить фасад и петли к парной двери':'Применить к парной двери';

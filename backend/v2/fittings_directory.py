@@ -57,6 +57,18 @@ def catalogue():
     # Pin the row and its complete parts list. Unrecognised revisions remain read-only.
     table=json.loads((Path(__file__).parent/'cabinet_assets/planner/blum-boxes.json').read_bytes())
     blum=[row for row in rows if row[0]=='Blum']
+    # Only the single-component FR3D rows are selectable. Combined assemblies
+    # can contain the same SKU with a different arm, finish or mounting plate.
+    clips = json.loads((Path(__file__).parent/'cabinet_assets/planner/blum-applications.json').read_bytes())
+    for slot, (fingerprint, variant) in clips.get('selection', {}).items():
+        if int(slot) >= len(blum):
+            continue
+        row = blum[int(slot)]
+        identity = json.dumps(row[2:4], ensure_ascii=False, separators=(',', ':')).encode()
+        code = variant.removesuffix('-ONS')
+        if len(row) == 9 and row[3] == [code] and sha256(identity).hexdigest()[:16] == fingerprint:
+            row[5], row[8] = True, [code]
+            row.append('clip-' + variant)
     for system,profile in table['products'].items():
         for kit in profile['kits']:
             pos=kit['row']

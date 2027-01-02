@@ -1,6 +1,6 @@
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout} from './wardrobe-hinge-layout.mjs';
+import {hingeProduct,hingeBrand,hingeCatalogue,compatibleHinge,settingFor,internalPullout,plateFits,blumPlates,requires86} from './wardrobe-hinge-layout.mjs';
 import {fittings} from './shelf-choices.mjs';
 import {metalDrawerSystems,fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import {drawerMaker} from './drawer-system-cards.mjs';
@@ -30,12 +30,26 @@ export function articleOptions(kind,brand){
    for(const sku of drawerCodes(kit))out.set(sku,(p.box?p.series+' · ':p.stock===18?sku.slice(0,4)+' · ':'')+kit.length+' мм'+(/^770[MCF]/.test(sku)?' · LEGRABOX · царга '+sku[3]:''));
  return [...out].sort(([a],[b])=>a.localeCompare(b));
 }
-function changeHinges(s,built,brand,code,rows,skip){
+export const projectPlates=blumPlates.filter(p=>p.sku!=='173L6100');
+function drillText(next){
+ const plate=next.plate;
+ if(!plate||!/^71B3[567][59]0$/.test(next.sku))return next.drillLabel||'Присадка чашки и планки по монтажному комплекту';
+ const points=plate.shape==='cross'?'37 мм от передней кромки, шаг 32 мм':'20 и 52 мм от передней кромки';
+ return (next.fixing==='inserta'?next.drillLabel:'Чашка Ø35 × 13 мм · два отверстия Ø2 × 10 мм · шаг 45 мм')+
+  ' · '+plate.sku+' · '+(plate.fixing==='expando'?'EXPANDO Ø5 × 12 мм':'под саморез Ø2 × 10 мм')+' · '+
+  (next.kind==='inset'?points.replace('от передней кромки','от монтажной базы'):points);
+}
+function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
+ const target=brand==='Blum'?exact(wantedPlate):'';
  const f=s.front;
  for(const key of new Set(built.hingeLocations.map(h=>h.key))){
   const h=settingFor(f,key),p=hingeProduct(f,key);
   const title='Петли · '+(key.endsWith('left')?'левая дверь':key.endsWith('right')?'правая дверь':'дверь')+' · '+built.hingeLocations.filter(x=>x.key===key).length+' шт.';
-  if(hingeBrand(p)===brand&&(!code||exact(code)===exact(p.article)))continue;
+  const keep=hingeBrand(p)===brand&&(!code||exact(code)===exact(p.article));
+  if(keep&&(!target||target===exact(p.plate?.sku)||target===exact(p.plate?.article)))continue;
+  if(target&&!code&&hingeBrand(p)!=='Blum'){
+   skip.push(title+' · для смены марки укажите также артикул петли Blum.');continue;
+  }
   if(h.special||h.modusFrame||h.cover||h.limiter||h.railWidth||p.frame||p.factory||p.kind==='blind'||p.article==='71T0550'){
    skip.push(title+' · специальное крепление или аксессуар, нужен ручной подбор.');continue;
   }
@@ -45,13 +59,20 @@ function changeHinges(s,built,brand,code,rows,skip){
     (!(pullout||p.angle>=150)||q.angle>=150)&&(!q.sideGapMm||s.facadeGaps?.side===q.sideGapMm))
     .map(q=>({key:q.article,codes:[q.article],score:(q.angle>=150&&!pullout&&!(p.angle>=150)?1000:0)+
       (p.fixing===q.fixing?0:30)+Math.abs((p.angle||110)-(q.angle||110))+(q.finish==='ONS'?50:0)+(q.defaultPlate?5:0)}));
-  const match=selections(brand,code,options,p.article);
+  const match=keep?{key:p.article}:selections(brand,code,options,p.article);
   if(!match){skip.push(title+' · '+p.article+' · нет аналога с тем же наложением, открыванием и зазором.');continue;}
   const {automatic,plate,...rest}=h;
-  (f.hinges??={})[key]={...rest,article:match.key,manual:true};
+  const fit=hingeCatalogue[match.key];
+  const choice=target||plate;
+  const compatible=choice&&brand==='Blum'&&blumPlates.find(q=>
+   (exact(q.sku)===exact(choice)||exact(q.article)===exact(choice))&&plateFits(fit,q));
+  if((target||plate&&brand==='Blum')&&!compatible){
+   skip.push(title+' · '+fit.article+' и '+choice+' несовместимы по креплению или отделке.');continue;
+  }
+  (f.hinges??={})[key]={...rest,article:match.key,manual:true,...(compatible?{plate:compatible.sku}:{})};
   const next=hingeProduct(f,key);
   rows.push({kind:'hinges',title,from:nameOf(p),to:nameOf(next),sku:next.article,key,
-    note:next.drillLabel||'Присадка чашки и планки по монтажному комплекту'});
+    plate:next.plate?.article,note:drillText(next)+(requires86(next.article,next.plate?.sku)?' · ограничитель 70T3553 на каждую петлю, открывание до 86°':'')});
  }
 }
 function changeGlass(s,brand,code,rows,skip){
@@ -131,7 +152,7 @@ function verify(before,after,rows,parts,old){
  for(const r of rows){
   if(r.kind==='hinges'){
    const axes=built.hingeLocations.filter(x=>x.key===r.key);
-   if(!axes.length||axes.some(x=>x.article!==r.sku))throw Error('Перепроверьте выбор петли и её оси.');
+   if(!axes.length||axes.some(x=>x.article!==r.sku)||r.plate&&hingeProduct(after.spec.front,r.key).plate?.article!==r.plate)throw Error('Перепроверьте выбор петли и её оси.');
   }
   if(r.kind==='drawers'){
    const fit=built.drawerBanks[r.slot]?.faces[r.index]?.metal;
@@ -175,7 +196,7 @@ export function planHardware(a,brands,codes={},excluded=new Set()){
    if(items.some(p=>p.draft_execution||p.bazis_file)||spec.kitchenSample)
     throw Error('Исполнение с исходным комплектом. Проверьте его в карточке изделия.');
    const built=buildCarcass(spec,{idPrefix:id});
-   if(brands.hinges)changeHinges(spec,built,brands.hinges,codes.hinges,c.rows,c.skip);
+   if(brands.hinges)changeHinges(spec,built,brands.hinges,codes.hinges,c.rows,c.skip,codes.plate);
    if(brands.drawers)changeDrawers(spec,built,brands.drawers,codes.drawers,c.rows,c.skip,codes.blumTouch,codes.blumSystem);
    if(brands.glass)changeGlass(spec,brands.glass,codes.glass,c.rows,c.skip);
    if(!c.rows.length)continue;
