@@ -1,3 +1,4 @@
+import {angledRecord,angledKits} from './blum-angled.mjs';
 import {profile,saveProfile,priceFor,matchSheet,exact} from './mf-supplier.mjs';
 import {hingeCatalogue,blumPlates,glassVariants,thinVariants,plateBore} from './wardrobe-hinge-layout.mjs';
 
@@ -234,8 +235,9 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
      hint.style.cssText='max-width:65ch;margin-top:5px;color:'+(reason?'#864916':'#245d49');
      description.append(hint);
     }
-    if(brand==='Blum'&&choose&&codes.includes('175H9190.22MPL')){
-     const code=codes.find(x=>['79B9454','79B9555','79B9556','79B3558','79B3453'].includes(x))??'175H9190.22MPL';
+    const angleKey=choose&&angledRecord(record);
+    if(angleKey){
+     const code=angledKits[angleKey].article;
      sku.append(button('Угловая навеска · '+code,()=>choose(code,'Blum',record)));
     }
     if(flag==='box-f350'&&choose){

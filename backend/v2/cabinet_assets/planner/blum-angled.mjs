@@ -5,7 +5,14 @@ import {hingeLoad,hingeAxes} from './wardrobe-fronts.mjs';
 
 export const angledKits=catalogue;
 export const angledCode=sku=>Object.entries(catalogue).find(([,k])=>[k.article,k.plate,k.wedge].includes(sku))?.[0];
-export const angleLabel=k=>k.article+' · '+(k.angle>0?'+':'')+k.angle+'° · '+(k.wedge?k.wedge+' · ':'')+k.axis.toFixed(2).replace('.',',')+' мм';
+export function angledRecord(row){
+ if(row?.[0]!=='Blum'||row[1]!=='Петли')return;
+ const match=row[2].match(/\((\d+)\)\s*$/),codes=row[3];
+ if(!match)return;
+ const n=Number(match[1]);
+ return Object.entries(catalogue).find(([,k])=>k.number===(n===2?37:n)&&codes.includes(k.article)&&codes.includes(k.plate)&&(!k.wedge||codes.includes(k.wedge)))?.[0];
+}
+export const angleLabel=k=>k.article+' · '+(k.angle>0?'+':'')+k.angle+'° · H'+k.high+' · '+(k.wedge?k.wedge+' · ':'')+k.axis.toFixed(2).replace('.',',')+' мм';
 export function anglePlan(input){
  const {key,span,height,depth,side}=input,k=catalogue[key];
  if(!Object.hasOwn(catalogue,key)||!['left','right'].includes(side))throw Error('Выберите узел Blum и сторону установки.');
@@ -15,9 +22,9 @@ export function anglePlan(input){
  // The back plane of the leaf follows the measured cup drilling direction.
  const rad=k.angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad),dir=side==='left'?1:-1;
  const cup=21.5,start=k.radius-cup,width=Math.floor((span/cos-start)*2+1e-6)/2,h=height-3;
- if(width>600||width<150||start<.9)throw Error('Для этой петли нужна ширина фасада 150–600 мм. Измените проекцию.');
+ if(width>600||width<150||(!k.shift&&start<.9))throw Error('Для этой петли нужна ширина фасада 150–600 мм. Измените проекцию.');
  const {count}=hingeLoad(width,h,undefined,null,false,'Blum'),axes=hingeAxes(h,count,90);
- const point=(u,n)=>({x:dir*(u*cos-n*sin),z:u*sin+n*cos});
+ const point=(u,n)=>({x:dir*(u*cos-n*sin),z:u*sin+n*cos+(k.shift||0)});
  const end=point(start+width,0);
  return {k,span,height,depth,side,dir,start,width,h,cup,axes,point,end,center:point(start+width/2,9)};
 }
@@ -33,16 +40,17 @@ export function angleDocument(input,body,face,project,id=crypto.randomUUID()){
  const wall=panel(host,'Боковина','side',height,depth,-dir*9,0,-depth/2,body);
  const leaf=panel(door,'Фасад','front',h,width,center.x,1.5,center.z,face);
  leaf.blum_angular_source=k.sha;
+ if(k.bevel)wall.blum_bevel_source=k.sha;
  const details=k.article+' + '+k.plate+(k.wedge?' + '+k.wedge:'')+' · '+k.angle+'°';
- wall.production_note=details+' · ось планки '+k.axis+' мм от передней кромки, шаг 32 мм. Отдельный узел. Проверить примыкание к корпусу.';
+ wall.production_note=details+' · ось планки '+k.axis+' мм от переднего торца изнутри, шаг 32 мм.'+(k.bias?' Смещение оси планки по высоте '+(side==='left'?-k.bias:k.bias)+' мм.':'')+(k.bevel?' Скос боковины '+k.bevel+'° по наружной пласти.':'')+' Отдельный узел. Проверить примыкание к корпусу.';
  leaf.production_note=details+' · чашка Ø35 × 13, ось '+cup+' мм от края, два Ø2 × 10 мм.';
  const items=[wall,leaf,...axes.map(y=>({name:details,article:k.article,source_file:k.file,source_sha256:k.sha,door_side:side,
-   host_blank_id:host,joined_panel_id:door,rotation:0,elastic_resize:false,position:{x:0,y:1.5+y,z:0}}))];
+   host_blank_id:host,joined_panel_id:door,rotation:0,elastic_resize:false,position:{x:0,y:1.5+y,z:k.shift||0}}))];
  items.forEach((row,i)=>{
   row.index=i+1;row.cabinet_block={id,name,part_name:row.name};
   row.assembly_module={number:1,name,width:input.span,part:i<2?i+1:null,item:row.blank_item_id??host};
  });
  return {format:'martin-forest-bazis-native-v23',project_name:(project||name).slice(0,120),project_note:'',technical_notes:[],
   exported_at:new Date().toISOString(),room:{width:3000,depth:3000,height:2600},facade_gap_mm:1.5,production_schema:1,
-  skipped_non_bazis:[],minimum_importer:'9.9.137',hierarchical_positions:false,items};
+  skipped_non_bazis:[],minimum_importer:k.file.startsWith('MF137_')?'9.9.137':'9.9.138',hierarchical_positions:false,items};
 }

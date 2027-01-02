@@ -6,7 +6,7 @@ const number=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2});
 function draw(plan){
  const {dir,depth,start,width,point,k}=plan,canvas=make('canvas');
  canvas.width=760;canvas.height=420;canvas.setAttribute('aria-label','Вид сверху. Боковина и фасад под углом '+k.angle+'°');
- const ctx=canvas.getContext('2d'),wall=[{x:0,z:-depth},{x:0,z:0},{x:-18*dir,z:0},{x:-18*dir,z:-depth}];
+ const ctx=canvas.getContext('2d'),wall=[{x:0,z:-depth},{x:0,z:0},{x:-18*dir,z:-18*Math.tan((k.bevel||0)*Math.PI/180)},{x:-18*dir,z:-depth}];
  const panel=[point(start,0),point(start+width,0),point(start+width,18),point(start,18)],pts=[...wall,...panel];
  const bounds=axis=>{const c=pts.map(p=>p[axis]);return [Math.min(...c),Math.max(...c)]};
  const [l,r]=bounds('x'),[a,b]=bounds('z'),scale=Math.min(628/(r-l),304/(b-a));
@@ -33,7 +33,7 @@ export function showAngleKit(app,sku){
  const status=make('div',null,'an-status');status.setAttribute('role','status');
  const search=make('input');search.type='search';search.placeholder='Артикул петли, планки или клина';
  const initial={key:Object.keys(angledKits)[0],side:'left',span:350,height:720,depth:400,...a.state.blumAngle};
- if(sku)initial.key=angledCode(sku)??initial.key;
+ if(sku)initial.key=Object.hasOwn(angledKits,sku)?sku:angledCode(sku)??initial.key;
  const fields={},materialList=new Map();
  for(const it of a.items){
   if(it.blank_thickness_mm!==18||it.blank_front_material||it.blank_front_frame||!it.body_variant_id)continue;
@@ -50,7 +50,8 @@ export function showAngleKit(app,sku){
   fields[name]=node;lab.append(node);controls.append(lab);return node;
  };
  const find=make('label','Поиск по артикулу');find.append(search);controls.append(find);
- const kit=add('key','Петля · угол · отступ планки',Object.entries(angledKits).map(([v,k])=>[v,angleLabel(k)]));
+ const sorted=Object.entries(angledKits).sort(([,a],[,b])=>a.angle-b.angle||a.high-b.high||a.axis-b.axis);
+ const kit=add('key','Петля · угол · планка · отступ',sorted.map(([v,k])=>[v,angleLabel(k)]));
  add('side','Петли, вид спереди',[['left','Слева'],['right','Справа']]);
  add('span','Проекция до дальнего края, мм');
  add('height','Высота боковины, мм');add('depth','Глубина боковины, мм');
@@ -63,19 +64,22 @@ export function showAngleKit(app,sku){
  const refresh=()=>{
   preview.replaceChildren();save.disabled=download.disabled=true;status.textContent='';
   try{
+   if(!kit.value)throw Error('Для этого артикула нет проверенного узла. Измените поиск.');
    const value=read(),plan=anglePlan(value),{k,width,h,cup,axes,end}=plan;
    const picture=make('img');picture.alt='Узел '+k.article;picture.src=k.photo;
    const id=make('div',null,'an-title');
-   const title=make('div');title.append(make('strong',k.article+' · '+k.angle+'°'),make('p',k.plate+' · H18'+(k.wedge?' · клин '+k.wedge:'')+' · '+axes.length+' компл.'));
+   const title=make('div');title.append(make('strong',k.article+' · '+k.angle+'°'),make('p',k.plate+' · H'+k.high+(k.wedge?' · клин '+k.wedge:'')+' · '+axes.length+' компл.'));
    id.append(picture,title);
    const info=make('dl');
    const row=(t,d)=>info.append(make('dt',t),make('dd',d));
    row('Боковина',value.height+' × '+value.depth+' × 18 мм');
+   if(k.bevel)row('Скос боковины',k.bevel+'° по наружной пласти');
    row('Фасад',h+' × '+number(width)+' × 18 мм');
    row('Проекция',number(Math.abs(end.x))+' мм от внутренней плоскости стойки до дальнего края тыльной стороны фасада');
    row('Чашка Ø35 × 13',number(cup)+' мм от края · два Ø2 × 10 мм, шаг 45 мм');
-   row('Планка','Ø'+k.diameter+' × '+k.depth+' мм · '+number(k.axis)+' мм от переднего торца · шаг 32 мм');
+   row('Планка','Ø'+k.diameter+' × '+k.depth+' мм · '+number(k.axis)+' мм от переднего торца изнутри · шаг 32 мм');
    row('Оси от низа фасада',axes.map(number).join(' / ')+' мм');
+   if(k.bias)row('Ось планки',number(k.bias)+' мм '+(value.side==='left'?'ниже':'выше')+' оси чашки');
    preview.append(id,draw(plan),info,make('small','Высота фасада учитывает два зазора по 1,5 мм. Ширина округляется вниз до 0,5 мм. Проверьте примыкание к соседнему модулю и ход двери в сборе.'));
    if(!value.body||!value.face)throw Error('Выберите в проекте материал 18 мм для корпуса и фасада. Доступен просмотр размеров.');
    save.disabled=download.disabled=false;
@@ -94,8 +98,8 @@ export function showAngleKit(app,sku){
   }catch(e){status.textContent=e.message}finally{download.disabled=false}
  });
  search.oninput=()=>{
-  const query=search.value.trim().toUpperCase(),prev=kit.value;kit.replaceChildren();
-  for(const [id,k]of Object.entries(angledKits))if([k.article,k.plate,k.wedge||''].some(c=>c.includes(query)))kit.append(new Option(angleLabel(k),id));
+  const query=search.value.trim().toUpperCase().replace(/^Н(?=[0-9])/,'H'),prev=kit.value;kit.replaceChildren();
+  for(const [id,k]of sorted)if([k.article,k.plate,k.wedge||'','H'+k.high].some(c=>c.includes(query)))kit.append(new Option(angleLabel(k),id));
   if(kit.options.length&&[...kit.options].some(o=>o.value===prev))kit.value=prev;
   refresh();
  };
