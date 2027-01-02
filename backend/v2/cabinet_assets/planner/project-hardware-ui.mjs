@@ -55,6 +55,7 @@ export function showProjectHardware(app){
   const name=(p.shape==='cross'?'Крестообразная':'Прямая')+' H'+p.height+' · '+(p.fixing==='expando'?'EXPANDO Ø5 × 12':p.fixing==='euro'?'евровинт Ø5 × 12':'саморезы')+(p.searchSku?' · '+p.searchSku:'');
   plateOptions.append(new Option(name,p.sku));
  }
+ plateOptions.append(new Option('Фальшпанель · H3 · только с 99B9550 или 99M9550','199.8130'));
  plateArea.append(plateLabel,el('small','Без артикула петли меняется только планка. Высота планки влияет на ширину фасада.'),plate,plateOptions);
  makers.hinges.parentElement.after(plateArea);
  const togglePlate=()=>{plateArea.style.display=makers.hinges.value==='Blum'?'':'none';if(makers.hinges.value!=='Blum')plate.value=''};
@@ -79,7 +80,7 @@ export function showProjectHardware(app){
     const row=el('article'),img=photo(r),detail=el('div');
     if(img){
      const pic=el('div','','mh-photo');img.onerror=()=>img.hidden=true;
-     pic.append(img,el('small','Фото серии'));row.append(pic);
+     pic.append(img,el('small',r.kind==='hinges'&&r.photo?r.sku:'Фото серии'));row.append(pic);
     }
     detail.append(el('small',r.title),el('span',r.from),el('strong','→ '+r.to),el('div',r.note,'mh-note'));
     row.append(detail);section.append(row);
@@ -129,11 +130,17 @@ export function showProjectHardware(app){
   }
   if(record?.[0]==='Blum'&&record[9]?.startsWith('clip-')&&record[8]?.includes(code)){
    const selection=record[9].slice(5);
+   if(['194K6100E','91K9550','71T0650','71T0750'].includes(selection)){
+    reset();feedback.textContent=selection+' · выберите в карточке двери и проверьте специальное крепление.';return;
+   }
    if(makers.hinges.value!=='Blum'){makers.hinges.value='Blum';makers.hinges.onchange();}
    togglePlate();reset();
-   const isPlate=projectPlates.some(p=>p.article===selection);
+   const isPlate=selection==='199.8130'||projectPlates.some(p=>p.article===selection);
    const input=isPlate?plate:skus.hinges;
    input.value=selection;input.focus();
+   if(selection==='199.8130'){
+    feedback.textContent='Для планки 199.8130 выберите фальшпетлю 99B9550 или 99M9550.';return;
+   }
    feedback.textContent=selection+' · '+(isPlate?'Планка':'Петля')+' выбрана. Проверьте замены перед применением.';
    return;
   }

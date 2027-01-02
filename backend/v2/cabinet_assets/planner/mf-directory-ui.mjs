@@ -1,4 +1,29 @@
 import {profile,saveProfile,priceFor,matchSheet,exact} from './mf-supplier.mjs';
+import {hingeCatalogue,blumPlates,thinVariants,plateBore} from './wardrobe-hinge-layout.mjs';
+
+const clipInfo=code=>{
+ const p=blumPlates.find(q=>q.article===code);
+ if(p)return [p.photo,(p.shape==='cross'?'Крестообразная':'Прямая')+' · H'+p.height+' · '+plateBore(p)+
+  (p.sku==='194K6100E'?' · только для 91K9550 в карточке двери':'')];
+ if(code==='199.8130')return [hingeCatalogue['99B9550'].blindPlate.photo,'MODUL · H3 · евровинт Ø5 × 12 мм. Выберите также петлю 99B9550 или 99M9550.'];
+ const thin=thinVariants[code];
+ if(thin)return [thin.photo,'МДФ 12 мм · EXPANDO T · два Ø10 × 6 мм · шаг 32 мм · 175H3100'];
+ const fit=hingeCatalogue[code];
+ if(!fit)return [];
+ const detail=fit.blindPlate?'Фальшпанель · '+fit.blindPlate.article+' NI · '+(fit.drillLabel??'отступ 21,5 мм'):
+   fit.mini?'MINI · проверьте ширину рамки в карточке двери':
+   fit.fridge?'Только с 194K6100E в карточке двери':
+   [fit.series,fit.angle+'°',fit.drillLabel].filter(Boolean).join(' · ');
+ return [fit.photo,detail];
+};
+const specialMounts=new Map([
+ ['175H9190.22MPL','Высота H18. В библиотеке используется в угловом узле с клином. Для обычной двери замена недоступна.'],
+ ...['175L6000.21MPL','175L6030.21MPL'].map(id=>[id,'Торцевое крепление. Эта схема требует отдельного узла с присадкой в торец.']),
+ ...['175M4C20N','175M4C20'].map(id=>[id,'CRISTALLO. Планка наклеивается на стеклянную боковину. У корпуса из ЛДСП другое крепление.']),
+ ...['75T4100','75T4200','75T4300'].map(id=>[id,'Нужно отверстие Ø26 мм в стекле. На двери с приклеенной площадкой CRISTALLO такая замена недоступна.']),
+ ['79B9950','Накладная петля. Для двери в одной плоскости с фальшпанелью выберите вкладной комплект.']
+]);
+const mountReason=r=>r[0]==='Blum'&&r[3].length===1?specialMounts.get(r[3][0]):undefined;
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(label,fn){return Object.assign(el('button',label),{type:'button',onclick:fn,className:'secondary'})}
 const endpoint='/constructor-presets/fittings';
@@ -168,7 +193,7 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
    const key=normal(q);
    for(const [r,t,codes,verified] of index){
     if(series&&!series.test(t)||maker.value&&maker.value!==r[0]&&maker.value!==r[6]||group.value&&group.value!==r[1]||known.checked&&!r[5]||
-       blocked.checked&&!restrictions.has(r[9])||
+       blocked.checked&&!restrictions.has(r[9])&&!mountReason(r)||
        ready.checked&&(!verified.length||key&&codes.includes(key)&&!verified.includes(key))||
        !t.includes(q)&&(!key||!(ready.checked?verified:codes).some(c=>c.includes(key))))continue;
     if(filterBox&&(!/^(tb|lb|mb)-/.test(r[9])||narrow.some((c,i)=>c.value&&labels(r)[i]!==c.value)))continue;
@@ -179,10 +204,18 @@ export function directoryPanel(parent,account,api,query='',choose=null,initialBr
    status.textContent='Найдено '+hits.length.toLocaleString('ru')+' из '+rows.length.toLocaleString('ru')+(maker.value==='МДМ'?' · Включая марки из каталога МДМ':'');
    for(const [record] of hits.slice(page,page+25)){
     const [brand,kind,,codes,,ref,source,how,verified=[],flag]=record;
-    const name=brand==='Blum'?caption(record).replaceAll('_',' ').replaceAll(',,',','):caption(record),reason=restrictions.get(flag),note=reason||fitNotes.get(flag);
+    const name=brand==='Blum'?caption(record).replaceAll('_',' ').replaceAll(',,',','):caption(record),reason=restrictions.get(flag)||mountReason(record),note=reason||fitNotes.get(flag);
     const row=el('article'),description=el('div'),sku=el('div');
     description.append(el('small',[brand,source&&source!==brand?'Поставщик '+source:'',how==='Папка марки'?'Марка по папке':'',kind,reason?'Замена ограничена':verified.length?'Проверено в БАЗИСе':ref?'В конструкторе':'Справочно'].filter(Boolean).join(' · ')),el('strong',name));
-    if(brand==='Blum'&&verified.length){
+    if(brand==='Blum'&&flag?.startsWith('clip-')){
+     const id=flag.slice(5),[photo,detail]=clipInfo(id);
+     if(photo){
+      const image=Object.assign(el('img'),{src:photo,alt:id,loading:'lazy'});
+      image.style.cssText='float:left;width:90px;height:68px;object-fit:contain;margin:0 12px 4px 0;border-radius:6px';
+      description.prepend(image);
+     }
+     if(detail)description.append(el('small',detail));
+    }else if(brand==='Blum'&&verified.length){
      const preview=el('img');
      const box=({tb:'tandembox',lb:'legrabox',mb:'metabox'})[flag?.split('-')[0]];
      const series=box??(verified[0].startsWith('7')?'movento':'tandem');

@@ -77,7 +77,7 @@ function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
    }
    if(q.article===p.article)continue;
    f.hinges[key]={...h,article:q.article};
-   rows.push({kind:'hinges',title,from:nameOf(p),to:nameOf(q)+' · '+q.blindPlate.article+' NI',sku:q.article,key,
+   rows.push({kind:'hinges',title,from:nameOf(p),to:nameOf(q)+' · '+q.blindPlate.article+' NI',sku:q.article,key,photo:q.photo,
     note:q.drillLabel??'Чашка Ø35 × 13 мм · планка H3 · отступ 21,5 мм от края фальшпанели'});
    continue;
   }
@@ -108,7 +108,7 @@ function changeHinges(s,built,brand,code,rows,skip,wantedPlate){
   (f.hinges??={})[key]={...rest,article:match.key,manual:true,...(compatible?{plate:compatible.sku}:{})};
   const next=hingeProduct(f,key);
   rows.push({kind:'hinges',title,from:nameOf(p),to:nameOf(next),sku:next.article,key,
-    plate:next.plate?.article,note:drillText(next)+(requires86(next.article,next.plate?.sku)?' · ограничитель 70T3553 на каждую петлю, открывание до 86°':'')});
+    plate:next.plate?.article,photo:next.photo,note:drillText(next)+(requires86(next.article,next.plate?.sku)?' · ограничитель 70T3553 на каждую петлю, открывание до 86°':'')});
  }
 }
 function changeGlass(s,brand,code,rows,skip){

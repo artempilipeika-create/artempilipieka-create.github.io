@@ -65,7 +65,9 @@ def test_mounting_notes_are_scoped_to_native_assembly():
         else:
             assert len(row) == 10
         if row[0]=='Blum' and row[9].startswith('clip-'):
-            assert row[5] and row[8] == row[3] == [row[9].removeprefix('clip-').removesuffix('-ONS')]
+            sku = row[9].removeprefix('clip-').removesuffix('-ONS')
+            assert row[5] and row[8] == [sku]
+            assert row[3] == [sku] + {'70T453T.TLMB':['71B453T'], '71B3580':['71B3590'], '71T7500N':['175H3100']}.get(sku, [])
             continue
         if row[0]=='Blum' and row[9].startswith(('tb-','lb-','mb-')):
             assert row[5] and row[8] and 'ЛДСП' in row[2]
@@ -197,7 +199,10 @@ def test_blum_unavailable_box_notes_cannot_override_a_valid_combination():
     assert sum(r[9] == 'box-sink' for r in blocked) == 47
     assert not any(r[9] == 'box-length' for r in blocked)
     clips = [r for r in rows if len(r)==10 and r[9].startswith('clip-')]
-    assert len(clips) == 66 and len({r[9] for r in clips}) == 66
+    assert len(clips) == len({r[9] for r in clips}) == 79
+    by_id = {r[9][5:]:r for r in clips}
+    assert {'199.8130','99B9550','99M9550','79T9550','79B9550-ONS','71B453T-ONS','70T453T.TLMB','71T7500N-ONS','71B3580'} <= by_id.keys()
+    assert not {'175M4C20','175M4C20N','175H9190.22MPL','175L6000.21MPL','175L6030.21MPL'} & by_id.keys()
     ready = [r for r in rows if len(r)==10 and r[8] and not r[9].startswith('clip-')]
     assert len(ready) == 834
     assert len(ready) + len(blocked) == 918
