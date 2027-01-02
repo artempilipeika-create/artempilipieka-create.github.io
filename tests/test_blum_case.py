@@ -48,3 +48,20 @@ def test_cannot_send_changed_carcass_with_old_drilling_or_replace_thin_door_by_s
                 {**cabinet(),'elevation_mm':2300}]:
         with pytest.raises(ValidationError):
             Scene(items=[obj])
+def test_supplier_can_price_each_angled_part_independently():
+    import json
+    from pathlib import Path
+    from backend.v2.hardware_purchasing import hardware_catalogue
+    from backend.v2.estimate_market import EstimateMarket
+    folder=Path(__file__).parents[1]/'backend/v2/cabinet_assets/planner'
+    records=json.loads((folder/'blum-angled.json').read_text('utf8'))
+    catalogue=hardware_catalogue()
+    for kit in records.values():
+        for field in ('article','plate','wedge'):
+            if kit.get(field):
+                assert catalogue['hardware:pcs:'+kit[field]]['article']==kit[field]
+    scene=Scene(items=[cabinet()]).model_dump(mode='json',exclude_none=True)
+    prices={'hardware:pcs:79B9555':dict(amount='12',unit='pcs',currency='BYN')}
+    bill=calculate(scene,market=EstimateMarket('BYN','BYN',prices,None))
+    hinge=next(q for q in bill['groups']['hardware']['rows'] if q.get('article')=='79B9555')
+    assert hinge['qty']==3 and hinge['amount']==36 and not hinge.get('reason')

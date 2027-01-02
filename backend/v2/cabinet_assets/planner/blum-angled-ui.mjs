@@ -66,7 +66,7 @@ export function showAngleKit(app,sku){
  const css=make('link');css.rel='stylesheet';css.href='/account/planner/blum-angled.css';document.head.append(css);
  const head=make('header'),body=make('div',null,'an-body'),foot=make('footer'),controls=make('section'),preview=make('section');
  const status=make('div',null,'an-status');status.setAttribute('role','status');
- const search=make('input');search.type='search';search.placeholder='Артикул петли, планки или клина';
+ const search=make('input');search.type='search';search.placeholder='Артикул или номер схемы, например №56';
  const targets=a.items.filter(it=>it.blum_case);
  const fromItem=it=>({...it.blum_case,body:it.body_variant_id,face:it.front_variant_id||it.body_variant_id,
    shelf:it.blum_case.shelf?'1':'0',elevation:it.elevation_mm||0,open:it.doors_open?'1':'0'});
@@ -95,7 +95,7 @@ export function showAngleKit(app,sku){
  const group=make('select'),groupLabel=make('label','Тип фасада');
  for(const [id,title] of [['','Все варианты'],['board','ЛДСП 18 мм'],['mini','ЛДСП 18 мм · MINI'],['glass','Стекло 6 мм · Ø26'],['mirror','Зеркало 6 мм · CRISTALLO']])group.append(new Option(title,id));
  groupLabel.append(group);controls.append(groupLabel);
- const kit=add('key','Петля · угол · планка · отступ',sorted.map(([v,k])=>[v,angleLabel(k)+' · №'+k.number]));
+ const kit=add('key','Петля · угол · планка · отступ',sorted.map(([v,k])=>[v,angleLabel(k)+' · '+k.plate+' · №'+k.number]));
  add('side','Петли, вид спереди',[['left','Слева'],['right','Справа']]);
  add('span','Проекция до дальнего края, мм');
  add('height','Высота боковины, мм');add('depth','Глубина боковины, мм');
@@ -205,7 +205,7 @@ export function showAngleKit(app,sku){
  });
  group.onchange=search.oninput=()=>{
   const query=search.value.trim().toUpperCase().replace(/^Н(?=[0-9])/,'H'),prev=kit.value;kit.replaceChildren();
-  for(const [id,k]of sorted)if((!group.value||group.value===(k.kind||'board'))&&[k.article,k.plate,k.wedge||'',k.kind==='mirror'?'70T4568C':'','H'+k.high].some(c=>c.includes(query)))kit.append(new Option(angleLabel(k)+' · №'+k.number,id));
+  for(const [id,k]of sorted)if((!group.value||group.value===(k.kind||'board'))&&[k.article,k.plate,k.wedge||'',k.kind==='mirror'?'70T4568C':'','H'+k.high].some(c=>c.includes(query)||query==='№'+k.number))kit.append(new Option(angleLabel(k)+' · '+k.plate+' · №'+k.number,id));
   if(kit.options.length&&[...kit.options].some(o=>o.value===prev))kit.value=prev;
   refresh();
  };

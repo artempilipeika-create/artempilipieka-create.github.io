@@ -71,6 +71,13 @@ def hardware_catalogue():
     for item in blum['plates']:
         shape='CRISTALLO · под клей' if item.get('onGlass') else f"H{item['height']}"
         add(item['article'], f"Планка Blum {shape} · {item['article']}", 'pcs')
+    # A mechanism can be used in several schemes. Enter supplier prices once
+    # per article, keeping the hinge, plate and wedges independently priced.
+    for kit in read('blum-angled').values():
+        add(kit['article'], 'Угловая петля Blum · '+kit['article'], 'pcs')
+        add(kit['plate'], 'Планка Blum · '+kit['plate'], 'pcs')
+        if kit.get('wedge'):
+            add(kit['wedge'], 'Клин Blum · '+kit['wedge'], 'pcs')
     fittings = read('wardrobe-z1-data')
     for group in ('boardHinges','hinges','plates'):
         for item in fittings[group]:
